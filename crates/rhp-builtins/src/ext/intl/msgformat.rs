@@ -253,7 +253,9 @@ fn set_timezone(host: &mut dyn Host, mfo: &MsgObj, f: &str) -> Result<(), Thrown
         )?;
     }
     if has > 0 && !sys::failure(mfo.err.borrow().code) {
-        if let Some(z) = super::timezone::process_argument(host, None, Some(&mfo.err), f)? {
+        if let Some(z) =
+            super::timezone::process_argument(host, None, Some(&mfo.err), f, (1, "timezone"))?
+        {
             // SAFETY: a live formatter and zone (cloned into each subformat).
             unsafe { cpp::rhp_msgfmt_set_timezone(mfo.fmt(), z.as_ptr()) };
         }
@@ -520,7 +522,11 @@ fn do_format(host: &mut dyn Host, mfo: &MsgObj, f: &str, args: &PhpArray) -> Res
         return Ok(Value::Bool(false));
     };
     match super::utf16_to_utf8(&u) {
-        Ok(s) => Ok(Value::str(s)),
+        Ok(s) => {
+            // INTL_METHOD_CHECK_STATUS copies the code, not the message.
+            error::errors_set_code(&mfo.err, sys::U_ZERO_ERROR);
+            Ok(Value::str(s))
+        }
         Err(st) => {
             mfo.err.borrow_mut().code = st;
             error::check_status(host, &mfo.err, f, "Error converting value to UTF-8")?;
@@ -559,13 +565,7 @@ fn do_parse(host: &mut dyn Host, mfo: &MsgObj, f: &str, source: &[u8]) -> Result
                 cpp::K_DATE => Value::Float(e.d / 1000.0),
                 cpp::K_DOUBLE => Value::Float(e.d),
                 cpp::K_LONG => Value::Int(e.i),
-                cpp::K_INT64 => {
-                    if e.i < -i64::MAX {
-                        Value::Float(e.i as f64)
-                    } else {
-                        Value::Int(e.i)
-                    }
-                }
+                cpp::K_INT64 => Value::Int(e.i),
                 cpp::K_STRING => {
                     let s = cpp::take_ustr(e.s, e.s_len).unwrap_or_default();
                     match super::utf16_to_utf8(&s) {
@@ -701,14 +701,15 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         }
         _ => {}
     }
-    error::error_reset();
     let this = call.this.clone().expect("an object");
     let mfo = common::state_of::<MsgObj>(&this).expect("an object");
+    // These two keep the global error.
     match call.name {
         "getErrorCode" => return Ok(Value::Int(mfo.err.borrow().code as i64)),
         "getErrorMessage" => return Ok(Value::str(mfo.err.borrow().message())),
         _ => {}
     }
+    error::error_reset();
     mfo.err.borrow_mut().reset();
     if mfo.fmt().is_null() {
         return Err(Thrown::error(
@@ -768,6 +769,6 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             *mfo.orig_format.borrow_mut() = Some(value);
             Ok(Value::Bool(true))
         }
-        other => unreachable!("MessageFormatter::{other}"),
+        other => Err(super::common::not_implemented("MessageFormatter", other)),
     }
 }

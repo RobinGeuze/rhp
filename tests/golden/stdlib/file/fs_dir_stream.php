@@ -76,7 +76,7 @@ function main() {
     // scandir sorting
     echo implode(",", scandir($base)), "\n";
     echo implode(",", scandir($base, SCANDIR_SORT_DESCENDING)), "\n";
-    echo implode(",", scandir($base, 7)), "\n";
+    err(fn() => scandir($base, 7));
     $none = scandir($base, SCANDIR_SORT_NONE);
     sort($none);
     echo implode(",", $none), "\n";

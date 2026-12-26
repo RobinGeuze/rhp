@@ -32,7 +32,9 @@ Reflection => enabled
 tokenizer
 
 Tokenizer Support => enabled
-array(2) {
+array(3) {
+  ["random"]=>
+  string(8) "Required"
   ["uri"]=>
   string(8) "Required"
   ["session"]=>

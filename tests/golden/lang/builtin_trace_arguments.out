@@ -1,0 +1,123 @@
+
+Deprecated: str_repeat(): Passing null to parameter #1 ($string) of type string is deprecated in builtin_trace_arguments.php on line 6
+ValueErrorstr_repeat(): Argument #2 ($times) must be greater than or equal to 0
+#0 builtin_trace_arguments.php(6): str_repeat('', -1)
+#1 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:6}()
+#2 builtin_trace_arguments.php(6): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#3 {main}
+
+Deprecated: random_int(): Passing null to parameter #2 ($max) of type int is deprecated in builtin_trace_arguments.php on line 7
+ValueErrorrandom_int(): Argument #1 ($min) must be less than or equal to argument #2 ($max)
+#0 builtin_trace_arguments.php(7): random_int(5.0, NULL)
+#1 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:7}()
+#2 builtin_trace_arguments.php(7): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#3 {main}
+ValueErrorarray_fill(): Argument #2 ($count) must be greater than or equal to 0
+#0 builtin_trace_arguments.php(8): array_fill(0, '-1', 0)
+#1 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:8}()
+#2 builtin_trace_arguments.php(8): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#3 {main}
+ValueErrorrange(): Argument #3 ($step) cannot be 0
+#0 builtin_trace_arguments.php(9): range(1, 2, 0)
+#1 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:9}()
+#2 builtin_trace_arguments.php(9): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#3 {main}
+ValueErrorstr_repeat(): Argument #2 ($times) must be greater than or equal to 0
+#0 builtin_trace_arguments.php(10): str_repeat('12', -1)
+#1 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:10}()
+#2 builtin_trace_arguments.php(10): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#3 {main}
+ValueErrorarray_rand(): Argument #1 ($array) must not be empty
+#0 builtin_trace_arguments.php(11): array_rand(Array, '1')
+#1 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:11}()
+#2 builtin_trace_arguments.php(11): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#3 {main}
+ValueErrorarray_chunk(): Argument #2 ($length) must be greater than 0
+#0 builtin_trace_arguments.php(12): array_chunk(Array, 0.0)
+#1 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:12}()
+#2 builtin_trace_arguments.php(12): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#3 {main}
+ValueErrorstr_repeat(): Argument #2 ($times) must be greater than or equal to 0
+#0 [internal function]: str_repeat('a', -1.0)
+#1 builtin_trace_arguments.php(13): array_map('str_repeat', Array, Array)
+#2 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:13}()
+#3 builtin_trace_arguments.php(13): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#4 {main}
+ValueErrorarray_fill(): Argument #2 ($count) must be greater than or equal to 0
+#0 builtin_trace_arguments.php(14): array_fill(0, '-1', Object(stdClass))
+#1 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:14}()
+#2 builtin_trace_arguments.php(14): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#3 {main}
+
+Deprecated: explode(): Passing null to parameter #1 ($separator) of type string is deprecated in builtin_trace_arguments.php on line 15
+ValueErrorexplode(): Argument #1 ($separator) must not be empty, use str_split() to split a string into characters
+#0 builtin_trace_arguments.php(15): explode('', 'b', 5.0)
+#1 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:15}()
+#2 builtin_trace_arguments.php(15): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#3 {main}
+
+Deprecated: str_repeat(): Passing null to parameter #1 ($string) of type string is deprecated in builtin_trace_arguments.php on line 16
+ValueErrorstr_repeat(): Argument #2 ($times) must be greater than or equal to 0
+#0 builtin_trace_arguments.php(16): str_repeat('', -1.0)
+#1 [internal function]: {closure:{closure:builtin_trace_arguments.php:16}:16}(NULL)
+#2 builtin_trace_arguments.php(16): array_map(Object(Closure), Array)
+#3 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:16}()
+#4 builtin_trace_arguments.php(16): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#5 {main}
+ValueErrorrange(): Argument #3 ($step) cannot be 0
+#0 builtin_trace_arguments.php(17): range(1, 5, 0.0)
+#1 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:17}()
+#2 builtin_trace_arguments.php(17): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#3 {main}
+ValueErrorstr_pad(): Argument #3 ($pad_string) must not be empty
+#0 builtin_trace_arguments.php(18): str_pad('12', '20', '', true)
+#1 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:18}()
+#2 builtin_trace_arguments.php(18): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#3 {main}
+ValueErrorarray_pad(): Argument #2 ($length) must not exceed the maximum allowed array size
+#0 builtin_trace_arguments.php(19): array_pad(Array, '99999999999', NULL)
+#1 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:19}()
+#2 builtin_trace_arguments.php(19): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#3 {main}
+ValueErroriconv_strpos(): Argument #3 ($offset) must be contained in argument #1 ($haystack)
+#0 builtin_trace_arguments.php(21): iconv_strpos('a', 'b', '5')
+#1 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:21}()
+#2 builtin_trace_arguments.php(21): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#3 {main}
+-- [] read by a call that takes values
+[Undefined variable $q]
+[Trying to access array offset on null]
+ErrorCannot use [] for reading
+#0 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:29}()
+#1 builtin_trace_arguments.php(29): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#2 {main}
+k1
+[Undefined variable $q]
+[Trying to access array offset on null]
+ErrorCannot use [] for reading
+#0 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:30}()
+#1 builtin_trace_arguments.php(30): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#2 {main}
+ErrorCannot use [] for reading
+#0 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:31}()
+#1 builtin_trace_arguments.php(31): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#2 {main}
+get zz
+ErrorCannot use [] for reading
+#0 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:32}()
+#1 builtin_trace_arguments.php(32): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#2 {main}
+k2
+[Undefined array key "e"]
+[Trying to access array offset on null]
+ErrorCannot use [] for reading
+#0 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:33}()
+#1 builtin_trace_arguments.php(33): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#2 {main}
+k9
+[Undefined variable $q]
+[Trying to access array offset on null]
+ErrorCannot use [] for reading
+#0 builtin_trace_arguments.php(5): {closure:builtin_trace_arguments.php:34}()
+#1 builtin_trace_arguments.php(34): {closure:builtin_trace_arguments.php:5}(Object(Closure))
+#2 {main}

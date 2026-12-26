@@ -6,10 +6,11 @@
 
 use crate::parse::cst::{
     Access, Argument, ArrayElement, BinaryOperator, ClassLikeConstantSelector,
-    ClassLikeMemberSelector, Expression, PartialApplication, UnaryPrefixOperator,
+    ClassLikeMemberSelector, Expression, PartialApplication, PartialArgument, UnaryPrefixOperator,
 };
 use mago_span::HasSpan;
 
+use crate::builder::ProtoBuilder;
 use crate::file::FileCtx;
 
 type Fail = (u32, String);
@@ -251,6 +252,9 @@ fn compile_pass(cx: &FileCtx, e: &Expression, allow_dynamic: bool) -> Result<(),
                 _ => return fail(e, "Cannot use dynamic class name in constant expression"),
             }
             if let Some(args) = &inst.argument_list {
+                if crate::expr::refused_placeholder(args).is_some() {
+                    return fail(e, "Cannot create Closure for new expression");
+                }
                 check_args(e, args.arguments.iter())?;
             }
         }
@@ -270,9 +274,6 @@ fn compile_pass(cx: &FileCtx, e: &Expression, allow_dynamic: bool) -> Result<(),
             return Ok(());
         }
         Expression::PartialApplication(pa) => {
-            if !pa.is_first_class_callable() {
-                return invalid(e);
-            }
             match pa {
                 PartialApplication::Function(f) => {
                     let mut name = f.function;
@@ -305,7 +306,18 @@ fn compile_pass(cx: &FileCtx, e: &Expression, allow_dynamic: bool) -> Result<(),
                 }
                 PartialApplication::Method(_) => return invalid(e),
             }
-            return Ok(());
+            // zend_compile_const_expr_args
+            for a in pa.get_argument_list().arguments.iter() {
+                if matches!(a, PartialArgument::Positional(p) if p.ellipsis.is_some()) {
+                    return fail(
+                        e,
+                        "Argument unpacking in constant expressions is not supported",
+                    );
+                }
+            }
+            if let Err(msg) = ProtoBuilder::check_partial_args(pa.get_argument_list()) {
+                return fail(e, msg);
+            }
         }
         _ => return invalid(e),
     }

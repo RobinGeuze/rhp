@@ -1,0 +1,22 @@
+<a k="1">t<new>v</new></a>
+<?xml version="1.0"?>
+<q><a k="1">t<new>v</new></a></q>
+bool(true)
+<a xmlns="urn:d" xmlns:p="urn:p" p:q="2">t</a>
+string(5) "urn:d"
+string(5) "urn:p"
+string(5) "#text"
+string(1) "n"
+<?xml version="1.0" encoding="UTF-8"?>
+<r xmlns:p="urn:p" xmlns="urn:d"><a p:q="2">uu</a></r>
+string(9) "#document"
+bool(false)
+<?xml version="1.0"?>
+<!DOCTYPE r [
+<!ENTITY e "ent">
+]>
+<r><a k="1">t</a>&e;<!DOCTYPE r [
+<!ENTITY e "ent">
+]>str</r>
+NULL
+simplexml_import_dom(): Invalid Nodetype to import

@@ -1,7 +1,7 @@
 //! Compile-time constants: folding constant expressions and php's operand kinds.
 
 use crate::parse::cst::{
-    Access, ArrayElement, ClassLikeConstantSelector as Sel, Construct, Expression, Literal,
+    Access, ArrayElement, BinaryOperator, ClassLikeConstantSelector as Sel, Expression, Literal,
     MagicConstant, UnaryPrefixOperator, Variable,
 };
 use rhp_values::{ArrayKey, PhpArray, Thrown, Value};
@@ -194,8 +194,12 @@ pub(crate) fn literal_array<'a>(
     fn scalar(cx: &FileCtx, e: &Expression) -> Option<Value> {
         match e {
             Expression::Literal(l) => Some(literal_value(l)),
-            Expression::Array(arr) => literal_array(cx, arr.elements.iter()),
-            Expression::LegacyArray(arr) => literal_array(cx, arr.elements.iter()),
+            Expression::Array(arr) => {
+                rhp_values::stack::deep(|| literal_array(cx, arr.elements.iter()))
+            }
+            Expression::LegacyArray(arr) => {
+                rhp_values::stack::deep(|| literal_array(cx, arr.elements.iter()))
+            }
             Expression::Access(a) => class_name_const(cx, a),
             Expression::ConstantAccess(ca) => match identifier_name(&ca.name) {
                 b"true" | b"TRUE" | b"True" => Some(Value::Bool(true)),
@@ -238,16 +242,11 @@ pub(crate) fn literal_array<'a>(
 }
 
 /// Whether php's VM swaps the operands of a commutative opcode: op1's
-/// kind is lower than op2's, in IS_CONST < IS_TMP_VAR < IS_VAR < IS_CV.
-/// Reads of elements and properties are TMP (zend_adjust_for_fetch_type);
-/// calls, `new`, `yield` and `include`/`eval` are VAR. (php's frameless
-/// and special-cased function calls give TMP; they count as VAR here.)
+/// kind is lower than op2's, in IS_CONST < IS_TMP_VAR|IS_VAR < IS_CV.
 pub(crate) fn php_swaps_operands(cx: &FileCtx, lhs: &Expression, rhs: &Expression) -> bool {
-    match (php_operand_kind(lhs), php_operand_kind(rhs)) {
-        (l, r) if l != r => l < r,
-        // Both CONST-or-TMP: only a CONST op1 against a TMP op2 swaps.
-        (Kind::ConstOrTmp, Kind::ConstOrTmp) => !is_ct_const(cx, rhs) && is_ct_const(cx, lhs),
-        _ => false,
+    match (is_cv(lhs), is_cv(rhs)) {
+        (false, false) => !is_ct_const(cx, rhs) && is_ct_const(cx, lhs),
+        (l, r) => !l && r,
     }
 }
 
@@ -275,12 +274,14 @@ pub(crate) fn ct_constant(cx: &FileCtx, id: &crate::parse::cst::Identifier) -> O
 /// Whether php's compiler folds `e` to a constant. A binary operation
 /// checks its right operand first, so the left spine of a long chain is
 /// not walked at every level.
-fn is_ct_const(cx: &FileCtx, e: &Expression) -> bool {
+pub(crate) fn is_ct_const(cx: &FileCtx, e: &Expression) -> bool {
     match e {
         Expression::Parenthesized(p) => is_ct_const(cx, p.expression),
         Expression::MagicConstant(_) => true,
         // `PHP_INT_MAX` is a CONST operand.
         Expression::ConstantAccess(ca) => ct_constant(cx, &ca.name).is_some(),
+        // zend_compile_coalesce always emits its COALESCE.
+        Expression::Binary(b) if matches!(b.operator, BinaryOperator::NullCoalesce(_)) => false,
         Expression::Binary(b) => {
             is_ct_const(cx, b.rhs) && is_ct_const(cx, b.lhs) && fold_const(cx, e).is_ok()
         }
@@ -288,37 +289,12 @@ fn is_ct_const(cx: &FileCtx, e: &Expression) -> bool {
     }
 }
 
-#[derive(PartialEq, PartialOrd)]
-enum Kind {
-    ConstOrTmp,
-    Var,
-    Cv,
-}
-
-fn php_operand_kind(e: &Expression) -> Kind {
-    match e {
-        Expression::Parenthesized(p) => php_operand_kind(p.expression),
-        Expression::Variable(Variable::Direct(d)) => {
-            let n = strip_dollar(d.name);
-            if n == b"this" || is_superglobal(n) {
-                Kind::ConstOrTmp
-            } else {
-                Kind::Cv
-            }
-        }
-        Expression::Call(_)
-        | Expression::Instantiation(_)
-        | Expression::AnonymousClass(_)
-        | Expression::Yield(_) => Kind::Var,
-        Expression::Construct(
-            Construct::Eval(_)
-            | Construct::Include(_)
-            | Construct::IncludeOnce(_)
-            | Construct::Require(_)
-            | Construct::RequireOnce(_),
-        ) => Kind::Var,
-        _ => Kind::ConstOrTmp,
-    }
+/// A plain variable (IS_CV; `$this` and the superglobals are fetched).
+fn is_cv(e: &Expression) -> bool {
+    matches!(crate::util::unparen(e), Expression::Variable(Variable::Direct(d)) if {
+        let n = strip_dollar(d.name);
+        n != b"this" && !is_superglobal(n)
+    })
 }
 
 fn non_const_err() -> Thrown {

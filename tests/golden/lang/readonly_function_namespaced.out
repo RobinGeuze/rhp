@@ -1,0 +1,10 @@
+
+Deprecated: Calling a function "readonly" is deprecated since 8.6 in readonly_function_namespaced.inc on line 8
+N\readonly 3
+N\readonly 4
+Call to undefined function readonly()
+Call to undefined function ReadOnly()
+Call to undefined function readonly()
+
+Deprecated: Calling a function "readonly" is deprecated since 8.6 in readonly_function_namespaced.inc(19) : eval()'d code on line 1
+global 6 global 7 global 8

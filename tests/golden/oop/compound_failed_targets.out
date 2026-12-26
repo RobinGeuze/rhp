@@ -1,0 +1,228 @@
+%= 0 m: DivisionByZeroError: Modulo by zero @1
+int(0)
+ref %= 0 m: DivisionByZeroError: Modulo by zero @1
+int(0)
+<<= -1 m: ArithmeticError: Bit shift by negative number @1
+int(0)
+ref <<= -1 m: ArithmeticError: Bit shift by negative number @1
+int(0)
++= [] m: TypeError: Unsupported operand types: int + array @1
+int(0)
+ref += [] m: TypeError: Unsupported operand types: int + array @1
+int(0)
+/= 0 m: DivisionByZeroError: Division by zero @1
+int(0)
+ref /= 0 m: DivisionByZeroError: Division by zero @1
+int(0)
+.= new stdClass m: Error: Object of class stdClass could not be converted to string @1
+int(0)
+ref .= new stdClass m: Error: Object of class stdClass could not be converted to string @1
+int(0)
+%= 0 b: DivisionByZeroError: Modulo by zero @1
+bool(true)
+ref %= 0 b: TypeError: Cannot assign null to reference held by property A::$b of type bool @1
+ref %= 0 b: DivisionByZeroError: Modulo by zero @1
+bool(true)
+<<= -1 b: ArithmeticError: Bit shift by negative number @1
+bool(true)
+ref <<= -1 b: TypeError: Cannot assign null to reference held by property A::$b of type bool @1
+ref <<= -1 b: ArithmeticError: Bit shift by negative number @1
+bool(true)
++= [] b: TypeError: Unsupported operand types: bool + array @1
+bool(true)
+ref += [] b: TypeError: Cannot assign null to reference held by property A::$b of type bool @1
+ref += [] b: TypeError: Unsupported operand types: bool + array @1
+bool(true)
+/= 0 b: DivisionByZeroError: Division by zero @1
+bool(true)
+ref /= 0 b: TypeError: Cannot assign null to reference held by property A::$b of type bool @1
+ref /= 0 b: DivisionByZeroError: Division by zero @1
+bool(true)
+.= new stdClass b: Error: Object of class stdClass could not be converted to string @1
+bool(true)
+ref .= new stdClass b: TypeError: Cannot assign null to reference held by property A::$b of type bool @1
+ref .= new stdClass b: Error: Object of class stdClass could not be converted to string @1
+bool(true)
+%= 0 sb: DivisionByZeroError: Modulo by zero @1
+bool(true)
+ref %= 0 sb: TypeError: Cannot assign null to reference held by property A::$sb of type string|bool @1
+ref %= 0 sb: DivisionByZeroError: Modulo by zero @1
+bool(true)
+<<= -1 sb: ArithmeticError: Bit shift by negative number @1
+bool(true)
+ref <<= -1 sb: TypeError: Cannot assign null to reference held by property A::$sb of type string|bool @1
+ref <<= -1 sb: ArithmeticError: Bit shift by negative number @1
+bool(true)
++= [] sb: TypeError: Unsupported operand types: bool + array @1
+bool(true)
+ref += [] sb: TypeError: Cannot assign null to reference held by property A::$sb of type string|bool @1
+ref += [] sb: TypeError: Unsupported operand types: bool + array @1
+bool(true)
+/= 0 sb: DivisionByZeroError: Division by zero @1
+bool(true)
+ref /= 0 sb: TypeError: Cannot assign null to reference held by property A::$sb of type string|bool @1
+ref /= 0 sb: DivisionByZeroError: Division by zero @1
+bool(true)
+.= new stdClass sb: Error: Object of class stdClass could not be converted to string @1
+bool(true)
+ref .= new stdClass sb: TypeError: Cannot assign null to reference held by property A::$sb of type string|bool @1
+ref .= new stdClass sb: Error: Object of class stdClass could not be converted to string @1
+bool(true)
+Implicit conversion from float 2.5 to int loses precision
+%= 0 nf: DivisionByZeroError: Modulo by zero @1
+float(0)
+Implicit conversion from float 2.5 to int loses precision
+ref %= 0 nf: DivisionByZeroError: Modulo by zero @1
+float(0)
+Implicit conversion from float 2.5 to int loses precision
+<<= -1 nf: ArithmeticError: Bit shift by negative number @1
+float(0)
+Implicit conversion from float 2.5 to int loses precision
+ref <<= -1 nf: ArithmeticError: Bit shift by negative number @1
+float(0)
++= [] nf: TypeError: Unsupported operand types: float + array @1
+float(0)
+ref += [] nf: TypeError: Unsupported operand types: float + array @1
+float(0)
+/= 0 nf: DivisionByZeroError: Division by zero @1
+float(0)
+ref /= 0 nf: DivisionByZeroError: Division by zero @1
+float(0)
+.= new stdClass nf: Error: Object of class stdClass could not be converted to string @1
+float(0)
+ref .= new stdClass nf: Error: Object of class stdClass could not be converted to string @1
+float(0)
+Implicit conversion from float 2.5 to int loses precision
+%= 0 if: DivisionByZeroError: Modulo by zero @1
+int(0)
+Implicit conversion from float 2.5 to int loses precision
+ref %= 0 if: DivisionByZeroError: Modulo by zero @1
+int(0)
+Implicit conversion from float 2.5 to int loses precision
+<<= -1 if: ArithmeticError: Bit shift by negative number @1
+int(0)
+Implicit conversion from float 2.5 to int loses precision
+ref <<= -1 if: ArithmeticError: Bit shift by negative number @1
+int(0)
++= [] if: TypeError: Unsupported operand types: float + array @1
+int(0)
+ref += [] if: TypeError: Unsupported operand types: float + array @1
+int(0)
+/= 0 if: DivisionByZeroError: Division by zero @1
+int(0)
+ref /= 0 if: DivisionByZeroError: Division by zero @1
+int(0)
+.= new stdClass if: Error: Object of class stdClass could not be converted to string @1
+int(0)
+ref .= new stdClass if: Error: Object of class stdClass could not be converted to string @1
+int(0)
+%= 0 fi: DivisionByZeroError: Modulo by zero @1
+int(0)
+ref %= 0 fi: DivisionByZeroError: Modulo by zero @1
+int(0)
+<<= -1 fi: ArithmeticError: Bit shift by negative number @1
+int(0)
+ref <<= -1 fi: ArithmeticError: Bit shift by negative number @1
+int(0)
++= [] fi: TypeError: Unsupported operand types: int + array @1
+int(0)
+ref += [] fi: TypeError: Unsupported operand types: int + array @1
+int(0)
+/= 0 fi: DivisionByZeroError: Division by zero @1
+int(0)
+ref /= 0 fi: DivisionByZeroError: Division by zero @1
+int(0)
+.= new stdClass fi: Error: Object of class stdClass could not be converted to string @1
+int(0)
+ref .= new stdClass fi: Error: Object of class stdClass could not be converted to string @1
+int(0)
+%= 0 af: DivisionByZeroError: Modulo by zero @1
+bool(false)
+ref %= 0 af: TypeError: Cannot assign null to reference held by property A::$af of type array|false @1
+ref %= 0 af: DivisionByZeroError: Modulo by zero @1
+bool(false)
+<<= -1 af: ArithmeticError: Bit shift by negative number @1
+bool(false)
+ref <<= -1 af: TypeError: Cannot assign null to reference held by property A::$af of type array|false @1
+ref <<= -1 af: ArithmeticError: Bit shift by negative number @1
+bool(false)
++= [] af: TypeError: Unsupported operand types: bool + array @1
+bool(false)
+ref += [] af: TypeError: Cannot assign null to reference held by property A::$af of type array|false @1
+ref += [] af: TypeError: Unsupported operand types: bool + array @1
+bool(false)
+/= 0 af: DivisionByZeroError: Division by zero @1
+bool(false)
+ref /= 0 af: TypeError: Cannot assign null to reference held by property A::$af of type array|false @1
+ref /= 0 af: DivisionByZeroError: Division by zero @1
+bool(false)
+.= new stdClass af: Error: Object of class stdClass could not be converted to string @1
+bool(false)
+ref .= new stdClass af: TypeError: Cannot assign null to reference held by property A::$af of type array|false @1
+ref .= new stdClass af: Error: Object of class stdClass could not be converted to string @1
+bool(false)
+%= 0 h: DivisionByZeroError: Modulo by zero @1
+int(3)
+<<= -1 h: ArithmeticError: Bit shift by negative number @1
+int(3)
++= [] h: TypeError: Unsupported operand types: int + array @1
+int(3)
+/= 0 h: DivisionByZeroError: Division by zero @1
+int(3)
+.= new stdClass h: Error: Object of class stdClass could not be converted to string @1
+int(3)
+%= 0 ps: DivisionByZeroError: Modulo by zero @1
+int(4)
+<<= -1 ps: ArithmeticError: Bit shift by negative number @1
+int(4)
++= [] ps: TypeError: Unsupported operand types: int + array @1
+int(4)
+/= 0 ps: DivisionByZeroError: Division by zero @1
+int(4)
+.= new stdClass ps: Error: Object of class stdClass could not be converted to string @1
+int(4)
+ro: DivisionByZeroError: Modulo by zero @4
+int(5)
+in: DivisionByZeroError: Modulo by zero @4
+int(3)
+two: DivisionByZeroError: Modulo by zero @15
+object(B2)#2 (2) {
+  ["i"]=>
+  &int(0)
+  ["f"]=>
+  &int(0)
+}
+el: DivisionByZeroError: Modulo by zero @16
+array(1) {
+  [0]=>
+  &int(0)
+}
+int(0)
+el2: ArithmeticError: Bit shift by negative number @17
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  &int(0)
+}
+gl: DivisionByZeroError: Modulo by zero @18
+int(0)
+gl2: DivisionByZeroError: Modulo by zero @18
+int(0)
+st: DivisionByZeroError: Modulo by zero @19
+int(0)
+undef: DivisionByZeroError: Modulo by zero @21
+undef: Exception: Undefined variable $undef @20
+int(0)
+undef2: Exception: Undefined variable $undef @20
+int(5)
+dep: Exception: Implicit conversion from float 2.5 to int loses precision @20
+int(0)
+lead: Exception: A non-numeric value encountered @20
+int(0)
+lead2: TypeError: Unsupported operand types: int * string @25
+int(0)
+conc: Exception: Array to string conversion @20
+int(0)
+nested: DivisionByZeroError: Modulo by zero @27
+int(0)

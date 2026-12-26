@@ -32,6 +32,10 @@ pub trait IteratorFuncs {
     fn current_ref(&self, _host: &mut dyn Host) -> Result<Option<PhpRef>, Thrown> {
         Ok(None)
     }
+    /// The object it iterates, when that is all that goes with it.
+    fn object(&self) -> Option<&ObjectHandle> {
+        None
+    }
 }
 
 /// php's `zend_internal_iterator`: the payload of an InternalIterator.
@@ -60,6 +64,12 @@ pub fn create(host: &mut dyn Host, funcs: Box<dyn IteratorFuncs>) -> Result<Obje
         }),
     );
     Ok(h)
+}
+
+/// The object the InternalIterator `h` holds ([`IteratorFuncs::object`]).
+pub fn iterated(h: &ObjectHandle) -> Option<ObjectHandle> {
+    let it = object_handlers::payload_of::<InternalIter>(h)?;
+    it.funcs.object().cloned()
 }
 
 fn fetch(h: &ObjectHandle) -> Result<Rc<InternalIter>, Thrown> {
@@ -149,7 +159,7 @@ fn fn_internal_iterator(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     let Some(h) = args.first().and_then(object_handlers::object_of) else {
         return Ok(Value::Null);
     };
-    let method = args.get(1).map(conv::to_string_bytes).unwrap_or_default();
+    let method = args.get(1).map(conv::to_str).unwrap_or_default();
     let it = fetch(&h)?;
     if method == b"rewind" {
         return step(host, &h, Step::Rewind);

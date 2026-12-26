@@ -1,0 +1,48 @@
+n[x]=: Error Indirect modification of A::$n is not allowed
+n[x][y]=: Error Indirect modification of A::$n is not allowed
+n->p=: Error Indirect modification of A::$n is not allowed
+n->p[]=: Error Indirect modification of A::$n is not allowed
+n->p->q=: Error Indirect modification of A::$n is not allowed
+unset n[x]: Error Indirect modification of A::$n is not allowed
+unset n->p: Error Indirect modification of A::$n is not allowed
+unset n->p->q: Error Indirect modification of A::$n is not allowed
+unset n[x][y]: Error Indirect modification of A::$n is not allowed
+unset o->p: Error Indirect modification of A::$o is not allowed
+unset arr[x]: Error Indirect modification of A::$arr is not allowed
+unset arr[x][y]: Error Indirect modification of A::$arr is not allowed
+array(0) {
+}
+unset b[z] ok
+unset n: Error Cannot unset hooked property A::$n
+o->n=: Error Indirect modification of A::$o is not allowed
+o->n[]=: Error Indirect modification of A::$o is not allowed
+n->p+=: Error Indirect modification of A::$n is not allowed
+n->p++: Error Indirect modification of A::$n is not allowed
+&n->p: Error Indirect modification of A::$n is not allowed
+&n[p]: Error Indirect modification of A::$n is not allowed
+array(5) {
+  ["n"]=>
+  NULL
+  ["arr"]=>
+  array(1) {
+    ["x"]=>
+    int(1)
+  }
+  ["b"]=>
+  &array(1) {
+    ["z"]=>
+    int(1)
+  }
+  ["w"]=>
+  int(5)
+  ["o"]=>
+  NULL
+}
+array(2) {
+  ["z"]=>
+  int(1)
+  [0]=>
+  int(2)
+}
+vars ok
+foreach: Error Cannot create reference to property A::$n

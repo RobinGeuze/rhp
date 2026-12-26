@@ -45,6 +45,14 @@ fn fn_link(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `linkinfo($path)`: `st_dev` of the link itself, or -1 with a warning.
 fn fn_linkinfo(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let path = path_param(args, 0, "linkinfo", "path")?;
+    if path.is_empty() {
+        return Err(crate::zend::zpp::value_error(
+            "linkinfo",
+            1,
+            "path",
+            "must not be empty",
+        ));
+    }
     if crate::main::fopen_wrappers::active() {
         let dir = crate::ext::standard::string::php_dirname(&path);
         if !crate::main::fopen_wrappers::check(host, "linkinfo", &dir, true)? {

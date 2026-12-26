@@ -1,0 +1,16 @@
+from the handler
+  #0 internal {closure}
+  #1 called posix_kill
+  #2 called {closure}
+from the handler
+  #0 internal {closure}
+  #1 called array_map
+  #2 called {closure}
+from the handler
+  #0 internal {closure}
+  #1 called posix_kill
+  #2 called {closure}
+from the handler
+  #0 internal {closure}
+  #1 called posix_kill
+  #2 called {closure}

@@ -1,0 +1,32 @@
+
+Deprecated: Method ReflectionMethod::setAccessible() is deprecated since 8.5, as it has no effect since PHP 8.1 in internal_deprecated_methods.php on line 5
+
+Deprecated: Method ReflectionProperty::setAccessible() is deprecated since 8.5, as it has no effect since PHP 8.1 in internal_deprecated_methods.php on line 5
+
+Deprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in internal_deprecated_methods.php on line 6
+
+Deprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in internal_deprecated_methods.php on line 6
+
+Deprecated: Method ReflectionParameter::isCallable() is deprecated since 8.0, use ReflectionParameter::getType() instead in internal_deprecated_methods.php on line 6
+bool(false)
+bool(true)
+bool(true)
+
+Deprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in internal_deprecated_methods.php on line 6
+object(ReflectionClass)#7 (1) {
+  ["name"]=>
+  string(1) "Q"
+}
+
+Deprecated: Method ReflectionFunction::isDisabled() is deprecated since 8.0, as ReflectionFunction can no longer be constructed for disabled functions in internal_deprecated_methods.php on line 7
+bool(false)
+
+Deprecated: Method SplFixedArray::__wakeup() is deprecated since 8.4, this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize() in internal_deprecated_methods.php on line 8
+
+Deprecated: Method DateTime::__wakeup() is deprecated since 8.5, this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize() in internal_deprecated_methods.php on line 9
+
+Fatal error: Uncaught Error: Invalid serialization data for DateTime object in internal_deprecated_methods.php:9
+Stack trace:
+#0 internal_deprecated_methods.php(9): DateTime->__wakeup()
+#1 {main}
+  thrown in internal_deprecated_methods.php on line 9

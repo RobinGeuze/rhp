@@ -1,0 +1,18 @@
+bool(true)
+bool(true)
+bool(true)
+hash_final(): Argument #1 ($context) must be a valid, non-finalized HashContext
+hash_copy(): Argument #1 ($context) must be a valid, non-finalized HashContext
+object(HashContext)#3 (1) {
+  ["algo"]=>
+  string(6) "sha256"
+}
+bool(true)
+bool(true)
+bool(true)
+hash_final(): Argument #1 ($context) must be a valid, non-finalized HashContext
+hash_copy(): Argument #1 ($context) must be a valid, non-finalized HashContext
+object(HashContext)#1 (1) {
+  ["algo"]=>
+  string(6) "sha256"
+}

@@ -55,9 +55,9 @@ line three
 line four
 read(8192)
 close
-[2] fopen(mem://missing): Failed to open stream: "MemWrapper::stream_open" call failed
+[2] fopen(): Failed to open stream: "MemWrapper::stream_open" call failed
 bool(false)
-[2] fopen(mem://missing): Failed to open stream: "MemWrapper::stream_open" call failed
+[2] fopen(): Failed to open stream: "MemWrapper::stream_open" call failed
 read(8192)
 write(39)
 read(8192)
@@ -67,7 +67,7 @@ close
 bool(true)
 bool(true)
 [2] file_get_contents(): Unable to find the wrapper "mem" - did you forget to enable it when you configured PHP?
-[2] file_get_contents(mem://a): Failed to open stream: No such file or directory
+[2] file_get_contents(): Failed to open stream: No such file or directory
 bool(false)
 [2] stream_wrapper_restore(): mem:// never existed, nothing to restore
 bool(false)

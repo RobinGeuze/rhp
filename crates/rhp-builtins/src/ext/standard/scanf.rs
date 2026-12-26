@@ -9,7 +9,6 @@
 //! The C code walks NUL-terminated strings, so input and format end at
 //! their first NUL byte here too.
 
-use rhp_values::ops::deref;
 use rhp_values::{conv, PhpArray, Value};
 
 use crate::{Host, Thrown};
@@ -39,7 +38,7 @@ struct CStr<'a>(&'a [u8]);
 
 impl CStr<'_> {
     fn new(s: &[u8]) -> CStr<'_> {
-        CStr(&s[..s.iter().position(|&c| c == 0).unwrap_or(s.len())])
+        CStr(&s[..memchr::memchr(0, s).unwrap_or(s.len())])
     }
     fn at(&self, i: usize) -> u8 {
         self.0.get(i).copied().unwrap_or(0)
@@ -307,13 +306,10 @@ fn validate_format(f: &CStr, num_vars: usize) -> Result<usize, Thrown> {
                 }
             }
             c => {
-                // The message is a C string: a NUL ends it.
                 let mut msg = b"Bad scan conversion character \"".to_vec();
-                if c != 0 {
-                    msg.push(c);
-                    msg.push(b'"');
-                }
-                return Err(value_error(String::from_utf8_lossy(&msg).into_owned()));
+                msg.push(c);
+                msg.push(b'"');
+                return Err(value_error(rhp_values::text::lossless(&msg).into_owned()));
             }
         }
         if flags & SCAN_SUPPRESS == 0 {
@@ -769,8 +765,8 @@ pub(crate) fn php_sscanf_internal(
 }
 
 fn fn_sscanf(_host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let input = conv::to_string_bytes(&deref(&args[0]));
-    let format = conv::to_string_bytes(&deref(&args[1]));
+    let input = conv::to_str(&args[0]);
+    let format = conv::to_str(&args[1]);
     php_sscanf_internal(&input, &format, &args[2.min(args.len())..])
 }
 

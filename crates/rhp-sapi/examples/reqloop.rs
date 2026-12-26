@@ -84,6 +84,7 @@ fn one(script: &str, uri: &str, ini: &[(String, String)]) -> (i64, Vec<u8>) {
             php_binary: None,
             cwd: Some(root.into_bytes()),
             ini_files: None,
+            hide_script: false,
         },
     );
     let code = *body.1.borrow();

@@ -33,6 +33,7 @@ mod constexpr;
 mod control;
 mod cvs;
 mod decl;
+mod doc_comments;
 mod expr;
 mod file;
 mod fold;
@@ -40,6 +41,7 @@ mod functions;
 mod hints;
 mod hooks;
 mod hrh;
+mod known;
 mod names;
 mod oop;
 pub mod parse;
@@ -136,7 +138,23 @@ pub fn compile(
     file: &str,
     mode: Mode,
 ) -> Result<Program, Thrown> {
-    compile_program(builtins, program, source, file, mode == Mode::Main)
+    compile_converted(builtins, program, source, file, mode, &|n| n)
+}
+
+/// [`compile`] for a source converted from another encoding
+/// (zend.multibyte): `original` gives the offset in the file of an offset
+/// in `source` (zend_get_scanned_file_offset), for
+/// `__COMPILER_HALT_OFFSET__`.
+pub fn compile_converted(
+    builtins: &Builtins,
+    program: &AstProgram,
+    source: &[u8],
+    file: &str,
+    mode: Mode,
+    original: &dyn Fn(usize) -> usize,
+) -> Result<Program, Thrown> {
+    let with_prelude = mode == Mode::Main;
+    compile_program(builtins, program, source, file, with_prelude, original)
 }
 
 fn compile_program(
@@ -145,6 +163,7 @@ fn compile_program(
     source: &[u8],
     file: &str,
     with_prelude: bool,
+    original: &dyn Fn(usize) -> usize,
 ) -> Result<Program, Thrown> {
     // Flatten namespace/use into (context, statement) pairs in source order; every
     // pass below iterates this so name resolution is consistent across passes.
@@ -154,7 +173,8 @@ fn compile_program(
         Rc::new(NsContext::default()),
         &mut flat,
     );
-    let cx = FileCtx::new(builtins, file, source, program, &flat);
+    let mut cx = FileCtx::new(builtins, file, source, program, &flat);
+    cx.halt_offset = cx.halt_offset.map(|n| original(n as usize) as i64);
     decl::assign_rtd_keys(&cx, &flat);
     symbols::check_file(&cx, program);
     let r = compile_file(&cx, &flat, with_prelude);
@@ -173,7 +193,7 @@ fn compile_program(
             let d = p.compile_diags.clone();
             (Ok(p), d)
         }
-        Err(e) => (Err(e), cx.take_diags(Vec::new())),
+        Err(e) => (Err(e), cx.take_diags()),
     };
     let r = match cx.take_fatal() {
         Some((line, message)) if unwound.is_none_or(|l| line <= l) => {
@@ -189,8 +209,9 @@ fn compile_program(
     {
         // The diagnostics raised before the error, for the SAPI to show.
         let line = compile_error_line();
-        diags.retain(|d| d.2 <= line);
-        diags.sort_by_key(|d| d.2);
+        if !cx.at_end.get() {
+            diags.retain(|d| d.2 <= line);
+        }
         COMPILE_ERROR_DIAGS.with(|d| *d.borrow_mut() = diags);
     }
     r
@@ -213,26 +234,42 @@ fn compile_file(
     };
     let num_prelude_classes = classes.len();
     let num_prelude_functions = functions.len();
-    for (ns, stmt) in flat {
+    // A declaration that does not compile, by its index: php has compiled the
+    // statements before it by then, and reports what they raise.
+    let mut failed = None;
+    for (i, (ns, stmt)) in flat.iter().enumerate() {
         use mago_span::HasSpan;
         check_hard_limit(cx, stmt.span().start.offset)?;
         cx.set_ns(ns);
-        let at = |e| cx.locate(e, stmt.span().start.offset);
-        match stmt {
+        // (Top-level `const NAME = <expr>;` is a runtime statement: php
+        // declares it when execution reaches it, compiled in {main}.)
+        let r = match stmt {
             Statement::Function(func) => {
-                functions.push(Rc::new(compile_function(cx, func).map_err(at)?));
+                compile_function(cx, func).map(|f| functions.push(Rc::new(f)))
             }
-            Statement::Class(class) => classes.push(Rc::new(compile_class(cx, class).map_err(at)?)),
+            Statement::Class(class) => compile_class(cx, class).map(|c| classes.push(Rc::new(c))),
             Statement::Interface(iface) => {
-                classes.push(Rc::new(compile_interface(cx, iface).map_err(at)?))
+                compile_interface(cx, iface).map(|c| classes.push(Rc::new(c)))
             }
-            Statement::Trait(tr) => classes.push(Rc::new(compile_trait(cx, tr).map_err(at)?)),
-            Statement::Enum(en) => classes.push(Rc::new(compile_enum(cx, en).map_err(at)?)),
-            // Top-level `const NAME = <expr>;` is a runtime statement (php
-            // declares it when execution reaches it), compiled in {main}.
-            _ => {}
+            Statement::Trait(tr) => compile_trait(cx, tr).map(|c| classes.push(Rc::new(c))),
+            Statement::Enum(en) => compile_enum(cx, en).map(|c| classes.push(Rc::new(c))),
+            _ => Ok(()),
+        };
+        match r.map_err(|e| cx.locate(e, stmt.span().start.offset)) {
+            Ok(()) => {}
+            Err(
+                e @ Thrown::Error {
+                    class: "CompileError",
+                    ..
+                },
+            ) => {
+                failed = Some((i, e, compile_error_line()));
+                break;
+            }
+            Err(e) => return Err(e),
         }
     }
+    let compiled = failed.as_ref().map_or(flat.len(), |f| f.0);
 
     // Compile the script body ({main}); its CVs are the globals.
     let mut c = ProtoBuilder::new(cx, PhpStr::from("{main}"));
@@ -246,7 +283,7 @@ fn compile_file(
     c.freeze_cvs();
 
     let mut top_class_idx = 0u32;
-    for (ns, stmt) in flat {
+    for (ns, stmt) in &flat[..compiled] {
         check_hard_limit(cx, mago_span::HasSpan::span(*stmt).start.offset)?;
         cx.set_ns(ns);
         // A bare top-level function is already hoisted into `functions`; skip it
@@ -275,19 +312,25 @@ fn compile_file(
         }
         c.compile_stmt(stmt)?;
     }
+    if let Some((_, e, line)) = failed {
+        set_compile_error_line(line);
+        return Err(e);
+    }
+    c.emit(Instr::RetNull);
+    // (Where a finished {main} stands: `Frame::finished`.)
     c.emit(Instr::RetNull);
 
     let closures = cx.closures.take();
     classes.extend(cx.anon_classes.take().into_iter().map(Rc::new));
     let cond_classes = cx.cond_classes.take().into_iter().map(Rc::new).collect();
-    let compile_diags = cx.take_diags(
-        hrh::scan(flat, &|o| cx.line_of(o))
-            .into_iter()
-            .map(|line| (rhp_values::E_DEPRECATED, hrh::MESSAGE.to_string(), line))
-            .collect(),
-    );
+    for line in hrh::scan(flat, &|o| cx.line_of(o)) {
+        cx.diag_at_line(rhp_values::E_DEPRECATED, line, hrh::MESSAGE.to_string());
+    }
+    // (pass_two of the main script runs after everything was compiled.)
+    let main = c.finish().inspect_err(|_| cx.at_end.set(true))?;
+    let compile_diags = cx.take_diags();
     let mut prog = Program {
-        main: Rc::new(c.finish()?),
+        main: Rc::new(main),
         functions,
         classes,
         closures,
@@ -299,4 +342,14 @@ fn compile_file(
     };
     shrink_program(&mut prog);
     Ok(prog)
+}
+
+/// [`rhp_values::stack::deep`] for a tree walk, checked once per
+/// expression: only expressions nest without a bound.
+#[inline]
+fn deep_node<R>(node: mago_syntax::cst::node::Node, f: impl FnOnce() -> R) -> R {
+    if matches!(node, mago_syntax::cst::node::Node::Expression(_)) {
+        return rhp_values::stack::deep(f);
+    }
+    f()
 }

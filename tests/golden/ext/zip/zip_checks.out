@@ -1,0 +1,271 @@
+== closed
+comp name empty: ValueError: ZipArchive::setCompressionName(): Argument #1 ($name) must not be empty
+comp name method: ValueError: ZipArchive::setCompressionName(): Argument #2 ($method) must be between -1 and 2147483647
+comp name method big: ValueError: ZipArchive::setCompressionName(): Argument #2 ($method) must be between -1 and 2147483647
+comp name flags: ValueError: ZipArchive::setCompressionName(): Argument #3 ($compflags) must be between 0 and 65535
+comp name flags neg: ValueError: ZipArchive::setCompressionName(): Argument #3 ($compflags) must be between 0 and 65535
+comp name: ValueError: Invalid or uninitialized Zip object
+comp name default: ValueError: Invalid or uninitialized Zip object
+comp index neg: bool(false)
+comp index method: ValueError: ZipArchive::setCompressionIndex(): Argument #2 ($method) must be between -1 and 2147483647
+comp index flags: ValueError: ZipArchive::setCompressionIndex(): Argument #3 ($compflags) must be between 0 and 65535
+comp index: ValueError: Invalid or uninitialized Zip object
+mtime empty: ValueError: ZipArchive::setMtimeName(): Argument #1 ($name) must not be empty
+mtime: ValueError: Invalid or uninitialized Zip object
+mtime index: ValueError: Invalid or uninitialized Zip object
+delete empty: bool(false)
+delete index: ValueError: Invalid or uninitialized Zip object
+rename index: bool(false)
+rename index empty: ValueError: ZipArchive::renameIndex(): Argument #2 ($new_name) must not be empty
+rename empty: ValueError: Invalid or uninitialized Zip object
+rename from empty: ValueError: Invalid or uninitialized Zip object
+unchange index: bool(false)
+unchange name: bool(false)
+comment name: ValueError: ZipArchive::setCommentName(): Argument #1 ($name) must not be empty
+comment get: ValueError: Invalid or uninitialized Zip object
+attr: ValueError: Invalid or uninitialized Zip object
+enc: ValueError: Invalid or uninitialized Zip object
+stat: ValueError: Invalid or uninitialized Zip object
+locate: ValueError: Invalid or uninitialized Zip object
+extract empty: bool(false)
+extract: ValueError: Invalid or uninitialized Zip object
+bool(true)
+extract types: ValueError: Invalid or uninitialized Zip object
+extract types ref: ValueError: Invalid or uninitialized Zip object
+extract types 2: ValueError: Invalid or uninitialized Zip object
+closeString: ValueError: Invalid or uninitialized Zip object
+closeString again: ValueError: Invalid or uninitialized Zip object
+== open
+openString: bool(true)
+comp name empty: ValueError: ZipArchive::setCompressionName(): Argument #1 ($name) must not be empty
+comp name method: ValueError: ZipArchive::setCompressionName(): Argument #2 ($method) must be between -1 and 2147483647
+comp name method big: ValueError: ZipArchive::setCompressionName(): Argument #2 ($method) must be between -1 and 2147483647
+comp name flags: ValueError: ZipArchive::setCompressionName(): Argument #3 ($compflags) must be between 0 and 65535
+comp name flags neg: ValueError: ZipArchive::setCompressionName(): Argument #3 ($compflags) must be between 0 and 65535
+comp name: bool(true)
+comp name default: bool(true)
+comp index neg: bool(false)
+comp index method: ValueError: ZipArchive::setCompressionIndex(): Argument #2 ($method) must be between -1 and 2147483647
+comp index flags: ValueError: ZipArchive::setCompressionIndex(): Argument #3 ($compflags) must be between 0 and 65535
+comp index: bool(true)
+mtime empty: ValueError: ZipArchive::setMtimeName(): Argument #1 ($name) must not be empty
+mtime: bool(true)
+mtime index: bool(false)
+delete empty: bool(false)
+delete index: bool(false)
+rename index: bool(false)
+rename index empty: ValueError: ZipArchive::renameIndex(): Argument #2 ($new_name) must not be empty
+rename empty: ValueError: ZipArchive::renameName(): Argument #2 ($new_name) must not be empty
+rename from empty: ValueError: ZipArchive::renameName(): Argument #1 ($name) must not be empty
+unchange index: bool(false)
+unchange name: bool(false)
+comment name: ValueError: ZipArchive::setCommentName(): Argument #1 ($name) must not be empty
+comment get: ValueError: ZipArchive::getCommentName(): Argument #1 ($name) must not be empty
+attr: ValueError: ZipArchive::setExternalAttributesName(): Argument #1 ($name) must not be empty
+enc: ValueError: ZipArchive::setEncryptionName(): Argument #1 ($name) must not be empty
+stat: ValueError: ZipArchive::statName(): Argument #1 ($name) must not be empty
+locate: bool(false)
+extract empty: bool(false)
+extract: bool(false)
+bool(true)
+extract types: TypeError: ZipArchive::extractTo(): Argument #2 ($files) must only have elements of type string, float given
+extract types ref: TypeError: ZipArchive::extractTo(): Argument #2 ($files) must only have elements of type string, ZipArchive given
+extract types 2: bool(false)
+closeString: bool(true)
+closeString again: ValueError: Invalid or uninitialized Zip object
+comp method supported: ValueError: ZipArchive::isCompressionMethodSupported(): Argument #1 ($method) must be between -1 and 2147483647
+comp method supported: ValueError: ZipArchive::isCompressionMethodSupported(): Argument #1 ($method) must be between -1 and 2147483647
+comp method supported: bool(true)
+enc method supported: ValueError: ZipArchive::isEncryptionMethodSupported(): Argument #1 ($method) must be between 0 and 65535
+enc method supported: ValueError: ZipArchive::isEncryptionMethodSupported(): Argument #1 ($method) must be between 0 and 65535
+glob {"remove_all_path":1}: TypeError: Option "remove_all_path" must be of type bool, int given
+pattern {"remove_all_path":1}: TypeError: Option "remove_all_path" must be of type bool, int given
+glob {"remove_all_path":null}: TypeError: Option "remove_all_path" must be of type bool, null given
+pattern {"remove_all_path":null}: TypeError: Option "remove_all_path" must be of type bool, null given
+glob {"remove_all_path":true}: array(1) {
+  [0]=>
+  string(8) "in/a.txt"
+}
+pattern {"remove_all_path":true}: array(1) {
+  [0]=>
+  string(8) "in/b.txt"
+}
+glob {"comp_method":[]}: TypeError: Option "comp_method" must be of type int, array given
+pattern {"comp_method":[]}: TypeError: Option "comp_method" must be of type int, array given
+glob {"comp_method":"x"}: TypeError: Option "comp_method" must be of type int, string given
+pattern {"comp_method":"x"}: TypeError: Option "comp_method" must be of type int, string given
+glob {"comp_method":"8"}: array(1) {
+  [0]=>
+  string(8) "in/a.txt"
+}
+pattern {"comp_method":"8"}: array(1) {
+  [0]=>
+  string(8) "in/b.txt"
+}
+[8192] Implicit conversion from float 8.5 to int loses precision
+glob {"comp_method":8.5}: array(1) {
+  [0]=>
+  string(8) "in/a.txt"
+}
+[8192] Implicit conversion from float 8.5 to int loses precision
+pattern {"comp_method":8.5}: array(1) {
+  [0]=>
+  string(8) "in/b.txt"
+}
+glob {"comp_method":null}: array(1) {
+  [0]=>
+  string(8) "in/a.txt"
+}
+pattern {"comp_method":null}: array(1) {
+  [0]=>
+  string(8) "in/b.txt"
+}
+[2] A non-numeric value encountered
+glob {"comp_method":"8x"}: array(1) {
+  [0]=>
+  string(8) "in/a.txt"
+}
+[2] A non-numeric value encountered
+pattern {"comp_method":"8x"}: array(1) {
+  [0]=>
+  string(8) "in/b.txt"
+}
+[2] ZipArchive::addGlob(): Option "comp_method" must be between 0 and 2147483647
+glob {"comp_method":-5}: array(1) {
+  [0]=>
+  string(8) "in/a.txt"
+}
+[2] ZipArchive::addPattern(): Option "comp_method" must be between 0 and 2147483647
+pattern {"comp_method":-5}: array(1) {
+  [0]=>
+  string(8) "in/b.txt"
+}
+[2] ZipArchive::addGlob(): Option "comp_method" must be between 0 and 2147483647
+glob {"comp_method":4294967304}: array(1) {
+  [0]=>
+  string(8) "in/a.txt"
+}
+[2] ZipArchive::addPattern(): Option "comp_method" must be between 0 and 2147483647
+pattern {"comp_method":4294967304}: array(1) {
+  [0]=>
+  string(8) "in/b.txt"
+}
+glob {"comp_method":{}}: TypeError: Option "comp_method" must be of type int, stdClass given
+pattern {"comp_method":{}}: TypeError: Option "comp_method" must be of type int, stdClass given
+[2] ZipArchive::addGlob(): Option "comp_flags" must be between 0 and 65535
+glob {"comp_method":8,"comp_flags":-1}: array(1) {
+  [0]=>
+  string(8) "in/a.txt"
+}
+[2] ZipArchive::addPattern(): Option "comp_flags" must be between 0 and 65535
+pattern {"comp_method":8,"comp_flags":-1}: array(1) {
+  [0]=>
+  string(8) "in/b.txt"
+}
+[2] ZipArchive::addGlob(): Option "comp_flags" must be between 0 and 65535
+glob {"comp_method":8,"comp_flags":65536}: array(1) {
+  [0]=>
+  string(8) "in/a.txt"
+}
+[2] ZipArchive::addPattern(): Option "comp_flags" must be between 0 and 65535
+pattern {"comp_method":8,"comp_flags":65536}: array(1) {
+  [0]=>
+  string(8) "in/b.txt"
+}
+glob {"comp_method":8,"comp_flags":[]}: TypeError: Option "comp_flags" must be of type int, array given
+pattern {"comp_method":8,"comp_flags":[]}: TypeError: Option "comp_flags" must be of type int, array given
+glob {"comp_flags":[]}: array(1) {
+  [0]=>
+  string(8) "in/a.txt"
+}
+pattern {"comp_flags":[]}: array(1) {
+  [0]=>
+  string(8) "in/b.txt"
+}
+glob {"enc_method":"x"}: TypeError: Option "enc_method" must be of type int, string given
+pattern {"enc_method":"x"}: TypeError: Option "enc_method" must be of type int, string given
+glob {"enc_method":"0"}: array(1) {
+  [0]=>
+  string(8) "in/a.txt"
+}
+pattern {"enc_method":"0"}: array(1) {
+  [0]=>
+  string(8) "in/b.txt"
+}
+glob {"enc_method":0,"enc_password":1}: TypeError: Option "enc_password" must be of type string, int given
+pattern {"enc_method":0,"enc_password":1}: TypeError: Option "enc_password" must be of type string, int given
+glob {"flags":"x"}: TypeError: Option "flags" must be of type int, string given
+pattern {"flags":"x"}: TypeError: Option "flags" must be of type int, string given
+glob {"flags":"8192"}: array(1) {
+  [0]=>
+  string(8) "in/a.txt"
+}
+pattern {"flags":"8192"}: array(1) {
+  [0]=>
+  string(8) "in/b.txt"
+}
+glob {"flags":[]}: TypeError: Option "flags" must be of type int, array given
+pattern {"flags":[]}: TypeError: Option "flags" must be of type int, array given
+[8192] Implicit conversion from float 1.5 to int loses precision
+glob {"flags":1.5}: bool(false)
+[8192] Implicit conversion from float 1.5 to int loses precision
+pattern {"flags":1.5}: bool(false)
+glob {"flags":0}: bool(false)
+pattern {"flags":0}: bool(false)
+glob {"remove_path":""}: ValueError: Option "remove_path" must not be empty
+pattern {"remove_path":""}: ValueError: Option "remove_path" must not be empty
+glob {"add_path":1}: TypeError: Option "add_path" must be of type string, int given
+pattern {"add_path":1}: TypeError: Option "add_path" must be of type string, int given
+glob {"add_path":"p\/","remove_path":"in"}: array(1) {
+  [0]=>
+  string(8) "in/a.txt"
+}
+pattern {"add_path":"p\/","remove_path":"in"}: array(1) {
+  [0]=>
+  string(8) "in/b.txt"
+}
+glob {"add_path":"q\u0000r\/","remove_path":"in\/"}: array(1) {
+  [0]=>
+  string(8) "in/a.txt"
+}
+pattern {"add_path":"q\u0000r\/","remove_path":"in\/"}: array(1) {
+  [0]=>
+  string(8) "in/b.txt"
+}
+a.txt 4 0 0
+b.txt 2 0 0
+in/a.txt 4 8 0
+in/b.txt 2 8 0
+p/a.txt 4 0 0
+p/b.txt 2 0 0
+q 2 0 0
+[2] ZipArchive::addPattern(): No ending delimiter '/' found
+[2] ZipArchive::addPattern(): Invalid expression
+pattern bad: bool(false)
+[2] ZipArchive::addPattern(): Failed to open directory: No such file or directory
+pattern dir: bool(false)
+[2] ZipArchive::addPattern(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] ZipArchive::addPattern(): Failed to open directory: No such file or directory
+pattern scheme: bool(false)
+[2] ZipArchive::addPattern(): No ending delimiter '/' found
+[2] ZipArchive::addPattern(): Invalid expression
+pattern empty dir: bool(false)
+[2] ZipArchive::addPattern(): Cannot read <glob://in/*/a.txt>
+pattern glob: array(0) {
+}
+serialize: Exception: Serialization of 'ZipArchive' is not allowed, override __serialize() and __unserialize() to implement it
+unserialize: Exception: Unserialization of 'ZipArchive' is not allowed, override __serialize() and __unserialize() to implement it
+serialize sub: Exception: Serialization of 'S' is not allowed, override __serialize() and __unserialize() to implement it
+unserialize sub: Exception: Unserialization of 'S' is not allowed, override __serialize() and __unserialize() to implement it
+serialize T: string(24) "O:1:"T":1:{s:1:"a";i:1;}"
+unserialize T: int(2)
+write prop: Error: Cannot write read-only property S::$numFiles
+var_export: string(157) "\S::__set_state(array(
+   'lastId' => -1,
+   'status' => 0,
+   'statusSys' => 0,
+   'numFiles' => 0,
+   'filename' => '',
+   'comment' => '',
+   'a' => 1,
+))"

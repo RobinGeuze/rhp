@@ -1,0 +1,11 @@
+TypeError: ReflectionClass::resetAsLazyGhost(): Argument #1 ($object) must be of type stdClass, int given
+TypeError: ReflectionClass::resetAsLazyGhost(): Argument #1 ($object) must be of type ArrayObject, stdClass given
+TypeError: ReflectionClass::resetAsLazyGhost(): Argument #2 ($initializer) must be a valid callback, function "nofunc" not found or invalid function name
+TypeError: ReflectionClass::resetAsLazyGhost(): Argument #2 ($initializer) must be a valid callback, no array or string given
+Parameter #1 [ <required> callable $initializer ]
+TypeError: ReflectionClass::resetAsLazyProxy(): Argument #1 ($object) must be of type stdClass, int given
+TypeError: ReflectionClass::resetAsLazyProxy(): Argument #1 ($object) must be of type ArrayObject, stdClass given
+TypeError: ReflectionClass::resetAsLazyProxy(): Argument #2 ($factory) must be a valid callback, function "nofunc" not found or invalid function name
+TypeError: ReflectionClass::resetAsLazyProxy(): Argument #2 ($factory) must be a valid callback, no array or string given
+Parameter #1 [ <required> callable $factory ]
+int(5)

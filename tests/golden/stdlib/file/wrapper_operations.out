@@ -1,0 +1,1389 @@
+== phar://n.phar/x
+ fopen: 
+  OpenFailed phar Failed to open stream: phar error: invalid url or non-existent phar "phar://n.phar/x"
+ unlink: 
+  InvalidUrl phar phar error: invalid url or non-existent phar "phar://n.phar/x"
+  UnlinkFailed phar phar error: unlink failed
+ mkdir: 
+  Readonly phar phar error: cannot create directory "phar://n.phar/x", write operations disabled
+ mkdirR: 
+  Readonly phar phar error: cannot create directory "phar://n.phar/x/1/2", write operations disabled
+ rmdir: 
+  Readonly phar phar error: cannot rmdir directory "phar://n.phar/x", write operations disabled
+ rename: 
+  InvalidUrl phar phar error: cannot rename "phar://n.phar/x" to "phar://n.phar/xy": invalid or non-writable url "phar://n.phar/x"
+ rename2:   [2 rename(): Cannot rename a file across wrapper types]
+false
+ opendir: 
+  OpenFailed phar Failed to open directory: phar error: invalid url or non-existent phar "phar://n.phar/x"
+phar url "phar://n.phar/x" is unknown
+ opendir0:   [2 opendir(): Failed to open directory: phar error: invalid url or non-existent phar "phar://n.phar/x"
+phar url "phar://n.phar/x" is unknown]
+false
+ scandir: 
+  OpenFailed phar Failed to open directory: phar error: invalid url or non-existent phar "phar://n.phar/x"
+phar url "phar://n.phar/x" is unknown
+ scandir0:   [2 scandir(): Failed to open directory: phar error: invalid url or non-existent phar "phar://n.phar/x"
+phar url "phar://n.phar/x" is unknown]
+  [2 scandir(): (errno 2): No such file or directory]
+false
+ dir: 
+  OpenFailed phar Failed to open directory: phar error: invalid url or non-existent phar "phar://n.phar/x"
+phar url "phar://n.phar/x" is unknown
+ fgc: 
+  OpenFailed phar Failed to open stream: phar error: invalid url or non-existent phar "phar://n.phar/x"
+ touch:   [2 touch(): Failed to open stream: phar error: invalid url or non-existent phar "phar://n.phar/x"]
+false
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat:   [2 stat(): stat failed for phar://n.phar/x]
+false
+ lstat:   [2 lstat(): Lstat failed for phar://n.phar/x]
+false
+ file_exists: false
+ is_dir: false
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: false
+ is_executable: false
+ filesize:   [2 filesize(): stat failed for phar://n.phar/x]
+false
+ filetype:   [2 filetype(): Lstat failed for phar://n.phar/x]
+false
+ fileperms:   [2 fileperms(): stat failed for phar://n.phar/x]
+false
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy: 
+  OpenFailed phar Failed to open stream: phar error: invalid url or non-existent phar "phar://n.phar/x"
+ copyto: 
+  OpenFailed phar Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+ parse_ini:   [2 parse_ini_file(): Failed to open stream: phar error: invalid url or non-existent phar "phar://n.phar/x"]
+false
+ md5:   [2 md5_file(): Failed to open stream: phar error: invalid url or non-existent phar "phar://n.phar/x"]
+false
+ di: UnexpectedValueExceptionDirectoryIterator::__construct(): Failed to open directory: phar error: invalid url or non-existent phar "phar://n.phar/x"
+phar url "phar://n.phar/x" is unknown
+ spl: RuntimeExceptionSplFileObject::__construct(): Failed to open stream: phar error: invalid url or non-existent phar "phar://n.phar/x"
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== phar://n.phar
+ fopen: 
+  OpenFailed phar Failed to open stream: phar error: invalid url or non-existent phar "phar://n.phar"
+ unlink: 
+  InvalidUrl phar phar error: invalid url or non-existent phar "phar://n.phar"
+  UnlinkFailed phar phar error: unlink failed
+ mkdir: 
+  Readonly phar phar error: cannot create directory "phar://n.phar", write operations disabled
+ mkdirR: 
+  Readonly phar phar error: cannot create directory "phar://n.phar/1/2", write operations disabled
+ rmdir: 
+  Readonly phar phar error: cannot rmdir directory "phar://n.phar", write operations disabled
+ rename: 
+  InvalidUrl phar phar error: cannot rename "phar://n.phar" to "phar://n.phary": invalid or non-writable url "phar://n.phar"
+ rename2:   [2 rename(): Cannot rename a file across wrapper types]
+false
+ opendir: 
+  OpenFailed phar Failed to open directory: phar error: invalid url or non-existent phar "phar://n.phar"
+phar url "phar://n.phar" is unknown
+ opendir0:   [2 opendir(): Failed to open directory: phar error: invalid url or non-existent phar "phar://n.phar"
+phar url "phar://n.phar" is unknown]
+false
+ scandir: 
+  OpenFailed phar Failed to open directory: phar error: invalid url or non-existent phar "phar://n.phar"
+phar url "phar://n.phar" is unknown
+ scandir0:   [2 scandir(): Failed to open directory: phar error: invalid url or non-existent phar "phar://n.phar"
+phar url "phar://n.phar" is unknown]
+  [2 scandir(): (errno 2): No such file or directory]
+false
+ dir: 
+  OpenFailed phar Failed to open directory: phar error: invalid url or non-existent phar "phar://n.phar"
+phar url "phar://n.phar" is unknown
+ fgc: 
+  OpenFailed phar Failed to open stream: phar error: invalid url or non-existent phar "phar://n.phar"
+ touch:   [2 touch(): Failed to open stream: phar error: invalid url or non-existent phar "phar://n.phar"]
+false
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat:   [2 stat(): stat failed for phar://n.phar]
+false
+ lstat:   [2 lstat(): Lstat failed for phar://n.phar]
+false
+ file_exists: false
+ is_dir: false
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: false
+ is_executable: false
+ filesize:   [2 filesize(): stat failed for phar://n.phar]
+false
+ filetype:   [2 filetype(): Lstat failed for phar://n.phar]
+false
+ fileperms:   [2 fileperms(): stat failed for phar://n.phar]
+false
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy: 
+  OpenFailed phar Failed to open stream: phar error: invalid url or non-existent phar "phar://n.phar"
+ copyto: 
+  OpenFailed phar Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+ parse_ini:   [2 parse_ini_file(): Failed to open stream: phar error: invalid url or non-existent phar "phar://n.phar"]
+false
+ md5:   [2 md5_file(): Failed to open stream: phar error: invalid url or non-existent phar "phar://n.phar"]
+false
+ di: UnexpectedValueExceptionDirectoryIterator::__construct(): Failed to open directory: phar error: invalid url or non-existent phar "phar://n.phar"
+phar url "phar://n.phar" is unknown
+ spl: RuntimeExceptionSplFileObject::__construct(): Failed to open stream: phar error: invalid url or non-existent phar "phar://n.phar"
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== phar://
+ fopen: 
+  OpenFailed phar Failed to open stream: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+ unlink: 
+  InvalidPath phar phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+  UnlinkFailed phar phar error: unlink failed
+ mkdir: 
+  NotFound phar phar error: cannot create directory "phar://", no phar archive specified
+ mkdirR: 
+  NotFound phar phar error: cannot create directory "phar:///1/2", no phar archive specified
+ rmdir: 
+  NotFound phar phar error: cannot remove directory "phar://", no phar archive specified, or phar archive does not exist
+ rename: 
+  InvalidUrl phar phar error: cannot rename "phar://" to "phar://y": invalid or non-writable url "phar://"
+ rename2:   [2 rename(): Cannot rename a file across wrapper types]
+false
+ opendir: 
+  OpenFailed phar Failed to open directory: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+phar url "phar://" is unknown
+ opendir0:   [2 opendir(): Failed to open directory: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+phar url "phar://" is unknown]
+false
+ scandir: 
+  OpenFailed phar Failed to open directory: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+phar url "phar://" is unknown
+ scandir0:   [2 scandir(): Failed to open directory: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+phar url "phar://" is unknown]
+  [2 scandir(): (errno 2): No such file or directory]
+false
+ dir: 
+  OpenFailed phar Failed to open directory: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+phar url "phar://" is unknown
+ fgc: 
+  OpenFailed phar Failed to open stream: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+ touch:   [2 touch(): Failed to open stream: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)]
+false
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat:   [2 stat(): stat failed for phar://]
+false
+ lstat:   [2 lstat(): Lstat failed for phar://]
+false
+ file_exists: false
+ is_dir: false
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: false
+ is_executable: false
+ filesize:   [2 filesize(): stat failed for phar://]
+false
+ filetype:   [2 filetype(): Lstat failed for phar://]
+false
+ fileperms:   [2 fileperms(): stat failed for phar://]
+false
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy: 
+  OpenFailed phar Failed to open stream: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+ copyto: 
+  OpenFailed phar Failed to open stream: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+ parse_ini:   [2 parse_ini_file(): Failed to open stream: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)]
+false
+ md5:   [2 md5_file(): Failed to open stream: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)]
+false
+ di: UnexpectedValueExceptionDirectoryIterator::__construct(): Failed to open directory: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+phar url "phar://" is unknown
+ spl: RuntimeExceptionSplFileObject::__construct(): Failed to open stream: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== phar://x
+ fopen: 
+  OpenFailed phar Failed to open stream: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+ unlink: 
+  InvalidPath phar phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+  UnlinkFailed phar phar error: unlink failed
+ mkdir: 
+  NotFound phar phar error: cannot create directory "phar://x", no phar archive specified
+ mkdirR: 
+  NotFound phar phar error: cannot create directory "phar://x/1/2", no phar archive specified
+ rmdir: 
+  NotFound phar phar error: cannot remove directory "phar://x", no phar archive specified, or phar archive does not exist
+ rename: 
+  InvalidUrl phar phar error: cannot rename "phar://x" to "phar://xy": invalid or non-writable url "phar://x"
+ rename2:   [2 rename(): Cannot rename a file across wrapper types]
+false
+ opendir: 
+  OpenFailed phar Failed to open directory: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+phar url "phar://x" is unknown
+ opendir0:   [2 opendir(): Failed to open directory: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+phar url "phar://x" is unknown]
+false
+ scandir: 
+  OpenFailed phar Failed to open directory: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+phar url "phar://x" is unknown
+ scandir0:   [2 scandir(): Failed to open directory: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+phar url "phar://x" is unknown]
+  [2 scandir(): (errno 2): No such file or directory]
+false
+ dir: 
+  OpenFailed phar Failed to open directory: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+phar url "phar://x" is unknown
+ fgc: 
+  OpenFailed phar Failed to open stream: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+ touch:   [2 touch(): Failed to open stream: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)]
+false
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat:   [2 stat(): stat failed for phar://x]
+false
+ lstat:   [2 lstat(): Lstat failed for phar://x]
+false
+ file_exists: false
+ is_dir: false
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: false
+ is_executable: false
+ filesize:   [2 filesize(): stat failed for phar://x]
+false
+ filetype:   [2 filetype(): Lstat failed for phar://x]
+false
+ fileperms:   [2 fileperms(): stat failed for phar://x]
+false
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy: 
+  OpenFailed phar Failed to open stream: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+ copyto: 
+  OpenFailed phar Failed to open stream: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+ parse_ini:   [2 parse_ini_file(): Failed to open stream: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)]
+false
+ md5:   [2 md5_file(): Failed to open stream: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)]
+false
+ di: UnexpectedValueExceptionDirectoryIterator::__construct(): Failed to open directory: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+phar url "phar://x" is unknown
+ spl: RuntimeExceptionSplFileObject::__construct(): Failed to open stream: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== phar://bad.phar/x
+ fopen: 
+  OpenFailed phar Failed to open stream: internal corruption of phar "DIR/bad.phar" (truncated entry)
+ unlink: 
+  NotFound phar internal corruption of phar "DIR/bad.phar" (truncated entry)
+  UnlinkFailed phar phar error: unlink failed
+ mkdir: 
+  Readonly phar phar error: cannot create directory "phar://bad.phar/x", write operations disabled
+ mkdirR: 
+  Readonly phar phar error: cannot create directory "phar://bad.phar/x/1/2", write operations disabled
+ rmdir: 
+  Readonly phar phar error: cannot rmdir directory "phar://bad.phar/x", write operations disabled
+ rename: 
+  InvalidUrl phar phar error: cannot rename "phar://bad.phar/x" to "phar://bad.phar/xy": invalid or non-writable url "phar://bad.phar/x"
+ rename2:   [2 rename(): Cannot rename a file across wrapper types]
+false
+ opendir: 
+  OpenFailed phar Failed to open directory: internal corruption of phar "DIR/bad.phar" (truncated entry)
+phar url "phar://bad.phar/x" is unknown
+ opendir0:   [2 opendir(): Failed to open directory: internal corruption of phar "DIR/bad.phar" (truncated entry)
+phar url "phar://bad.phar/x" is unknown]
+false
+ scandir: 
+  OpenFailed phar Failed to open directory: internal corruption of phar "DIR/bad.phar" (truncated entry)
+phar url "phar://bad.phar/x" is unknown
+ scandir0:   [2 scandir(): Failed to open directory: internal corruption of phar "DIR/bad.phar" (truncated entry)
+phar url "phar://bad.phar/x" is unknown]
+  [2 scandir(): (errno 2): No such file or directory]
+false
+ dir: 
+  OpenFailed phar Failed to open directory: internal corruption of phar "DIR/bad.phar" (truncated entry)
+phar url "phar://bad.phar/x" is unknown
+ fgc: 
+  OpenFailed phar Failed to open stream: internal corruption of phar "DIR/bad.phar" (truncated entry)
+ touch:   [2 touch(): Failed to open stream: internal corruption of phar "DIR/bad.phar" (truncated entry)]
+false
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat:   [2 stat(): stat failed for phar://bad.phar/x]
+false
+ lstat:   [2 lstat(): Lstat failed for phar://bad.phar/x]
+false
+ file_exists: false
+ is_dir: false
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: false
+ is_executable: false
+ filesize:   [2 filesize(): stat failed for phar://bad.phar/x]
+false
+ filetype:   [2 filetype(): Lstat failed for phar://bad.phar/x]
+false
+ fileperms:   [2 fileperms(): stat failed for phar://bad.phar/x]
+false
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy: 
+  OpenFailed phar Failed to open stream: internal corruption of phar "DIR/bad.phar" (truncated entry)
+ copyto: 
+  OpenFailed phar Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+ parse_ini:   [2 parse_ini_file(): Failed to open stream: internal corruption of phar "DIR/bad.phar" (truncated entry)]
+false
+ md5:   [2 md5_file(): Failed to open stream: internal corruption of phar "DIR/bad.phar" (truncated entry)]
+false
+ di: UnexpectedValueExceptionDirectoryIterator::__construct(): Failed to open directory: internal corruption of phar "DIR/bad.phar" (truncated entry)
+phar url "phar://bad.phar/x" is unknown
+ spl: RuntimeExceptionSplFileObject::__construct(): Failed to open stream: internal corruption of phar "DIR/bad.phar" (truncated entry)
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== phar://empty.phar/x
+ fopen: 
+  OpenFailed phar Failed to open stream: internal corruption of phar "DIR/empty.phar" (truncated entry)
+ unlink: 
+  NotFound phar internal corruption of phar "DIR/empty.phar" (truncated entry)
+  UnlinkFailed phar phar error: unlink failed
+ mkdir: 
+  Readonly phar phar error: cannot create directory "phar://empty.phar/x", write operations disabled
+ mkdirR: 
+  Readonly phar phar error: cannot create directory "phar://empty.phar/x/1/2", write operations disabled
+ rmdir: 
+  Readonly phar phar error: cannot rmdir directory "phar://empty.phar/x", write operations disabled
+ rename: 
+  InvalidUrl phar phar error: cannot rename "phar://empty.phar/x" to "phar://empty.phar/xy": invalid or non-writable url "phar://empty.phar/x"
+ rename2:   [2 rename(): Cannot rename a file across wrapper types]
+false
+ opendir: 
+  OpenFailed phar Failed to open directory: internal corruption of phar "DIR/empty.phar" (truncated entry)
+phar url "phar://empty.phar/x" is unknown
+ opendir0:   [2 opendir(): Failed to open directory: internal corruption of phar "DIR/empty.phar" (truncated entry)
+phar url "phar://empty.phar/x" is unknown]
+false
+ scandir: 
+  OpenFailed phar Failed to open directory: internal corruption of phar "DIR/empty.phar" (truncated entry)
+phar url "phar://empty.phar/x" is unknown
+ scandir0:   [2 scandir(): Failed to open directory: internal corruption of phar "DIR/empty.phar" (truncated entry)
+phar url "phar://empty.phar/x" is unknown]
+  [2 scandir(): (errno 2): No such file or directory]
+false
+ dir: 
+  OpenFailed phar Failed to open directory: internal corruption of phar "DIR/empty.phar" (truncated entry)
+phar url "phar://empty.phar/x" is unknown
+ fgc: 
+  OpenFailed phar Failed to open stream: internal corruption of phar "DIR/empty.phar" (truncated entry)
+ touch:   [2 touch(): Failed to open stream: internal corruption of phar "DIR/empty.phar" (truncated entry)]
+false
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat:   [2 stat(): stat failed for phar://empty.phar/x]
+false
+ lstat:   [2 lstat(): Lstat failed for phar://empty.phar/x]
+false
+ file_exists: false
+ is_dir: false
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: false
+ is_executable: false
+ filesize:   [2 filesize(): stat failed for phar://empty.phar/x]
+false
+ filetype:   [2 filetype(): Lstat failed for phar://empty.phar/x]
+false
+ fileperms:   [2 fileperms(): stat failed for phar://empty.phar/x]
+false
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy: 
+  OpenFailed phar Failed to open stream: internal corruption of phar "DIR/empty.phar" (truncated entry)
+ copyto: 
+  OpenFailed phar Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+ parse_ini:   [2 parse_ini_file(): Failed to open stream: internal corruption of phar "DIR/empty.phar" (truncated entry)]
+false
+ md5:   [2 md5_file(): Failed to open stream: internal corruption of phar "DIR/empty.phar" (truncated entry)]
+false
+ di: UnexpectedValueExceptionDirectoryIterator::__construct(): Failed to open directory: internal corruption of phar "DIR/empty.phar" (truncated entry)
+phar url "phar://empty.phar/x" is unknown
+ spl: RuntimeExceptionSplFileObject::__construct(): Failed to open stream: internal corruption of phar "DIR/empty.phar" (truncated entry)
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== phar://ok.phar
+ fopen: 
+  OpenFailed phar Failed to open stream: phar error: file "" in phar "ok.phar" must not be empty
+ unlink: 
+  Readonly phar phar error: write operations disabled by the php.ini setting phar.readonly
+ mkdir: 
+  Readonly phar phar error: cannot create directory "phar://ok.phar", write operations disabled
+ mkdirR: 
+  Readonly phar phar error: cannot create directory "phar://ok.phar/1/2", write operations disabled
+ rmdir: 
+  Readonly phar phar error: cannot rmdir directory "phar://ok.phar", write operations disabled
+ rename: 
+  InvalidUrl phar phar error: cannot rename "phar://ok.phar" to "phar://ok.phary": invalid or non-writable url "phar://ok.phar"
+ rename2:   [2 rename(): Cannot rename a file across wrapper types]
+false
+ opendir: res
+ opendir0: res
+ scandir: ["a.txt","d"]
+ scandir0: ["a.txt","d"]
+ dir: 
+ fgc: 
+  OpenFailed phar Failed to open stream: phar error: file "" in phar "ok.phar" must not be empty
+ touch:   [2 touch(): Failed to open stream: phar error: file "" in phar "ok.phar" must not be empty]
+false
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat: true
+ lstat: true
+ file_exists: true
+ is_dir: true
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: true
+ is_executable: true
+ filesize: 0
+ filetype: "dir"
+ fileperms: 16749
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy:   [2 copy(): The first argument to copy() function cannot be a directory]
+false
+ copyto:   [2 copy(): The second argument to copy() function cannot be a directory]
+false
+ md5:   [2 md5_file(): Failed to open stream: phar error: file "" in phar "ok.phar" must not be empty]
+false
+ di: {}
+ spl: LogicExceptionCannot use SplFileObject with directories
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== phar://ok.phar/
+ fopen: 
+  OpenFailed phar Failed to open stream: phar error: file "" in phar "ok.phar" must not be empty
+ unlink: 
+  Readonly phar phar error: write operations disabled by the php.ini setting phar.readonly
+ mkdir: 
+  Readonly phar phar error: cannot create directory "phar://ok.phar/", write operations disabled
+ mkdirR: 
+  Readonly phar phar error: cannot create directory "phar://ok.phar//1/2", write operations disabled
+ rmdir: 
+  Readonly phar phar error: cannot rmdir directory "phar://ok.phar/", write operations disabled
+ rename: 
+  InvalidUrl phar phar error: cannot rename "phar://ok.phar/" to "phar://ok.phar/y": invalid or non-writable url "phar://ok.phar/"
+ rename2:   [2 rename(): Cannot rename a file across wrapper types]
+false
+ opendir: res
+ opendir0: res
+ scandir: ["a.txt","d"]
+ scandir0: ["a.txt","d"]
+ dir: 
+ fgc: 
+  OpenFailed phar Failed to open stream: phar error: file "" in phar "ok.phar" must not be empty
+ touch:   [2 touch(): Failed to open stream: phar error: file "" in phar "ok.phar" must not be empty]
+false
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat: true
+ lstat: true
+ file_exists: true
+ is_dir: true
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: true
+ is_executable: true
+ filesize: 0
+ filetype: "dir"
+ fileperms: 16749
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy:   [2 copy(): The first argument to copy() function cannot be a directory]
+false
+ copyto:   [2 copy(): The second argument to copy() function cannot be a directory]
+false
+ md5:   [2 md5_file(): Failed to open stream: phar error: file "" in phar "ok.phar" must not be empty]
+false
+ di: {}
+ spl: LogicExceptionCannot use SplFileObject with directories
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== phar://ok.phar/nofile
+ fopen: 
+  OpenFailed phar Failed to open stream: phar error: "nofile" is not a file in phar "ok.phar"
+ unlink: 
+  Readonly phar phar error: write operations disabled by the php.ini setting phar.readonly
+ mkdir: 
+  Readonly phar phar error: cannot create directory "phar://ok.phar/nofile", write operations disabled
+ mkdirR: 
+  Readonly phar phar error: cannot create directory "phar://ok.phar/nofile/1/2", write operations disabled
+ rmdir: 
+  Readonly phar phar error: cannot rmdir directory "phar://ok.phar/nofile", write operations disabled
+ rename: 
+  InvalidUrl phar phar error: cannot rename "phar://ok.phar/nofile" to "phar://ok.phar/nofiley": invalid or non-writable url "phar://ok.phar/nofile"
+ rename2:   [2 rename(): Cannot rename a file across wrapper types]
+false
+ opendir: 
+  OpenFailed phar Failed to open directory: operation failed
+ opendir0:   [2 opendir(): Failed to open directory: operation failed]
+false
+ scandir: 
+  OpenFailed phar Failed to open directory: operation failed
+ scandir0:   [2 scandir(): Failed to open directory: operation failed]
+  [2 scandir(): (errno 2): No such file or directory]
+false
+ dir: 
+  OpenFailed phar Failed to open directory: operation failed
+ fgc: 
+  OpenFailed phar Failed to open stream: phar error: "nofile" is not a file in phar "ok.phar"
+ touch:   [2 touch(): Failed to open stream: phar error: "nofile" is not a file in phar "ok.phar"]
+false
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat:   [2 stat(): stat failed for phar://ok.phar/nofile]
+false
+ lstat:   [2 lstat(): Lstat failed for phar://ok.phar/nofile]
+false
+ file_exists: false
+ is_dir: false
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: false
+ is_executable: false
+ filesize:   [2 filesize(): stat failed for phar://ok.phar/nofile]
+false
+ filetype:   [2 filetype(): Lstat failed for phar://ok.phar/nofile]
+false
+ fileperms:   [2 fileperms(): stat failed for phar://ok.phar/nofile]
+false
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy: 
+  OpenFailed phar Failed to open stream: phar error: "nofile" is not a file in phar "ok.phar"
+ copyto: 
+  OpenFailed phar Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+ md5:   [2 md5_file(): Failed to open stream: phar error: "nofile" is not a file in phar "ok.phar"]
+false
+ di: UnexpectedValueExceptionDirectoryIterator::__construct(): Failed to open directory: operation failed
+ spl: RuntimeExceptionSplFileObject::__construct(): Failed to open stream: phar error: "nofile" is not a file in phar "ok.phar"
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== phar://ok.phar/a.txt
+ fopen: res
+ unlink: 
+  Readonly phar phar error: write operations disabled by the php.ini setting phar.readonly
+ mkdir: 
+  Readonly phar phar error: cannot create directory "phar://ok.phar/a.txt", write operations disabled
+ mkdirR: 
+  Readonly phar phar error: cannot create directory "phar://ok.phar/a.txt/1/2", write operations disabled
+ rmdir: 
+  Readonly phar phar error: cannot rmdir directory "phar://ok.phar/a.txt", write operations disabled
+ rename: 
+  InvalidUrl phar phar error: cannot rename "phar://ok.phar/a.txt" to "phar://ok.phar/a.txty": invalid or non-writable url "phar://ok.phar/a.txt"
+ rename2:   [2 rename(): Cannot rename a file across wrapper types]
+false
+ opendir: 
+  OpenFailed phar Failed to open directory: operation failed
+ opendir0:   [2 opendir(): Failed to open directory: operation failed]
+false
+ scandir: 
+  OpenFailed phar Failed to open directory: operation failed
+ scandir0:   [2 scandir(): Failed to open directory: operation failed]
+  [2 scandir(): (errno 2): No such file or directory]
+false
+ dir: 
+  OpenFailed phar Failed to open directory: operation failed
+ fgc: "hello"
+ touch: true
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat: true
+ lstat: true
+ file_exists: true
+ is_dir: false
+ is_file: true
+ is_link: false
+ is_writable: false
+ is_readable: true
+ is_executable: false
+ filesize: 5
+ filetype: "file"
+ fileperms: 33060
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy: true
+ copyto: 
+  OpenFailed phar Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+ md5: "5d41402abc4b2a76b9719d911017c592"
+ di: UnexpectedValueExceptionDirectoryIterator::__construct(): Failed to open directory: operation failed
+ spl: "SplFileObject"
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== phar://ok.phar/d
+ fopen: 
+  OpenFailed phar Failed to open stream: phar error: "d" is not a file in phar "ok.phar"
+ unlink: 
+  Readonly phar phar error: write operations disabled by the php.ini setting phar.readonly
+ mkdir: 
+  Readonly phar phar error: cannot create directory "phar://ok.phar/d", write operations disabled
+ mkdirR: 
+  Readonly phar phar error: cannot create directory "phar://ok.phar/d/1/2", write operations disabled
+ rmdir: 
+  Readonly phar phar error: cannot rmdir directory "phar://ok.phar/d", write operations disabled
+ rename: 
+  InvalidUrl phar phar error: cannot rename "phar://ok.phar/d" to "phar://ok.phar/dy": invalid or non-writable url "phar://ok.phar/d"
+ rename2:   [2 rename(): Cannot rename a file across wrapper types]
+false
+ opendir: res
+ opendir0: res
+ scandir: ["b.txt"]
+ scandir0: ["b.txt"]
+ dir: 
+ fgc: 
+  OpenFailed phar Failed to open stream: phar error: "d" is not a file in phar "ok.phar"
+ touch:   [2 touch(): Failed to open stream: phar error: "d" is not a file in phar "ok.phar"]
+false
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat: true
+ lstat: true
+ file_exists: true
+ is_dir: true
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: true
+ is_executable: true
+ filesize: 0
+ filetype: "dir"
+ fileperms: 16749
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy:   [2 copy(): The first argument to copy() function cannot be a directory]
+false
+ copyto:   [2 copy(): The second argument to copy() function cannot be a directory]
+false
+ md5:   [2 md5_file(): Failed to open stream: phar error: "d" is not a file in phar "ok.phar"]
+false
+ di: {}
+ spl: LogicExceptionCannot use SplFileObject with directories
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== phar://ok.phar/d/
+ fopen: 
+  OpenFailed phar Failed to open stream: phar error: "d" is not a file in phar "ok.phar"
+ unlink: 
+  Readonly phar phar error: write operations disabled by the php.ini setting phar.readonly
+ mkdir: 
+  Readonly phar phar error: cannot create directory "phar://ok.phar/d/", write operations disabled
+ mkdirR: 
+  Readonly phar phar error: cannot create directory "phar://ok.phar/d//1/2", write operations disabled
+ rmdir: 
+  Readonly phar phar error: cannot rmdir directory "phar://ok.phar/d/", write operations disabled
+ rename: 
+  InvalidUrl phar phar error: cannot rename "phar://ok.phar/d/" to "phar://ok.phar/d/y": invalid or non-writable url "phar://ok.phar/d/"
+ rename2:   [2 rename(): Cannot rename a file across wrapper types]
+false
+ opendir: res
+ opendir0: res
+ scandir: ["b.txt"]
+ scandir0: ["b.txt"]
+ dir: 
+ fgc: 
+  OpenFailed phar Failed to open stream: phar error: "d" is not a file in phar "ok.phar"
+ touch:   [2 touch(): Failed to open stream: phar error: "d" is not a file in phar "ok.phar"]
+false
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat: true
+ lstat: true
+ file_exists: true
+ is_dir: true
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: true
+ is_executable: true
+ filesize: 0
+ filetype: "dir"
+ fileperms: 16749
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy:   [2 copy(): The first argument to copy() function cannot be a directory]
+false
+ copyto:   [2 copy(): The second argument to copy() function cannot be a directory]
+false
+ md5:   [2 md5_file(): Failed to open stream: phar error: "d" is not a file in phar "ok.phar"]
+false
+ di: {}
+ spl: LogicExceptionCannot use SplFileObject with directories
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== glob://x
+ fopen: 
+  NoOpener glob Failed to open stream: wrapper does not support stream open
+ unlink:   [2 unlink(): glob does not allow unlinking]
+false
+ mkdir: false
+ mkdirR: false
+ rmdir: false
+ rename:   [2 rename(): glob wrapper does not support renaming]
+false
+ rename2:   [2 rename(): glob wrapper does not support renaming]
+false
+ opendir: res
+ opendir0: res
+ scandir: []
+ scandir0: []
+ dir: 
+ fgc: 
+  NoOpener glob Failed to open stream: wrapper does not support stream open
+ touch:   [2 touch(): Failed to open stream: wrapper does not support stream open]
+false
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat:   [2 stat(): stat failed for glob://x]
+false
+ lstat:   [2 lstat(): Lstat failed for glob://x]
+false
+ file_exists: false
+ is_dir: false
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: false
+ is_executable: false
+ filesize:   [2 filesize(): stat failed for glob://x]
+false
+ filetype:   [2 filetype(): Lstat failed for glob://x]
+false
+ fileperms:   [2 fileperms(): stat failed for glob://x]
+false
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy: 
+  NoOpener glob Failed to open stream: wrapper does not support stream open
+ copyto: 
+  NoOpener glob Failed to open stream: wrapper does not support stream open
+ parse_ini:   [2 parse_ini_file(): Failed to open stream: wrapper does not support stream open]
+false
+ md5:   [2 md5_file(): Failed to open stream: wrapper does not support stream open]
+false
+ di: {}
+ spl: RuntimeExceptionSplFileObject::__construct(): Failed to open stream: wrapper does not support stream open
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== glob://*.phar
+ fopen: 
+  NoOpener glob Failed to open stream: wrapper does not support stream open
+ unlink:   [2 unlink(): glob does not allow unlinking]
+false
+ mkdir: false
+ mkdirR: false
+ rmdir: false
+ rename:   [2 rename(): glob wrapper does not support renaming]
+false
+ rename2:   [2 rename(): glob wrapper does not support renaming]
+false
+ opendir: res
+ opendir0: res
+ scandir: ["bad.phar","empty.phar","ok.phar"]
+ scandir0: ["bad.phar","empty.phar","ok.phar"]
+ dir: 
+ fgc: 
+  NoOpener glob Failed to open stream: wrapper does not support stream open
+ touch:   [2 touch(): Failed to open stream: wrapper does not support stream open]
+false
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat:   [2 stat(): stat failed for glob://*.phar]
+false
+ lstat:   [2 lstat(): Lstat failed for glob://*.phar]
+false
+ file_exists: false
+ is_dir: false
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: false
+ is_executable: false
+ filesize:   [2 filesize(): stat failed for glob://*.phar]
+false
+ filetype:   [2 filetype(): Lstat failed for glob://*.phar]
+false
+ fileperms:   [2 fileperms(): stat failed for glob://*.phar]
+false
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy: 
+  NoOpener glob Failed to open stream: wrapper does not support stream open
+ copyto: 
+  NoOpener glob Failed to open stream: wrapper does not support stream open
+ parse_ini:   [2 parse_ini_file(): Failed to open stream: wrapper does not support stream open]
+false
+ md5:   [2 md5_file(): Failed to open stream: wrapper does not support stream open]
+false
+ di: {}
+ spl: RuntimeExceptionSplFileObject::__construct(): Failed to open stream: wrapper does not support stream open
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== compress.zlib://ok.phar
+ fopen: res
+ unlink:   [2 unlink(): ZLIB does not allow unlinking]
+false
+ mkdir: false
+ mkdirR: false
+ rmdir: false
+ rename:   [2 rename(): ZLIB wrapper does not support renaming]
+false
+ rename2:   [2 rename(): ZLIB wrapper does not support renaming]
+false
+ opendir: 
+  NoOpener ZLIB Failed to open directory: not implemented
+ opendir0:   [2 opendir(): Failed to open directory: not implemented]
+false
+ scandir: 
+  NoOpener ZLIB Failed to open directory: not implemented
+ scandir0:   [2 scandir(): Failed to open directory: not implemented]
+  [2 scandir(): (errno 2): No such file or directory]
+false
+ dir: 
+  NoOpener ZLIB Failed to open directory: not implemented
+ fgc: 
+ touch:   [2 touch(): Failed to open stream: gzopen failed]
+false
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat:   [2 stat(): stat failed for compress.zlib://ok.phar]
+false
+ lstat:   [2 lstat(): Lstat failed for compress.zlib://ok.phar]
+false
+ file_exists: false
+ is_dir: false
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: false
+ is_executable: false
+ filesize:   [2 filesize(): stat failed for compress.zlib://ok.phar]
+false
+ filetype:   [2 filetype(): Lstat failed for compress.zlib://ok.phar]
+false
+ fileperms:   [2 fileperms(): stat failed for compress.zlib://ok.phar]
+false
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy: true
+ copyto: true
+ parse_ini: []
+ md5: "d9de49676ba2316990a5acd04c8418e8"
+ di: UnexpectedValueExceptionDirectoryIterator::__construct(): Failed to open directory: not implemented
+ spl: "SplFileObject"
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== compress.zlib://nofile
+ fopen: 
+  OpenFailed ZLIB Failed to open stream: operation failed
+ unlink:   [2 unlink(): ZLIB does not allow unlinking]
+false
+ mkdir: false
+ mkdirR: false
+ rmdir: false
+ rename:   [2 rename(): ZLIB wrapper does not support renaming]
+false
+ rename2:   [2 rename(): ZLIB wrapper does not support renaming]
+false
+ opendir: 
+  NoOpener ZLIB Failed to open directory: not implemented
+ opendir0:   [2 opendir(): Failed to open directory: not implemented]
+false
+ scandir: 
+  NoOpener ZLIB Failed to open directory: not implemented
+ scandir0:   [2 scandir(): Failed to open directory: not implemented]
+  [2 scandir(): (errno 2): No such file or directory]
+false
+ dir: 
+  NoOpener ZLIB Failed to open directory: not implemented
+ fgc: 
+  OpenFailed ZLIB Failed to open stream: operation failed
+ touch:   [2 touch(): Failed to open stream: gzopen failed]
+false
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat:   [2 stat(): stat failed for compress.zlib://nofile]
+false
+ lstat:   [2 lstat(): Lstat failed for compress.zlib://nofile]
+false
+ file_exists: false
+ is_dir: false
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: false
+ is_executable: false
+ filesize:   [2 filesize(): stat failed for compress.zlib://nofile]
+false
+ filetype:   [2 filetype(): Lstat failed for compress.zlib://nofile]
+false
+ fileperms:   [2 fileperms(): stat failed for compress.zlib://nofile]
+false
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy: true
+ copyto: true
+ parse_ini: []
+ md5: "d9de49676ba2316990a5acd04c8418e8"
+ di: UnexpectedValueExceptionDirectoryIterator::__construct(): Failed to open directory: not implemented
+ spl: "SplFileObject"
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== data:,x
+ fopen: res
+ unlink:   [2 unlink(): RFC2397 does not allow unlinking]
+false
+ mkdir: false
+ mkdirR: false
+ rmdir: false
+ rename:   [2 rename(): RFC2397 wrapper does not support renaming]
+false
+ rename2:   [2 rename(): RFC2397 wrapper does not support renaming]
+false
+ opendir: 
+  NoOpener RFC2397 Failed to open directory: not implemented
+ opendir0:   [2 opendir(): Failed to open directory: not implemented]
+false
+ scandir: 
+  NoOpener RFC2397 Failed to open directory: not implemented
+ scandir0:   [2 scandir(): Failed to open directory: not implemented]
+  [2 scandir(): (errno 2): No such file or directory]
+false
+ dir: 
+  NoOpener RFC2397 Failed to open directory: not implemented
+ fgc: "x"
+ touch: true
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat:   [2 stat(): stat failed for data:,x]
+false
+ lstat:   [2 lstat(): Lstat failed for data:,x]
+false
+ file_exists: false
+ is_dir: false
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: false
+ is_executable: false
+ filesize:   [2 filesize(): stat failed for data:,x]
+false
+ filetype:   [2 filetype(): Lstat failed for data:,x]
+false
+ fileperms:   [2 fileperms(): stat failed for data:,x]
+false
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink: true
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy: true
+ copyto: false
+ parse_ini:   [2 parse_ini_file(): data:// wrapper is disabled in the server configuration by allow_url_include=0]
+  [2 parse_ini_file(): Failed to open stream: no suitable wrapper could be found]
+false
+ md5: "9dd4e461268c8034f5c8564e155c67a6"
+ di: UnexpectedValueExceptionDirectoryIterator::__construct(): Failed to open directory: not implemented
+ spl: "SplFileObject"
+ glob: ["data:,x"]
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== php://memory
+ fopen: res
+ unlink:   [2 unlink(): PHP does not allow unlinking]
+false
+ mkdir: false
+ mkdirR: false
+ rmdir: false
+ rename:   [2 rename(): PHP wrapper does not support renaming]
+false
+ rename2:   [2 rename(): PHP wrapper does not support renaming]
+false
+ opendir: 
+  NoOpener PHP Failed to open directory: not implemented
+ opendir0:   [2 opendir(): Failed to open directory: not implemented]
+false
+ scandir: 
+  NoOpener PHP Failed to open directory: not implemented
+ scandir0:   [2 scandir(): Failed to open directory: not implemented]
+  [2 scandir(): (errno 2): No such file or directory]
+false
+ dir: 
+  NoOpener PHP Failed to open directory: not implemented
+ fgc: ""
+ touch: true
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat:   [2 stat(): stat failed for php://memory]
+false
+ lstat:   [2 lstat(): Lstat failed for php://memory]
+false
+ file_exists: false
+ is_dir: false
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: false
+ is_executable: false
+ filesize:   [2 filesize(): stat failed for php://memory]
+false
+ filetype:   [2 filetype(): Lstat failed for php://memory]
+false
+ fileperms:   [2 fileperms(): stat failed for php://memory]
+false
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy: true
+ copyto: true
+ parse_ini: []
+ md5: "d41d8cd98f00b204e9800998ecf8427e"
+ di: UnexpectedValueExceptionDirectoryIterator::__construct(): Failed to open directory: not implemented
+ spl: "SplFileObject"
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]
+== compress.bzip2://nofile
+ fopen: res
+ unlink:   [2 unlink(): BZip2 does not allow unlinking]
+false
+ mkdir: false
+ mkdirR: false
+ rmdir: false
+ rename:   [2 rename(): BZip2 wrapper does not support renaming]
+false
+ rename2:   [2 rename(): BZip2 wrapper does not support renaming]
+false
+ opendir: 
+  NoOpener BZip2 Failed to open directory: not implemented
+ opendir0:   [2 opendir(): Failed to open directory: not implemented]
+false
+ scandir: 
+  NoOpener BZip2 Failed to open directory: not implemented
+ scandir0:   [2 scandir(): Failed to open directory: not implemented]
+  [2 scandir(): (errno 2): No such file or directory]
+false
+ dir: 
+  NoOpener BZip2 Failed to open directory: not implemented
+ fgc: ""
+ touch: true
+ chmod:   [2 chmod(): Cannot call chmod() for a non-standard stream]
+false
+ chown:   [2 chown(): Cannot call chown() for a non-standard stream]
+false
+ stat:   [2 stat(): stat failed for compress.bzip2://nofile]
+false
+ lstat:   [2 lstat(): Lstat failed for compress.bzip2://nofile]
+false
+ file_exists: false
+ is_dir: false
+ is_file: false
+ is_link: false
+ is_writable: false
+ is_readable: false
+ is_executable: false
+ filesize:   [2 filesize(): stat failed for compress.bzip2://nofile]
+false
+ filetype:   [2 filetype(): Lstat failed for compress.bzip2://nofile]
+false
+ fileperms:   [2 fileperms(): stat failed for compress.bzip2://nofile]
+false
+ readlink:   [2 readlink(): No such file or directory]
+false
+ realpath: false
+ linkinfo:   [2 linkinfo(): No such file or directory]
+-1
+ disk_free_space:   [2 disk_free_space(): No such file or directory]
+false
+ link:   [2 link(): No such file or directory]
+false
+ symlink:   [2 symlink(): No such file or directory]
+false
+ tempnam:   [8 tempnam(): file created in the system's temporary directory]
+false
+ copy: false
+ copyto: false
+ parse_ini: []
+ md5: "d9de49676ba2316990a5acd04c8418e8"
+ di: UnexpectedValueExceptionDirectoryIterator::__construct(): Failed to open directory: not implemented
+ spl: "SplFileObject"
+ glob: []
+  [2 unlink(): No such file or directory]
+  [2 unlink(): No such file or directory]

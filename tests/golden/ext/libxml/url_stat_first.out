@@ -1,0 +1,36 @@
+vfs://no.xml
+  url_stat vfs://no.xml 2
+bool(false)
+  url_stat vfs://no.xml 2
+bool(false)
+  url_stat vfs://no.xml 2
+bool(false)
+  url_stat vfs://no.xml 2
+Exception: Cannot open file 'vfs://no.xml'
+vfs://yes.xml
+  url_stat vfs://yes.xml 2
+  stream_open vfs://yes.xml
+bool(true)
+  url_stat vfs://yes.xml 2
+  stream_open vfs://yes.xml
+bool(true)
+  url_stat vfs://yes.xml 2
+  stream_open vfs://yes.xml
+bool(false)
+  url_stat vfs://yes.xml 2
+  stream_open vfs://yes.xml
+string(15) "Dom\XMLDocument"
+nostat://x
+  [2] DOMDocument::load(): NoStat::url_stat is not implemented!
+bool(false)
+  [2] simplexml_load_file(): NoStat::url_stat is not implemented!
+bool(false)
+  [2] DOMDocument::schemaValidate(): NoStat::url_stat is not implemented!
+bool(false)
+  [2] Dom\XMLDocument::createFromFile(): NoStat::url_stat is not implemented!
+Exception: Cannot open file 'nostat://x'
+phar://DIR/none.phar/x
+bool(false)
+bool(false)
+bool(false)
+Exception: Cannot open file 'phar://DIR/none.phar/x'

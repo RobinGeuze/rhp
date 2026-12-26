@@ -41,7 +41,8 @@ static int on_url(php_http_parser *p, const char *at, size_t len) { return fwd(p
 static int on_fragment(php_http_parser *p, const char *at, size_t len) { return fwd(p, EV_FRAGMENT, at, len); }
 static int on_header_field(php_http_parser *p, const char *at, size_t len) { return fwd(p, EV_HEADER_FIELD, at, len); }
 static int on_header_value(php_http_parser *p, const char *at, size_t len) { return fwd(p, EV_HEADER_VALUE, at, len); }
-static int on_headers_complete(php_http_parser *p) { return fwd(p, EV_HEADERS_COMPLETE, NULL, 0); }
+/* The length is parser->content_length: -1 without a Content-Length header. */
+static int on_headers_complete(php_http_parser *p) { return fwd(p, EV_HEADERS_COMPLETE, NULL, (size_t) p->content_length); }
 static int on_body(php_http_parser *p, const char *at, size_t len) { return fwd(p, EV_BODY, at, len); }
 static int on_message_complete(php_http_parser *p) { return fwd(p, EV_MESSAGE_COMPLETE, NULL, 0); }
 

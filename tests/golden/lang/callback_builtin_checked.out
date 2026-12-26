@@ -1,0 +1,135 @@
+TypeError: intdiv(): Argument #1 ($num1) must be of type int, string given
+#0 [internal function]: intdiv('x', 2)
+#1 callback_builtin_checked.php(12): SQLite3->querySingle('SELECT ff('x',2...')
+#2 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:12}()
+#3 callback_builtin_checked.php(12): t(Object(Closure))
+#4 {main}
+int(3)
+DivisionByZeroError: Division by zero
+#0 [internal function]: intdiv(7, 0)
+#1 callback_builtin_checked.php(14): SQLite3->querySingle('SELECT ff(7,0)')
+#2 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:14}()
+#3 callback_builtin_checked.php(14): t(Object(Closure))
+#4 {main}
+ArgumentCountError: intdiv() expects exactly 2 arguments, 1 given
+#0 [internal function]: intdiv(7)
+#1 callback_builtin_checked.php(15): SQLite3->querySingle('SELECT ff(7)')
+#2 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:15}()
+#3 callback_builtin_checked.php(15): t(Object(Closure))
+#4 {main}
+[8192] strlen(): Passing null to parameter #1 ($string) of type string is deprecated
+int(0)
+[8192] Implicit conversion from float 65.5 to int loses precision
+string(1) "A"
+TypeError: number_format(): Argument #1 ($num) must be of type int|float, string given
+#0 [internal function]: number_format('a')
+#1 callback_builtin_checked.php(18): SQLite3->querySingle('SELECT nf('a')')
+#2 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:18}()
+#3 callback_builtin_checked.php(18): t(Object(Closure))
+#4 {main}
+[8192] Method PDO::sqliteCreateFunction() is deprecated since 8.5, use Pdo\Sqlite::createFunction() instead
+[8192] Method PDO::sqliteCreateFunction() is deprecated since 8.5, use Pdo\Sqlite::createFunction() instead
+TypeError: intdiv(): Argument #1 ($num1) must be of type int, string given
+#0 [internal function]: intdiv('x', 2)
+#1 callback_builtin_checked.php(22): PDO->query('SELECT ff('x',2...')
+#2 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:22}()
+#3 callback_builtin_checked.php(22): t(Object(Closure))
+#4 {main}
+[8192] strlen(): Passing null to parameter #1 ($string) of type string is deprecated
+int(0)
+DivisionByZeroError: Division by zero
+#0 [internal function]: intdiv(1, 0)
+#1 callback_builtin_checked.php(24): PDO->query('SELECT ff(1,0)')
+#2 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:24}()
+#3 callback_builtin_checked.php(24): t(Object(Closure))
+#4 {main}
+TypeError: intdiv(): Argument #1 ($num1) must be of type int, string given
+#0 [internal function]: intdiv('x', 2)
+#1 callback_builtin_checked.php(26): PDOStatement->fetchAll(10, 'intdiv')
+#2 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:26}()
+#3 callback_builtin_checked.php(26): t(Object(Closure))
+#4 {main}
+[8192] str_repeat(): Passing null to parameter #1 ($string) of type string is deprecated
+array(2) {
+  [0]=>
+  string(2) "xx"
+  [1]=>
+  string(0) ""
+}
+ArgumentCountError: strlen() expects exactly 1 argument, 3 given
+#0 [internal function]: strlen(1, 0, Object(ArrayIterator))
+#1 [internal function]: CallbackFilterIterator->accept()
+#2 [internal function]: FilterIterator->rewind()
+#3 callback_builtin_checked.php(28): iterator_to_array(Object(CallbackFilterIterator))
+#4 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:28}()
+#5 callback_builtin_checked.php(28): t(Object(Closure))
+#6 {main}
+ArgumentCountError: is_int() expects exactly 1 argument, 3 given
+#0 [internal function]: is_int(1, 0, Object(ArrayIterator))
+#1 [internal function]: CallbackFilterIterator->accept()
+#2 [internal function]: FilterIterator->rewind()
+#3 callback_builtin_checked.php(29): iterator_to_array(Object(CallbackFilterIterator))
+#4 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:29}()
+#5 callback_builtin_checked.php(29): t(Object(Closure))
+#6 {main}
+TypeError: intdiv(): Argument #1 ($num1) must be of type int, string given
+#0 [internal function]: intdiv('x', 1)
+#1 callback_builtin_checked.php(30): iterator_apply(Object(ArrayIterator), 'intdiv', Array)
+#2 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:30}()
+#3 callback_builtin_checked.php(30): t(Object(Closure))
+#4 {main}
+TypeError: intdiv(): Argument #1 ($num1) must be of type int, string given
+#0 [internal function]: intdiv('x', 1)
+#1 [internal function]: uasort(Array, 'intdiv')
+#2 callback_builtin_checked.php(32): ArrayObject->uasort('intdiv')
+#3 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:32}()
+#4 callback_builtin_checked.php(32): t(Object(Closure))
+#5 {main}
+ArgumentCountError: strncmp() expects exactly 3 arguments, 2 given
+#0 [internal function]: strncmp(1, 0)
+#1 [internal function]: uksort(Array, 'strncmp')
+#2 callback_builtin_checked.php(33): ArrayObject->uksort('strncmp')
+#3 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:33}()
+#4 callback_builtin_checked.php(33): t(Object(Closure))
+#5 {main}
+TypeError: intdiv(): Argument #1 ($num1) must be of type int, string given
+#0 [internal function]: intdiv('x', 1)
+#1 callback_builtin_checked.php(34): array_map('intdiv', Array, Array)
+#2 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:34}()
+#3 callback_builtin_checked.php(34): t(Object(Closure))
+#4 {main}
+TypeError: usort(): Argument #1 ($array) must be of type array, null given
+#0 callback_builtin_checked.php(35): usort(NULL, 'intdiv')
+#1 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:35}()
+#2 callback_builtin_checked.php(35): t(Object(Closure))
+#3 {main}
+TypeError: intdiv(): Argument #1 ($num1) must be of type int, string given
+#0 [internal function]: intdiv('x', 1)
+#1 callback_builtin_checked.php(36): ReflectionFunction->invoke('x', 1)
+#2 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:36}()
+#3 callback_builtin_checked.php(36): t(Object(Closure))
+#4 {main}
+[8192] strlen(): Passing null to parameter #1 ($string) of type string is deprecated
+int(0)
+TypeError: intdiv(): Argument #1 ($num1) must be of type int, string given
+#0 callback_builtin_checked.php(38): intdiv('x', 'y')
+#1 [internal function]: Q->compare('x', 'y')
+#2 callback_builtin_checked.php(39): SplHeap->insert('y')
+#3 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:39}()
+#4 callback_builtin_checked.php(39): t(Object(Closure))
+#5 {main}
+array(1) {
+  [0]=>
+  string(1) "a"
+}
+Error: Cannot make instance of internal class lazy: ArrayObject is internal
+#0 callback_builtin_checked.php(41): ReflectionClass->newLazyProxy('intdiv')
+#1 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:41}()
+#2 callback_builtin_checked.php(41): t(Object(Closure))
+#3 {main}
+ArgumentCountError: intdiv() expects exactly 2 arguments, 1 given
+#0 [internal function]: intdiv('Foo')
+#1 callback_builtin_checked.php(43): class_exists('Foo')
+#2 callback_builtin_checked.php(6): {closure:callback_builtin_checked.php:43}()
+#3 callback_builtin_checked.php(43): t(Object(Closure))
+#4 {main}

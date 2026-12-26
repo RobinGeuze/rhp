@@ -1,0 +1,57 @@
+0: f1 f1 f2 f3 b f1 c f1 f3 d f1 E f1 f2 f3 f1 f2 f1 f2 f3 h f1 f3 bool(false)
+f1 f1 f2 bool(true)
+bool(false)
+1: t1 f2 t1 B t1 f2 f3 c t1 f2 f3 d t1 f2 f3 E t1 t1 f2 G t1 f3 h t1 f2 bool(true)
+t1 f2 t1 bool(true)
+bool(true)
+2: f1 f1 t2 B f1 c f1 f3 d f1 E f1 t2 f1 t2 G f1 t2 h f1 f3 bool(false)
+f1 f1 t2 bool(true)
+bool(true)
+3: t1 t2 f3 t1 B t1 t2 C t1 t2 D t1 t2 E t1 t1 t2 t1 f3 h t1 t2 f3 bool(false)
+t1 t2 f3 t1 bool(true)
+bool(true)
+4: f1 f1 f2 t3 B f1 c f1 t3 D f1 E f1 f2 t3 F f1 f2 f1 f2 t3 H f1 t3 bool(true)
+f1 f1 f2 bool(true)
+bool(false)
+5: t1 f2 t1 B t1 f2 t3 C t1 f2 t3 D t1 f2 t3 f4 e1 t1 t1 f2 G t1 t3 H t1 f2 bool(true)
+t1 f2 t1 bool(true)
+bool(true)
+6: f1 f1 t2 B f1 c f1 t3 D f1 E f1 t2 f1 t2 G f1 t2 h f1 t3 bool(true)
+f1 f1 t2 bool(true)
+bool(true)
+7: t1 t2 t3 A t1 B t1 t2 C t1 t2 D t1 t2 E t1 t1 t2 t1 t3 H t1 t2 t3 bool(true)
+t1 t2 t3 t1 bool(false)
+bool(true)
+constants: t1 a t1 d f1 e f t1 g 
+temporaries: +a -a +b -b else +c -c +d -d then +e -e +f -f then +g -g +h -h no +i -i once +j -j +k -k 
+isset: +o 1 2 isset(q) 3 4 isset(none) 5 6 isset(q) get(q) +q isset(r) -q isset(null) get(null) 7 isset(z) 8 v v 9 isset(none) bool(true)
+bool(false)
+bool(false)
+bool(false)
+bool(true)
+bool(false)
+loops: 0 1 2 3 09 27 36 t0 tx t1 tx t2 4 5 6 7 8 3
+[Undefined variable $undef1 on line 81]
+[Undefined variable $undef2 on line 82]
+[Undefined variable $undef3 on line 83]
+in
+[Undefined array key "a" on line 86]
+[Trying to access array offset on null on line 86]
+[Attempt to read property "c" on array on line 86]
+in
+t1 TypeError90
+t1 Modulo by zero94
+[Undefined variable $undef1 on line 81]
+[Undefined variable $undef2 on line 82]
+[Undefined variable $undef3 on line 83]
+in
+[Trying to access array offset on null on line 86]
+[Trying to access array offset on null on line 86]
+[Attempt to read property "c" on null on line 86]
+in
+t1 t1 Modulo by zero94
+[unexpected NAN value was coerced to bool on line 99]
+f2 [unexpected NAN value was coerced to bool on line 101]
+[unexpected NAN value was coerced to bool on line 101]
+f3 nan
+end -o 

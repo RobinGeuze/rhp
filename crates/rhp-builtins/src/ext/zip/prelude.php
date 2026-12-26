@@ -1,14 +1,18 @@
 class ZipArchive implements Countable
 {
     // %CONSTANTS%
-    public function __get($name) { return __zip_prop(0, $this, $name) ?? $this->$name; }
-    public function __set($name, $value) { __zip_prop(1, $this, $name); $this->$name = $value; }
-    public function __isset($name) { return __zip_prop(2, $this, $name) ?? isset($this->$name); }
-    public function __unset($name) { if (__zip_prop(3, $this, $name) === null) { unset($this->$name); } }
+    public int $lastId { get { return __zip_prop(0, $this, 'lastId'); return $this->lastId; } set(mixed $value) { __zip_prop(1, $this, 'lastId'); } }
+    public int $status { get { return __zip_prop(0, $this, 'status'); return $this->status; } set(mixed $value) { __zip_prop(1, $this, 'status'); } }
+    public int $statusSys { get { return __zip_prop(0, $this, 'statusSys'); return $this->statusSys; } set(mixed $value) { __zip_prop(1, $this, 'statusSys'); } }
+    public int $numFiles { get { return __zip_prop(0, $this, 'numFiles'); return $this->numFiles; } set(mixed $value) { __zip_prop(1, $this, 'numFiles'); } }
+    public string $filename { get { return __zip_prop(0, $this, 'filename'); return $this->filename; } set(mixed $value) { __zip_prop(1, $this, 'filename'); } }
+    public string $comment { get { return __zip_prop(0, $this, 'comment'); return $this->comment; } set(mixed $value) { __zip_prop(1, $this, 'comment'); } }
 
     public function open(string $filename, int $flags = 0): bool|int { return __zip('open', $this, $filename, $flags); }
+    public function openString(string $data = '', int $flags = 0): bool|int { return __zip('openString', $this, $data, $flags); }
     public function setPassword(#[\SensitiveParameter] string $password): bool { return __zip('setPassword', $this, $password); }
     public function close(): bool { return __zip('close', $this); }
+    public function closeString(): string|false { return __zip('closeString', $this); }
     public function count(): int { return __zip('count', $this); }
     public function getStatusString(): string { return __zip('getStatusString', $this); }
     public function clearError(): void { __zip('clearError', $this); }
@@ -68,4 +72,6 @@ class ZipArchive implements Countable
     public function registerCancelCallback($callback): bool { return __zip('registerCancelCallback', $this, $callback); }
     public static function isCompressionMethodSupported(int $method, bool $enc = true): bool { return __zip('isCompressionMethodSupported', null, $method, $enc); }
     public static function isEncryptionMethodSupported(int $method, bool $enc = true): bool { return __zip('isEncryptionMethodSupported', null, $method, $enc); }
+    public function __serialize(): array { return __zip('__serialize', $this); }
+    public function __unserialize(array $data): void { __zip('__unserialize', $this); }
 }

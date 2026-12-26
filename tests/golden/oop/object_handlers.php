@@ -1,12 +1,14 @@
 <?php
 // Internal classes' object handlers: do_operation, cast_object, compare,
 // clone_obj, and the class flags (not serializable, no dynamic properties).
+function no_path($out) { return str_replace(__DIR__ . '/', '', $out); }
+ob_start('no_path'); // no checkout path in the output
 function t(callable $f) {
     try {
         $r = $f();
         echo is_object($r) ? get_class($r) . ' ' . (string) $r : var_export($r, true), "\n";
     } catch (Throwable $e) {
-        echo get_class($e), ": ", $e->getMessage(), "\n";
+        echo get_class($e), ": ", preg_replace('/\0.*\$\w+/', '', $e->getMessage()), "\n";
     }
 }
 

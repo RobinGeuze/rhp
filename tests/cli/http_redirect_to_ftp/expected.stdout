@@ -1,0 +1,7 @@
+string(8) "from ftp"
+string(8) "from ftp"
+string(14) "HTTP/1.1 302 R"
+[2] file_get_contents(): connect() failed: Connection refused
+[2] file_get_contents(): Failed to open stream: operation failed
+[2] file_get_contents(): Failed to open stream: operation failed
+bool(false)

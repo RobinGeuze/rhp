@@ -1,0 +1,204 @@
+N\dbg:11 {closure:array_map_loop.php:11}:10 N\show:11 
+N\dbg:11 {closure:array_map_loop.php:11}:10 N\show:11 
+N\dbg:11 {closure:array_map_loop.php:11}:10 N\show:11 
+array(3) {
+  ["a"]=>
+  int(1)
+  [5]=>
+  int(2)
+  ["x"]=>
+  NULL
+}
+N\dbg:13 {closure:array_map_loop.php:12}:10 N\show:12 
+N\dbg:13 {closure:array_map_loop.php:12}:10 N\show:12 
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+}
+N\dbg:20 {closure:array_map_loop.php:17}:10 N\show:17 
+array(2) {
+  [0]=>
+  string(4) "N\D1"
+  [1]=>
+  string(4) "N\D2"
+}
+N\dbg:26 {closure:array_map_loop.php:22}:10 N\show:22 
+N\dbg:26 {closure:array_map_loop.php:22}:10 N\show:22 
+N\dbg:26 {closure:array_map_loop.php:22}:10 N\show:22 
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+}
+Error: N\byref(): Argument #1 ($x) could not be passed by reference @28
+#0 array_map_loop.php(10): {closure:array_map_loop.php:28}()
+#1 array_map_loop.php(28): N\show(Object(Closure))
+#2 {main}
+TypeError: array_map(): Argument #2 ($array) must be of type array, string given @29
+#0 array_map_loop.php(10): {closure:array_map_loop.php:29}()
+#1 array_map_loop.php(29): N\show(Object(Closure))
+#2 {main}
+TypeError: strtoupper(): Argument #1 ($string) must be of type string, array given @30
+#0 array_map_loop.php(30): strtoupper(Array)
+#1 array_map_loop.php(10): {closure:array_map_loop.php:30}()
+#2 array_map_loop.php(30): N\show(Object(Closure))
+#3 {main}
+array(0) {
+}
+Error: Call to undefined function N\nope() @32
+#0 array_map_loop.php(10): {closure:array_map_loop.php:32}()
+#1 array_map_loop.php(32): N\show(Object(Closure))
+#2 {main}
+Error: Class "N\Nope" not found @33
+#0 array_map_loop.php(10): {closure:array_map_loop.php:33}()
+#1 array_map_loop.php(33): N\show(Object(Closure))
+#2 {main}
+TypeError: array_map(): Argument #2 ($array) must be of type array, int given @35
+#0 array_map_loop.php(10): {closure:array_map_loop.php:35}()
+#1 array_map_loop.php(35): N\show(Object(Closure))
+#2 {main}
+TypeError: array_map(): Argument #2 ($array) must be of type array, float given @35
+#0 array_map_loop.php(10): {closure:array_map_loop.php:35}()
+#1 array_map_loop.php(35): N\show(Object(Closure))
+#2 {main}
+TypeError: array_map(): Argument #2 ($array) must be of type array, true given @35
+#0 array_map_loop.php(10): {closure:array_map_loop.php:35}()
+#1 array_map_loop.php(35): N\show(Object(Closure))
+#2 {main}
+TypeError: array_map(): Argument #2 ($array) must be of type array, false given @35
+#0 array_map_loop.php(10): {closure:array_map_loop.php:35}()
+#1 array_map_loop.php(35): N\show(Object(Closure))
+#2 {main}
+TypeError: array_map(): Argument #2 ($array) must be of type array, null given @35
+#0 array_map_loop.php(10): {closure:array_map_loop.php:35}()
+#1 array_map_loop.php(35): N\show(Object(Closure))
+#2 {main}
+TypeError: array_map(): Argument #2 ($array) must be of type array, string given @35
+#0 array_map_loop.php(10): {closure:array_map_loop.php:35}()
+#1 array_map_loop.php(35): N\show(Object(Closure))
+#2 {main}
+TypeError: array_map(): Argument #2 ($array) must be of type array, stdClass given @35
+#0 array_map_loop.php(10): {closure:array_map_loop.php:35}()
+#1 array_map_loop.php(35): N\show(Object(Closure))
+#2 {main}
+TypeError: array_map(): Argument #2 ($array) must be of type array, N\D@anonymous given @35
+#0 array_map_loop.php(10): {closure:array_map_loop.php:35}()
+#1 array_map_loop.php(35): N\show(Object(Closure))
+#2 {main}
+TypeError: array_map(): Argument #2 ($array) must be of type array, class@anonymous given @35
+#0 array_map_loop.php(10): {closure:array_map_loop.php:35}()
+#1 array_map_loop.php(35): N\show(Object(Closure))
+#2 {main}
+TypeError: array_map(): Argument #2 ($array) must be of type array, resource given @35
+#0 array_map_loop.php(10): {closure:array_map_loop.php:35}()
+#1 array_map_loop.php(35): N\show(Object(Closure))
+#2 {main}
+TypeError: array_map(): Argument #2 ($array) must be of type array, Closure given @35
+#0 array_map_loop.php(10): {closure:array_map_loop.php:35}()
+#1 array_map_loop.php(35): N\show(Object(Closure))
+#2 {main}
+TypeError: array_map(): Argument #2 ($array) must be of type array, null given @37
+#0 array_map_loop.php(10): {closure:array_map_loop.php:37}()
+#1 array_map_loop.php(37): N\show(Object(Closure))
+#2 {main}
+array(2) {
+  [0]=>
+  array(3) {
+    [0]=>
+    int(2)
+    [1]=>
+    int(4)
+    [2]=>
+    int(6)
+  }
+  [1]=>
+  array(6) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(2)
+    [2]=>
+    int(3)
+    [3]=>
+    int(1)
+    [4]=>
+    int(2)
+    [5]=>
+    int(3)
+  }
+}
+array(4) {
+  [0]=>
+  string(4) "N\E1"
+  [1]=>
+  string(4) "N\E3"
+  [2]=>
+  string(4) "N\E3"
+  [3]=>
+  string(4) "N\E4"
+}
+1
+2
+~1
+~2
+end
+NULL
+~9
+array(3) {
+  [0]=>
+  array(2) {
+    [0]=>
+    string(4) "N\D1"
+    [1]=>
+    string(4) "N\D2"
+  }
+  [1]=>
+  array(1) {
+    [0]=>
+    string(4) "N\D7"
+  }
+  [2]=>
+  array(1) {
+    [0]=>
+    string(4) "N\D3"
+  }
+}
+~5
+array(1) {
+  [0]=>
+  string(4) "N\D1"
+}
+array(2) {
+  [0]=>
+  int(3)
+  [1]=>
+  int(4)
+}
+array(2) {
+  [0]=>
+  int(3)
+  [1]=>
+  int(3)
+}
+string(2) "e1"
+N\dbg:? array_map:46 {closure:array_map_loop.php:46}:10 N\show:46 
+array(1) {
+  [0]=>
+  int(1)
+}
+array(1) {
+  [0]=>
+  string(3) "cba"
+}
+N\dbg:49 
+array(1) {
+  [0]=>
+  int(1)
+}
+array(1) {
+  [0]=>
+  bool(true)
+}

@@ -1,4 +1,4 @@
-<?php
+<?php ob_start(fn($s) => str_replace(__DIR__ . DIRECTORY_SEPARATOR, '', $s));
 $seen = [];
 spl_autoload_register(function ($c) use (&$seen) { $seen[] = $c; if ($c === 'Lazy') { eval('class Lazy { public $p; function m() {} }'); } });
 var_dump(method_exists('Lazy', 'm'));

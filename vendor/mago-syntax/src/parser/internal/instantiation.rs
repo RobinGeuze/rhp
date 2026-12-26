@@ -13,7 +13,10 @@ where
         Ok(Instantiation {
             new: self.expect_keyword(T!["new"])?,
             class: self.parse_expression_with_precedence(Precedence::New)?,
-            argument_list: self.parse_optional_argument_list()?,
+            // rhp: the compiler refuses placeholders.
+            argument_list: self
+                .parse_optional_partial_argument_list()?
+                .map(|list| list.into_checked_argument_list(self.arena)),
         })
     }
 }

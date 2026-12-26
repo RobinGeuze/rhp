@@ -1,0 +1,48 @@
+Constant [ null N\NU ] {  }
+bool(false)
+NULL
+Constant [ <deprecated> string N\DEP ] { s }
+bool(true)
+string
+Constant [ array N\ARR ] { Array }
+bool(false)
+array
+Constant [ bool N\NO ] { false }
+bool(false)
+boolean
+Constant [ float N\F ] { 1 }
+bool(false)
+double
+Constant [ float NN ] { NAN }
+bool(false)
+double
+Constant [ float INFI ] { -INF }
+bool(false)
+double
+Constant [ <persistent> float NAN ] { NAN }
+bool(false)
+double
+Constant [ <persistent, deprecated> int E_STRICT ] { 2048 }
+bool(true)
+integer
+Constant [ <persistent, deprecated> int MT_RAND_PHP ] { 1 }
+bool(true)
+integer
+Constant [ <persistent, deprecated> int FILTER_SANITIZE_STRING ] { 513 }
+bool(true)
+integer
+Constant [ resource STDIN ] { Resource id #1 }
+bool(false)
+resource
+Constant [ resource RES ] { Resource id #1 }
+bool(false)
+resource
+Constant [ <persistent, no_file_cache> string PHP_SAPI ] { cli }
+bool(false)
+string
+Constant [ <persistent> int E_ALL ] { 30719 }
+bool(false)
+integer
+Constant [ <persistent> bool TRUE ] { true }
+bool(false)
+boolean

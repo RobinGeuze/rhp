@@ -3,9 +3,9 @@ name = "rhp-bytecode"
 edition.workspace = true
 version.workspace = true
 # Our code: MIT OR Apache-2.0; src/signatures/table.rs is generated from
-# php-src's *.stub.php and keeps the PHP License 3.01 (THIRD-PARTY-NOTICES,
+# php-src's *.stub.php and keeps its BSD-3-Clause licence (THIRD-PARTY-NOTICES,
 # section 4).
-license = "(MIT OR Apache-2.0) AND PHP-3.01"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
 publish.workspace = true
 
 [dependencies]

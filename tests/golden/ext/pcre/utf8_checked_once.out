@@ -1,0 +1,30 @@
+[1,3,"No error"]
+[1,10,"No error"]
+[false,null,"The offset did not correspond to the beginning of a valid UTF-8 code point"]
+[1,3,"No error"]
+[false,null,"Malformed UTF-8 characters, possibly incorrectly encoded"]
+[1,3,"No error"]
+[false,null,"Malformed UTF-8 characters, possibly incorrectly encoded"]
+[false,null,"Malformed UTF-8 characters, possibly incorrectly encoded"]
+[1,3,"No error"]
+[false,null,"The offset did not correspond to the beginning of a valid UTF-8 code point"]
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+[false,null,"Malformed UTF-8 characters, possibly incorrectly encoded"]
+wowooqowow
+SE4 Az3, 'Bz3' FR4 Tz3
+SELECT a, 'b' FROM t!!!!!
+int(1)
+array(2) {
+  [0]=>
+  string(2) "bc"
+  [1]=>
+  string(1) "c"
+}
+int(2)
+int(2)
+int(0)
+array(0) {
+}

@@ -20,7 +20,7 @@ backtrack limit, no JIT: ["1","1000000",false,"Backtrack limit exhausted",null,n
 recursion limit, no JIT: ["1","100000",false,"Recursion limit exhausted",null,null]
 warning: Array to string conversion
 array subject entry: ["'A'rray"]
-grep stops at an error: ["1","1000000",["a"],"Backtrack limit exhausted",{"1":"b"},null,null]
+grep stops at an error: ["1","1000000",false,"Backtrack limit exhausted",false,null,null]
 warning: Array to string conversion
 grep array entry: ["a",["x"]]
 warning: Array to string conversion

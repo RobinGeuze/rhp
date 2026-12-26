@@ -1,0 +1,7 @@
+end
+
+Fatal error: Invalid callback foo::filter, class foo does not have a method "filter" in Unknown on line 0
+Stack trace:
+#0 {main}
+bar close
+bar close

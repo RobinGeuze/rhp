@@ -1,7 +1,9 @@
-array(3) {
+array(4) {
   ["global_value"]=>
   NULL
   ["local_value"]=>
+  NULL
+  ["builtin_default_value"]=>
   NULL
   ["access"]=>
   int(7)

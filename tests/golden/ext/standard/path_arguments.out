@@ -1,0 +1,40 @@
+unlink"a\u0000b": ValueError: unlink(): Argument #1 ($filename) must not contain any null bytes
+unlink"": 
+Warning: unlink(): No such file or directory in path_arguments.php on line 8
+bool(false)
+rmdir"a\u0000b": ValueError: rmdir(): Argument #1 ($directory) must not contain any null bytes
+rmdir"": 
+Warning: rmdir(): No such file or directory in path_arguments.php on line 8
+bool(false)
+md5_file"a\u0000b": ValueError: md5_file(): Argument #1 ($filename) must not contain any null bytes
+md5_file"": ValueError: Path must not be empty
+sha1_file"a\u0000b": ValueError: sha1_file(): Argument #1 ($filename) must not contain any null bytes
+sha1_file"": ValueError: Path must not be empty
+opendir"a\u0000b": ValueError: opendir(): Argument #1 ($directory) must not contain any null bytes
+opendir"": bool(false)
+dir"a\u0000b": ValueError: dir(): Argument #1 ($directory) must not contain any null bytes
+dir"": bool(false)
+file"a\u0000b": ValueError: file(): Argument #1 ($filename) must not contain any null bytes
+file"": ValueError: Path must not be empty
+readfile"a\u0000b": ValueError: readfile(): Argument #1 ($filename) must not contain any null bytes
+readfile"": ValueError: Path must not be empty
+gzfile"a\u0000b": ValueError: gzfile(): Argument #1 ($filename) must not contain any null bytes
+gzfile"": ValueError: Path must not be empty
+readgzfile"a\u0000b": ValueError: readgzfile(): Argument #1 ($filename) must not contain any null bytes
+readgzfile"": ValueError: Path must not be empty
+0 ValueError: Path must not be empty
+1 ValueError: Path must not be empty
+2 ValueError: copy(): Argument #1 ($from) must not contain any null bytes
+3 ValueError: rename(): Argument #1 ($from) must not contain any null bytes
+4 ValueError: rename(): Argument #2 ($to) must not contain any null bytes
+5 ValueError: gzopen(): Argument #1 ($filename) must not contain any null bytes
+6 ValueError: Path must not be empty
+7 ValueError: hash_file(): Argument #2 ($filename) must not contain any null bytes
+8 ValueError: hash_file(): Argument #1 ($algo) must be a valid hashing algorithm
+9 ValueError: hash_update_file(): Argument #2 ($filename) must not contain any null bytes
+10 ValueError: SplFileInfo::__construct(): Argument #1 ($filename) must not contain any null bytes
+11 ValueError: SplFileObject::__construct(): Argument #1 ($filename) must not contain any null bytes
+12 ValueError: DirectoryIterator::__construct(): Argument #1 ($directory) must not contain any null bytes
+13 ValueError: FilesystemIterator::__construct(): Argument #1 ($directory) must not contain any null bytes
+14 ValueError: RecursiveDirectoryIterator::__construct(): Argument #1 ($directory) must not contain any null bytes
+15 ValueError: GlobIterator::__construct(): Argument #1 ($pattern) must not contain any null bytes

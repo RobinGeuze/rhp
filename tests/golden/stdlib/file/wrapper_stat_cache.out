@@ -1,0 +1,19 @@
+nothing [false,false,false] url_stat 3
+file_put_contents [true,false,true] url_stat 1
+again [true,false,true] url_stat 0
+unlink [false,false,false] url_stat 3
+mkdir [true,true,false] url_stat 1
+rmdir [false,false,false] url_stat 3
+touch [true,false,true] url_stat 1
+touch again [true,false,true] url_stat 1
+chmod [true,false,true] url_stat 1
+rename [false,false,false] url_stat 3
+copy [true,false,true] url_stat 1
+0 4
+bool(true)
+bool(true)
+int(1)
+string(4) "data"
+bool(true)
+bool(true)
+string(10) "now a file"

@@ -1,0 +1,14 @@
+
+Warning: include(): Failed to open stream: Permission denied in {DIR}/expected.php on line 8
+
+Warning: include(): Failed opening 'FILE' for inclusion (include_path='.') in {DIR}/expected.php on line 8
+
+Warning: require(): Failed to open stream: Permission denied in {DIR}/expected.php on line 9
+Error
+script
+
+Warning: Unknown: Failed to open stream: Permission denied in Unknown on line 0
+
+Fatal error: Failed opening required 'FILE' (include_path='.') in Unknown on line 0
+Stack trace:
+#0 {main}

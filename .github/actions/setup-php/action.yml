@@ -18,7 +18,7 @@ description: >
 
 inputs:
   php-version:
-    description: php version for setup-php (e.g. '8.5')
+    description: php version for setup-php (e.g. '8.6')
     required: true
   extra-extensions:
     description: >-
@@ -45,7 +45,8 @@ runs:
         extensions: >-
           bcmath, bz2, calendar, ctype, curl, dom, exif, fileinfo, gd, gettext, gmp, iconv,
           intl, mbstring, pcntl, phar, posix, readline, shmop, simplexml, sockets, sodium,
-          sysvmsg, sysvsem, sysvshm, tokenizer, xml, xmlreader, xmlwriter, zip, pdo, pdo_sqlite, sqlite3${{ inputs.extra-extensions != '' && format(', {0}', inputs.extra-extensions) || '' }}
+          sysvmsg, sysvsem, sysvshm, tokenizer, xml, xmlreader, xmlwriter, zip, pdo, pdo_sqlite, sqlite3,
+          mysqlnd, mysqli, pdo_mysql${{ inputs.extra-extensions != '' && format(', {0}', inputs.extra-extensions) || '' }}
         coverage: none
 
     # setup-php's php can ship newer shared libraries than the distro's,
@@ -121,7 +122,7 @@ runs:
         php -n -i | grep -E '^(PCRE (Library|Unicode) Version|PCRE JIT|libXML (Compiled|Loaded) Version|ICU (version|Data version|Unicode version)|cURL Information|SSL Version|ZLib Version|libSSH Version|OpenSSL (Library|Header) Version|Libzip version|GMP version|iconv (implementation|library version)|Multibyte regex \(oniguruma\) version|("Olson" )?Timezone Database|Compiled Version|Linked Version|SQLite Library)' || true
         # shellcheck disable=SC2016 # PHP code, not shell
         php -n -r 'echo "PCRE2 headers php was compiled with => ", PCRE_VERSION_MAJOR, ".", PCRE_VERSION_MINOR, "\n";'
-        # On Linux PHP_BINARY is the shim script (make-shims.sh); list the
+        # On Linux PHP_BINARY is the shim (make-shims.sh); list the
         # executable the kernel actually runs.
         bin="$(php -n -r 'echo @readlink("/proc/self/exe") ?: PHP_BINARY;')"
         extdir="$(php-config --extension-dir)"

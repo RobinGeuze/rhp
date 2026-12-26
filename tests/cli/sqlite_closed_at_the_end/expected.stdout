@@ -1,0 +1,24 @@
+PDO: db db-shm db-wal
+  db
+  1
+PDO, global: db db-shm db-wal
+  db
+  1
+PDO, transaction: db db-shm db-wal
+  db
+  1
+PDO, statement: db db-shm db-wal
+  db
+  1
+SQLite3: db db-shm db-wal
+  db
+  1
+SQLite3, global: db db-shm db-wal
+  db
+  1
+SQLite3, statement: db db-shm db-wal
+  db
+  1
+PDO, compile error: db db-shm db-wal
+  db
+  1

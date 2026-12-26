@@ -1,19 +1,34 @@
 <br />
-<b>Warning</b>:  fopen(/nonexistent/ï¿½&lt;b&gt;ï¿½): Failed to open stream: No such file or directory in <b>FILE</b> on line <b>10</b><br />
+<b>Warning</b>:  include(): Failed to open stream: No such file or directory in <b>FILE</b> on line <b>11</b><br />
 <br />
-<b>Warning</b>:  fopen(/nonexistent/ï¿½( ï¿½ ï¿½ ï¿½ï¿½): Failed to open stream: No such file or directory in <b>FILE</b> on line <b>11</b><br />
+<b>Warning</b>:  include(): Failed opening '/nonexistent/ï¿½&lt;b&gt;ï¿½' for inclusion (include_path='.') in <b>FILE</b> on line <b>11</b><br />
 <br />
-<b>Warning</b>:  user â‚ <b> in <b>FILE</b> on line <b>12</b><br />
+<b>Warning</b>:  include(): Failed to open stream: No such file or directory in <b>FILE</b> on line <b>12</b><br />
 <br />
-<b>Warning</b>:  fopen(/nonexistent/â‚&lt;é&gt;): Failed to open stream: No such file or directory in <b>FILE</b> on line <b>14</b><br />
+<b>Warning</b>:  include(): Failed opening '/nonexistent/ï¿½( ï¿½ ï¿½ ï¿½ï¿½' for inclusion (include_path='.') in <b>FILE</b> on line <b>12</b><br />
 <br />
-<b>Warning</b>:  fopen(/nonexistent/‚ &lt;&#xFFFD;&gt;): Failed to open stream: No such file or directory in <b>FILE</b> on line <b>16</b><br />
+<b>Warning</b>:  user â‚ <b> in <b>FILE</b> on line <b>13</b><br />
 <br />
-<b>Warning</b>:  fopen(/nonexistent/ï¿½&lt;x&gt;): Failed to open stream: No such file or directory in <b>FILE</b> on line <b>18</b><br />
+<b>Warning</b>:  include(): Failed to open stream: No such file or directory in <b>FILE</b> on line <b>15</b><br />
 <br />
-<b>Warning</b>:  fopen(/nonexistent/â‚&lt;x&gt;): Failed to open stream: No such file or directory in <b>FILE</b> on line <b>21</b><br />
-handler: fopen(/nonexistent/&lt;a&gt;ï¿½): Failed to open stream: No such file or directory
+<b>Warning</b>:  include(): Failed opening '/nonexistent/â‚&lt;é&gt;' for inclusion (include_path='.') in <b>FILE</b> on line <b>15</b><br />
 <br />
-<b>Warning</b>:  fopen(/nonexistent/&lt;a&gt;ï¿½): Failed to open stream: No such file or directory in <b>FILE</b> on line <b>24</b><br />
-string(82) "fopen(/nonexistent/&lt;a&gt;ï¿½): Failed to open stream: No such file or directory"
-string(91) "fopen(/nonexistent/&lt;b&gt;&amp;&quot;'): Failed to open stream: No such file or directory"
+<b>Warning</b>:  include(): Failed to open stream: No such file or directory in <b>FILE</b> on line <b>17</b><br />
+<br />
+<b>Warning</b>:  include(): Failed opening '/nonexistent/‚ &lt;&#xFFFD;&gt;' for inclusion (include_path='.') in <b>FILE</b> on line <b>17</b><br />
+<br />
+<b>Warning</b>:  include(): Failed to open stream: No such file or directory in <b>FILE</b> on line <b>19</b><br />
+<br />
+<b>Warning</b>:  include(): Failed opening '/nonexistent/ï¿½&lt;x&gt;' for inclusion (include_path='.') in <b>FILE</b> on line <b>19</b><br />
+<br />
+<b>Warning</b>:  include(): Failed to open stream: No such file or directory in <b>FILE</b> on line <b>22</b><br />
+<br />
+<b>Warning</b>:  include(): Failed opening '/nonexistent/â‚&lt;x&gt;' for inclusion (include_path='.') in <b>FILE</b> on line <b>22</b><br />
+handler: include(): Failed to open stream: No such file or directory
+<br />
+<b>Warning</b>:  include(): Failed to open stream: No such file or directory in <b>FILE</b> on line <b>25</b><br />
+handler: include(): Failed opening '/nonexistent/&lt;a&gt;ï¿½' for inclusion (include_path='.')
+<br />
+<b>Warning</b>:  include(): Failed opening '/nonexistent/&lt;a&gt;ï¿½' for inclusion (include_path='.') in <b>FILE</b> on line <b>25</b><br />
+string(86) "include(): Failed opening '/nonexistent/&lt;a&gt;ï¿½' for inclusion (include_path='.')"
+string(95) "include(): Failed opening '/nonexistent/&lt;b&gt;&amp;&quot;'' for inclusion (include_path='.')"

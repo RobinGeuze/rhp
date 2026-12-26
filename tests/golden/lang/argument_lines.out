@@ -1,0 +1,37 @@
+Undefined variable $u:6
+Undefined variable $v:6
+Undefined variable $u:13
+Undefined variable $v:14
+Undefined variable $u:16
+Undefined variable $v:18
+Undefined variable $u:21
+Undefined variable $v:23
+strlen(): Passing null to parameter #1 ($string) of type string is deprecated:23
+Undefined variable $u:29
+Undefined variable $v:29
+Undefined variable $u:33
+strlen(): Passing null to parameter #1 ($string) of type string is deprecated:33
+Undefined variable $u:37
+Undefined variable $u:41
+Undefined variable $u:43
+Undefined variable $v:43
+Undefined variable $u:48
+Undefined variable $v:48
+Undefined variable $u:53
+Undefined variable $u:57
+Trying to access array offset on null:57
+Undefined property: Known::$nope:59
+Undefined variable $u:61
+Undefined variable $u:65
+strlen(): Passing null to parameter #1 ($string) of type string is deprecated:65
+strlen(): Passing null to parameter #1 ($string) of type string is deprecated:68
+Undefined variable $u:71
+71
+75
+79
+strtolower(): Passing null to parameter #1 ($string) of type string is deprecated:82
+trim(): Passing null to parameter #1 ($string) of type string is deprecated:85
+str_replace(): Passing null to parameter #1 ($search) of type array|string is deprecated:89
+Array to string conversion:94
+Object of class stdClass could not be converted to int:97
+htmlspecialchars(): Passing null to parameter #1 ($string) of type string is deprecated:99

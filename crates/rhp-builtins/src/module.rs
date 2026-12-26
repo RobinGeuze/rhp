@@ -37,7 +37,8 @@ pub struct ModuleDef {
     /// The object with this id was freed: drop what the module keeps for
     /// it by object id. Mandatory: `None` when it keeps nothing (the hook
     /// runs on every object free, so only the modules that have one are
-    /// called).
+    /// called, and none before `registry::keeps_object_state`, which every
+    /// insertion of such state calls first).
     pub object_freed: Option<fn(u32)>,
 }
 

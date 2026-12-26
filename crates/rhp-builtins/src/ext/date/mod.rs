@@ -5,11 +5,13 @@
 //! Here: the procedural functions that need no date object, the default
 //! timezone, php's per-request tz cache and last-errors container. The
 //! classes are in `classes.rs` (methods) and `objects.rs` (native state and
-//! handlers); `prelude.php` declares them.
+//! handlers), `Time\Duration` in `time_duration.rs`; `prelude.php` declares
+//! them.
 
 mod classes;
 mod format;
 pub(crate) mod objects;
+pub(crate) mod time_duration;
 
 use std::any::Any;
 use std::cell::RefCell;
@@ -57,13 +59,14 @@ thread_local! {
     static LAST_ERRORS: RefCell<Option<Errors>> = const { RefCell::new(None) };
 }
 
-/// php's RINIT/post-deactivate: forget the default zone, the tz cache and
-/// the last errors. A zone a date object still uses stays alive through
+/// php's RINIT/post-deactivate: forget the default zone, the tz cache, the
+/// last errors and the cached duration. A zone a date object still uses stays alive through
 /// its `Rc`.
 pub(crate) fn reset_state() {
     TIMEZONE.with(|t| *t.borrow_mut() = None);
     TZCACHE.with(|c| c.borrow_mut().clear());
     set_last_errors(None);
+    time_duration::reset_state();
 }
 
 pub(crate) fn set_last_errors(e: Option<Errors>) {
@@ -1102,5 +1105,11 @@ pub fn register(m: &mut crate::Registry) {
             ("time", fn_time),
         ],
     );
-    crate::register_helpers(m, &[("__date", classes::fn_date, 1, None)]);
+    crate::register_helpers(
+        m,
+        &[
+            ("__date", classes::fn_date, 1, None),
+            ("__time_duration", time_duration::fn_time_duration, 1, None),
+        ],
+    );
 }

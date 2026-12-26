@@ -4,6 +4,7 @@
 //! class declaration's line.
 
 use rhp_bytecode::{AttributeProto, ClassProto, HookKind};
+use rhp_values::text::lossless;
 use rhp_values::{ClassId, ClassKind, PhpStr, Thrown, Visibility};
 
 use crate::classes::PropEntry;
@@ -16,11 +17,9 @@ fn has_override(attrs: &[AttributeProto]) -> bool {
         .any(|a| a.name.as_bytes().eq_ignore_ascii_case(b"Override"))
 }
 
-/// A class name as php prints it (an anonymous class's name stops at NUL).
+/// A class name for a message (`%pS`: an anonymous one is printed whole).
 fn shown(name: &PhpStr) -> String {
-    let b = name.as_bytes();
-    let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
-    String::from_utf8_lossy(&b[..end]).into_owned()
+    lossless(name.as_bytes()).into_owned()
 }
 
 /// zend_get_object_type_uc.
@@ -68,7 +67,7 @@ fn lc(b: &[u8]) -> Vec<u8> {
 }
 
 /// zend_verify_enum_magic_methods' list, in php's order.
-const ENUM_FORBIDDEN_METHODS: [&str; 14] = [
+const ENUM_FORBIDDEN_METHODS: [&str; 13] = [
     "__construct",
     "__destruct",
     "__clone",
@@ -77,7 +76,6 @@ const ENUM_FORBIDDEN_METHODS: [&str; 14] = [
     "__unset",
     "__isset",
     "__toString",
-    "__debugInfo",
     "__serialize",
     "__unserialize",
     "__sleep",
@@ -92,12 +90,11 @@ impl Vm {
         if proto.decl_file.is_empty() {
             return Ok(()); // built-in classes are known good
         }
-        let name = String::from_utf8_lossy(proto.name.as_bytes()).into_owned();
-        let name = name.split('\0').next().unwrap_or_default().to_string();
+        let name = lossless(proto.name.as_bytes()).into_owned();
         let fail = |vm: &mut Vm, ty: i64, msg: String| -> Result<(), Thrown> {
             Err(vm.fatal_error_at(
                 ty,
-                msg.as_bytes(),
+                &rhp_values::text::bytes(&msg),
                 proto.decl_file.as_bytes().to_vec(),
                 proto.decl_line as i64,
             ))
@@ -142,7 +139,7 @@ impl Vm {
             let Some(tid) = class_of(self, t) else {
                 continue;
             };
-            let tname = String::from_utf8_lossy(self.classes[tid].name.as_bytes()).into_owned();
+            let tname = lossless(self.classes[tid].name.as_bytes()).into_owned();
             if is_enum {
                 for k in self.classes[tid].constants.keys() {
                     if proto
@@ -150,7 +147,7 @@ impl Vm {
                         .iter()
                         .any(|c| c.name.as_bytes() == k.as_slice())
                     {
-                        let k = String::from_utf8_lossy(k);
+                        let k = lossless(k);
                         let msg = format!(
                             "Cannot use trait {tname}, because {tname}::{k} conflicts with enum case {name}::{k}"
                         );
@@ -163,7 +160,7 @@ impl Vm {
                     .props
                     .values()
                     .find(|p| !p.readonly && !proto.props.iter().any(|pp| pp.name == p.name))
-                    .map(|p| String::from_utf8_lossy(p.name.as_bytes()).into_owned())
+                    .map(|p| lossless(p.name.as_bytes()).into_owned())
                     .or_else(|| {
                         // A static property is never readonly.
                         self.classes[tid]
@@ -175,7 +172,7 @@ impl Vm {
                                     .iter()
                                     .any(|sp| sp.name.as_bytes() == k.as_slice())
                             })
-                            .map(|k| String::from_utf8_lossy(k).into_owned())
+                            .map(|k| lossless(k).into_owned())
                     });
                 if let Some(p) = bad {
                     let msg = format!(
@@ -188,7 +185,7 @@ impl Vm {
         // zend_do_inheritance_ex
         if let Some(pid) = proto.parent.as_ref().and_then(|p| class_of(self, p)) {
             let parent = &self.classes[pid];
-            let pname = String::from_utf8_lossy(parent.name.as_bytes()).into_owned();
+            let pname = lossless(parent.name.as_bytes()).into_owned();
             let (pkind, pflags) = (parent.kind, parent.flags);
             if proto.kind == ClassKind::Interface {
                 if pkind != ClassKind::Interface {
@@ -265,9 +262,12 @@ impl Vm {
         if proto.kind != ClassKind::Interface {
             let mut ifaces: Vec<usize> = Vec::new();
             for i in &proto.interfaces {
+                // An interface's parents come before it
+                // (do_interface_implementation).
                 if let Some(iid) = class_of(self, i) {
+                    let up = self.classes[iid].ancestors.iter().map(|&a| a as usize);
+                    ifaces.extend(up.filter(|&a| a != iid));
                     ifaces.push(iid);
-                    ifaces.extend(self.classes[iid].ancestors.iter().map(|&a| a as usize));
                 }
             }
             for iid in ifaces {
@@ -277,7 +277,7 @@ impl Vm {
                 if !(unit || backed) {
                     continue;
                 }
-                let iname = String::from_utf8_lossy(iname).into_owned();
+                let iname = lossless(iname).into_owned();
                 if !is_enum {
                     let msg = format!("Non-enum class {name} cannot implement interface {iname}");
                     return fail(self, 1, msg);
@@ -376,11 +376,36 @@ impl Vm {
             let msg = format!(
                 "{}::{}() has #[\\Override] attribute, but no matching parent method exists",
                 shown(&e.name),
-                String::from_utf8_lossy(m.proto.name.as_bytes())
+                lossless(m.proto.name.as_bytes())
             );
             let file = m.proto.debug.file.as_bytes().to_vec();
             let line = m.proto.meta.start_line as i64;
-            return Err(self.fatal_compile_error_at(msg.as_bytes(), file, line));
+            return Err(self.fatal_compile_error_at(&rhp_values::text::bytes(&msg), file, line));
+        }
+        // Class constants: do_inherit_constant_check resets the flag unless
+        // the parent's is private.
+        for (k, c) in e.constants.iter() {
+            if c.declaring_class != ce || !self.const_has_override(ce, k) {
+                continue;
+            }
+            let by_parent = parent
+                .and_then(|p| p.constants.get(k))
+                .is_some_and(|pc| pc.visibility != Visibility::Private);
+            let by_iface = || {
+                e.interfaces
+                    .iter()
+                    .any(|&i| self.classes[i as usize].constants.contains_key(k))
+            };
+            if by_parent || by_iface() {
+                continue;
+            }
+            let msg = format!(
+                "{}::{} has #[\\Override] attribute, but no matching parent constant exists",
+                shown(&e.name),
+                lossless(k)
+            );
+            let proto = e.proto.clone();
+            return Err(self.link_fatal(&proto, 64, &msg));
         }
         // The non-private parent or interface property of that name.
         let inherited = |name: &PhpStr| -> Option<&PropEntry> {
@@ -436,11 +461,15 @@ impl Vm {
                 let msg = format!(
                     "{}::{}() has #[\\Override] attribute, but no matching parent method exists",
                     shown(&e.name),
-                    String::from_utf8_lossy(h.proto.name.as_bytes())
+                    lossless(h.proto.name.as_bytes())
                 );
                 let file = h.proto.debug.file.as_bytes().to_vec();
                 let line = h.proto.meta.start_line as i64;
-                return Err(self.fatal_compile_error_at(msg.as_bytes(), file, line));
+                return Err(self.fatal_compile_error_at(
+                    &rhp_values::text::bytes(&msg),
+                    file,
+                    line,
+                ));
             }
         }
         for (k, sp) in &e.static_props {
@@ -457,18 +486,41 @@ impl Vm {
         Ok(())
     }
 
+    /// Whether constant or enum case `name`, which class `c` declares or
+    /// takes from a trait, is marked `#[\Override]`.
+    fn const_has_override(&self, c: ClassId, name: &[u8]) -> bool {
+        let e = &self.classes[c as usize];
+        let own = e.proto.constants.iter();
+        let own = own.map(|k| (&k.name, &k.meta));
+        let cases = e.proto.enum_cases.iter().map(|k| (&k.name, &k.meta));
+        if let Some((_, meta)) = own.chain(cases).find(|(n, _)| n.as_bytes() == name) {
+            return has_override(&meta.attributes);
+        }
+        e.traits
+            .iter()
+            .filter(|&&t| self.classes[t as usize].constants.contains_key(name))
+            .any(|&t| self.const_has_override(t, name))
+    }
+
+    /// Whether class `c` is, or descends from, the class named `lc_name`.
+    fn is_or_extends(&self, c: ClassId, lc_name: &[u8]) -> bool {
+        let base = self.class_ids.get(lc_name);
+        base.is_some_and(|b| self.classes[c as usize].ancestors.contains(b))
+    }
+
     fn override_prop_error(&mut self, ce: ClassId, name: &PhpStr) -> Thrown {
         let msg = format!(
             "{}::${} has #[\\Override] attribute, but no matching parent property exists",
             shown(&self.classes[ce as usize].name),
-            String::from_utf8_lossy(name.as_bytes())
+            lossless(name.as_bytes())
         );
         let proto = self.classes[ce as usize].proto.clone();
         self.link_fatal(&proto, 64, &msg)
     }
 
     /// The interface_gets_implemented handlers (Traversable, Iterator,
-    /// IteratorAggregate, Throwable, DateTimeInterface) for each interface
+    /// IteratorAggregate, Throwable, DateTimeInterface,
+    /// SessionHandlerInterface) for each interface
     /// the just-linked user class `ce` implements, in its interface order.
     pub(crate) fn interface_handlers(&mut self, ce: ClassId) -> Result<(), Thrown> {
         let e = &self.classes[ce as usize];
@@ -499,6 +551,7 @@ impl Vm {
             false
         };
         let mut err: Option<(i64, String)> = None;
+        let mut warnings: Vec<Vec<u8>> = Vec::new();
         for &i in &e.interfaces {
             let iname = self.classes[i as usize]
                 .name
@@ -556,20 +609,61 @@ impl Vm {
                         "DateTimeInterface can't be implemented by user classes".to_string(),
                     ));
                 }
+                // php_stream_poll_handle_implement_interface
+                b"io\\poll\\handle" => {
+                    err = Some((
+                        1,
+                        "Io\\Poll\\Handle cannot be implemented by user classes".to_string(),
+                    ));
+                }
+                // session_handler_interface_gets_implemented
+                b"sessionhandlerinterface" => {
+                    for (method, iface) in [
+                        ("create_sid", &b"SessionIdInterface"[..]),
+                        ("validateId", b"SessionUpdateTimestampHandlerInterface"),
+                    ] {
+                        // SessionHandler has both.
+                        if !e.methods.contains_key(&lc(method.as_bytes()))
+                            && !has(iface)
+                            && !self.is_or_extends(ce, b"sessionhandler")
+                        {
+                            // (`%s`: an anonymous class's name is cut.)
+                            let msg = [
+                                b"Class ",
+                                crate::errors::c_name(e.name.as_bytes()),
+                                b" implementing SessionHandlerInterface is missing the ",
+                                method.as_bytes(),
+                                b"() method which will be required in PHP 9.0",
+                            ];
+                            warnings.push(msg.concat());
+                        }
+                    }
+                }
                 _ => {}
             }
             if err.is_some() {
                 break;
             }
         }
+        let proto = e.proto.clone();
+        // An error handler may throw: the class is linked all the same, and
+        // the exception is raised where it is declared.
+        for msg in warnings {
+            let (file, line) = (proto.decl_file.as_bytes().to_vec(), proto.decl_line as i64);
+            self.raise_error_at(rhp_builtins::E_WARNING, &msg, file, line);
+        }
         let Some((level, msg)) = err else {
             return Ok(());
         };
         if level == 16 {
             // E_CORE_ERROR: no file or line.
-            return Err(self.fatal_error_at(16, msg.as_bytes(), b"Unknown".to_vec(), 0));
+            return Err(self.fatal_error_at(
+                16,
+                &rhp_values::text::bytes(&msg),
+                b"Unknown".to_vec(),
+                0,
+            ));
         }
-        let proto = e.proto.clone();
         Err(self.link_fatal(&proto, level, &msg))
     }
 }

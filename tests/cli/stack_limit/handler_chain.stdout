@@ -1,0 +1,5 @@
+
+Fatal error: Maximum call stack size of N bytes (zend.max_allowed_stack_size - zend.reserved_stack_size) reached. Infinite recursion? in Unknown on line 0
+Stack trace:
+#0 {main}
+status 255

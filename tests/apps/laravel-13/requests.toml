@@ -39,6 +39,12 @@ tokens = [
 name = "debug"
 env = { APP_DEBUG = "true" }
 
+# One server process with opcache for the whole corpus.
+[[pass]]
+name = "server"
+server = true
+ini = ["opcache.enable=1"]
+
 [[request]]
 id = "home"
 path = "/"

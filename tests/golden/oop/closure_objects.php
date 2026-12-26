@@ -12,7 +12,7 @@ echo spl_object_id($a), spl_object_id($a->q), "\n";
 unset($a); // the inner object is freed first, so the outer handle comes back first
 $x = new stdClass; $y = new stdClass;
 echo spl_object_id($x), spl_object_id($y), "\n";
-echo spl_object_hash($x), "\n";
+echo @spl_object_hash($x), "\n";
 unset($x, $y);
 
 function counter() {

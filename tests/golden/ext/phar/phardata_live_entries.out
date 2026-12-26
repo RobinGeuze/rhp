@@ -1,0 +1,68 @@
+== tar
+-- crc: [true,4,true,0]
+-- live: [5,true,"BBBB",4,false,4,false,true,"100644",false]
+-- deleted: [5,false,"CCCC",4,false,4,false,true,"100644",false]
+-- chmod: null
+-- meta: null
+-- getm: 1
+-- delm: true
+-- gz: BadMethodCallException: Cannot compress with Gzip compression, not possible with tar-based phar archives
+-- un: true
+-- del again: true
+-- isset: false
+-- list: null
+-- ext: true
+. .. a b c d
+-- copy: true
+-- after copy: [5,false,"CCCC",4,false,4,false,true,"100600",false]
+-- again: BadMethodCallException: Entry b does not exist and cannot be created: phar error: unable to add new entry "b" to phar "DIR/a.tar"
+-- again: [5,false,"CCCC",4,false,4,false,true,"100600",false]
+-- conv: 5
+-- count: 5
+-- count: 6
+-- buf: ["changed",7,7,true,"changed"]
+-- nn: ["n",["a","b","c","d","emp","nn","z"],true,true]
+-- c: [false,6]
+-- gz: BadMethodCallException: Cannot compress with Gzip compression, not possible with tar-based phar archives
+-- stop: [false,7,"changed",6]
+-- dir: [true,"phar://DIR/a.tar/d",false,true]
+-- chmod dir: BadMethodCallException: Phar entry "d" is a temporary directory (not an actual entry in the archive), cannot chmod
+-- m: [{"x":1},{"x":1}]
+-- e: [false]
+-- vd: [false,false]
+-- vd2: null
+-- vd: [false,false,8]
+== zip
+-- crc: [970595135,4,true,0]
+-- live: [5,true,"BBBB",4,false,4,false,true,"100644",false]
+-- deleted: [5,false,"CCCC",4,false,4,false,true,"100644",false]
+-- chmod: null
+-- meta: null
+-- getm: 1
+-- delm: true
+-- gz: BadMethodCallException: Cannot compress deleted file
+-- un: true
+-- del again: true
+-- isset: false
+-- list: null
+-- ext: true
+. .. a b c d
+-- copy: true
+-- after copy: [5,false,"CCCC",4,false,4,false,true,"100600",false]
+-- again: BadMethodCallException: Entry b does not exist and cannot be created: phar error: unable to add new entry "b" to phar "DIR/a.zip"
+-- again: [5,false,"CCCC",4,false,4,false,true,"100600",false]
+-- conv: UnexpectedValueException: Cannot convert phar archive "DIR/a.zip", unable to open entry "emp" contents: phar error: internal corruption of zip-based phar "DIR/a.zip" (local header of file "emp" does not match central directory)
+-- count: 5
+-- count: 6
+-- buf: ["changed",7,7,true,"changed"]
+-- nn: ["n",["a","b","c","d","emp","nn","z"],true,true]
+-- c: [false,6]
+-- gz: [true,true,9,"changed"]
+-- stop: [true,9,"changed",6]
+-- dir: [true,"phar://DIR/a.zip/d",false,true]
+-- chmod dir: BadMethodCallException: Phar entry "d" is a temporary directory (not an actual entry in the archive), cannot chmod
+-- m: [{"x":1},{"x":1}]
+-- e: [false]
+-- vd: [false,false]
+-- vd2: null
+-- vd: [false,false,7]

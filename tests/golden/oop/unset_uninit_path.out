@@ -1,0 +1,66 @@
+0: ok
+1: ok
+2: ok
+3: ok
+4: ok
+5: ok
+6: ok
+7: ok
+8: 
+Deprecated: Creation of dynamic property C::$und is deprecated in unset_uninit_path.php on line 16
+ok
+9: ok
+10: ok
+11: ok
+12: 
+Warning: Undefined variable $q in unset_uninit_path.php on line 20
+ok
+13: ok
+14: ok
+15: ok
+16: ok
+17: ok
+18: ok
+19: ok
+20: ok
+21: ok
+22: ok
+23: 
+Deprecated: Creation of dynamic property E::$no is deprecated in unset_uninit_path.php on line 36
+object(E)#29 (2) {
+  ["u"]=>
+  NULL
+  ["no"]=>
+  NULL
+}
+ok
+24: object(Dyn)#29 (3) {
+  ["u"]=>
+  NULL
+  ["o"]=>
+  array(1) {
+    [0]=>
+    object(Dyn)#30 (3) {
+      ["u"]=>
+      NULL
+      ["o"]=>
+      NULL
+      ["q"]=>
+      NULL
+    }
+  }
+  ["no"]=>
+  NULL
+}
+ok
+25: Cannot create dynamic property Ro::$no
+object(C)#2 (1) {
+  ["x"]=>
+  uninitialized(D)
+  ["n"]=>
+  uninitialized(?D)
+  ["a"]=>
+  uninitialized(array)
+  ["und"]=>
+  NULL
+}

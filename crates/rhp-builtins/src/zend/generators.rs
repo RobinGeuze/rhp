@@ -13,7 +13,7 @@ fn fn_generator(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let Value::Object(h) = deref(&args[0]) else {
         return Ok(Value::Null);
     };
-    let name = conv::to_string_bytes(&deref(&args[1]));
+    let name = conv::to_str(&args[1]);
     host.generator_method(&h, &name, args.get(2..).unwrap_or(&[]))
 }
 

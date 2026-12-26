@@ -18,6 +18,7 @@
 
 use std::alloc::{alloc, dealloc, handle_alloc_error, realloc, Layout};
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
 use std::ptr::{self, NonNull};
@@ -27,8 +28,49 @@ use bstr::{BStr, BString};
 
 /// Header bytes before the string's bytes.
 const HDR: usize = 24;
+
+/// php's `zend_one_char_string` and `zend_empty_string`: one string for each
+/// byte (made when first asked for) and the empty one, shared by all that
+/// have them.
+struct Shared {
+    chars: [Cell<Option<NonNull<u8>>>; 257],
+}
+
+/// The index of the empty string in [`Shared::chars`].
+const NO_CHAR: usize = 256;
+
+thread_local! {
+    /// No destructor: strings outlive other thread-locals.
+    static SHARED: Shared = const {
+        Shared { chars: [const { Cell::new(None) }; 257] }
+    };
+    /// Lets go of them as the thread exits.
+    static DROP_SHARED: DropShared = const { DropShared };
+}
+
+struct DropShared;
+
+impl Drop for DropShared {
+    fn drop(&mut self) {
+        SHARED.with(|t| {
+            for c in &t.chars {
+                if let Some(ptr) = c.take() {
+                    drop(PhpStr {
+                        ptr,
+                        _rc: PhantomData,
+                    });
+                }
+            }
+        });
+    }
+}
 const OFF_RC: usize = 0;
-// 4..8: reserved flags (php's GC type info: interned, immutable).
+/// Flags (php's GC type info): [`OWN_CHAR`], [`VALID_UTF8`].
+const OFF_FLAGS: usize = 4;
+/// See [`PhpStr::mark_own_char`].
+const OWN_CHAR: u32 = 1;
+/// See [`PhpStr::mark_valid_utf8`].
+const VALID_UTF8: u32 = 2;
 const OFF_HASH: usize = 8;
 const OFF_LEN: usize = 16;
 /// Owned buffers up to this length are copied, not realloc'd.
@@ -82,6 +124,38 @@ impl PhpStr {
                 .cast::<u32>()
                 .write_unaligned(rc)
         }
+    }
+
+    #[inline]
+    fn flags(&self) -> u32 {
+        // SAFETY: a header read, see `rc`.
+        unsafe {
+            self.ptr
+                .as_ptr()
+                .add(OFF_FLAGS)
+                .cast::<u32>()
+                .read_unaligned()
+        }
+    }
+
+    #[inline]
+    fn set_flags(&self, flags: u32) {
+        // SAFETY: a header write, see `set_rc`.
+        unsafe {
+            self.ptr
+                .as_ptr()
+                .add(OFF_FLAGS)
+                .cast::<u32>()
+                .write_unaligned(flags)
+        }
+    }
+
+    /// Forget what was known about the bytes, before they change
+    /// (zend_string_forget_hash_val; its IS_STR_VALID_UTF8 too).
+    #[inline]
+    fn forget(&self) {
+        self.set_hash(0);
+        self.set_flags(self.flags() & !VALID_UTF8);
     }
 
     #[inline]
@@ -158,8 +232,47 @@ impl PhpStr {
         b.into_php_str()
     }
 
-    /// A copy of `b`.
+    /// A copy of `b`; the shared string of a single byte and of none.
+    #[inline]
     pub fn from_slice(b: &[u8]) -> PhpStr {
+        match *b {
+            [] => PhpStr::shared(NO_CHAR),
+            [c] => PhpStr::shared(c as usize),
+            _ => PhpStr::copy_of(b),
+        }
+    }
+
+    /// String `i` of [`Shared`] (`ZSTR_CHAR`, `ZSTR_EMPTY_ALLOC`).
+    #[inline(never)]
+    fn shared(i: usize) -> PhpStr {
+        SHARED.with(|t| {
+            let ptr = match t.chars[i].get() {
+                Some(ptr) => ptr,
+                None => {
+                    let s = crate::mem::uncounted(|| {
+                        if i == NO_CHAR {
+                            PhpStr::copy_of(&[])
+                        } else {
+                            PhpStr::copy_of(&[i as u8])
+                        }
+                    });
+                    // (Once the thread's values are gone, they stay.)
+                    let _ = DROP_SHARED.try_with(|_| ());
+                    t.chars[i].set(Some(s.ptr));
+                    std::mem::ManuallyDrop::new(s).ptr
+                }
+            };
+            let s = std::mem::ManuallyDrop::new(PhpStr {
+                ptr,
+                _rc: PhantomData,
+            });
+            // (The table keeps its own handle.)
+            PhpStr::clone(&s)
+        })
+    }
+
+    /// A string of its own holding a copy of `b`.
+    fn copy_of(b: &[u8]) -> PhpStr {
         let s = PhpStr::alloc_uninit(b.len());
         // SAFETY: the block holds `b.len()` bytes after the header.
         unsafe { ptr::copy_nonoverlapping(b.as_ptr(), s.data(), b.len()) };
@@ -251,6 +364,32 @@ impl PhpStr {
         self.rc() as usize
     }
 
+    /// Notes that php allocated this string of one byte, where it usually
+    /// takes the interned one (ZSTR_CHAR). debug_zval_dump() tells.
+    pub fn mark_own_char(&self) {
+        debug_assert_eq!(self.rc(), 1);
+        self.set_flags(self.flags() | OWN_CHAR);
+    }
+
+    /// Whether [`PhpStr::mark_own_char`] was called on this buffer.
+    pub fn is_own_char(&self) -> bool {
+        self.flags() & OWN_CHAR != 0
+    }
+
+    /// Notes that the bytes are valid UTF-8 (`IS_STR_VALID_UTF8`), so that
+    /// the next check can be left out. Writing to the string forgets it.
+    #[inline]
+    pub fn mark_valid_utf8(&self) {
+        self.set_flags(self.flags() | VALID_UTF8);
+    }
+
+    /// Whether the bytes are known to be valid UTF-8 (`ZSTR_IS_VALID_UTF8`);
+    /// false only means that nobody has checked.
+    #[inline]
+    pub fn is_valid_utf8(&self) -> bool {
+        self.flags() & VALID_UTF8 != 0
+    }
+
     /// The buffer's address: the same for every handle that shares it.
     #[inline]
     pub fn addr(&self) -> usize {
@@ -289,9 +428,9 @@ impl PhpStr {
     #[inline]
     pub fn make_mut(&mut self) -> StrMut<'_> {
         if self.rc() != 1 {
-            *self = PhpStr::from_slice(self.as_bytes());
+            *self = PhpStr::copy_of(self.as_bytes());
         }
-        self.set_hash(0);
+        self.forget();
         StrMut { s: self }
     }
 
@@ -301,7 +440,7 @@ impl PhpStr {
         if self.rc() != 1 {
             return None;
         }
-        self.set_hash(0);
+        self.forget();
         Some(StrMut { s: self })
     }
 
@@ -369,6 +508,18 @@ impl PartialEq for PhpStr {
 }
 
 impl PhpStr {
+    /// Whether `other`, whose hash is the same, holds the same bytes: a hash
+    /// table's probe.
+    #[inline(always)]
+    pub(crate) fn same(&self, other: &PhpStr) -> bool {
+        self.ptr_eq(other) || self.same_bytes(other)
+    }
+
+    #[inline(never)]
+    fn same_bytes(&self, other: &PhpStr) -> bool {
+        self.as_bytes() == other.as_bytes()
+    }
+
     /// Out of line: keeps hash-table probes that compare keys small.
     #[inline(never)]
     fn eq_bytes(&self, other: &Self) -> bool {
@@ -434,6 +585,66 @@ impl std::fmt::Debug for PhpStr {
 /// buffers are taken over.
 pub trait StrBytes {
     fn into_php_str(self) -> PhpStr;
+}
+
+impl std::ops::Deref for PhpStr {
+    type Target = [u8];
+    #[inline]
+    fn deref(&self) -> &[u8] {
+        self.as_bytes()
+    }
+}
+
+impl<'a> IntoIterator for &'a PhpStr {
+    type Item = &'a u8;
+    type IntoIter = std::slice::Iter<'a, u8>;
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.as_bytes().iter()
+    }
+}
+
+impl PartialEq<[u8]> for PhpStr {
+    #[inline]
+    fn eq(&self, other: &[u8]) -> bool {
+        self.as_bytes() == other
+    }
+}
+
+impl PartialEq<&[u8]> for PhpStr {
+    #[inline]
+    fn eq(&self, other: &&[u8]) -> bool {
+        self.as_bytes() == *other
+    }
+}
+
+impl<const N: usize> PartialEq<[u8; N]> for PhpStr {
+    #[inline]
+    fn eq(&self, other: &[u8; N]) -> bool {
+        self.as_bytes() == other
+    }
+}
+
+impl<const N: usize> PartialEq<&[u8; N]> for PhpStr {
+    #[inline]
+    fn eq(&self, other: &&[u8; N]) -> bool {
+        self.as_bytes() == *other
+    }
+}
+
+/// The string itself: shared, not copied.
+impl StrBytes for PhpStr {
+    #[inline]
+    fn into_php_str(self) -> PhpStr {
+        self
+    }
+}
+
+impl StrBytes for &PhpStr {
+    #[inline]
+    fn into_php_str(self) -> PhpStr {
+        self.clone()
+    }
 }
 
 impl StrBytes for Vec<u8> {

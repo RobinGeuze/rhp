@@ -1283,7 +1283,7 @@ pub(super) fn parse_config(
                 fname,
                 &format!(
                     "Unknown elliptic curve (short) name {}",
-                    name.to_string_lossy()
+                    String::from_utf8_lossy(c.as_bytes())
                 ),
             )?;
             return Ok(false);

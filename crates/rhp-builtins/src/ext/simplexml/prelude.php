@@ -1,5 +1,5 @@
 
-class SimpleXMLElement implements Stringable, Countable, RecursiveIterator, ArrayAccess {
+class SimpleXMLElement implements Stringable, Countable, RecursiveIterator {
     public function __construct(string $data, int $options = 0, bool $dataIsURL = false, string $namespaceOrPrefix = "", bool $isPrefix = false) { __sxe('SimpleXMLElement::__construct', $this, $data, $options, $dataIsURL, $namespaceOrPrefix, $isPrefix); }
     public function xpath(string $expression) { return __sxe('SimpleXMLElement::xpath', $this, $expression); }
     public function registerXPathNamespace(string $prefix, string $namespace) { return __sxe('SimpleXMLElement::registerXPathNamespace', $this, $prefix, $namespace); }
@@ -27,10 +27,6 @@ class SimpleXMLElement implements Stringable, Countable, RecursiveIterator, Arra
     public function __set($name, $value) { __sxe_prop(1, $this, $name, $value); }
     public function __isset($name) { return __sxe_prop(2, $this, $name); }
     public function __unset($name) { __sxe_prop(3, $this, $name); }
-    public function offsetGet($offset) { return __sxe_dim(0, $this, $offset); }
-    public function offsetSet($offset, $value) { __sxe_dim(1, $this, $offset, $value); }
-    public function offsetExists($offset) { return __sxe_dim(2, $this, $offset); }
-    public function offsetUnset($offset) { __sxe_dim(3, $this, $offset); }
 }
 
 class SimpleXMLIterator extends SimpleXMLElement {}

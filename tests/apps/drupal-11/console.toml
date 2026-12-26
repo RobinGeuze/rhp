@@ -1,0 +1,249 @@
+# Console battery for drush (format in console.py), on the site that
+# setup.php installed. `site-install` installs it again: by php and by rhp,
+# and the whole databases are compared.
+
+shared = ["vendor", "web/core"]
+ini = ["memory_limit=512M"]
+ignore = ["var/*-wal", "var/*-shm"]
+
+[[mask]]
+name = "now-datetime"
+builtin = "now-datetime"
+in = ["stdout", "stderr", "files"]
+
+[[mask]]
+name = "now-epoch"
+builtin = "now-epoch"
+in = ["stdout", "stderr", "files"]
+
+# The caches keep milliseconds.
+[[mask]]
+name = "now-fraction"
+pattern = '(<NOW[^>]*>)\.\d+'
+replace = '\1'
+in = ["files"]
+
+# A compiled template's file name is an HMAC of its directory's time.
+[[mask]]
+name = "twig-file"
+pattern = '/[A-Za-z0-9_-]{43}\.php$'
+replace = "/<HMAC>.php"
+in = ["paths"]
+
+# The log's measure of each cron hook.
+[[mask]]
+name = "cron-time"
+pattern = '("@time";s:)\d+:"[\d.]+ms"'
+replace = '\1<N>:"<DURATION>"'
+in = ["files"]
+
+# A time in base 36, for the URLs of assets.
+[[mask]]
+name = "asset-query"
+pattern = '(css_js_query_string\W+s:6:")\w{6}'
+replace = '\1<NOW36>'
+in = ["files"]
+
+[[mask]]
+name = "ago"
+pattern = '(?:\d+ hours? )?(?:\d+ (?:min(?:utes?)? ?)?)?(?:\d+ sec(?:onds?)? )?ago'
+replace = "<AGE> ago"
+in = ["stdout"]
+commands = ["requirements"]
+
+# HMACs with a time or a random key: the link that runs cron, the login link.
+[[mask]]
+name = "url-token"
+pattern = '(run-cron\?token=|/user/reset/2/[^/]+/)[A-Za-z0-9_-]{43}'
+replace = '\1<HMAC>'
+in = ["stdout"]
+commands = ["requirements", "user-login"]
+
+[[mask]]
+name = "view-dom-id"
+pattern = 'js-view-dom-id-[0-9a-f]{64}'
+replace = "js-view-dom-id-<RANDOM>"
+in = ["stdout"]
+commands = ["views-execute"]
+
+# What a new account, form or site gets at random.
+[[mask]]
+name = "uuid"
+pattern = '\b[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b'
+replace = "<UUID>"
+in = ["stdout", "files"]
+commands = ["user-create", "pm-install", "site-install"]
+
+[[mask]]
+name = "site-keys"
+pattern = '((?:cron_key|private_key)\W+s:74:")[A-Za-z0-9_-]{74}'
+replace = '\1<KEY>'
+in = ["files"]
+commands = ["site-install"]
+
+[[mask]]
+name = "password-hash"
+pattern = '\$2y\$12\$[./A-Za-z0-9]{53}'
+replace = "<BCRYPT>"
+in = ["files"]
+commands = ["user-create", "site-install"]
+
+[[command]]
+id = "version"
+args = 'version'
+
+[[command]]
+id = "list"
+args = 'list --raw'
+
+[[command]]
+id = "status"
+args = 'status --format=json'
+
+[[command]]
+id = "pm-list"
+args = 'pm:list --format=json'
+
+[[command]]
+id = "requirements"
+args = 'core:requirements --format=json'
+
+[[command]]
+id = "route"
+args = 'core:route --path=/node/1'
+
+[[command]]
+id = "route-list"
+args = 'core:route --format=json'
+
+[[command]]
+id = "cache-rebuild"
+args = 'cache:rebuild'
+
+[[command]]
+id = "cron"
+args = 'core:cron'
+
+[[command]]
+id = "config-get"
+args = 'config:get system.site --include-overridden'
+
+[[command]]
+id = "config-set"
+args = 'config:set system.site slogan "By drush" --yes'
+
+[[command]]
+id = "config-export"
+args = 'config:export --yes'
+
+[[command]]
+id = "config-status"
+args = 'config:status'
+
+[[command]]
+id = "state"
+args = 'state:get system.cron_last'
+
+[[command]]
+id = "sql-query"
+args = 'sql:query "select nid, title, status from node_field_data order by nid"'
+
+[[command]]
+id = "watchdog"
+args = 'watchdog:show --count=5 --format=json --fields=wid,type,message,severity'
+
+[[command]]
+id = "user-create"
+args = 'user:create drushed --mail=drushed@example.com --password=secret'
+
+[[command]]
+id = "user-info"
+args = 'user:information editor --format=yaml'
+
+[[command]]
+id = "user-login"
+args = 'user:login --name=editor --no-browser'
+
+[[command]]
+id = "role-perm"
+args = 'role:perm:add editor "administer nodes,delete any article content"'
+
+[[command]]
+id = "role-list"
+args = 'role:list --format=yaml'
+
+[[command]]
+id = "pm-install"
+args = 'pm:install --yes contact,datetime_range'
+
+[[command]]
+id = "pm-uninstall"
+args = 'pm:uninstall --yes content_moderation'
+
+[[command]]
+id = "field-info"
+args = 'field:info node article --format=json'
+
+[[command]]
+id = "views-list"
+args = 'views:list --format=json'
+
+[[command]]
+id = "views-execute"
+args = 'views:execute promoted_content page_1 --show-admin-links'
+
+[[command]]
+id = "entity-save"
+args = 'entity:save node --bundle=article --chunks=5'
+
+[[command]]
+id = "entity-delete"
+args = 'entity:delete node 3,4 --yes'
+
+[[command]]
+id = "image-derive"
+args = 'image:derive thumbnail public://pictures/ellipse.png'
+
+[[command]]
+id = "twig-compile"
+args = 'twig:compile'
+
+[[command]]
+id = "updatedb"
+args = 'updatedb --yes'
+
+[[command]]
+id = "queue-list"
+args = 'queue:list --format=json'
+
+[[command]]
+id = "jsonapi"
+args = 'jn:get jsonapi/node/article?page[limit]=2&sort=nid'
+
+[[command]]
+id = "content-export"
+args = 'content:export node 2'
+
+[[command]]
+id = "why-module"
+args = 'why:module node --type=config'
+
+[[command]]
+id = "generate-module"
+args = 'generate module --no-interaction --answer=Example --answer=example --answer="An example" --answer=Other --answer= --answer=Yes --answer=Yes --answer=Yes --answer=Yes'
+
+[[command]]
+id = "theme-uninstall"
+args = 'theme:uninstall default_admin'
+
+[[command]]
+id = "unknown"
+args = 'no:such'
+
+[[command]]
+id = "script-api"
+args = "php:script console/api.php"
+
+[[command]]
+id = "site-install"
+args = "site:install standard --yes --account-pass=admin --site-name=Again"

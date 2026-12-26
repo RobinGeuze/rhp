@@ -1,0 +1,35 @@
+ValueError: chmod(): Argument #1 ($filename) must not contain any null bytes
+TypeError: chmod(): Argument #1 ($filename) must be of type string, array given
+ValueError: touch(): Argument #1 ($filename) must not contain any null bytes
+ValueError: mkdir(): Argument #1 ($directory) must not contain any null bytes
+ValueError: file(): Argument #1 ($filename) must not contain any null bytes
+ValueError: file_get_contents(): Argument #1 ($filename) must not contain any null bytes
+ValueError: fopen(): Argument #1 ($filename) must not contain any null bytes
+ValueError: file_put_contents(): Argument #1 ($filename) must not contain any null bytes
+ValueError: scandir(): Argument #1 ($directory) must not contain any null bytes
+Error: getimagesize(): Argument #2 ($image_info) could not be passed by reference
+ValueError: copy(): Argument #1 ($from) must not contain any null bytes
+ValueError: copy(): Argument #2 ($to) must not contain any null bytes
+ValueError: rename(): Argument #1 ($from) must not contain any null bytes
+ValueError: readfile(): Argument #1 ($filename) must not contain any null bytes
+ValueError: md5_file(): Argument #1 ($filename) must not contain any null bytes
+ValueError: parse_ini_file(): Argument #1 ($filename) must not contain any null bytes
+ValueError: tempnam(): Argument #1 ($directory) must not contain any null bytes
+ValueError: glob(): Argument #1 ($pattern) must not contain any null bytes
+ValueError: chown(): Argument #1 ($filename) must not contain any null bytes
+ValueError: chgrp(): Argument #1 ($filename) must not contain any null bytes
+ValueError: lchown(): Argument #1 ($filename) must not contain any null bytes
+ValueError: lchgrp(): Argument #1 ($filename) must not contain any null bytes
+ValueError: simplexml_load_file(): Argument #1 ($filename) must not contain any null bytes
+ValueError: simplexml_load_file(): Argument #1 ($filename) must not contain any null bytes
+ValueError: finfo_file(): Argument #2 ($filename) must not contain any null bytes
+ValueError: finfo_file(): Argument #2 ($filename) must not contain any null bytes
+ValueError: opendir(): Argument #1 ($directory) must not contain any null bytes
+ValueError: dir(): Argument #1 ($directory) must not contain any null bytes
+TypeError: finfo_buffer(): Argument #4 ($context) must be of type resource or null, int given
+ArgumentCountError: imagecreatefromgd2part() expects exactly 5 arguments, 2 given
+ValueError: imagecreatefromgd2part(): Argument #1 ($filename) must not contain any null bytes
+ValueError: putenv(): Argument #1 ($assignment) must not contain any null bytes
+ValueError: socket_addrinfo_lookup(): Argument #1 ($host) must not contain any null bytes
+ValueError: socket_addrinfo_lookup(): Argument #2 ($service) must not contain any null bytes
+ValueError: shell_exec(): Argument #1 ($command) must not contain any null bytes

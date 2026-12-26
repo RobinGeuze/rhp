@@ -19,9 +19,11 @@ use rhp_values::{conv, ArrayKey, Value};
 use crate::ext::openssl::xp_ssl;
 use crate::ext::openssl::xp_ssl::SslSock;
 use crate::ext::standard::streamsfuncs::{STREAM_SERVER_BIND, STREAM_SERVER_LISTEN};
+use crate::ext::uri;
 use crate::main::network::{connect_socket, deadline, getaddresses, now, parse_ip_address, Addr};
 use crate::main::streams::errno;
 use crate::main::streams::plain_wrapper::{FdStream, SockInfo};
+use crate::main::streams::stream_errors::{self, Code, StreamError, OF_STREAM};
 use crate::{Host, Thrown};
 
 pub(crate) fn strerror(e: i32) -> String {
@@ -100,11 +102,7 @@ pub(crate) fn ctx_socket_opt(host: &dyn Host, ctx: &Value, name: &str) -> Option
 /// over-long path with a notice). A relative path is taken from the
 /// request's working directory while that still fits; the path bound and
 /// the name as given come back too then.
-fn unix_addr(
-    host: &mut dyn Host,
-    fname: &str,
-    path: &[u8],
-) -> Result<(Addr, Option<Prefixed>), Thrown> {
+fn unix_addr(host: &mut dyn Host, fname: &str, path: &[u8]) -> (Addr, Option<Prefixed>) {
     let mut storage: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
     let un = unsafe { &mut *(&mut storage as *mut _ as *mut libc::sockaddr_un) };
     un.sun_family = libc::AF_UNIX as libc::sa_family_t;
@@ -114,12 +112,14 @@ fn unix_addr(
     let mut n = path.len();
     if n > max {
         n = max;
-        host.emit_diagnostic(
-            crate::E_NOTICE,
-            format!(
-                "{fname}(): socket path exceeded the maximum allowed length of {max} bytes and was truncated"
-            ).as_bytes(),
-        )?;
+        let m = format!(
+            "socket path exceeded the maximum allowed length of {max} bytes and was truncated"
+        );
+        let e = StreamError::notice(Code::InvalidPath, "stream", m);
+        // (What a handler throws waits: the socket is connected or bound.)
+        if let Err(t) = stream_errors::add(host, fname, e) {
+            host.set_pending_throw(t);
+        }
     }
     let resolved = if abstract_ns {
         Cow::Borrowed(&path[..n])
@@ -140,7 +140,7 @@ fn unix_addr(
         storage,
         len: (off + n) as libc::socklen_t,
     };
-    Ok((addr, alias))
+    (addr, alias)
 }
 
 fn new_socket(family: i32, socktype: i32) -> Option<OwnedFd> {
@@ -212,14 +212,24 @@ pub(crate) enum Opened {
 }
 
 /// The transport factory for `proto`: the protocol and, for tcp and the
-/// TLS transports (php's openssl socket ops), `(enable_on_connect, crypto
-/// method)`. `Err` is the failure to report.
-type Transport = (Proto, Option<(bool, i64)>);
+/// TLS transports (php's openssl socket ops), their TLS layer.
+type Transport = (Proto, Option<Tls>);
 
+/// What php_openssl_ssl_socket_factory puts in a stream.
+struct Tls {
+    enable_on_connect: bool,
+    method: i64,
+    /// The host of the address, for the peer's name.
+    url_name: Option<Vec<u8>>,
+}
+
+/// `Err` is the failure to report. A `uri_parser_class` that is no parser's
+/// becomes the pending exception: php goes on with the stream.
 fn transport(
     host: &mut dyn Host,
     fname: &str,
     proto: &[u8],
+    address: &[u8],
     ctx: &Value,
 ) -> Result<Result<Transport, Opened>, Thrown> {
     Ok(Ok(match proto {
@@ -230,7 +240,22 @@ fn transport(
             let ctx = (!matches!(ctx, Value::Null)).then_some(ctx);
             let opts = xp_ssl::stream_opts(host, ctx);
             match xp_ssl::transport(other, &opts) {
-                Some(Ok(spec)) => (Proto::Tcp, Some(spec)),
+                Some(Ok((enable_on_connect, method))) => {
+                    let parser = opts.get("uri_parser_class");
+                    let url_name = match uri::stream_context_parser(fname, parser.as_ref()) {
+                        Ok(parser) => xp_ssl::url_name(host, parser, address),
+                        Err(t) => {
+                            host.set_pending_throw(t);
+                            None
+                        }
+                    };
+                    let tls = Tls {
+                        enable_on_connect,
+                        method,
+                        url_name,
+                    };
+                    (Proto::Tcp, Some(tls))
+                }
                 Some(Err(())) => {
                     crate::flush_stream_diags(host, fname)?;
                     return Ok(Err(Opened::Fail {
@@ -257,36 +282,149 @@ fn transport(
 fn client_stream(
     host: &mut dyn Host,
     fname: &str,
-    fd: OwnedFd,
+    fd: impl Into<Option<OwnedFd>>,
     proto: Proto,
-    tls: Option<(bool, i64)>,
+    tls: Option<Tls>,
     name: &[u8],
     timeout: (i64, i64),
     ctx: &Value,
+    persistent: bool,
 ) -> Result<Opened, Thrown> {
     let mut info = SockInfo::new(proto.stream_type(), default_sock_tv(host));
     info.uri = Some(name.to_vec());
     info.connect_timeout = timeout;
+    info.persistent = persistent;
     let mut s = FdStream::new_socket(fd, info);
     s.notify = !matches!(ctx, Value::Null) && host.stream_context_notifier(ctx).is_some();
-    if let Some((enable, method)) = tls {
-        let url_name = xp_ssl::url_name(split_transport(name).1);
-        s.tls = Some(Box::new(SslSock::new(enable, method, url_name)));
+    if let Some(tls) = tls {
+        let (enable, method) = (tls.enable_on_connect, tls.method);
+        s.tls = Some(Box::new(SslSock::new(enable, method, tls.url_name)));
         if enable {
             let ctx = (!matches!(ctx, Value::Null)).then_some(ctx);
             let ok = xp_ssl::crypto_on_connect(host, &mut s, ctx, method)?;
             crate::flush_stream_diags(host, fname)?;
             if !ok {
-                crate::warn(host, fname, "Failed to enable crypto")?;
+                let msg = "Failed to enable crypto";
+                let e = StreamError::warning(Code::ProtocolError, OF_STREAM, msg);
+                stream_errors::add(host, fname, e)?;
                 return Ok(Opened::Fail {
                     code: 0,
                     text: None,
-                    allocated: true,
+                    // (a stream given to a TLS callback has its id already)
+                    allocated: !s.has_tls_resource(),
                 });
             }
         }
     }
     Ok(Opened::Ok(Box::new(s)))
+}
+
+#[cfg(target_vendor = "apple")]
+const SO_LINGER_SEC: i32 = libc::SO_LINGER_SEC;
+#[cfg(not(target_vendor = "apple"))]
+const SO_LINGER_SEC: i32 = libc::SO_LINGER;
+#[cfg(target_vendor = "apple")]
+const TCP_KEEPIDLE: i32 = libc::TCP_KEEPALIVE;
+#[cfg(not(target_vendor = "apple"))]
+const TCP_KEEPIDLE: i32 = libc::TCP_KEEPIDLE;
+
+/// The `php_sockvals` and the option bits a client and a server share.
+#[derive(Default)]
+struct SockVals {
+    rcvbuf: Option<i32>,
+    sndbuf: Option<i32>,
+    broadcast: bool,
+    linger: Option<i32>,
+    keepalive: bool,
+    keepidle: Option<i32>,
+    keepintvl: Option<i32>,
+    keepcnt: Option<i32>,
+}
+
+impl SockVals {
+    /// `php_sockop_parse_buffer_sizes` and the options that follow it; `Err`
+    /// is the error text.
+    fn parse(host: &dyn Host, ctx: &Value, proto: Proto) -> Result<SockVals, String> {
+        let size = |name: &str| match ctx_socket_opt(host, ctx, name) {
+            None => Ok(None),
+            Some(v) => match i32::try_from(conv::to_int(&v)) {
+                Ok(n) if n >= 1 => Ok(Some(n)),
+                _ => Err(format!(
+                    "{name} context option must be between 1 and {}",
+                    i32::MAX
+                )),
+            },
+        };
+        let on = |name: &str| ctx_socket_opt(host, ctx, name).is_some_and(|v| conv::to_bool(&v));
+        let int = |name: &str| ctx_socket_opt(host, ctx, name).map(|v| conv::to_int(&v) as i32);
+        let (rcvbuf, sndbuf) = (size("so_rcvbuf")?, size("so_sndbuf")?);
+        let vals = SockVals {
+            rcvbuf,
+            sndbuf,
+            broadcast: proto == Proto::Udp && on("so_broadcast"),
+            ..SockVals::default()
+        };
+        if proto != Proto::Tcp {
+            return Ok(vals);
+        }
+        Ok(SockVals {
+            linger: int("so_linger"),
+            keepalive: on("so_keepalive"),
+            keepidle: int("tcp_keepidle"),
+            keepintvl: int("tcp_keepintvl"),
+            keepcnt: int("tcp_keepcnt"),
+            ..vals
+        })
+    }
+
+    /// Set them on a new socket (before a server's bind, after a client's).
+    fn apply(&self, fd: RawFd) {
+        let set = |level: i32, name: i32, val: Option<i32>| {
+            if let Some(v) = val {
+                setsockopt_int(fd, level, name, v);
+            }
+        };
+        let flag = |on: bool| on.then_some(1);
+        set(libc::SOL_SOCKET, libc::SO_BROADCAST, flag(self.broadcast));
+        set(libc::SOL_SOCKET, libc::SO_KEEPALIVE, flag(self.keepalive));
+        if let Some(secs) = self.linger {
+            let val = libc::linger {
+                l_onoff: (secs > 0) as i32,
+                l_linger: secs.clamp(0, u16::MAX as i32),
+            };
+            unsafe {
+                libc::setsockopt(
+                    fd,
+                    libc::SOL_SOCKET,
+                    SO_LINGER_SEC,
+                    &val as *const libc::linger as *const libc::c_void,
+                    std::mem::size_of::<libc::linger>() as libc::socklen_t,
+                );
+            }
+        }
+        set(libc::IPPROTO_TCP, TCP_KEEPIDLE, self.keepidle);
+        set(libc::IPPROTO_TCP, libc::TCP_KEEPINTVL, self.keepintvl);
+        set(libc::IPPROTO_TCP, libc::TCP_KEEPCNT, self.keepcnt);
+        set(libc::SOL_SOCKET, libc::SO_RCVBUF, self.rcvbuf);
+        set(libc::SOL_SOCKET, libc::SO_SNDBUF, self.sndbuf);
+    }
+}
+
+/// What `php_tcp_sockop_accept` sets on the accepted socket from the
+/// server's context: macOS does not inherit TCP_KEEPALIVE.
+pub(crate) fn set_accepted_options(host: &dyn Host, ctx: Option<&Value>, fd: RawFd) {
+    let Some(ctx) = ctx else {
+        return;
+    };
+    if ctx_socket_opt(host, ctx, "tcp_nodelay").is_some_and(|v| conv::to_bool(&v)) {
+        setsockopt_int(fd, libc::IPPROTO_TCP, libc::TCP_NODELAY, 1);
+    }
+    if cfg!(target_vendor = "apple") {
+        if let Some(v) = ctx_socket_opt(host, ctx, "tcp_keepidle") {
+            let secs = conv::to_int(&v) as i32;
+            setsockopt_int(fd, libc::IPPROTO_TCP, TCP_KEEPIDLE, secs);
+        }
+    }
 }
 
 /// `_php_stream_xport_create` for a client. `timeout` is php's timeval (a
@@ -300,28 +438,92 @@ pub(crate) fn xport_client(
     timeout: (i64, i64),
     ctx: &Value,
 ) -> Result<Opened, Thrown> {
+    match xport_client_thrown(host, fname, name, connect, asynchronous, timeout, ctx)? {
+        (opened, None) => Ok(opened),
+        (opened, Some(t)) => {
+            if let Opened::Ok(s) = opened {
+                s.abandon(host, fname == "stream_socket_client");
+            }
+            Err(t)
+        }
+    }
+}
+
+/// [`xport_client`] with the exception beside the stream: one of a TLS
+/// callback does not undo a handshake that worked.
+pub(crate) fn xport_client_thrown(
+    host: &mut dyn Host,
+    fname: &str,
+    name: &[u8],
+    connect: bool,
+    asynchronous: bool,
+    timeout: (i64, i64),
+    ctx: &Value,
+) -> Result<(Opened, Option<Thrown>), Thrown> {
+    let before = host.take_pending_throw();
+    let r = xport_client_held(host, fname, name, connect, asynchronous, timeout, ctx);
+    let thrown = host.take_pending_throw();
+    if let Some(t) = before {
+        host.set_pending_throw(t);
+    }
+    match (r, thrown) {
+        (Ok(opened), thrown) => Ok((opened, thrown)),
+        (Err(t), thrown) => Err(thrown.unwrap_or(t)),
+    }
+}
+
+/// [`xport_client`], but when the warning about the host name throws, the
+/// exception is the host's pending one and the error is returned as well.
+pub(crate) fn xport_client_held(
+    host: &mut dyn Host,
+    fname: &str,
+    name: &[u8],
+    connect: bool,
+    asynchronous: bool,
+    timeout: (i64, i64),
+    ctx: &Value,
+) -> Result<Opened, Thrown> {
+    let (sync, tv) = (asynchronous, timeout);
+    xport_client_as(host, fname, name, connect, sync, tv, ctx, false)
+}
+
+/// [`xport_client_held`] of a stream that will be persistent or not: the
+/// TLS options with callbacks refuse a persistent one.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn xport_client_as(
+    host: &mut dyn Host,
+    fname: &str,
+    name: &[u8],
+    connect: bool,
+    asynchronous: bool,
+    timeout: (i64, i64),
+    ctx: &Value,
+    persistent: bool,
+) -> Result<Opened, Thrown> {
     let (proto_name, rest) = split_transport(name);
-    let (proto, tls) = match transport(host, fname, proto_name, ctx)? {
+    let (proto, tls) = match transport(host, fname, proto_name, rest, ctx)? {
         Ok(t) => t,
         Err(fail) => return Ok(fail),
     };
     let tv = Some(timeout);
     if !(connect || asynchronous) {
-        // A client that neither connects nor binds: php returns the socket
-        // stream unopened (no address is even parsed).
-        let family = if matches!(proto, Proto::Unix | Proto::Udg) {
-            libc::AF_UNIX
-        } else {
-            libc::AF_INET
-        };
-        let Some(fd) = new_socket(family, proto.socktype()) else {
-            return Ok(Opened::Fail {
-                code: 0,
-                text: None,
-                allocated: true,
-            });
-        };
-        return client_stream(host, fname, fd, proto, tls, name, timeout, ctx);
+        // A client that neither connects nor binds: php returns the stream
+        // without a socket (no address is even parsed).
+        let opened = client_stream(
+            host, fname, None, proto, None, name, timeout, ctx, persistent,
+        )?;
+        // (no CONNECT: no handshake either)
+        return Ok(match (opened, tls) {
+            (Opened::Ok(mut s), Some(t)) => {
+                s.tls = Some(Box::new(SslSock::new(
+                    t.enable_on_connect,
+                    t.method,
+                    t.url_name,
+                )));
+                Opened::Ok(s)
+            }
+            (opened, _) => opened,
+        });
     }
     let fail = |code: i32, text: Option<String>| Opened::Fail {
         code,
@@ -332,13 +534,17 @@ pub(crate) fn xport_client(
         let Some(fd) = new_socket(libc::AF_UNIX, proto.socktype()) else {
             return Ok(fail(0, Some("Failed to create unix socket".into())));
         };
-        let (addr, _) = unix_addr(host, fname, rest)?;
+        let (addr, _) = unix_addr(host, fname, rest);
         return match connect_socket(fd.as_raw_fd(), &addr, asynchronous, tv) {
-            Ok(_) => client_stream(host, fname, fd, proto, tls, name, timeout, ctx),
+            Ok(_) => client_stream(host, fname, fd, proto, tls, name, timeout, ctx, persistent),
             Err(e) => Ok(fail(e, Some(strerror(e)))),
         };
     }
     let (hostname, port) = match parse_ip_address(rest) {
+        Ok(v) => v,
+        Err(t) => return Ok(fail(0, Some(t))),
+    };
+    let vals = match SockVals::parse(host, ctx, proto) {
         Ok(v) => v,
         Err(t) => return Ok(fail(0, Some(t))),
     };
@@ -357,12 +563,12 @@ pub(crate) fn xport_client(
     }
     let nodelay = proto == Proto::Tcp
         && ctx_socket_opt(host, ctx, "tcp_nodelay").is_some_and(|v| conv::to_bool(&v));
-    let broadcast = proto == Proto::Udp
-        && ctx_socket_opt(host, ctx, "so_broadcast").is_some_and(|v| conv::to_bool(&v));
     let addrs = match getaddresses(host, fname, &hostname, proto.socktype()) {
         Ok(a) => a,
         Err((t, w)) => {
-            w?;
+            if let Err(w) = w {
+                host.set_pending_throw(w);
+            }
             return Ok(fail(0, Some(t)));
         }
     };
@@ -393,14 +599,14 @@ pub(crate) fn xport_client(
         if let Some((b, bport)) = &bindto {
             bind_local(host, fname, fd.as_raw_fd(), fam, b, *bport)?;
         }
-        if broadcast {
-            setsockopt_int(fd.as_raw_fd(), libc::SOL_SOCKET, libc::SO_BROADCAST, 1);
-        }
         if nodelay {
             setsockopt_int(fd.as_raw_fd(), libc::IPPROTO_TCP, libc::TCP_NODELAY, 1);
         }
+        vals.apply(fd.as_raw_fd());
         match connect_socket(fd.as_raw_fd(), &a, asynchronous, working) {
-            Ok(_) => return client_stream(host, fname, fd, proto, tls, name, timeout, ctx),
+            Ok(_) => {
+                return client_stream(host, fname, fd, proto, tls, name, timeout, ctx, persistent)
+            }
             Err(e) => last = (e, Some(strerror(e))),
         }
         if let Some(l) = limit {
@@ -494,7 +700,7 @@ pub(crate) fn xport_server(
     ctx: &Value,
 ) -> Result<Opened, Thrown> {
     let (proto_name, rest) = split_transport(name);
-    let (proto, tls) = match transport(host, fname, proto_name, ctx)? {
+    let (proto, tls) = match transport(host, fname, proto_name, rest, ctx)? {
         Ok(t) => t,
         Err(fail) => return Ok(fail),
     };
@@ -511,13 +717,18 @@ pub(crate) fn xport_server(
             let e = errno();
             return Ok(fail(Some(format!(
                 "Failed to create unix{} socket {}",
-                if proto == Proto::Unix { "" } else { "datagram" },
+                if proto == Proto::Unix {
+                    ""
+                } else {
+                    " datagram"
+                },
                 strerror(e)
             ))));
         };
-        let (addr, alias) = unix_addr(host, fname, rest)?;
+        let (addr, alias) = unix_addr(host, fname, rest);
         if unsafe { libc::bind(fd.as_raw_fd(), addr.ptr(), addr.len) } != 0 {
-            return Ok(fail(None));
+            let e = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+            return Ok(fail(Some(strerror(e))));
         }
         if let Some(alias) = alias {
             BOUND_UNIX.with(|b| b.borrow_mut().push(alias));
@@ -528,11 +739,15 @@ pub(crate) fn xport_server(
             Ok(v) => v,
             Err(t) => return Ok(fail(Some(t))),
         };
+        let vals = match SockVals::parse(host, ctx, proto) {
+            Ok(v) => v,
+            Err(t) => return Ok(fail(Some(t))),
+        };
         let v6only = ctx_socket_opt(host, ctx, "ipv6_v6only").filter(|v| !matches!(v, Value::Null));
         let reuseport =
             ctx_socket_opt(host, ctx, "so_reuseport").is_some_and(|v| conv::to_bool(&v));
-        let broadcast = proto == Proto::Udp
-            && ctx_socket_opt(host, ctx, "so_broadcast").is_some_and(|v| conv::to_bool(&v));
+        // on unless set to false
+        let reuseaddr = ctx_socket_opt(host, ctx, "so_reuseaddr").is_none_or(|v| conv::to_bool(&v));
         let addrs = match getaddresses(host, fname, &hostname, proto.socktype()) {
             Ok(a) => a,
             Err((t, w)) => {
@@ -552,7 +767,9 @@ pub(crate) fn xport_server(
                 continue;
             };
             let raw = fd.as_raw_fd();
-            setsockopt_int(raw, libc::SOL_SOCKET, libc::SO_REUSEADDR, 1);
+            if reuseaddr {
+                setsockopt_int(raw, libc::SOL_SOCKET, libc::SO_REUSEADDR, 1);
+            }
             if let Some(v) = &v6only {
                 if fam == libc::AF_INET6 {
                     setsockopt_int(
@@ -566,9 +783,7 @@ pub(crate) fn xport_server(
             if reuseport {
                 setsockopt_int(raw, libc::SOL_SOCKET, libc::SO_REUSEPORT, 1);
             }
-            if broadcast {
-                setsockopt_int(raw, libc::SOL_SOCKET, libc::SO_BROADCAST, 1);
-            }
+            vals.apply(raw);
             if unsafe { libc::bind(raw, a.ptr(), a.len) } == 0 {
                 bound = Some(fd);
                 break;
@@ -590,12 +805,18 @@ pub(crate) fn xport_server(
     info.uri = Some(name.to_vec());
     info.no_io = flags & STREAM_SERVER_BIND != 0;
     let mut s = FdStream::new_socket(fd, info);
-    if let Some((enable, method)) = tls {
+    if let Some(tls) = tls {
         s.tls = Some(Box::new(SslSock::new(
-            enable,
-            method,
-            xp_ssl::url_name(rest),
+            tls.enable_on_connect,
+            tls.method,
+            tls.url_name,
         )));
+        let listens = flags & STREAM_SERVER_LISTEN != 0;
+        let ctx = (!matches!(ctx, Value::Null)).then_some(ctx);
+        if listens && !s.crypto_listen(host, ctx) {
+            crate::flush_stream_diags(host, fname)?;
+            return Ok(fail(None));
+        }
     }
     Ok(Opened::Ok(Box::new(s)))
 }

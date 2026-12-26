@@ -4,7 +4,8 @@ use digest::Digest;
 use rhp_values::ops::deref;
 use rhp_values::{conv, Value};
 
-use crate::ext::hash::{as_bool, digest};
+use crate::ext::hash::as_bool;
+use crate::ext::standard::file::{self, path_param};
 use crate::ext::standard::string::to_hex;
 use crate::{Host, Thrown};
 
@@ -13,8 +14,8 @@ use crate::{Host, Thrown};
 // ---------------------------------------------------------------------------
 
 fn fn_md5(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
-    let digest = md5::Md5::digest(&s);
+    let s = conv::to_str(&args[0]);
+    let digest = md5::Md5::digest(s.as_bytes());
     let binary = args
         .get(1)
         .map(|v| conv::to_bool(&deref(v)))
@@ -27,64 +28,60 @@ fn fn_md5(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_md5_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let path = conv::to_string_bytes(&args[0]);
+    let path = path_param(args, 0, "md5_file", "filename")?;
     let binary = as_bool(args.get(1));
-    let Some(data) = read_file_for_hash(host, "md5_file", &path)? else {
+    let mut ctx = md5::Md5::new();
+    // (md5_file has the digest of what came before a failed read)
+    let read = read_each(host, "md5_file", &path, &mut |b| ctx.update(b))?;
+    if read.is_none() {
         return Ok(Value::Bool(false));
-    };
-    let raw = digest(b"md5", &data).unwrap();
+    }
+    let raw = ctx.finalize().to_vec();
     Ok(Value::str(if binary { raw } else { to_hex(&raw) }))
 }
 
-/// `php_stream_open_wrapper(path, "rb", REPORT_ERRORS)` and a read to the
-/// end, for md5_file / sha1_file / hash_file: an empty path is a
-/// ValueError, a failed open warns.
-pub(crate) fn read_file_for_hash(
+/// `php_stream_open_wrapper(path, "rb", REPORT_ERRORS)` and reads of 1 KiB
+/// to the end, each for `each`: whether no read failed. `None` after a
+/// failed open or for a stream that is not at its end.
+pub(crate) fn read_each(
+    host: &mut dyn Host,
+    fname: &str,
+    path: &[u8],
+    each: &mut dyn FnMut(&[u8]),
+) -> Result<Option<bool>, Thrown> {
+    let Some(res) = file::open_wrapper(host, fname, path)? else {
+        return Ok(None);
+    };
+    let read = read_chunks(host, &res, each);
+    let eof = host.stream_eof(&res);
+    crate::flush_stream_diags(host, fname)?;
+    host.stream_close(&res);
+    Ok(eof.then_some(read))
+}
+
+/// The reads of 1 KiB to the end of `res`: whether none failed.
+pub(crate) fn read_chunks(host: &mut dyn Host, res: &Value, each: &mut dyn FnMut(&[u8])) -> bool {
+    // (only a user wrapper can tell the size of the reads)
+    let user = crate::main::streams::userspace::with(host, res, |_, _| ()).is_some();
+    let size = if user { 1024 } else { 1 << 16 };
+    loop {
+        match host.stream_read(res, size) {
+            Some(b) if !b.is_empty() => each(&b),
+            Some(_) => return true,
+            None => return false,
+        }
+    }
+}
+
+/// [`read_each`] into one string; `None` also when a read failed.
+pub(crate) fn read_file(
     host: &mut dyn Host,
     fname: &str,
     path: &[u8],
 ) -> Result<Option<Vec<u8>>, Thrown> {
-    if path.is_empty() {
-        return Err(Thrown::error("ValueError", "Path must not be empty"));
-    }
-    if let Some((w, p)) = crate::main::streams::userspace::locate(host, path) {
-        // read in 1 KiB steps; a failed read or a stream not at its end
-        // fails the hash
-        let Some(opened) = crate::main::streams::userspace::open(host, &w, &p, b"rb", 0, None)
-        else {
-            if !host.has_pending_throw() {
-                crate::open_failed(host, fname, path)?;
-            }
-            return Ok(None);
-        };
-        let mut s = opened.stream;
-        s.orig_path = path.to_vec();
-        let res = host.user_stream_insert(s, None);
-        let mut data = Vec::new();
-        let failed = loop {
-            match host.stream_read(&res, 1024) {
-                Some(b) if !b.is_empty() => data.extend_from_slice(&b),
-                Some(_) => break !host.stream_eof(&res),
-                None => break true,
-            }
-        };
-        host.stream_close(&res);
-        return Ok((!failed).then_some(data));
-    }
-    let Some(url) = crate::locate_for_open(host, fname, path)? else {
-        return Ok(None);
-    };
-    crate::main::streams::clear_errno();
-    match host.stream_get_contents(&url) {
-        Some(data) => {
-            host.consume_resource_ids(1);
-            Ok(Some(data))
-        }
-        None => {
-            crate::open_failed(host, fname, path)?;
-            Ok(None)
-        }
-    }
+    let mut data = Vec::new();
+    let ok = read_each(host, fname, path, &mut |b| data.extend_from_slice(b))?;
+    Ok((ok == Some(true)).then_some(data))
 }
 
 pub fn register(m: &mut crate::Registry) {

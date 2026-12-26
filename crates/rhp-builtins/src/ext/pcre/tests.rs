@@ -87,7 +87,7 @@ fn jit_stack_is_php_sized() {
     let re = compile("^(foo)+$", 0);
     let subject = b"foo".repeat(1024 * 8192);
     assert_eq!(
-        re.find_at(&subject, 0).err(),
+        re.find_at(&subject[..], 0).err(),
         Some(PCRE2_ERROR_JIT_STACKLIMIT)
     );
 }

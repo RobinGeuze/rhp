@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use rustc_hash::FxHashMap;
 
-use crate::main::ini_table::INI_TABLE;
+use crate::main::ini_table::{IniRow, INI_TABLE};
 use crate::{Host, Thrown};
 
 // ---------------------------------------------------------------------------
@@ -33,6 +33,37 @@ thread_local! {
     pub(crate) static INI_STARTUP: RefCell<HashMap<String, Vec<u8>>> = RefCell::new(HashMap::new());
     /// Bumped whenever a directive's value may have changed.
     static GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// EG(error_reporting) where it is not what the directive says: `@` and
+    /// a fiber's start set the level and leave the directive alone.
+    static ERROR_REPORTING: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
+}
+
+/// EG(error_reporting): the `error_reporting` directive as
+/// OnUpdateErrorReporting reads it (atoi, E_ALL while null), or what
+/// [`set_error_reporting_level`] put there since.
+pub fn error_reporting_level() -> i64 {
+    ERROR_REPORTING
+        .get()
+        .unwrap_or_else(|| match ini_value(b"error_reporting").flatten() {
+            Some(v) => i64::from(c_atoi(&v)),
+            None => crate::E_ALL,
+        })
+}
+
+/// Set EG(error_reporting) without changing the directive.
+pub fn set_error_reporting_level(level: i64) {
+    ERROR_REPORTING.set(Some(level));
+}
+
+/// `zend_ini_long("error_reporting")`: the directive itself, 0 while null.
+pub fn error_reporting_ini_long() -> i64 {
+    ini_value(b"error_reporting")
+        .flatten()
+        .and_then(|v| std::ffi::CString::new(v).ok())
+        // SAFETY: a NUL-terminated string that lives through the call.
+        .map_or(0, |v| unsafe {
+            libc::strtol(v.as_ptr(), std::ptr::null_mut(), 0)
+        })
 }
 
 /// A number that changes whenever a directive's value may have: a caller
@@ -206,6 +237,49 @@ pub(crate) struct StartupDiags {
     /// Directives `ini_set` changed this request, in order
     /// (`EG(modified_ini_directives)`).
     pub(crate) changed: Vec<String>,
+    /// ini_get_all() or phpinfo() ran, which sorts php's directive table
+    /// for good (`zend_ini_sort_entries`).
+    pub(crate) sorted: bool,
+}
+
+/// zend_ini_sort_entries.
+pub(crate) fn ini_sort_entries() {
+    STARTUP_DIAGS.with(|d| d.borrow_mut().sorted = true);
+}
+
+/// The directives of `module` (lowercased) in php's table order: as
+/// registered, until something sorts them.
+pub(crate) fn module_directives(module: &str) -> Vec<&'static str> {
+    // Reflection gives a directive to the module that registered it, while
+    // ini_get_all() (the table) shows some of another module's as core's.
+    let order = |m: &str| {
+        crate::main::ini_order::INI_ORDER
+            .iter()
+            .find(|(n, _)| *n == m)
+            .map_or("", |(_, names)| names)
+    };
+    let other = |n: &str| {
+        let owner = n.split('.').next().unwrap_or(n);
+        owner != module && order(owner).split(' ').any(|o| o == n)
+    };
+    let mut names: Vec<&str> = crate::main::ini_table::INI_TABLE
+        .iter()
+        .filter(|e| e.0 == module && !other(e.1))
+        .map(|e| e.1)
+        .collect();
+    if STARTUP_DIAGS.with(|d| d.borrow().sorted) {
+        // (Case-insensitively: `SMTP`.)
+        names.sort_by_key(|n| n.to_ascii_lowercase());
+    } else {
+        let order = order(module);
+        names.sort_by_cached_key(|n| order.split(' ').position(|o| o == *n).unwrap_or(usize::MAX));
+    }
+    names
+}
+
+/// `ini_entry->modified`.
+pub(crate) fn ini_modified(name: &str) -> bool {
+    STARTUP_DIAGS.with(|d| d.borrow().changed.iter().any(|c| c == name))
 }
 
 thread_local! {
@@ -224,6 +298,32 @@ const QUANTITY_DIRECTIVES: &[&str] = &[
     "zlib.output_compression_level",
     "mbstring.regex_stack_limit",
     "mbstring.regex_retry_limit",
+    "mysqli.max_links",
+    "mysqli.max_persistent",
+    "mysqlnd.log_mask",
+    "mysqlnd.mempool_default_size",
+    "mysqlnd.net_read_buffer_size",
+    "mysqlnd.net_read_timeout",
+    "default_socket_timeout",
+    "error_log_mode",
+    "intl.error_level",
+    "unserialize_max_depth",
+    "xmlrpc_error_number",
+    "opcache.file_update_protection",
+    "opcache.revalidate_freq",
+    "opcache.jit_bisect_limit",
+    "opcache.jit_blacklist_root_trace",
+    "opcache.jit_blacklist_side_trace",
+    "opcache.jit_debug",
+    "opcache.jit_hot_func",
+    "opcache.jit_hot_loop",
+    "opcache.jit_hot_return",
+    "opcache.jit_hot_side_exit",
+    "opcache.jit_max_loop_unrolls",
+    "opcache.jit_max_polymorphic_calls",
+    "opcache.jit_max_recursive_calls",
+    "opcache.jit_max_recursive_returns",
+    "opcache.jit_max_trace_length",
 ];
 
 /// The warnings a directive's OnModify handler raises for `v`, and the
@@ -239,6 +339,22 @@ fn on_modify_check(name: &[u8], v: &[u8]) -> (Vec<String>, Option<Vec<u8>>) {
     if crate::ext::iconv::ini_refuses(name, v) || (v.is_empty() && STRING_UNEMPTY.contains(&name)) {
         return (Vec::new(), None);
     }
+    // OnSetLogFilter
+    if name == b"syslog.filter" && !matches!(v, b"all" | b"no-ctrl" | b"ascii" | b"raw") {
+        return (Vec::new(), None);
+    }
+    // OnUpdateScriptEncoding
+    if name == b"zend.script_encoding" && !crate::zend::multibyte::enabled() {
+        return (Vec::new(), None);
+    }
+    // Their handlers refuse a value without a word.
+    if matches!(
+        name,
+        b"mysqli.default_port" | b"mysqlnd.net_cmd_buffer_size"
+    ) && ini_validate(name, v).is_err()
+    {
+        return (Vec::new(), None);
+    }
     let mut warnings = Vec::new();
     // OnUpdate_zlib_output_compression parses all but "on"/"off"
     let zlib_quantity = name == b"zlib.output_compression"
@@ -249,6 +365,10 @@ fn on_modify_check(name: &[u8], v: &[u8]) -> (Vec<String>, Option<Vec<u8>>) {
             let name = String::from_utf8_lossy(name);
             warnings.push(format!("Invalid \"{name}\" setting. {err}"));
         }
+    }
+    if let Some(w) = crate::ext::opcache::jit_limit_refused(name, ini_parse_quantity(v)) {
+        warnings.push(w);
+        return (warnings, None);
     }
     // OnUpdateFiberStackSize.
     if name == b"fiber.stack_size" && ini_parse_quantity(v) < 0 {
@@ -503,6 +623,7 @@ pub fn take_shutdown_diagnostics() -> Vec<(i64, String)> {
 /// Reset this module's per-request state (a new Vm).
 pub(crate) fn reset_state() {
     ini_changed();
+    ERROR_REPORTING.set(None);
     INI.with(|m| m.borrow_mut().clear());
     INI_STARTUP.with(|m| m.borrow_mut().clear());
     STARTUP_DIAGS.with(|d| *d.borrow_mut() = StartupDiags::default());
@@ -520,9 +641,6 @@ pub(crate) fn reset_state() {
 pub(crate) fn module_loaded(module: &str) -> bool {
     crate::zend::builtin_functions::loaded_ext(module.as_bytes()).is_some()
 }
-
-/// A row of [`INI_TABLE`]: module, name, built-in default, access.
-type IniRow = (&'static str, &'static str, Option<&'static str>, u8);
 
 /// The rows by name (a name can belong to several modules), each with
 /// whether its module is there under every SAPI.
@@ -573,7 +691,7 @@ pub(crate) fn ini_default_value(name: &[u8]) -> Option<Option<Vec<u8>>> {
 }
 
 /// A directive's startup value: the SAPI's ini default, else the built-in one.
-fn ini_default(e: &(&'static str, &'static str, Option<&'static str>, u8)) -> Option<Vec<u8>> {
+fn ini_default(e: &IniRow) -> Option<Vec<u8>> {
     crate::main::sapi::sapi_ini_default(e.1).or_else(|| e.2.map(|s| s.as_bytes().to_vec()))
 }
 
@@ -581,6 +699,9 @@ fn ini_default(e: &(&'static str, &'static str, Option<&'static str>, u8)) -> Op
 pub(crate) fn ini_store(name: &[u8], v: Vec<u8>) {
     let key = String::from_utf8_lossy(name).into_owned();
     ini_changed();
+    if name == b"error_reporting" {
+        ERROR_REPORTING.set(None);
+    }
     INI.with(|m| m.borrow_mut().insert(key, Some(v)));
 }
 
@@ -617,6 +738,15 @@ pub(crate) fn ini_startup(name: &[u8], v: &[u8]) {
         b"assert.callback",
         b"assert.exception",
     ];
+    // ext/mysqlnd comes before ext/mysqli; the ones that can warn.
+    const MYSQL_ORDER: [&[u8]; 6] = [
+        b"mysqlnd.net_read_buffer_size",
+        b"mysqlnd.net_read_timeout",
+        b"mysqlnd.log_mask",
+        b"mysqlnd.mempool_default_size",
+        b"mysqli.max_links",
+        b"mysqli.max_persistent",
+    ];
     // url_scanner_ex's session.trans_sid_* come with the standard module,
     // after ext/session's directives.
     let pos = if name.starts_with(b"session.trans_sid_") {
@@ -627,13 +757,16 @@ pub(crate) fn ini_startup(name: &[u8], v: &[u8]) {
     } else {
         pos
     };
-    let pos = match ASSERT_ORDER.iter().position(|n| *n == name) {
-        Some(rank) => INI_TABLE
-            .iter()
-            .position(|e| e.1 == "assert.active")
-            .map_or(pos, |base| base + rank),
-        None => pos,
-    };
+    let mut pos = pos;
+    for (order, first) in [
+        (&ASSERT_ORDER[..], "assert.active"),
+        (&MYSQL_ORDER[..], "mysqli.allow_local_infile"),
+    ] {
+        if let Some(rank) = order.iter().position(|n| *n == name) {
+            let base = INI_TABLE.iter().position(|e| e.1 == first);
+            pos = base.map_or(pos, |base| base + rank);
+        }
+    }
     let key = String::from_utf8_lossy(name).into_owned();
     let mut level = crate::E_WARNING;
     // ext/session's handlers: each diagnostic with its own level.
@@ -684,7 +817,10 @@ pub(crate) fn ini_startup(name: &[u8], v: &[u8]) {
             None,
         )
     } else if name == b"date.timezone" && !tz_valid(v) {
-        (vec![invalid_timezone(v, "PHP Startup")], None)
+        (
+            vec![String::from_utf8_lossy(&invalid_timezone(v, "PHP Startup")).into_owned()],
+            None,
+        )
     } else if name == b"openssl.libctx" && !matches!(v, b"default" | b"custom") {
         // OnUpdateLibCtx: an E_ERROR at startup, and the entry keeps
         // "custom". (PHP_INI_PERDIR: ini_set can't reach the handler.)
@@ -698,13 +834,21 @@ pub(crate) fn ini_startup(name: &[u8], v: &[u8]) {
         // intl's OnUpdateErrorLevel, raised again when the startup value
         // is restored over a runtime change.
         let msg = crate::ext::intl::ERROR_LEVEL_DEPRECATION;
+        let diags = |when: &str| {
+            let malformed = on_modify_check(name, v).0;
+            let mut d: Vec<_> = malformed
+                .into_iter()
+                .map(|w| (crate::E_WARNING, w))
+                .collect();
+            d.push((crate::E_DEPRECATED, format!("PHP {when}: {msg}")));
+            d
+        };
         STARTUP_DIAGS.with(|d| {
-            d.borrow_mut().restore_leveled.insert(
-                key.clone(),
-                vec![(crate::E_DEPRECATED, format!("PHP Request Shutdown: {msg}"))],
-            )
+            d.borrow_mut()
+                .restore_leveled
+                .insert(key.clone(), diags("Request Shutdown"))
         });
-        leveled = Some(vec![(crate::E_DEPRECATED, format!("PHP Startup: {msg}"))]);
+        leveled = Some(diags("Startup"));
         (Vec::new(), Some(v.to_vec()))
     } else if name == b"report_memleaks" && !ini_parse_bool(v) {
         // OnUpdateReportMemleaks.
@@ -776,6 +920,15 @@ pub(crate) fn ini_startup(name: &[u8], v: &[u8]) {
     }
     ini_store(name, v.clone());
     INI_STARTUP.with(|m| m.borrow_mut().insert(key, v));
+    if name == b"zend.multibyte" {
+        // Registered before zend.script_encoding, whose handler asks for it.
+        if let Some(list) = cfg_get(b"zend.script_encoding") {
+            ini_startup(
+                b"zend.script_encoding",
+                &rhp_values::conv::to_string_bytes(&list),
+            );
+        }
+    }
     if name == b"max_memory_limit" {
         // php registers max_memory_limit first: memory_limit's handler then
         // runs against it, whatever the order of the -d options.
@@ -942,6 +1095,13 @@ fn ini_validate(name: &[u8], v: &[u8]) -> Result<(), ()> {
             Err(())
         }
         b"date.timezone" if !tz_valid(v) => Err(()),
+        // OnUpdateDefaultPort, OnUpdateStringUnempty, and mysqlnd's
+        // OnUpdateNetCmdBufferSize.
+        b"mysqli.default_port" if !(0..=65535).contains(&c_atol(v)) => Err(()),
+        b"mysqli.default_socket" if v.is_empty() => Err(()),
+        b"mysqlnd.net_cmd_buffer_size" if !crate::ext::mysqlnd::net_cmd_buffer_size_allowed(v) => {
+            Err(())
+        }
         _ => Ok(()),
     }
 }
@@ -960,6 +1120,7 @@ pub(crate) fn ini_apply(name: &[u8], v: Option<&[u8]>) {
         b"zend.assertions" => crate::zend::set_assertions(v.map_or(1, ini_parse_quantity)),
         b"assert.active" | b"assert.bail" | b"assert.warning" | b"assert.exception"
         | b"assert.callback" => crate::ext::standard::assert::ini_update(name, v),
+        b"error_reporting" => ERROR_REPORTING.set(None),
         b"zend.enable_gc" => {
             rhp_values::gc::enable(v.is_none_or(ini_parse_bool));
         }
@@ -1024,9 +1185,6 @@ pub(crate) fn alter_ini_entry_ex(
     if name == b"report_memleaks" && !ini_parse_bool(&newv) {
         crate::deprecated(host, func, "Directive 'report_memleaks' is deprecated")?;
     }
-    if name == b"intl.error_level" && ini_parse_quantity(&newv) != 0 {
-        crate::deprecated(host, func, crate::ext::intl::ERROR_LEVEL_DEPRECATION)?;
-    }
     if name == b"auto_detect_line_endings" && ini_parse_bool(&newv) {
         host.emit_diagnostic(
             crate::E_DEPRECATED,
@@ -1047,20 +1205,46 @@ pub(crate) fn alter_ini_entry_ex(
     {
         return Ok(None);
     }
+    // phar_ini_modify_handler: what is on at startup stays on.
+    if matches!(name, b"phar.readonly" | b"phar.require_hash")
+        && !ini_parse_bool(&newv)
+        && ini_default_value(name)
+            .flatten()
+            .is_some_and(|v| ini_parse_bool(&v))
+    {
+        return Ok(None);
+    }
     // ext/exif's OnUpdateEncode / OnUpdateDecode.
     if let Some(msgs) = crate::ext::exif::ini_refused(name, &newv) {
         for m in msgs {
-            host.emit_diagnostic(crate::E_WARNING, format!("{func}(): {m}").as_bytes())?;
+            host.emit_diagnostic(
+                crate::E_WARNING,
+                &rhp_values::text::bytes(&format!("{func}(): {m}")),
+            )?;
         }
         return Ok(None);
     }
     let (warnings, stored) = on_modify_check(name, &newv);
     for w in &warnings {
-        host.emit_diagnostic(crate::E_WARNING, w.as_bytes())?;
+        host.emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(w))?;
     }
     let Some(newv) = stored else {
         return Ok(None);
     };
+    // OnUpdateErrorLevel
+    if name == b"intl.error_level" && ini_parse_quantity(&newv) != 0 {
+        crate::deprecated(host, func, crate::ext::intl::ERROR_LEVEL_DEPRECATION)?;
+    }
+    // zend_multibyte_set_script_encoding_by_string
+    #[cfg(feature = "mbstring-libmbfl")]
+    if name == b"zend.script_encoding" {
+        if let Err(refused) = crate::ext::mbstring::check_script_encoding(&newv) {
+            if let Some(msg) = refused {
+                host.emit_diagnostic(crate::E_WARNING, format!("{func}(): {msg}").as_bytes())?;
+            }
+            return Ok(None);
+        }
+    }
     if !crate::ext::opcache::on_modify(host, name, &newv)? {
         return Ok(None);
     }
@@ -1071,15 +1255,21 @@ pub(crate) fn alter_ini_entry_ex(
     #[cfg(feature = "mbstring-libmbfl")]
     let mb_changed = matches!(
         name,
-        b"internal_encoding"
-            | b"input_encoding"
-            | b"output_encoding"
-            | b"default_charset"
-            | b"mbstring.internal_encoding"
+        b"internal_encoding" | b"input_encoding" | b"output_encoding" | b"default_charset"
     );
+    // The mbstring.* handlers, which may refuse the value.
+    #[cfg(feature = "mbstring-libmbfl")]
+    if let Some((diags, ok)) = crate::ext::mbstring::ini_on_modify(name, Some(&newv)) {
+        for (level, msg) in diags {
+            host.emit_diagnostic(level, &rhp_values::text::bytes(&format!("{func}(): {msg}")))?;
+        }
+        if !ok {
+            return Ok(None);
+        }
+    }
     if name == b"date.timezone" && !tz_valid(&newv) {
         let func = format!("{func}()");
-        host.emit_diagnostic(crate::E_WARNING, invalid_timezone(&newv, &func).as_bytes())?;
+        host.emit_diagnostic(crate::E_WARNING, &invalid_timezone(&newv, &func))?;
         return Ok(None);
     }
     if ini_validate(name, &newv).is_err() {
@@ -1107,7 +1297,7 @@ pub(crate) fn alter_ini_entry_ex(
     if mb_changed {
         for (level, msg) in crate::ext::mbstring::ini_changed(name) {
             let msg = format!("{func}(): {msg}");
-            host.emit_diagnostic(level, msg.as_bytes())?;
+            host.emit_diagnostic(level, &rhp_values::text::bytes(&msg))?;
         }
     }
     Ok(Some(old))
@@ -1125,7 +1315,7 @@ pub(crate) fn tz_valid(id: &[u8]) -> bool {
 /// OnUpdate_date_timezone's warning (a docref from `func`): it names
 /// `DATEG(default_timezone)`, the date.timezone value in effect as stored,
 /// which is unset at startup (then "UTC").
-fn invalid_timezone(v: &[u8], func: &str) -> String {
+fn invalid_timezone(v: &[u8], func: &str) -> Vec<u8> {
     let fallback = if func == "PHP Startup" {
         None
     } else {
@@ -1135,13 +1325,16 @@ fn invalid_timezone(v: &[u8], func: &str) -> String {
         .filter(|z| !z.is_empty())
         .unwrap_or_else(|| b"UTC".to_vec());
     // Both are printed with %s.
-    let c =
-        |s: &[u8]| String::from_utf8_lossy(s.split(|&b| b == 0).next().unwrap_or(s)).into_owned();
-    format!(
-        "{func}: Invalid date.timezone value '{}', using '{}' instead",
-        c(v),
-        c(&fallback)
-    )
+    let c = |s: &[u8]| s.split(|&b| b == 0).next().unwrap_or(s).to_vec();
+    [
+        func.as_bytes(),
+        b": Invalid date.timezone value '",
+        &c(v),
+        b"', using '",
+        &c(&fallback),
+        b"' instead",
+    ]
+    .concat()
 }
 
 // ---------------------------------------------------------------------------
@@ -1304,16 +1497,6 @@ pub(crate) fn quantity_error(v: &[u8]) -> Option<String> {
     None
 }
 
-/// php's own defaults (main.c) for the directives php-cli's HARDCODED_INI
-/// sets: INI_TABLE holds php-cli's values for them.
-const MAIN_C_DEFAULTS: &[(&str, &str)] = &[
-    ("html_errors", "1"),
-    ("implicit_flush", "0"),
-    ("output_buffering", "0"),
-    ("max_execution_time", "30"),
-    ("max_input_time", "-1"),
-];
-
 /// A directive's (name, built-in default, current value).
 pub(crate) type NonDefault = (&'static str, Option<Vec<u8>>, Option<Vec<u8>>);
 
@@ -1331,10 +1514,7 @@ pub(crate) fn non_default_entries() -> Vec<NonDefault> {
             continue;
         }
         let value = ini_value(e.1.as_bytes()).flatten();
-        let def = match MAIN_C_DEFAULTS.iter().find(|(k, _)| *k == e.1) {
-            Some((_, v)) => Some(v.as_bytes().to_vec()),
-            None => entry.2.map(|s| s.as_bytes().to_vec()),
-        };
+        let def = entry.4.map(|s| s.as_bytes().to_vec());
         if def == value {
             continue;
         }

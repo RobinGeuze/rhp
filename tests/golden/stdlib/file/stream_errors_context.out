@@ -1,0 +1,71 @@
+== a wrong $context
+TypeError: stream_select(): Argument #6 ($context) must be of type resource or null, string given
+TypeError: stream_copy_to_stream(): Argument #5 ($context) must be of type resource or null, string given
+TypeError: stream_socket_pair(): Argument #4 ($context) must be of type resource or null, string given
+TypeError: stream_is_local(): Argument #2 ($context) must be of type resource or null, string given
+TypeError: stream_is_local(): Argument #2 ($context) must be of type resource or null, string given
+TypeError: stream_select(): Argument #6 ($context) must be of type resource or null, int given
+TypeError: stream_copy_to_stream(): Argument #5 ($context) must be of type resource or null, int given
+TypeError: stream_socket_pair(): Argument #4 ($context) must be of type resource or null, int given
+TypeError: stream_is_local(): Argument #2 ($context) must be of type resource or null, int given
+TypeError: stream_is_local(): Argument #2 ($context) must be of type resource or null, int given
+TypeError: stream_select(): supplied resource is not a valid Stream-Context resource
+TypeError: stream_copy_to_stream(): supplied resource is not a valid Stream-Context resource
+TypeError: stream_socket_pair(): supplied resource is not a valid Stream-Context resource
+TypeError: stream_is_local(): supplied resource is not a valid Stream-Context resource
+bool(true)
+int(5)
+== the call's context
+ValueError: No stream arrays were passed
+-- silent
+  CastNotSupported [PHP] Cannot represent a stream of type MEMORY as a select()able descriptor
+ValueError: No stream arrays were passed
+StreamException: Cannot represent a stream of type MEMORY as a select()able descriptor
+-- exception
+
+Warning: stream_select(): Cannot represent a stream of type MEMORY as a select()able descriptor in stream_errors_context.php on line 46
+ValueError: No stream arrays were passed
+-- none
+== the stream's context
+bool(false)
+-- attached when opened
+  WriteFailed [plainfile] Write of 1 bytes failed with errno=9 Bad file descriptor
+
+Notice: fwrite(): Write of 1 bytes failed with errno=9 Bad file descriptor in stream_errors_context.php on line 56
+bool(false)
+-- none
+bool(true)
+bool(false)
+-- set on the stream
+  WriteFailed [plainfile] Write of 1 bytes failed with errno=9 Bad file descriptor
+array(0) {
+}
+
+Notice: fwrite(): Write of 1 bytes failed with errno=9 Bad file descriptor in stream_errors_context.php on line 64
+bool(false)
+array(0) {
+}
+array(1) {
+  [0]=>
+  string(10) "error_mode"
+}
+array(1) {
+  ["http"]=>
+  array(2) {
+    ["method"]=>
+    string(4) "POST"
+    ["timeout"]=>
+    int(5)
+  }
+}
+array(0) {
+}
+TypeError: stream_context_get_options(): Argument #1 ($stream_or_context) must be a valid stream/context
+== select()
+ValueError: No stream arrays were passed
+-- select
+  NotImplemented [user-space] Cast::stream_cast is not implemented!
+  CastNotSupported [user-space] Cannot represent a stream of type user-space as a select()able descriptor
+ValueError: No stream arrays were passed
+StreamException: Cast::stream_cast is not implemented!
+-- select

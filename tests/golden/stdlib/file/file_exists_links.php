@@ -13,7 +13,11 @@ $check = function (string $label) use ($d) {
     echo "$label:";
     foreach (['', '/', '/file', '/file/', '/file/x', '/good', '/dangling', '/loop', '/dirlink', '/dirlink/inner',
         '/sub', '/sub/', '/sub/inner', '/sub/deep/..', '/sub/nope/../inner', '/none', "/file\0x"] as $p) {
-        echo ' ', file_exists($d . $p) ? 'y' : 'n';
+        try {
+            echo ' ', file_exists($d . $p) ? 'y' : 'n';
+        } catch (ValueError $e) {
+            echo ' ', $e->getMessage();
+        }
     }
     echo "\n";
 };

@@ -204,7 +204,7 @@ fn find_weakref(id: u32) -> Option<ObjectHandle> {
 
 /// `__weakref($op, ...)`: WeakReference's methods.
 fn fn_weakref(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let op = args.first().map(conv::to_string_bytes).unwrap_or_default();
+    let op = args.first().map(conv::to_str).unwrap_or_default();
     let arg = args.get(1).map(deref).unwrap_or(Value::Null);
     match &op[..] {
         b"create" => {
@@ -406,6 +406,20 @@ fn weakmap_read(
     let id = key_id(offset)?;
     let st = map_state(h);
     let mut inner = st.inner.borrow_mut();
+    let write = matches!(ty, DimType::W | DimType::Rw);
+    // A fetch for writing creates the entry.
+    if write && inner.get_mut(id).is_none() {
+        let Some((id, referent)) = Referent::of(&deref(offset)) else {
+            return Err(key_error());
+        };
+        register(id, Target::Map(Rc::downgrade(&st)));
+        inner.insert(Entry {
+            id,
+            key: referent,
+            value: Value::Null,
+            fetch_ref: false,
+        });
+    }
     let Some(e) = inner.get_mut(id) else {
         drop(inner);
         if ty == DimType::Is {
@@ -420,14 +434,15 @@ fn weakmap_read(
             "Error",
             format!(
                 "Object {}#{} not contained in WeakMap",
-                String::from_utf8_lossy(&class),
+                rhp_values::text::lossless(&class),
                 id
             ),
         ));
     };
-    Ok(Some(match ty {
-        DimType::W | DimType::Rw => Value::Ref(e.make_ref(true)),
-        _ => deref(&e.value),
+    Ok(Some(if write {
+        Value::Ref(e.make_ref(true))
+    } else {
+        deref(&e.value)
     }))
 }
 
@@ -624,7 +639,7 @@ static WEAKMAP_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 /// `__weakmap($op, $this, ...)`: WeakMap's methods.
 fn fn_weakmap(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let op = args.first().map(conv::to_string_bytes).unwrap_or_default();
+    let op = args.first().map(conv::to_str).unwrap_or_default();
     let Some(h) = args.get(1).and_then(object_handlers::object_of) else {
         return Ok(Value::Null);
     };

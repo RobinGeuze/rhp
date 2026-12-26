@@ -6,6 +6,7 @@
 use std::rc::Rc;
 
 use rhp_bytecode::{AttributeProto, ConstInitProto, FunctionProto, ProtoFlags};
+use rhp_values::text::lossless;
 use rhp_values::{ClassId, ObjectData, PhpStr, Thrown, Value};
 
 use crate::{deref, Frame, UnitFn, UnitId, Vm};
@@ -89,8 +90,9 @@ impl Vm {
         self.update_class_constants(cid)?;
         let obj = self.new_object(cid);
         if let Some(m) = self.lookup_method(cid, b"__construct") {
-            let (argv, named) = self.split_call_args(args)?;
-            let argv = self.place_named_args(&m.proto, Some(m.defining_class), argv, named)?;
+            let (argv, named) = self.split_call_args(args.clone())?;
+            let argv =
+                self.place_named_args(&m.proto, (Some(m.defining_class), Some(&obj)), argv, named)?;
             let strict = self.caller_strict();
             self.call_sync_mode(&m, Some(obj.clone()), cid, argv, Some(strict))?;
         }
@@ -106,10 +108,13 @@ impl Vm {
         &mut self,
         frame: &Frame,
         args_first: Option<&Value>,
+        argc: usize,
     ) -> Result<(), Thrown> {
         let proto = frame.proto.clone();
         if proto.flags.contains(ProtoFlags::BEFORE_ZPP) {
-            rhp_builtins::before_zpp(self)?;
+            let class = frame.defining_class.map(|c| self.class(c).name.clone());
+            let class = class.as_ref().map(|c| c.as_bytes());
+            rhp_builtins::before_zpp(self, class, proto.name.as_bytes(), argc)?;
         }
         let deprecated = proto.flags.contains(ProtoFlags::DEPRECATED);
         let nodiscard = proto.flags.contains(ProtoFlags::NODISCARD) && self.caller_discards();
@@ -154,10 +159,10 @@ impl Vm {
     pub(crate) fn frame_at_discarded_call(&self, i: usize) -> bool {
         let f = &self.stack[i];
         !f.proto.is_internal()
-            && f.pc > 0
+            && f.pc() > 0
             && f.proto
                 .discard_calls
-                .binary_search(&((f.pc - 1) as rhp_bytecode::Pc))
+                .binary_search(&((f.pc() - 1) as rhp_bytecode::Pc))
                 .is_ok()
     }
 
@@ -166,10 +171,10 @@ impl Vm {
         let Some(f) = self.stack.last() else {
             return false;
         };
-        if f.proto.is_internal() || f.pc == 0 {
+        if f.proto.is_internal() || f.pc() == 0 {
             return false;
         }
-        let pc = f.pc - 1;
+        let pc = f.pc() - 1;
         if f.proto
             .discard_calls
             .binary_search(&(pc as rhp_bytecode::Pc))
@@ -198,13 +203,13 @@ impl Vm {
         scope: Option<ClassId>,
         first: Option<&Value>,
     ) -> (Option<String>, String) {
-        let class = scope.map(|c| self.class_c_name(c));
-        let mut fname = String::from_utf8_lossy(proto.name.as_bytes()).into_owned();
+        let class = scope.map(|c| self.class_name_lossy(c));
+        let mut fname = lossless(proto.name.as_bytes()).into_owned();
         if class.is_some()
             && (fname.eq_ignore_ascii_case("__call") || fname.eq_ignore_ascii_case("__callStatic"))
         {
             if let Some(Value::Str(s)) = first.map(deref) {
-                fname = String::from_utf8_lossy(s.as_bytes()).into_owned();
+                fname = lossless(s.as_bytes()).into_owned();
             }
         }
         (class, fname)
@@ -237,8 +242,8 @@ impl Vm {
             format!(
                 "{} {}::{} is deprecated",
                 if is_case { "Enum case" } else { "Constant" },
-                self.class_c_name(class),
-                String::from_utf8_lossy(name)
+                self.class_name_lossy(class),
+                lossless(name)
             ),
             &suffix,
         );
@@ -260,7 +265,7 @@ impl Vm {
         let suffix = self.attribute_suffix(&attrs, "Deprecated", None, unit);
         self.const_guard.pop();
         let msg = cat(
-            format!("Constant {} is deprecated", String::from_utf8_lossy(key)),
+            format!("Constant {} is deprecated", lossless(key)),
             &suffix?,
         );
         self.diag(rhp_builtins::E_USER_DEPRECATED, &msg)
@@ -278,19 +283,12 @@ impl Vm {
         let msg = cat(
             format!(
                 "Trait {} used by {} is deprecated",
-                self.class_c_name(t),
-                String::from_utf8_lossy(crate::callables::trampoline_name(class).as_slice())
+                self.class_name_lossy(t),
+                lossless(class)
             ),
             &suffix,
         );
         self.diag(rhp_builtins::E_USER_DEPRECATED, &msg)
-    }
-
-    /// A class name as php's `%s` prints it: cut at a NUL byte (an
-    /// anonymous class shows as `class@anonymous`).
-    fn class_c_name(&self, c: ClassId) -> String {
-        let name = crate::callables::trampoline_name(self.class(c).name.as_bytes());
-        String::from_utf8_lossy(&name).into_owned()
     }
 
     /// A trace argument of a `#[\SensitiveParameter]` parameter: a
@@ -330,7 +328,7 @@ pub(crate) fn param_is_sensitive(proto: &FunctionProto, i: usize) -> bool {
 
 /// `prefix` + `suffix` (php's messages are byte strings).
 fn cat(prefix: String, suffix: &[u8]) -> Vec<u8> {
-    let mut m = prefix.into_bytes();
+    let mut m = rhp_values::text::bytes(&prefix).into_owned();
     m.extend_from_slice(suffix);
     m
 }

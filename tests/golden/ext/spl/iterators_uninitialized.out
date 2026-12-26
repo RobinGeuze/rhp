@@ -1,0 +1,409 @@
+==== IteratorIterator
+-- getInnerIterator
+Error: The object is in an invalid state as the parent constructor was not called
+-- rewind
+Error: The object is in an invalid state as the parent constructor was not called
+-- valid
+Error: The object is in an invalid state as the parent constructor was not called
+-- key
+Error: The object is in an invalid state as the parent constructor was not called
+-- current
+Error: The object is in an invalid state as the parent constructor was not called
+-- next
+Error: The object is in an invalid state as the parent constructor was not called
+-- foreach
+Error: The object is in an invalid state as the parent constructor was not called
+-- twice
+BadMethodCallException: IteratorIterator::getIterator() must be called exactly once per instance
+==== FilterIterator
+-- rewind
+Error: The object is in an invalid state as the parent constructor was not called
+-- next
+Error: The object is in an invalid state as the parent constructor was not called
+-- getInnerIterator
+Error: The object is in an invalid state as the parent constructor was not called
+-- valid
+Error: The object is in an invalid state as the parent constructor was not called
+-- key
+Error: The object is in an invalid state as the parent constructor was not called
+-- current
+Error: The object is in an invalid state as the parent constructor was not called
+-- foreach
+Error: The object is in an invalid state as the parent constructor was not called
+-- twice
+==== CallbackFilterIterator
+-- accept
+Error: The object is in an invalid state as the parent constructor was not called
+-- rewind
+Error: The object is in an invalid state as the parent constructor was not called
+-- next
+Error: The object is in an invalid state as the parent constructor was not called
+-- getInnerIterator
+Error: The object is in an invalid state as the parent constructor was not called
+-- valid
+Error: The object is in an invalid state as the parent constructor was not called
+-- key
+Error: The object is in an invalid state as the parent constructor was not called
+-- current
+Error: The object is in an invalid state as the parent constructor was not called
+-- foreach
+Error: The object is in an invalid state as the parent constructor was not called
+-- twice
+BadMethodCallException: CallbackFilterIterator::getIterator() must be called exactly once per instance
+==== LimitIterator
+-- rewind
+Error: The object is in an invalid state as the parent constructor was not called
+-- valid
+Error: The object is in an invalid state as the parent constructor was not called
+-- next
+Error: The object is in an invalid state as the parent constructor was not called
+-- seek
+Error: The object is in an invalid state as the parent constructor was not called
+-- getPosition
+Error: The object is in an invalid state as the parent constructor was not called
+-- getInnerIterator
+Error: The object is in an invalid state as the parent constructor was not called
+-- key
+Error: The object is in an invalid state as the parent constructor was not called
+-- current
+Error: The object is in an invalid state as the parent constructor was not called
+-- foreach
+Error: The object is in an invalid state as the parent constructor was not called
+-- twice
+BadMethodCallException: LimitIterator::getIterator() must be called exactly once per instance
+==== CachingIterator
+-- rewind
+Error: The object is in an invalid state as the parent constructor was not called
+-- valid
+Error: The object is in an invalid state as the parent constructor was not called
+-- next
+Error: The object is in an invalid state as the parent constructor was not called
+-- hasNext
+Error: The object is in an invalid state as the parent constructor was not called
+-- __toString
+Error: The object is in an invalid state as the parent constructor was not called
+-- getFlags
+Error: The object is in an invalid state as the parent constructor was not called
+-- setFlags
+Error: The object is in an invalid state as the parent constructor was not called
+-- offsetGet
+Error: The object is in an invalid state as the parent constructor was not called
+-- offsetSet
+Error: The object is in an invalid state as the parent constructor was not called
+-- offsetUnset
+Error: The object is in an invalid state as the parent constructor was not called
+-- offsetExists
+Error: The object is in an invalid state as the parent constructor was not called
+-- getCache
+Error: The object is in an invalid state as the parent constructor was not called
+-- count
+Error: The object is in an invalid state as the parent constructor was not called
+-- getInnerIterator
+Error: The object is in an invalid state as the parent constructor was not called
+-- key
+Error: The object is in an invalid state as the parent constructor was not called
+-- current
+Error: The object is in an invalid state as the parent constructor was not called
+-- foreach
+Error: The object is in an invalid state as the parent constructor was not called
+-- twice
+BadMethodCallException: CachingIterator::getIterator() must be called exactly once per instance
+==== NoRewindIterator
+-- rewind
+-- valid
+Error: The object is in an invalid state as the parent constructor was not called
+-- key
+Error: The object is in an invalid state as the parent constructor was not called
+-- current
+Error: The object is in an invalid state as the parent constructor was not called
+-- next
+Error: The object is in an invalid state as the parent constructor was not called
+-- getInnerIterator
+Error: The object is in an invalid state as the parent constructor was not called
+-- foreach
+Error: The object is in an invalid state as the parent constructor was not called
+-- twice
+BadMethodCallException: NoRewindIterator::getIterator() must be called exactly once per instance
+==== InfiniteIterator
+-- next
+Error: The object is in an invalid state as the parent constructor was not called
+-- getInnerIterator
+Error: The object is in an invalid state as the parent constructor was not called
+-- rewind
+Error: The object is in an invalid state as the parent constructor was not called
+-- valid
+Error: The object is in an invalid state as the parent constructor was not called
+-- key
+Error: The object is in an invalid state as the parent constructor was not called
+-- current
+Error: The object is in an invalid state as the parent constructor was not called
+-- foreach
+Error: The object is in an invalid state as the parent constructor was not called
+-- twice
+BadMethodCallException: InfiniteIterator::getIterator() must be called exactly once per instance
+==== RegexIterator
+-- accept
+Error: The object is in an invalid state as the parent constructor was not called
+-- getMode
+Error: The object is in an invalid state as the parent constructor was not called
+-- setMode
+Error: The object is in an invalid state as the parent constructor was not called
+-- getFlags
+Error: The object is in an invalid state as the parent constructor was not called
+-- setFlags
+Error: The object is in an invalid state as the parent constructor was not called
+-- getRegex
+Error: The object is in an invalid state as the parent constructor was not called
+-- getPregFlags
+Error: The object is in an invalid state as the parent constructor was not called
+-- setPregFlags
+Error: The object is in an invalid state as the parent constructor was not called
+-- rewind
+Error: The object is in an invalid state as the parent constructor was not called
+-- next
+Error: The object is in an invalid state as the parent constructor was not called
+-- getInnerIterator
+Error: The object is in an invalid state as the parent constructor was not called
+-- valid
+Error: The object is in an invalid state as the parent constructor was not called
+-- key
+Error: The object is in an invalid state as the parent constructor was not called
+-- current
+Error: The object is in an invalid state as the parent constructor was not called
+-- foreach
+Error: The object is in an invalid state as the parent constructor was not called
+-- twice
+BadMethodCallException: RegexIterator::getIterator() must be called exactly once per instance
+==== AppendIterator
+-- append
+Error: The object is in an invalid state as the parent constructor was not called
+-- rewind
+Error: The object is in an invalid state as the parent constructor was not called
+-- valid
+Error: The object is in an invalid state as the parent constructor was not called
+-- current
+Error: The object is in an invalid state as the parent constructor was not called
+-- next
+Error: The object is in an invalid state as the parent constructor was not called
+-- getIteratorIndex
+Error: The object is in an invalid state as the parent constructor was not called
+-- getArrayIterator
+Error: The object is in an invalid state as the parent constructor was not called
+-- getInnerIterator
+Error: The object is in an invalid state as the parent constructor was not called
+-- key
+Error: The object is in an invalid state as the parent constructor was not called
+-- foreach
+Error: The object is in an invalid state as the parent constructor was not called
+-- twice
+BadMethodCallException: AppendIterator::getIterator() must be called exactly once per instance
+==== RecursiveCachingIterator
+-- hasChildren
+Error: The object is in an invalid state as the parent constructor was not called
+-- getChildren
+Error: The object is in an invalid state as the parent constructor was not called
+-- rewind
+Error: The object is in an invalid state as the parent constructor was not called
+-- valid
+Error: The object is in an invalid state as the parent constructor was not called
+-- next
+Error: The object is in an invalid state as the parent constructor was not called
+-- hasNext
+Error: The object is in an invalid state as the parent constructor was not called
+-- __toString
+Error: The object is in an invalid state as the parent constructor was not called
+-- getFlags
+Error: The object is in an invalid state as the parent constructor was not called
+-- setFlags
+Error: The object is in an invalid state as the parent constructor was not called
+-- offsetGet
+Error: The object is in an invalid state as the parent constructor was not called
+-- offsetSet
+Error: The object is in an invalid state as the parent constructor was not called
+-- offsetUnset
+Error: The object is in an invalid state as the parent constructor was not called
+-- offsetExists
+Error: The object is in an invalid state as the parent constructor was not called
+-- getCache
+Error: The object is in an invalid state as the parent constructor was not called
+-- count
+Error: The object is in an invalid state as the parent constructor was not called
+-- getInnerIterator
+Error: The object is in an invalid state as the parent constructor was not called
+-- key
+Error: The object is in an invalid state as the parent constructor was not called
+-- current
+Error: The object is in an invalid state as the parent constructor was not called
+-- foreach
+Error: The object is in an invalid state as the parent constructor was not called
+-- twice
+BadMethodCallException: RecursiveCachingIterator::getIterator() must be called exactly once per instance
+==== RecursiveRegexIterator
+-- accept
+Error: The object is in an invalid state as the parent constructor was not called
+-- hasChildren
+Error: The object is in an invalid state as the parent constructor was not called
+-- getChildren
+Error: The object is in an invalid state as the parent constructor was not called
+-- getMode
+Error: The object is in an invalid state as the parent constructor was not called
+-- setMode
+Error: The object is in an invalid state as the parent constructor was not called
+-- getFlags
+Error: The object is in an invalid state as the parent constructor was not called
+-- setFlags
+Error: The object is in an invalid state as the parent constructor was not called
+-- getRegex
+Error: The object is in an invalid state as the parent constructor was not called
+-- getPregFlags
+Error: The object is in an invalid state as the parent constructor was not called
+-- setPregFlags
+Error: The object is in an invalid state as the parent constructor was not called
+-- rewind
+Error: The object is in an invalid state as the parent constructor was not called
+-- next
+Error: The object is in an invalid state as the parent constructor was not called
+-- getInnerIterator
+Error: The object is in an invalid state as the parent constructor was not called
+-- valid
+Error: The object is in an invalid state as the parent constructor was not called
+-- key
+Error: The object is in an invalid state as the parent constructor was not called
+-- current
+Error: The object is in an invalid state as the parent constructor was not called
+-- foreach
+Error: The object is in an invalid state as the parent constructor was not called
+-- twice
+BadMethodCallException: RecursiveRegexIterator::getIterator() must be called exactly once per instance
+==== ParentIterator
+-- accept
+Error: The object is in an invalid state as the parent constructor was not called
+-- hasChildren
+Error: The object is in an invalid state as the parent constructor was not called
+-- getChildren
+Error: The object is in an invalid state as the parent constructor was not called
+-- rewind
+Error: The object is in an invalid state as the parent constructor was not called
+-- next
+Error: The object is in an invalid state as the parent constructor was not called
+-- getInnerIterator
+Error: The object is in an invalid state as the parent constructor was not called
+-- valid
+Error: The object is in an invalid state as the parent constructor was not called
+-- key
+Error: The object is in an invalid state as the parent constructor was not called
+-- current
+Error: The object is in an invalid state as the parent constructor was not called
+-- foreach
+Error: The object is in an invalid state as the parent constructor was not called
+-- twice
+BadMethodCallException: ParentIterator::getIterator() must be called exactly once per instance
+==== RecursiveCallbackFilterIterator
+-- hasChildren
+Error: The object is in an invalid state as the parent constructor was not called
+-- getChildren
+Error: The object is in an invalid state as the parent constructor was not called
+-- accept
+Error: The object is in an invalid state as the parent constructor was not called
+-- rewind
+Error: The object is in an invalid state as the parent constructor was not called
+-- next
+Error: The object is in an invalid state as the parent constructor was not called
+-- getInnerIterator
+Error: The object is in an invalid state as the parent constructor was not called
+-- valid
+Error: The object is in an invalid state as the parent constructor was not called
+-- key
+Error: The object is in an invalid state as the parent constructor was not called
+-- current
+Error: The object is in an invalid state as the parent constructor was not called
+-- foreach
+Error: The object is in an invalid state as the parent constructor was not called
+-- twice
+BadMethodCallException: RecursiveCallbackFilterIterator::getIterator() must be called exactly once per instance
+==== RecursiveIteratorIterator
+-- rewind
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- valid
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- key
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- current
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- next
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- getDepth
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- getSubIterator
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- getInnerIterator
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- beginIteration
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- endIteration
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- callHasChildren
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- callGetChildren
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- beginChildren
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- endChildren
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- nextElement
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- setMaxDepth
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- getMaxDepth
+Error: The URecursiveIteratorIterator instance wasn't initialized properly
+-- foreach
+Error: Object is not initialized
+-- twice
+==== RecursiveTreeIterator
+-- key
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- current
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- getPrefix
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- setPostfix
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- setPrefixPart
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- getEntry
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- getPostfix
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- rewind
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- valid
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- next
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- getDepth
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- getSubIterator
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- getInnerIterator
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- beginIteration
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- endIteration
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- callHasChildren
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- callGetChildren
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- beginChildren
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- endChildren
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- nextElement
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- setMaxDepth
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- getMaxDepth
+Error: The URecursiveTreeIterator instance wasn't initialized properly
+-- foreach
+Error: The object is in an invalid state as the parent constructor was not called
+-- twice

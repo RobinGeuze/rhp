@@ -22,7 +22,7 @@ use std::time::Instant;
 
 use rhp_bytecode::Instr;
 use rhp_values::gc::{self, Node, Slot, FIRST_ROOT};
-use rhp_values::{ArrayData, ClosureData, ObjectData, PhpArray, Thrown, Value};
+use rhp_values::{mem, ArrayData, ClosureData, ObjectData, PhpArray, Thrown, Value};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::Vm;
@@ -172,6 +172,53 @@ impl Graph {
     }
 }
 
+/// What a run allocates for itself: made with [`mem::uncounted`], and freed
+/// so. php colours the values in place and keeps its buffer in persistent
+/// memory, so a run adds nothing to a script's memory use.
+struct Scratch<T: Clearable>(T);
+
+/// A collection that can let go of its elements and keep its memory.
+trait Clearable: Default {
+    fn clear(&mut self);
+}
+
+impl<T> Clearable for Vec<T> {
+    fn clear(&mut self) {
+        Vec::clear(self);
+    }
+}
+
+impl Clearable for FxHashSet<usize> {
+    fn clear(&mut self) {}
+}
+
+impl Clearable for Graph {
+    fn clear(&mut self) {
+        self.nodes.clear();
+    }
+}
+
+impl<T: Clearable> std::ops::Deref for Scratch<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: Clearable> std::ops::DerefMut for Scratch<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.0
+    }
+}
+
+impl<T: Clearable> Drop for Scratch<T> {
+    fn drop(&mut self) {
+        // (The last `Weak` of a value frees its block, which is counted.)
+        self.0.clear();
+        mem::uncounted(|| drop(std::mem::take(&mut self.0)));
+    }
+}
+
 /// GC_G(dtor_fiber) and the destructor phase's state.
 #[derive(Default)]
 pub(crate) struct DtorState {
@@ -271,15 +318,15 @@ impl Vm {
         let mut out = Vec::new();
         for f in self.stack.iter() {
             if !f.proto.is_internal() {
-                for (at, i) in f.proto.code.iter().enumerate().take(f.pc) {
+                for (at, i) in f.proto.code.iter().enumerate().take(f.pc()) {
                     if let Instr::FeReset { arr_reg, end, .. } = i {
-                        if at < f.pc && f.pc <= *end as usize {
+                        if at < f.pc() && f.pc() <= *end as usize {
                             out.extend(f.regs.get(*arr_reg as usize).cloned());
                         }
                     }
                 }
             }
-            for &(pos, _, by_ref, _) in f.fe_live.iter().flat_map(|l| l.iter()) {
+            for &(pos, _, by_ref, _) in f.fe_live() {
                 if let (true, Some(Value::Ref(r))) = (by_ref, f.regs.get(pos as usize + 1)) {
                     if let Ok(v) = r.try_borrow() {
                         out.push(v.clone());
@@ -300,7 +347,7 @@ impl Vm {
         if self.destructibles.iter().any(called) {
             let all = std::mem::take(&mut self.destructibles);
             let (gone, kept): (Vec<_>, Vec<_>) = all.into_iter().partition(called);
-            self.destructibles = kept;
+            self.destructibles = kept.into();
             for h in &gone {
                 let id = h.try_borrow().map(|o| o.id).unwrap_or(0);
                 gc::set_flag(id, gc::CALLED, false);
@@ -384,7 +431,7 @@ impl Vm {
                 let (cls, id, extra) = (o.class, o.id, o.has_extra());
                 drop(o);
                 if self.generators.contains_key(&id) && self.is_generator_class(cls) {
-                    self.gen_gc_children(id, out);
+                    self.gen_gc_children(h, id, out);
                 }
                 if let Some(get_gc) = self.class(cls).handlers.and_then(|t| t.get_gc) {
                     get_gc(h, out);
@@ -421,7 +468,7 @@ impl Vm {
         }
     }
 
-    fn is_generator_class(&self, cls: rhp_values::ClassId) -> bool {
+    pub(crate) fn is_generator_class(&self, cls: rhp_values::ClassId) -> bool {
         self.class(cls).name.as_bytes() == b"Generator"
     }
 
@@ -438,31 +485,24 @@ impl Vm {
         drop(o);
         // On the destructor list and not destructed yet.
         if tracked.contains(&(Rc::as_ptr(h) as usize)) && gc::flags(id) & gc::TRACKED != 0 {
-            return true;
+            return !self.only_freed(cls);
         }
         self.is_generator_class(cls) && self.gen_has_frame(id)
     }
 
-    /// One pass of zend_gc_collect_cycles (up to `rerun_gc`).
-    fn gc_run(&mut self, dtor_ns: &mut u64, free_ns: &mut u64) -> Result<Run, Thrown> {
-        gc::count_run();
-        gc::set_active(true);
-
-        // gc_mark_roots: the graph reachable from the roots, with every
-        // count minus the edges inside it.
-        gc::compact();
+    /// gc_mark_roots and gc_scan_roots: the graph reachable from the roots in
+    /// `slots`, coloured, and the addresses of the destructor list's objects.
+    /// (It allocates for the run only, and frees nothing of the script's.)
+    fn gc_graph(&self, slots: &[Slot]) -> (Scratch<Graph>, Scratch<FxHashSet<usize>>) {
+        // The graph, with every count minus the edges inside it.
         let mut g = Graph::default();
         let mut todo = Vec::new();
-        let mut roots = Vec::new();
-        for (k, s) in gc::slots().into_iter().enumerate() {
-            let idx = FIRST_ROOT + k as u32;
-            if let Slot::Root(n) = &s {
-                if n.upgrade().is_none() {
-                    drop(gc::remove_slot(idx));
-                    continue;
-                }
+        for s in slots.iter() {
+            if let Slot::Root(n) = s {
                 let gn = GNode::of_node(n);
-                roots.push(g.intern(gn.addr(), gn, &mut todo));
+                if gn.strong() != 0 {
+                    g.intern(gn.addr(), gn, &mut todo);
+                }
             }
         }
         let mut kids = Vec::new();
@@ -558,19 +598,39 @@ impl Vm {
                 g.nodes[i as usize].black = true;
             }
         }
-        let _ = roots;
+        (Scratch(g), Scratch(tracked))
+    }
+
+    /// One pass of zend_gc_collect_cycles (up to `rerun_gc`).
+    fn gc_run(&mut self, dtor_ns: &mut u64, free_ns: &mut u64) -> Result<Run, Thrown> {
+        gc::count_run();
+        gc::set_active(true);
+
+        gc::compact();
+        let slots = Scratch(mem::uncounted(gc::slots));
+        for (k, s) in slots.iter().enumerate() {
+            if let Slot::Root(n) = s {
+                if n.upgrade().is_none() {
+                    drop(gc::remove_slot(FIRST_ROOT + k as u32));
+                }
+            }
+        }
+        let (mut g, tracked) = mem::uncounted(|| self.gc_graph(&slots));
+        drop(slots);
 
         // gc_collect_roots: drop the live roots, then collect the white
         // nodes from the remaining ones in buffer order.
-        for (k, s) in gc::slots().into_iter().enumerate() {
+        let slots = Scratch(mem::uncounted(gc::slots));
+        for (k, s) in slots.iter().enumerate() {
             let idx = FIRST_ROOT + k as u32;
-            if let Slot::Root(n) = &s {
+            if let Slot::Root(n) = s {
                 let live = g.find(n.addr()).is_none_or(|i| g.nodes[i as usize].black);
                 if live {
                     drop(gc::remove_slot(idx));
                 }
             }
         }
+        drop(slots);
         gc::compact();
         let mut count: i64 = 0;
         let mut has_dtor = false;
@@ -629,6 +689,7 @@ impl Vm {
         // goes and its handle returns to the free list.
         let t = Instant::now();
         let mut holds = Vec::new();
+        let mut freed = FxHashSet::default();
         for idx in FIRST_ROOT..end {
             let Slot::Garbage(n) = gc::slot(idx) else {
                 continue;
@@ -643,6 +704,16 @@ impl Vm {
                         if self.is_generator_class(cls) {
                             drop(self.gen_gc_free(id));
                         }
+                        if gc::flags(id) & gc::TRACKED != 0 && self.only_freed(cls) {
+                            gc::set_flag(id, gc::TRACKED, false);
+                            freed.insert(Rc::as_ptr(h) as usize);
+                            if let Err(e) = self.free_object_host(h) {
+                                if !e.is_catchable() {
+                                    return Err(e);
+                                }
+                                self.gc_dtor_threw(e);
+                            }
+                        }
                         rhp_values::gc_free_object(h);
                     }
                     Value::Closure(c) => rhp_values::gc_free_closure(c),
@@ -651,6 +722,10 @@ impl Vm {
                 holds.push(v);
             }
             drop(gc::remove_slot(idx));
+        }
+        if !freed.is_empty() {
+            self.destructibles
+                .retain(|h| !freed.contains(&(Rc::as_ptr(h) as usize)));
         }
         // Garbage references go with what holds them (php frees them as
         // the arrays and objects holding them are destroyed).

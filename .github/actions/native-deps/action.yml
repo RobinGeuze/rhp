@@ -109,7 +109,7 @@ runs:
           fi
           # oniguruma has no source build here either.
           # shellcheck disable=SC2016
-          onig_want="$("$php" -n -r 'echo defined("MB_ONIGURUMA_VERSION") ? MB_ONIGURUMA_VERSION : "";')"
+          onig_want="$("$php" -n -r 'error_reporting(0); echo defined("MB_ONIGURUMA_VERSION") ? MB_ONIGURUMA_VERSION : "";')"
           onig_have="$(pkg-config --modversion oniguruma)"
           echo "oniguruma: the distro has $onig_have; $php links ${onig_want:-no mbregex}"
           if [ -n "$onig_want" ] && [ "$onig_want" != "$onig_have" ]; then

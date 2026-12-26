@@ -1,0 +1,13 @@
+  8: SplFileObject::fgets(): Read of 8192 bytes failed with errno=9 Bad file descriptor
+fgets Cannot read from file /dev/null
+  8: SplFileObject::fgetc(): Read of 8192 bytes failed with errno=9 Bad file descriptor
+  8: SplFileObject::current(): Read of 8192 bytes failed with errno=9 Bad file descriptor
+  8: SplFileObject::getCurrentLine(): Read of 8192 bytes failed with errno=9 Bad file descriptor
+getCurrentLine Cannot read from file /dev/null
+  8192: Method SplFileObject::fgetcsv() is deprecated since 8.6
+  8192: SplFileObject::fgetcsv(): the $escape parameter must be provided, as its default value will change, either explicitly or via SplFileObject::setCsvControl()
+  8: SplFileObject::fgetcsv(): Read of 8192 bytes failed with errno=9 Bad file descriptor
+  8: SplFileObject::fpassthru(): Read of 8192 bytes failed with errno=9 Bad file descriptor
+  8: SplFileObject::fwrite(): Write of 3 bytes failed with errno=9 Bad file descriptor
+  8192: Method SplFileObject::fputcsv() is deprecated since 8.6
+  8: SplFileObject::fputcsv(): Write of 2 bytes failed with errno=9 Bad file descriptor

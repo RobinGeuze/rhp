@@ -1,0 +1,28 @@
+d13 in |A
+d13 in |B
+d13 in |C
+d13 in |D
+d19 d20 ne|E
+d19 d20 ne|F
+d12 |G
+d12 |H
+d12 |I
+d1 d2 |J
+d14 w |K
+sw d15 |L
+d1 in |M
+d1 |N
+d1 d2 |O
+d1 |P
+d3 |Q
+d1 |R
+d1 |S
+d1 |T
+
+Notice: Object of class D could not be converted to int in temp_release.php on line 14
+d3 |U
+bool(true)
+bool(false)
+bool(true)
+3 6 5 7 8 9 10 11 
+do 

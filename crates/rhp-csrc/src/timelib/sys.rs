@@ -31,6 +31,14 @@ pub const TIMELIB_SPECIAL_FIRST_DAY_OF_MONTH: c_int = 0x01;
 pub const TIMELIB_SPECIAL_LAST_DAY_OF_MONTH: c_int = 0x02;
 
 pub const TIMELIB_ERROR_NO_ERROR: c_int = 0x00;
+pub const TIMELIB_ERROR_SECONDS_OUT_OF_RANGE: c_int = 0x0A;
+pub const TIMELIB_ERROR_NANOSECONDS_OUT_OF_RANGE: c_int = 0x0B;
+pub const TIMELIB_ERROR_DIVISION_BY_ZERO: c_int = 0x0C;
+pub const TIMELIB_ERROR_OVERFLOW: c_int = 0x0D;
+pub const TIMELIB_ERROR_DURATION_ONLY_PERIOD_ALLOWED: c_int = 0x0E;
+pub const TIMELIB_ERROR_DURATION_MISSING_PERIOD: c_int = 0x0F;
+pub const TIMELIB_ERROR_DURATION_DAYS_FOUND: c_int = 0x10;
+pub const TIMELIB_ERROR_ISO8601_DURATION_PARSE_FAILURE: c_int = 0x11;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
@@ -234,6 +242,14 @@ pub struct timelib_posix_transitions {
     pub count: usize,
     pub times: [timelib_sll; 6],
     pub types: [timelib_sll; 6],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct timelib_duration {
+    pub seconds: u64,
+    pub nanoseconds: u32,
+    pub negative: bool,
 }
 
 /// `timelib_tz_get_wrapper`. timelib calls it with a NUL-terminated name.
@@ -498,6 +514,56 @@ extern "C" {
         t: *mut timelib_time,
         interval: *mut timelib_rel_time,
     ) -> *mut timelib_time;
+
+    // duration.c
+    #[link_name = "rhp_timelib_duration_ctor_static"]
+    pub fn timelib_duration_ctor_static(
+        duration: *mut timelib_duration,
+        seconds: u64,
+        nanoseconds: u32,
+        negative: bool,
+    ) -> c_int;
+    #[link_name = "rhp_timelib_duration_create_from_iso8601string"]
+    pub fn timelib_duration_create_from_iso8601string(
+        string: *const c_char,
+        error_code: *mut c_int,
+    ) -> *mut timelib_duration;
+    #[link_name = "rhp_timelib_duration_dtor"]
+    pub fn timelib_duration_dtor(duration: *mut timelib_duration);
+    #[link_name = "rhp_timelib_duration_add_static"]
+    pub fn timelib_duration_add_static(
+        new_duration: *mut timelib_duration,
+        original: *const timelib_duration,
+        additional: *const timelib_duration,
+    ) -> c_int;
+    #[link_name = "rhp_timelib_duration_sub_static"]
+    pub fn timelib_duration_sub_static(
+        new_duration: *mut timelib_duration,
+        original: *const timelib_duration,
+        minus: *const timelib_duration,
+    ) -> c_int;
+    #[link_name = "rhp_timelib_duration_mul_static"]
+    pub fn timelib_duration_mul_static(
+        new_duration: *mut timelib_duration,
+        original: *const timelib_duration,
+        factor: u64,
+    ) -> c_int;
+    #[link_name = "rhp_timelib_duration_div_static"]
+    pub fn timelib_duration_div_static(
+        new_duration: *mut timelib_duration,
+        original: *const timelib_duration,
+        divisor: u64,
+    ) -> c_int;
+    #[link_name = "rhp_timelib_duration_negate_static"]
+    pub fn timelib_duration_negate_static(
+        new_duration: *mut timelib_duration,
+        original: *const timelib_duration,
+    ) -> c_int;
+    #[link_name = "rhp_timelib_duration_compare"]
+    pub fn timelib_duration_compare(
+        one: *const timelib_duration,
+        two: *const timelib_duration,
+    ) -> c_int;
 
     // parse_posix.c
     #[link_name = "rhp_timelib_get_transitions_for_year"]

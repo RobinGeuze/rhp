@@ -1,0 +1,24 @@
+int(1)
+int(1)
+array(2) {
+  [0]=>
+  int(1)
+  ["x"]=>
+  array(1) {
+    ["y"]=>
+    int(2)
+  }
+}
+int(2)
+NULL
+int(3)
+int(5)
+Object stdClass#6 not contained in WeakMap
+string(4) "none"
+NULL
+
+Notice: Indirect modification of overloaded element of WeakMap has no effect in weakmap_write_fetch.php on line 12
+Cannot unset offset in a non-array variable
+WeakMap key must be an object
+int(4)
+int(3)

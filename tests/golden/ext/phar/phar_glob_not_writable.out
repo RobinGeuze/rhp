@@ -1,0 +1,200 @@
+phar://a.phar/f.txt w
+  [2] fopen(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+bool(false)
+phar://a.phar/f.txt a
+  [2] fopen(): Failed to open stream: phar error: open mode append not supported
+bool(false)
+phar://a.phar/f.txt r+
+  [2] fopen(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+bool(false)
+phar://a.phar/f.txt w+
+  [2] fopen(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+bool(false)
+phar://a.phar/f.txt rb
+bool(true)
+phar://a.phar/f.txt put
+  [2] file_put_contents(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+bool(false)
+phar://a.phar/new w
+  [2] fopen(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+bool(false)
+phar://a.phar/new a
+  [2] fopen(): Failed to open stream: phar error: open mode append not supported
+bool(false)
+phar://a.phar/new x
+  [2] fopen(): Failed to open stream: phar error: "new" is not a file in phar "a.phar"
+bool(false)
+phar://a.phar/new c
+  [2] fopen(): Failed to open stream: phar error: "new" is not a file in phar "a.phar"
+bool(false)
+phar://a.phar/new r+
+  [2] fopen(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+bool(false)
+phar://a.phar/new w+
+  [2] fopen(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+bool(false)
+phar://a.phar/new rb
+  [2] fopen(): Failed to open stream: phar error: "new" is not a file in phar "a.phar"
+bool(false)
+phar://a.phar/new put
+  [2] file_put_contents(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+bool(false)
+phar://no.phar/x w
+  [2] fopen(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+bool(false)
+phar://no.phar/x a
+  [2] fopen(): Failed to open stream: phar error: open mode append not supported
+bool(false)
+phar://no.phar/x x
+  [2] fopen(): Failed to open stream: phar error: invalid url or non-existent phar "phar://no.phar/x"
+bool(false)
+phar://no.phar/x c
+  [2] fopen(): Failed to open stream: phar error: invalid url or non-existent phar "phar://no.phar/x"
+bool(false)
+phar://no.phar/x r+
+  [2] fopen(): Failed to open stream: phar error: invalid url or non-existent phar "phar://no.phar/x"
+bool(false)
+phar://no.phar/x w+
+  [2] fopen(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+bool(false)
+phar://no.phar/x rb
+  [2] fopen(): Failed to open stream: phar error: invalid url or non-existent phar "phar://no.phar/x"
+bool(false)
+phar://no.phar/x put
+  [2] file_put_contents(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+bool(false)
+phar:// w
+  [2] fopen(): Failed to open stream: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+bool(false)
+phar:// a
+  [2] fopen(): Failed to open stream: phar error: open mode append not supported
+bool(false)
+phar:// x
+  [2] fopen(): Failed to open stream: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+bool(false)
+phar:// c
+  [2] fopen(): Failed to open stream: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+bool(false)
+phar:// r+
+  [2] fopen(): Failed to open stream: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+bool(false)
+phar:// w+
+  [2] fopen(): Failed to open stream: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+bool(false)
+phar:// rb
+  [2] fopen(): Failed to open stream: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+bool(false)
+phar:// put
+  [2] file_put_contents(): Failed to open stream: phar error: no directory in "phar://", must have at least phar:/// for root directory (always use full path to a new phar)
+bool(false)
+phar://x w
+  [2] fopen(): Failed to open stream: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+bool(false)
+phar://x a
+  [2] fopen(): Failed to open stream: phar error: open mode append not supported
+bool(false)
+phar://x x
+  [2] fopen(): Failed to open stream: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+bool(false)
+phar://x c
+  [2] fopen(): Failed to open stream: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+bool(false)
+phar://x r+
+  [2] fopen(): Failed to open stream: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+bool(false)
+phar://x w+
+  [2] fopen(): Failed to open stream: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+bool(false)
+phar://x rb
+  [2] fopen(): Failed to open stream: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+bool(false)
+phar://x put
+  [2] file_put_contents(): Failed to open stream: phar error: no directory in "phar://x", must have at least phar://x/ for root directory (always use full path to a new phar)
+bool(false)
+glob://* w
+  [2] fopen(): Failed to open stream: wrapper does not support stream open
+bool(false)
+glob://* a
+  [2] fopen(): Failed to open stream: wrapper does not support stream open
+bool(false)
+glob://* x
+  [2] fopen(): Failed to open stream: wrapper does not support stream open
+bool(false)
+glob://* c
+  [2] fopen(): Failed to open stream: wrapper does not support stream open
+bool(false)
+glob://* r+
+  [2] fopen(): Failed to open stream: wrapper does not support stream open
+bool(false)
+glob://* w+
+  [2] fopen(): Failed to open stream: wrapper does not support stream open
+bool(false)
+glob://* rb
+  [2] fopen(): Failed to open stream: wrapper does not support stream open
+bool(false)
+glob://* put
+  [2] file_put_contents(): Failed to open stream: wrapper does not support stream open
+bool(false)
+glob://x w
+  [2] fopen(): Failed to open stream: wrapper does not support stream open
+bool(false)
+glob://x a
+  [2] fopen(): Failed to open stream: wrapper does not support stream open
+bool(false)
+glob://x x
+  [2] fopen(): Failed to open stream: wrapper does not support stream open
+bool(false)
+glob://x c
+  [2] fopen(): Failed to open stream: wrapper does not support stream open
+bool(false)
+glob://x r+
+  [2] fopen(): Failed to open stream: wrapper does not support stream open
+bool(false)
+glob://x w+
+  [2] fopen(): Failed to open stream: wrapper does not support stream open
+bool(false)
+glob://x rb
+  [2] fopen(): Failed to open stream: wrapper does not support stream open
+bool(false)
+glob://x put
+  [2] file_put_contents(): Failed to open stream: wrapper does not support stream open
+bool(false)
+reading
+phar://a.phar/f.txt
+string(4) "text"
+array(1) {
+  [0]=>
+  string(4) "text"
+}
+phar://a.phar/none
+  [2] file_get_contents(): Failed to open stream: phar error: "none" is not a file in phar "a.phar"
+bool(false)
+  [2] file(): Failed to open stream: phar error: "none" is not a file in phar "a.phar"
+bool(false)
+phar://a.phar
+  [2] file_get_contents(): Failed to open stream: phar error: file "" in phar "a.phar" must not be empty
+bool(false)
+  [2] file(): Failed to open stream: phar error: file "" in phar "a.phar" must not be empty
+bool(false)
+phar://a.phar/
+  [2] file_get_contents(): Failed to open stream: phar error: file "" in phar "a.phar" must not be empty
+bool(false)
+  [2] file(): Failed to open stream: phar error: file "" in phar "a.phar" must not be empty
+bool(false)
+phar://bad.phar/x
+  [2] file_get_contents(): Failed to open stream: internal corruption of phar "DIR/bad.phar" (truncated entry)
+bool(false)
+  [2] file(): Failed to open stream: internal corruption of phar "DIR/bad.phar" (truncated entry)
+bool(false)
+phar://long.phar/x
+  [2] file_get_contents(): Failed to open stream: internal corruption of phar "DIR/long.phar" (__HALT_COMPILER(); not found)
+bool(false)
+  [2] file(): Failed to open stream: internal corruption of phar "DIR/long.phar" (__HALT_COMPILER(); not found)
+bool(false)
+phar://no.phar/x
+  [2] file_get_contents(): Failed to open stream: phar error: invalid url or non-existent phar "phar://no.phar/x"
+bool(false)
+  [2] file(): Failed to open stream: phar error: invalid url or non-existent phar "phar://no.phar/x"
+bool(false)
+bool(true)
+a.phar bad.phar long.phar

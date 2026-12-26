@@ -1,0 +1,82 @@
+fmt: [true,false,false]
+fmt9: PharException: Unknown file format specified
+new: [false,true,null,false]
+all: [false,3,"1.1.1","",false,false]
+info: [[false,false,false,0,true,0,23,false],2369606115]
+gz: [true,[true,true,false,-1,true,0,23,false],"hello hello hello hello"]
+bz: [true,[true,false,true,1,true,0,23,false],"hello hello hello hello"]
+compress 5: BadMethodCallException: Unknown compression type specified
+decompress: true
+decompress dir: BadMethodCallException: Phar entry is a directory, cannot set compression
+compress dir: BadMethodCallException: Phar entry is a directory, cannot set compression
+chmod: null
+perms: ["100600","100600"]
+chmod implied dir: BadMethodCallException: Phar entry "dir" is a temporary directory (not an actual entry in the archive), cannot chmod
+setMetadata: null
+metadata: [true,{"x":1},{"x":1}]
+metadata implied dir: BadMethodCallException: Phar entry is a temporary directory (not an actual entry in the archive), cannot set metadata
+metadata implied dir: BadMethodCallException: Phar entry is a temporary directory (not an actual entry in the archive), cannot delete metadata
+metadata dir: [null,"E"]
+metadata archive: [null,true,"global"]
+compressFiles: null
+compressFiles 7: BadMethodCallException: Unknown compression specified, please pass one of Phar::GZ or Phar::BZ2
+compressed: [[true,true,false,-1,true,0,23,true],[true,true,false,-1,true,0,100,false]]
+copy: true
+copy: UnexpectedValueException: file "a.txt" cannot be copied to file "c.txt", file must not already exist in phar DIR/a.zip
+copy: UnexpectedValueException: file "zz" cannot be copied to file "c.txt", file does not exist in DIR/a.zip
+copy: UnexpectedValueException: file "c*d" contains invalid characters star, cannot be copied from "a.txt" in phar DIR/a.zip
+copy: UnexpectedValueException: file ".phar/x" cannot be copied to file "c", cannot copy Phar meta-file in DIR/a.zip
+copy: UnexpectedValueException: file "a.txt" cannot be copied to file ".phar/x", cannot copy to Phar meta-file in DIR/a.zip
+copy: ValueError: PharData::copy(): Argument #1 ($from) must not contain any null bytes
+copy: ValueError: PharData::copy(): Argument #2 ($to) must not contain any null bytes
+copied: ["hello hello hello hello",{"x":1},[true,true,false,-1,true,0,23,true]]
+decompressFiles: true
+delMetadata: [true,false]
+signature: [null,"SHA-256",4]
+setAlias: UnexpectedValueException: A Phar alias cannot be set in a plain zip archive
+setStub: UnexpectedValueException: A Phar stub cannot be set in a plain zip archive
+setDefaultStub: UnexpectedValueException: A Phar stub cannot be set in a plain zip archive
+compress: UnexpectedValueException: Cannot compress zip-based archives with whole-archive compression
+decompress: UnexpectedValueException: Cannot decompress zip-based archives with whole-archive compression
+convertToExecutable: UnexpectedValueException: Cannot write out executable phar archive, phar is read-only
+convert with a directory: UnexpectedValueException: Cannot convert phar archive "DIR/a.zip", unable to open entry "e" contents: phar error: internal corruption of zip-based phar "DIR/a.zip" (local header of file "e" does not match central directory)
+convert PHAR: UnexpectedValueException: Cannot write out data phar archive, use Phar::TAR or Phar::ZIP
+convert 9: BadMethodCallException: Unknown file format specified, please pass one of Phar::TAR or Phar::ZIP
+convert ZIP GZ: BadMethodCallException: Cannot compress entire archive with gzip, zip archives do not support whole-archive compression
+convert 77: BadMethodCallException: Unknown compression specified, please pass one of Phar::GZ or Phar::BZ2
+buffer: [null,true]
+buffer: [true,true]
+buffer: [null,false]
+buffer: false
+extract: [true,"hello hello hello hello",false]
+extract: PharException: Extraction from phar "DIR/a.zip" failed: Cannot extract "a.txt" to "DIR/out/a.txt", path already exists
+phar://: ["hello hello hello hello",["a.txt","c.txt","dir","e","new"],100,["b.txt"]]
+PharFileInfo: ["hello hello hello hello",false,null,"N"]
+unlink: PharException: phar archive "DIR/a.zip" has open file handles or objects.  fclose() all file handles, and unset() all objects prior to calling unlinkArchive()
+unlink: PharException: Unknown phar archive "DIR/nope.zip": unable to open phar for reading "DIR/nope.zip"
+unlink: PharException: Unknown phar archive ""
+to tar: "DIR/y.tar"
+again: BadMethodCallException: Unable to add newly converted phar "DIR/y.tar" to the list of phars, a phar with that name already exists
+named: "DIR/y.foo.tar.gz"
+named: "DIR/y.z.zip"
+bad: BadMethodCallException: data phar converted from "DIR/y.zip" has invalid extension fo*o
+bad: BadMethodCallException: data phar "DIR/y.phar" has invalid extension phar
+tar: [4,"ym","bm",false,"hello hello hello hello"]
+tar metadata: [null,[1],5]
+tar metadata: [true,false,4]
+tar chmod: [null,"100755"]
+tar compress: BadMethodCallException: Cannot compress with Gzip compression, not possible with tar-based phar archives
+tar compressFiles: BadMethodCallException: Cannot compress with Gzip compression, tar archives cannot compress individual files, use compress() to compress the whole archive
+tar decompressFiles: true
+tar setAlias: UnexpectedValueException: A Phar alias cannot be set in a plain tar archive
+tar setStub: UnexpectedValueException: A Phar stub cannot be set in a plain tar archive
+tar gz: ["DIR/t.tar.gz"]
+tar gz: BadMethodCallException: phar "DIR/t.tar.gz" exists and must be unlinked prior to conversion
+tar 3: BadMethodCallException: Unknown compression specified, please pass one of Phar::GZ or Phar::BZ2
+to zip: "DIR/t.k.zip"
+zip format: "PK"
+static: ["1.1.1","1.1.1",["MD5","SHA-1","SHA-256","SHA-512","OpenSSL","OpenSSL_SHA256","OpenSSL_SHA512"]]
+unlink: [true,false]
+a.zip: 12
+t.k.zip: [651,"55eede313254f30c51745b44bcfce9c6"]
+y.z.zip: 4

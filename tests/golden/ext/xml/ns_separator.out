@@ -1,0 +1,66 @@
+Exception: Serialization of 'XMLParser' is not allowed
+string(8) "urn:x::a"
+array(2) {
+  ["urn:q::z"]=>
+  string(1) "1"
+  ["y"]=>
+  string(1) "2"
+}
+string(8) "urn:q::b"
+array(0) {
+}
+string(8) "urn:q::b"
+string(8) "urn:x::a"
+int(1)
+string(6) "urn:xa"
+array(2) {
+  ["urn:qz"]=>
+  string(1) "1"
+  ["y"]=>
+  string(1) "2"
+}
+string(6) "urn:qb"
+array(0) {
+}
+string(6) "urn:qb"
+string(6) "urn:xa"
+int(1)
+string(7) "urn:xaa"
+array(2) {
+  ["urn:qaz"]=>
+  string(1) "1"
+  ["y"]=>
+  string(1) "2"
+}
+string(7) "urn:qab"
+array(0) {
+}
+string(7) "urn:qab"
+string(7) "urn:xaa"
+int(1)
+string(7) "urn:x:a"
+array(2) {
+  ["urn:q:z"]=>
+  string(1) "1"
+  ["y"]=>
+  string(1) "2"
+}
+string(7) "urn:q:b"
+array(0) {
+}
+string(7) "urn:q:b"
+string(7) "urn:x:a"
+int(1)
+string(9) "urn:xxyza"
+array(2) {
+  ["urn:qxyzz"]=>
+  string(1) "1"
+  ["y"]=>
+  string(1) "2"
+}
+string(9) "urn:qxyzb"
+array(0) {
+}
+string(9) "urn:qxyzb"
+string(9) "urn:xxyza"
+int(1)

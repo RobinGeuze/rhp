@@ -1,0 +1,90 @@
+
+# --- on MySQL (appended to ../../symfony-8.1/requests.toml by mysql_apps.py) ---
+# Doctrine ORM and DBAL, and Messenger's table (src/Controller/ShopController.php).
+# The warm-up only fills the caches: what writes to the database stays out.
+
+[[request]]
+id = "my-create"
+method = "POST"
+path = "/shop/articles"
+status = 201
+body = 'title=One+%C3%A9%F0%9F%98%80&price=3.14159&meta[k][]=v&tags[]=red&tags[]=blue'
+warmup = false
+
+[[request]]
+id = "my-create-2"
+method = "POST"
+path = "/shop/articles"
+status = 201
+body = 'title=Two&tags[]=red'
+warmup = false
+
+[[request]]
+id = "my-create-3"
+method = "POST"
+path = "/shop/articles"
+status = 201
+body = 'title=Three'
+warmup = false
+
+[[request]]
+id = "my-duplicate"
+method = "POST"
+path = "/shop/articles"
+status = 409
+body = 'title=Two'
+warmup = false
+
+[[request]]
+id = "my-list"
+path = "/shop/articles"
+status = 200
+
+[[request]]
+id = "my-list-from"
+path = "/shop/articles?from=2"
+status = 200
+
+[[request]]
+id = "my-one"
+path = "/shop/articles/1"
+status = 200
+
+[[request]]
+id = "my-missing"
+path = "/shop/articles/999"
+status = 404
+
+[[request]]
+id = "my-edit"
+method = "PUT"
+path = "/shop/articles/1"
+status = 200
+content_type = "application/json"
+body = '{"title":"It\u0027s edited"}'
+warmup = false
+
+[[request]]
+id = "my-one-edited"
+path = "/shop/articles/1"
+status = 200
+
+[[request]]
+id = "my-delete"
+method = "DELETE"
+path = "/shop/articles/2"
+status = 204
+warmup = false
+
+[[request]]
+id = "my-note"
+method = "POST"
+path = "/shop/note"
+status = 200
+body = 'text=hello'
+warmup = false
+
+[[request]]
+id = "my-sql"
+path = "/shop/sql"
+status = 200

@@ -1,0 +1,33 @@
+"my_fn" [true,true,true,true] same
+"\\MY_FN" [true,true,true,true] same
+"\\\\my_fn" [false,true,false,false] same
+"\\" [false,true,false,false] same
+"" [false,true,false,false] same
+"StrLen" [true,true,true,true] same
+"\\strlen" [true,true,true,true] same
+"sub\\Local" [true,true,true,true] same
+"\\Sub\\local" [true,true,true,true] same
+"__zend_none" [false,true,false,false] same
+"Long_Long_Long_Long_Long_Long_" [true,true,true,true] same
+"long_long_long_long_long_long_" [true,true,true,true] same
+"Long_Long_Long_Long_Long_Long_" [false,true,false,false] same
+"Some text. Some text. Some tex" [false,true,false,false] same
+"caf\ufffd" [false,true,false,false] same
+"a:b" [false,true,false,false] same
+":" [false,true,false,false] same
+"::" [false,true,false,false] same
+"a::" [false,true,false,false] same
+"::a" [false,true,false,false] same
+"My_Fn::x" [false,true,false,false] same
+"ArrayObject::count" [false,true,false,false] same
+"DateTime::createFromFormat" [true,true,true,false] same
+"echo" [false,true,false,false] same
+"strlen\u0000" [false,true,false,false] same
+long
+Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_
+12.51-0
+Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_Long_7
+object
+[Array to string conversion]Array[unexpected NAN value was coerced to string]NAN
+XXXXXXXXXX
+NULL

@@ -44,6 +44,10 @@ const KEEPS_ERROR: &[&str] = &[
     "Locale::setDefault",
     "IntlBreakIterator::getIterator",
     "IntlDateFormatter::formatObject",
+    "IntlNumberRangeFormatter::createFromSkeleton",
+    "IntlNumberRangeFormatter::format",
+    "IntlNumberRangeFormatter::getErrorCode",
+    "IntlNumberRangeFormatter::getErrorMessage",
     "IntlTimeZone::getIDForWindowsID",
     "IntlTimeZone::getWindowsID",
     "MessageFormatter::formatMessage",
@@ -172,17 +176,17 @@ pub(super) fn functions_php(helper: &str, names: &[(&str, &str)]) -> String {
     for (name, _) in names {
         let f = sigs::function(name.as_bytes())
             .unwrap_or_else(|| panic!("no stub signature for function {name}"));
-        let mut body = body(helper, &format!("'fn:{name}'"), "null", f.params, f.ret);
+        let body = body(helper, &format!("'fn:{name}'"), "null", f.params, f.ret);
         if let Some((since, message)) = sigs::deprecation(f) {
-            let mut msg = format!("Function {}() is deprecated", f.name);
-            if !since.is_empty() {
-                write!(msg, " since {since}").unwrap();
-            }
-            if !message.is_empty() {
-                write!(msg, ", {message}").unwrap();
-            }
-            let msg = msg.replace('\\', "\\\\").replace('\'', "\\'");
-            body = format!("{{ __stdext_deprecated('{msg}'); {}", &body[2..]);
+            let args: Vec<String> = [("since", since), ("message", message)]
+                .into_iter()
+                .filter(|(_, v)| !v.is_empty())
+                .map(|(k, v)| {
+                    let v = v.replace('\\', "\\\\").replace('\'', "\\'");
+                    format!("{k}: '{v}'")
+                })
+                .collect();
+            writeln!(o, "#[\\Deprecated({})]", args.join(", ")).unwrap();
         }
         writeln!(
             o,
@@ -213,10 +217,7 @@ fn params(ps: &[Param], name: &str) -> String {
     let mut out = Vec::new();
     for p in ps {
         let mut s = String::new();
-        if name == "getPartsIterator" {
-            // the stub says string; php's zpp takes an int
-            s.push_str("int ");
-        } else if !p.ty.is_empty() {
+        if !p.ty.is_empty() {
             s.push_str(zpp_type(p.ty));
             s.push(' ');
         }
@@ -317,8 +318,7 @@ impl<'a> Call<'a> {
         args: &'a [Value],
         aliases: &'static [(&'static str, &'static str)],
     ) -> Call<'a> {
-        let what =
-            String::from_utf8_lossy(&rhp_values::conv::to_string_bytes(&args[0])).into_owned();
+        let what = String::from_utf8_lossy(&rhp_values::conv::to_str(&args[0])).into_owned();
         let argc = match args[1] {
             Value::Int(n) => n as usize,
             _ => 0,
@@ -479,6 +479,12 @@ impl<'a> Call<'a> {
         let skip = usize::from(self.shifted);
         ps.and_then(|ps| ps.get(i + skip)).map_or("", |p| p.name)
     }
+}
+
+/// A method the stub signatures declare and rhp has no code for yet (a new
+/// php release's).
+pub(super) fn not_implemented(class: &str, method: &str) -> Thrown {
+    Thrown::unsupported(format!("{class}::{method}()"), "not implemented")
 }
 
 /// Stores into a by-reference parameter (`ZEND_TRY_ASSIGN_REF_*`).

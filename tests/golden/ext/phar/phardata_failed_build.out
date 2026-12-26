@@ -1,0 +1,46 @@
+== tar
+-- fail: UnexpectedValueException: Iterator ArrayIterator returned a file that could not be opened "/nonexist"
+-- cnt: [4,true,12,12,"M"]
+-- content: BadMethodCallException: phar error: Cannot retrieve contents of "ok" in phar "DIR/a.tar"
+-- content2: BadMethodCallException: phar error: Cannot retrieve contents of "ok2" in phar "DIR/a.tar"
+-- phar: [2] file_get_contents(): Failed to open stream: phar error: file "ok" in phar "a.tar" cannot be opened for reading, writable file pointers are open
+false
+-- on disk: 3
+-- next: PharException: tar-based phar "DIR/a.tar" cannot be created, contents of file "ok2" could not be written, seek failed
+-- del: PharException: tar-based phar "DIR/a.tar" cannot be created, contents of file "ok2" could not be written, seek failed
+-- next: PharException: tar-based phar "DIR/a.tar" cannot be created, contents of file "ok2" could not be written, seek failed
+-- throw: Exception: no
+-- gg: BadMethodCallException: phar error: Cannot retrieve contents of "gg" in phar "DIR/a.tar"
+-- next: PharException: tar-based phar "DIR/a.tar" cannot be created, contents of file "ok2" could not be written, seek failed
+== zip
+-- fail: UnexpectedValueException: Iterator ArrayIterator returned a file that could not be opened "/nonexist"
+-- cnt: [3,true,12,12,"M"]
+-- content: BadMethodCallException: phar error: Cannot retrieve contents of "ok" in phar "DIR/a.zip"
+-- content2: BadMethodCallException: phar error: Cannot retrieve contents of "ok2" in phar "DIR/a.zip"
+-- phar: [2] file_get_contents(): Failed to open stream: phar error: file "ok" in phar "a.zip" cannot be opened for reading, writable file pointers are open
+false
+-- on disk: 2
+-- next: PharException: phar zip flush of "DIR/a.zip" failed: unable to seek to start of file "ok2" while creating zip-based phar "DIR/a.zip"
+-- del: PharException: phar zip flush of "DIR/a.zip" failed: unable to seek to start of file "ok2" while creating zip-based phar "DIR/a.zip"
+-- next: PharException: phar zip flush of "DIR/a.zip" failed: unable to seek to start of file "ok2" while creating zip-based phar "DIR/a.zip"
+-- throw: Exception: no
+-- gg: BadMethodCallException: phar error: Cannot retrieve contents of "gg" in phar "DIR/a.zip"
+-- next: PharException: phar zip flush of "DIR/a.zip" failed: unable to seek to start of file "ok2" while creating zip-based phar "DIR/a.zip"
+-- gz: [1,4096]
+-- i: "1"
+-- again: BadMethodCallException: phar "DIR/g.tar.gz" exists and must be unlinked prior to conversion
+-- open: 1
+-- scan: ["a"]
+-- again: BadMethodCallException: Unable to add newly converted phar "DIR/g.tar.gz" to the list of phars, a phar with that name already exists
+-- unl: true
+-- again: 1
+unl Unknown phar archive "g.tar.gz": unable to open phar for reading "g.tar.gz"
+-- gz: [1,4096]
+-- i: "1"
+-- again: BadMethodCallException: phar "DIR/g.tar.gz" exists and must be unlinked prior to conversion
+-- open: 1
+-- scan: ["a"]
+-- again: BadMethodCallException: Unable to add newly converted phar "DIR/g.tar.gz" to the list of phars, a phar with that name already exists
+-- unl: true
+-- again: 1
+unl Unknown phar archive "g.tar.gz": unable to open phar for reading "g.tar.gz"

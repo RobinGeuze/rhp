@@ -144,6 +144,10 @@ extern "C" {
     pub fn mpz_fdiv_q_2exp(r: Z, a: Zc, n: mp_bitcnt_t);
     #[link_name = "__gmpz_powm"]
     fn mpz_powm(r: Z, b: Zc, e: Zc, m: Zc);
+    #[link_name = "__gmpz_powm_sec"]
+    fn mpz_powm_sec(r: Z, b: Zc, e: Zc, m: Zc);
+    #[link_name = "__gmpz_prevprime"]
+    fn mpz_prevprime(r: Z, a: Zc) -> c_int;
     #[link_name = "__gmpz_root"]
     fn mpz_root(r: Z, a: Zc, n: c_ulong) -> c_int;
     #[link_name = "__gmpz_rootrem"]
@@ -336,6 +340,11 @@ impl Mpz {
         unsafe { mpz_get_d(self.cptr()) }
     }
 
+    /// `mpz_fits_ulong_p`.
+    pub fn fits_ulong(&self) -> bool {
+        self.sgn() >= 0 && self.bits() <= u64::BITS as u64
+    }
+
     pub fn fits_slong(&self) -> bool {
         // SAFETY: an initialised mpz.
         unsafe { mpz_fits_slong_p(self.cptr()) != 0 }
@@ -430,6 +439,27 @@ impl Mpz {
         // SAFETY: initialised mpzs; the caller checked m != 0 and e >= 0.
         unsafe { mpz_powm(r.ptr(), self.cptr(), e.cptr(), m.cptr()) };
         r
+    }
+
+    pub fn powm_sec(&self, e: &Mpz, m: &Mpz) -> Mpz {
+        let mut r = Mpz::new();
+        // SAFETY: initialised mpzs; the caller checked e > 0 and m odd.
+        unsafe { mpz_powm_sec(r.ptr(), self.cptr(), e.cptr(), m.cptr()) };
+        r
+    }
+
+    /// `mpz_odd_p`.
+    pub fn odd(&self) -> bool {
+        self.sgn() != 0 && self.tstbit(0)
+    }
+
+    /// The prime below this number and what `mpz_prevprime` says of it: 2
+    /// definitely, 1 probably, 0 none.
+    pub fn prevprime(&self) -> (Mpz, i32) {
+        let mut r = Mpz::new();
+        // SAFETY: initialised mpzs.
+        let res = unsafe { mpz_prevprime(r.ptr(), self.cptr()) };
+        (r, res)
     }
 
     pub fn root(&self, n: u64) -> Mpz {

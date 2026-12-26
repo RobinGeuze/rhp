@@ -3,7 +3,7 @@
 
 use rhp_values::Value;
 
-use crate::sapi::SapiDef;
+use crate::sapi::{ps_title, SapiDef};
 use crate::zend::zpp::str_param;
 use crate::{Host, NativeFn, Thrown};
 
@@ -27,7 +27,16 @@ pub(crate) fn fn_cli_set_process_title(
     args: &[Value],
 ) -> Result<Value, Thrown> {
     let t = str_param(host, args, 0, "cli_set_process_title", "title")?;
-    TITLE.with(|c| *c.borrow_mut() = Some(t));
+    match ps_title::set(&t) {
+        Some(Err(why)) => {
+            let msg = format!("cli_set_process_title had an error: {why}");
+            crate::warn(host, "cli_set_process_title", &msg)?;
+            return Ok(Value::Bool(false));
+        }
+        Some(Ok(())) => {}
+        // A host that runs requests in its own process keeps its title.
+        None => TITLE.with(|c| *c.borrow_mut() = Some(t)),
+    }
     Ok(Value::Bool(true))
 }
 
@@ -40,6 +49,9 @@ fn reset_state() {
 }
 
 pub(crate) fn fn_cli_get_process_title(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown> {
+    if let Some(title) = ps_title::get() {
+        return Ok(Value::str(title));
+    }
     Ok(Value::str(
         TITLE.with(|c| c.borrow().clone()).unwrap_or_default(),
     ))

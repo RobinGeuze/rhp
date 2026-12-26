@@ -1,0 +1,24 @@
+== TLS 1.3
+new
+bool(true)
+resumed
+== TLS 1.2
+bool(false)
+bool(false)
+new
+bool(true)
+resumed
+bool(false)
+no session new
+bool(false)
+== https
+session_new_cb stream
+string(3) "new"
+string(7) "resumed"
+no session Unknown
+no session stream new
+no session Unknown
+no session stream new
+bool(false)
+== a server that cannot start
+session_new_cb is required when session_get_cb is provided

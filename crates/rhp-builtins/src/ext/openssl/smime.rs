@@ -12,8 +12,8 @@ use super::backend::{
 };
 use super::pkey::path_arg;
 use super::{
-    arg, bio_bytes, bio_new_file, int_arg, libctx, mem_bio, obj_or_str, set_ref, store_errors,
-    str_arg, sys, try_string, type_error, value_error, Own, CERT_CLASS, PROPQ,
+    arg, bio_bytes, bio_new_file, int_arg, libctx, mem_bio, obj_or_str, store_errors, str_arg, sys,
+    try_assign_ref, try_string, type_error, value_error, Own, CERT_CLASS, PROPQ,
 };
 use crate::zend::zpp::deref;
 use crate::{warn, Host, Thrown};
@@ -487,7 +487,7 @@ fn fn_pkcs7_read(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             _ => {}
         }
     }
-    set_ref(args, 1, Value::Array(certs_and_crls(certs, crls)));
+    try_assign_ref(host, args, 1, Value::Array(certs_and_crls(certs, crls)))?;
     Ok(Value::Bool(true))
 }
 
@@ -888,7 +888,7 @@ fn fn_cms_read(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             sys::OPENSSL_sk_pop_free(crls, x509_crl_free_void);
         }
     }
-    set_ref(args, 1, Value::Array(out));
+    try_assign_ref(host, args, 1, Value::Array(out))?;
     Ok(Value::Bool(true))
 }
 

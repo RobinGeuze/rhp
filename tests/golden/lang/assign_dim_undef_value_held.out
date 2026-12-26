@@ -60,7 +60,7 @@ Illegal string offset -9
 string(0) ""
 TypeError: Cannot access offset of type array on string
 string(0) ""
-Cannot indirectly modify readonly property class@anonymous::$ro
+Cannot indirectly modify readonly property class@anonymous\0PLACE::$ro
 -- the handler sees the old element, its exception comes after the write
 Undefined variable $u {"k":1}
 thrown

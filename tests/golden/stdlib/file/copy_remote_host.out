@@ -1,0 +1,9 @@
+  2: copy(): Remote host file access not supported, file://host/x
+  2: copy(): Failed to open stream: no suitable wrapper could be found
+  2: copy(): Remote host file access not supported, file://host/x
+  2: copy(): Failed to open stream: no suitable wrapper could be found
+  2: copy(): Remote host file access not supported, file://host/x
+  2: copy(): Failed to open stream: no suitable wrapper could be found
+bool(false)
+bool(false)
+bool(false)

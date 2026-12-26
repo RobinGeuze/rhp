@@ -19,9 +19,9 @@ int(121)
 int(120)
 array(2) {
   [0]=>
-  resource(4) of type (stream)
-  [1]=>
   resource(5) of type (stream)
+  [1]=>
+  resource(6) of type (stream)
 }
 int(8)
 string(4) "one
@@ -57,7 +57,7 @@ string(10) "over unix
 string(8) "and back"
 bool(false)
 int(0)
-string(0) ""
+string(22) "Address already in use"
 bool(false)
 bool(true)
 bool(true)

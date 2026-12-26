@@ -1,0 +1,16 @@
+- ~l ~b ~p 
+- ~l ~p ~b 
+- ~p ~b ~l 
+- ~l |~p ~b 
+Z - ~l ~p ~b 
+~A3
+~A4
+~A5
+string(9) "abcabcabc"
+~A1
+~A2
+~A5
+array(1) {
+  [0]=>
+  string(3) "abc"
+}

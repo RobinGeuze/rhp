@@ -1,0 +1,598 @@
+# Request corpus for `rhp-difftest app mediawiki-1.47` (see
+# tests/apps/README.md): the parser's pages in four skins, Parsoid's HTML,
+# history and diffs, special pages, the action and REST APIs, ResourceLoader
+# (Less, minified JavaScript), logging in, editing, moving.
+
+state = ["data"]
+warmup = "none"
+ini = ["memory_limit=512M", "max_execution_time=300"]
+clock = true
+
+tokens = [
+    # Session ids.
+    'wiki_?[sS]ession=([a-z0-9]{32})',
+]
+
+# A random id for each request, also kept with the jobs it queues.
+[[mask]]
+name = "request-id"
+pattern = '^[0-9a-f]{24}$'
+replace = "<ID>"
+in = ["headers"]
+
+[[mask]]
+name = "request-id-body"
+pattern = '"(wgRequestId|reqId)":"[0-9a-f]{24}"'
+replace = '"$1":"<ID>"'
+
+[[mask]]
+name = "request-id-job"
+pattern = '"requestId";s:24:"[0-9a-f]{24}"'
+replace = '"requestId";s:24:"<ID>"'
+in = ["files"]
+
+# CSRF tokens: a hash with the session's secret, then the second they were
+# made in. Masked, not renamed: two of them are the same only within a second.
+[[mask]]
+name = "csrf"
+pattern = '[0-9a-f]{40}(?=\+\\|%2B%5C)'
+replace = "<TOKEN>"
+
+# The hour and minute of a change; its data-mw-ts has the whole time.
+[[mask]]
+name = "change-time"
+pattern = '(<(?:span|a)[^>]* class="[^"]*mw-changeslist-(?:date|time)[^>]*>)\d\d:\d\d<'
+replace = "$1<HH:MM><"
+
+# "Show new changes starting from 03:12, 26 December 2026", in a link.
+[[mask]]
+name = "from-formatted"
+pattern = '(fromFormatted=)\d\d%3A\d\d%2C\+\d+\+\w+\+\d{4}'
+replace = "$1<MINUTE>"
+
+# The current time in two of the date formats to choose from.
+[[mask]]
+name = "date-formats"
+pattern = '("html":"|>)\d\d:\d\d, (?:\w+ \d+, \d{4}|\d{4} \w+ \d+)(?=["<])'
+replace = "$1<MINUTE>"
+
+# The server's clock, in the preferences: 03:12 and as minutes of the day.
+[[mask]]
+name = "server-time"
+pattern = '\d\d:\d\d((?:&lt;|<)input type=\\?"hidden\\?" value=\\?")\d+(\\?" name=\\?"wpServerTime)'
+replace = "<HH:MM>$1<MINUTES>$2"
+
+[[mask]]
+name = "local-time"
+pattern = '(id=\\?"wpLocalTime\\?"(?:&gt;|>))\d\d:\d\d'
+replace = "$1<HH:MM>"
+
+[[mask]]
+name = "password-hash"
+pattern = ':pbkdf2:sha512:1000:64:[^\x27]*'
+replace = ":pbkdf2:sha512:1000:64:<HASH>"
+in = ["files"]
+
+# The parser's cache and the sessions: deflated, with the ids above inside.
+[[mask]]
+name = "objectcache"
+pattern = '(INSERT INTO objectcache VALUES\(\x27[^\x27]*\x27),X\x27[0-9a-f]*\x27'
+replace = "$1,<DEFLATED>"
+in = ["files"]
+
+# A version 1 UUID, for each rendering of a page.
+[[mask]]
+name = "render-id"
+pattern = '[0-9a-f]{8}-[0-9a-f]{4}-1[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}'
+replace = "<UUID1>"
+in = ["headers", "body", "files"]
+
+[[pass]]
+name = "server"
+server = true
+ini = ["opcache.enable=1"]
+
+# --- requests ---
+
+[[request]]
+id = "main"
+path = "/index.php?title=Main_Page"
+status = 200
+
+# From the parser cache.
+[[request]]
+id = "main-cached"
+path = "/index.php?title=Main_Page"
+status = 200
+
+[[request]]
+id = "wikitext"
+path = "/index.php?title=Wikitext"
+status = 200
+
+[[request]]
+id = "tables"
+path = "/index.php?title=Tables_and_lists"
+status = 200
+
+[[request]]
+id = "unicode"
+path = "/index.php?title=%C3%89t%C3%A9"
+status = 200
+
+[[request]]
+id = "broken"
+path = "/index.php?title=Broken"
+status = 200
+
+[[request]]
+id = "redirect"
+path = "/index.php?title=Old_name"
+status = 200
+
+[[request]]
+id = "missing"
+path = "/index.php?title=Nope"
+status = 404
+
+[[request]]
+id = "category"
+path = "/index.php?title=Category:Start"
+status = 200
+
+[[request]]
+id = "template"
+path = "/index.php?title=Template:Note"
+status = 200
+
+[[request]]
+id = "file"
+path = "/index.php?title=File:Ellipse.png"
+status = 200
+
+[[request]]
+id = "skin-minerva"
+path = "/index.php?title=Wikitext&useskin=minerva"
+status = 200
+
+[[request]]
+id = "skin-monobook"
+path = "/index.php?title=Wikitext&useskin=monobook"
+status = 200
+
+[[request]]
+id = "skin-timeless"
+path = "/index.php?title=Wikitext&useskin=timeless"
+status = 200
+
+[[request]]
+id = "skin-vector"
+path = "/index.php?title=Wikitext&useskin=vector"
+status = 200
+
+[[request]]
+id = "dutch"
+path = "/index.php?title=Wikitext&uselang=nl"
+status = 200
+
+[[request]]
+id = "hebrew"
+path = "/index.php?title=Main_Page&uselang=he"
+status = 200
+
+[[request]]
+id = "raw"
+path = "/index.php?title=Wikitext&action=raw"
+status = 200
+
+[[request]]
+id = "render"
+path = "/index.php?title=Wikitext&action=render"
+status = 200
+
+[[request]]
+id = "history"
+path = "/index.php?title=Wikitext&action=history"
+status = 200
+
+[[request]]
+id = "info"
+path = "/index.php?title=Wikitext&action=info"
+status = 200
+
+[[request]]
+id = "old-revision"
+path = "/index.php?title=Wikitext&oldid=3"
+status = 200
+
+[[request]]
+id = "diff"
+path = "/index.php?title=Wikitext&diff=cur&oldid=prev"
+status = 200
+
+[[request]]
+id = "edit-anonymous"
+path = "/index.php?title=Wikitext&action=edit"
+status = 200
+
+[[request]]
+id = "special-version"
+path = "/index.php?title=Special:Version"
+status = 200
+
+[[request]]
+id = "special-allpages"
+path = "/index.php?title=Special:AllPages"
+status = 200
+
+[[request]]
+id = "special-recentchanges"
+path = "/index.php?title=Special:RecentChanges"
+status = 200
+
+[[request]]
+id = "special-statistics"
+path = "/index.php?title=Special:Statistics"
+status = 200
+
+[[request]]
+id = "special-categories"
+path = "/index.php?title=Special:Categories"
+status = 200
+
+[[request]]
+id = "special-search"
+path = "/index.php?title=Special:Search&search=ellipse"
+status = 200
+
+[[request]]
+id = "special-specialpages"
+path = "/index.php?title=Special:SpecialPages"
+status = 200
+
+[[request]]
+id = "special-wantedpages"
+path = "/index.php?title=Special:WantedPages"
+status = 200
+
+[[request]]
+id = "special-listfiles"
+path = "/index.php?title=Special:ListFiles"
+status = 200
+
+[[request]]
+id = "special-export"
+path = "/index.php?title=Special:Export/Wikitext"
+status = 200
+
+[[request]]
+id = "special-whatlinkshere"
+path = "/index.php?title=Special:WhatLinksHere/Template:Note"
+status = 200
+
+[[request]]
+id = "special-linterrors"
+path = "/index.php?title=Special:LintErrors"
+status = 200
+
+[[request]]
+id = "special-createaccount"
+path = "/index.php?title=Special:CreateAccount"
+status = 200
+
+[[request]]
+id = "special-gadgets"
+path = "/index.php?title=Special:Gadgets"
+status = 200
+
+[[request]]
+id = "special-expandtemplates"
+path = "/index.php?title=Special:ExpandTemplates"
+status = 200
+
+[[request]]
+id = "special-denied"
+path = "/index.php?title=Special:Block"
+status = 200
+
+# The APIs.
+[[request]]
+id = "api-siteinfo"
+path = "/api.php?action=query&meta=siteinfo&siprop=general|namespaces|extensions&format=json&formatversion=2"
+status = 200
+
+[[request]]
+id = "api-query"
+path = "/api.php?action=query&generator=allpages&prop=info|revisions|categories|extracts&exintro=1&explaintext=1&exlimit=5&format=json&formatversion=2"
+status = 200
+
+[[request]]
+id = "api-parse"
+path = "/api.php?action=parse&page=Wikitext&prop=text|sections|links|templates|categories&format=json&formatversion=2"
+status = 200
+
+[[request]]
+id = "api-parse-post"
+method = "POST"
+path = "/api.php"
+content_type = "application/x-www-form-urlencoded"
+body = 'action=parse&contentmodel=wikitext&format=json&text=%7B%7BNote%7Ctext%3D%27%27x%27%27%7D%7D+%7C%23expr%3A1%2F0%7D%7D'
+status = 200
+
+[[request]]
+id = "api-parsetree"
+path = "/api.php?action=parse&page=Wikitext&prop=parsetree&format=xml"
+status = 200
+
+[[request]]
+id = "api-expand"
+path = "/api.php?action=expandtemplates&text={{Note|text=a}}&prop=wikitext|parsetree&format=json"
+status = 200
+
+[[request]]
+id = "api-opensearch"
+path = "/api.php?action=opensearch&search=W"
+status = 200
+
+[[request]]
+id = "api-compare"
+path = "/api.php?action=compare&fromrev=3&torev=4&format=json"
+status = 200
+
+[[request]]
+id = "api-help"
+path = "/api.php?action=help&modules=query"
+status = 200
+
+[[request]]
+id = "api-bad"
+path = "/api.php?action=nope&format=json"
+status = 200
+
+[[request]]
+id = "api-templatedata"
+path = "/api.php?action=templatedata&titles=Template:Note&format=json"
+status = 200
+
+[[request]]
+id = "rest-html"
+path = "/rest.php/v1/page/Wikitext/html"
+status = 200
+
+[[request]]
+id = "rest-html-tables"
+path = "/rest.php/v1/page/Tables_and_lists/html"
+status = 200
+
+[[request]]
+id = "rest-page"
+path = "/rest.php/v1/page/Main_Page"
+status = 200
+
+[[request]]
+id = "rest-history"
+path = "/rest.php/v1/page/Wikitext/history"
+status = 200
+
+[[request]]
+id = "rest-search"
+path = "/rest.php/v1/search/page?q=ellipse"
+status = 200
+
+[[request]]
+id = "rest-missing"
+path = "/rest.php/v1/page/Nope"
+status = 404
+
+[[request]]
+id = "rest-to-wikitext"
+method = "POST"
+path = "/rest.php/v1/transform/html/to/wikitext"
+content_type = "application/json"
+body = '{"html": "<h2>A</h2><p><b>b</b> <a rel=\"mw:WikiLink\" href=\"./Main_Page\">m</a></p><table><tr><td>1</td></tr></table>"}'
+status = 200
+
+# ResourceLoader.
+[[request]]
+id = "load-startup"
+path = "/load.php?lang=en&modules=startup&only=scripts&raw=1&skin=vector-2022"
+status = 200
+
+[[request]]
+id = "load-styles"
+path = "/load.php?lang=en&modules=ext.cite.styles|skins.vector.styles|site.styles&only=styles&skin=vector-2022"
+status = 200
+
+[[request]]
+id = "load-styles-rtl"
+path = "/load.php?lang=he&modules=skins.vector.styles|site.styles&only=styles&skin=vector-2022"
+status = 200
+
+[[request]]
+id = "load-scripts"
+path = "/load.php?lang=en&modules=ext.gadget.Hello|mediawiki.util|mediawiki.api&skin=vector-2022"
+status = 200
+
+[[request]]
+id = "load-jquery"
+path = "/load.php?lang=en&modules=jquery|mediawiki.base&only=scripts&skin=vector-2022"
+status = 200
+
+[[request]]
+id = "load-debug"
+path = "/load.php?lang=en&debug=2&modules=mediawiki.util&skin=vector-2022"
+status = 200
+
+# Logged in as an administrator.
+[[request]]
+id = "login-token"
+path = "/api.php?action=query&meta=tokens&type=login&format=json"
+flow = "u"
+grab = [
+    { name = "lt", pattern = '"logintoken":"([0-9a-f]+)\+' },
+]
+status = 200
+
+[[request]]
+id = "login-wrong"
+method = "POST"
+path = "/api.php"
+flow = "u"
+content_type = "application/x-www-form-urlencoded"
+body = 'action=clientlogin&username=Admin&password=nope&loginreturnurl=http://localhost/&format=json&logintoken={grab:lt}%2B%5C'
+status = 200
+
+[[request]]
+id = "login"
+method = "POST"
+path = "/api.php"
+flow = "u"
+content_type = "application/x-www-form-urlencoded"
+body = 'action=clientlogin&username=Admin&password=fixture-password-1&loginreturnurl=http://localhost/&format=json&logintoken={grab:lt}%2B%5C'
+status = 200
+
+[[request]]
+id = "csrf"
+path = "/api.php?action=query&meta=tokens|userinfo&uiprop=groups|rights&format=json"
+flow = "u"
+grab = [
+    { name = "ct", pattern = '"csrftoken":"([0-9a-f]+)\+' },
+]
+status = 200
+
+[[request]]
+id = "edit-form"
+path = "/index.php?title=Main_Page&action=edit"
+flow = "u"
+grab = [
+    { name = "et", pattern = 'value="([0-9a-f]+)\+\\" name="wpEditToken"' },
+    { name = "st", pattern = 'value="(\d+)" name="wpStarttime"' },
+    { name = "tm", pattern = 'value="(\d+)" name="wpEdittime"' },
+]
+status = 200
+
+[[request]]
+id = "edit-preview"
+method = "POST"
+path = "/index.php?title=Main_Page&action=submit"
+flow = "u"
+content_type = "application/x-www-form-urlencoded"
+body = 'wpTextbox1=Changed+%5B%5BWikitext%5D%5D+~~~%0A%3D%3D+New+%3D%3D%0A%7B%7BNote%7Ctext%3D1%7D%7D&wpSummary=a+change&wpStarttime={grab:st}&wpEdittime={grab:tm}&editRevId=1&parentRevId=1&wpUnicodeCheck=%E2%84%B3%F0%9D%92%B2%E2%99%A5%F0%9D%93%8A%F0%9D%93%83%F0%9D%92%BE%F0%9D%92%B8%E2%84%B4%F0%9D%92%B9%E2%84%AF&model=wikitext&format=text/x-wiki&wpEditToken={grab:et}%2B%5C&wpPreview=1&wpUltimateParam=1'
+status = 200
+
+[[request]]
+id = "edit-diff"
+method = "POST"
+path = "/index.php?title=Main_Page&action=submit"
+flow = "u"
+content_type = "application/x-www-form-urlencoded"
+body = 'wpTextbox1=Changed+%5B%5BWikitext%5D%5D+~~~%0A%3D%3D+New+%3D%3D%0A%7B%7BNote%7Ctext%3D1%7D%7D&wpSummary=a+change&wpStarttime={grab:st}&wpEdittime={grab:tm}&editRevId=1&parentRevId=1&wpUnicodeCheck=%E2%84%B3%F0%9D%92%B2%E2%99%A5%F0%9D%93%8A%F0%9D%93%83%F0%9D%92%BE%F0%9D%92%B8%E2%84%B4%F0%9D%92%B9%E2%84%AF&model=wikitext&format=text/x-wiki&wpEditToken={grab:et}%2B%5C&wpDiff=1&wpUltimateParam=1'
+status = 200
+
+[[request]]
+id = "edit-save"
+method = "POST"
+path = "/index.php?title=Main_Page&action=submit"
+flow = "u"
+content_type = "application/x-www-form-urlencoded"
+body = 'wpTextbox1=Changed+%5B%5BWikitext%5D%5D+~~~%0A%3D%3D+New+%3D%3D%0A%7B%7BNote%7Ctext%3D1%7D%7D&wpSummary=a+change&wpStarttime={grab:st}&wpEdittime={grab:tm}&editRevId=1&parentRevId=1&wpUnicodeCheck=%E2%84%B3%F0%9D%92%B2%E2%99%A5%F0%9D%93%8A%F0%9D%93%83%F0%9D%92%BE%F0%9D%92%B8%E2%84%B4%F0%9D%92%B9%E2%84%AF&model=wikitext&format=text/x-wiki&wpEditToken={grab:et}%2B%5C&wpSave=1&wpUltimateParam=1'
+status = 302
+
+[[request]]
+id = "edited"
+path = "/index.php?title=Main_Page"
+flow = "u"
+status = 200
+
+[[request]]
+id = "edited-diff"
+path = "/index.php?title=Main_Page&diff=cur&oldid=prev"
+flow = "u"
+status = 200
+
+[[request]]
+id = "api-edit"
+method = "POST"
+path = "/api.php"
+flow = "u"
+content_type = "application/x-www-form-urlencoded"
+body = 'action=edit&title=From+the+API&text=%3D%3D+A+%3D%3D%0Atext&summary=made&format=json&token={grab:ct}%2B%5C'
+status = 200
+
+[[request]]
+id = "api-move"
+method = "POST"
+path = "/api.php"
+flow = "u"
+content_type = "application/x-www-form-urlencoded"
+body = 'action=move&from=From+the+API&to=Moved&movetalk=1&reason=why&format=json&token={grab:ct}%2B%5C'
+status = 200
+
+[[request]]
+id = "api-protect"
+method = "POST"
+path = "/api.php"
+flow = "u"
+content_type = "application/x-www-form-urlencoded"
+body = 'action=protect&title=Moved&protections=edit%3Dsysop&expiry=infinite&format=json&token={grab:ct}%2B%5C'
+status = 200
+
+[[request]]
+id = "api-delete"
+method = "POST"
+path = "/api.php"
+flow = "u"
+content_type = "application/x-www-form-urlencoded"
+body = 'action=delete&title=From+the+API&format=json&token={grab:ct}%2B%5C'
+status = 200
+
+[[request]]
+id = "watchlist"
+path = "/index.php?title=Special:Watchlist"
+flow = "u"
+status = 200
+
+[[request]]
+id = "preferences"
+path = "/index.php?title=Special:Preferences"
+flow = "u"
+status = 200
+
+[[request]]
+id = "log"
+path = "/index.php?title=Special:Log"
+flow = "u"
+status = 200
+
+[[request]]
+id = "recent-changes"
+path = "/index.php?title=Special:RecentChanges&days=1"
+flow = "u"
+status = 200
+
+[[request]]
+id = "abusefilter"
+path = "/index.php?title=Special:AbuseFilter"
+flow = "u"
+status = 200
+
+[[request]]
+id = "replacetext"
+path = "/index.php?title=Special:ReplaceText"
+flow = "u"
+status = 200
+
+[[request]]
+id = "logout"
+method = "POST"
+path = "/api.php"
+flow = "u"
+content_type = "application/x-www-form-urlencoded"
+body = 'action=logout&format=json&token={grab:ct}%2B%5C'
+status = 200
+
+[[request]]
+id = "after-logout"
+path = "/index.php?title=Main_Page"
+flow = "u"
+status = 200

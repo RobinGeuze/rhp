@@ -1,0 +1,21 @@
+~N next
+ctor ~K next
+~S next
+~f next
+~f() next
+~named next
+~m next
+~m() next
+~__call next
+~s next
+~s() next
+~closure next
+~closure() next
+~builtin next
+~dynamic next
+~dynamic, named next
+~generator next
+~by reference next
+enum(Suit::A)
+1
+end

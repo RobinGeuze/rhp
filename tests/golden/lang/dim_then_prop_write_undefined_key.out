@@ -1,0 +1,5 @@
+Attempt to assign property "n" on null
+array(1) {
+  ["nope"]=>
+  NULL
+}

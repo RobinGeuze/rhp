@@ -17,7 +17,7 @@ array(2) {
 }
 Error: Unknown named parameter $str
 Error: Named parameter $string overwrites previous argument
-ArgumentCountError: sprintf() does not accept unknown named parameters
+ArgumentCountError: Internal function sprintf() does not accept named variadic arguments
 ArgumentCountError: array_keys(): Argument #2 ($filter_value) must be passed explicitly, because the default value is not known
 ArgumentCountError: array_keys(): Argument #1 ($array) not passed
 ArgumentCountError: str_replace() expects at least 3 arguments, 2 given
@@ -48,7 +48,7 @@ float(1.6)
 int(3)
 bool(true)
 int(0)
-ArgumentCountError: array_merge() does not accept unknown named parameters
+ArgumentCountError: Internal function array_merge() does not accept named variadic arguments
 int(5)
 int(5)
 int(9)

@@ -27,7 +27,7 @@ bool(false)
 bool(true)
 .,..,.dot,0,a.txt,b.txt,c,sub
 sub,c,b.txt,a.txt,0,.dot,..,.
-sub,c,b.txt,a.txt,0,.dot,..,.
+ValueError: scandir(): Argument #2 ($sorting_order) must be one of the SCANDIR_SORT_ASCENDING, SCANDIR_SORT_DESCENDING, or SCANDIR_SORT_NONE constants
 .,..,.dot,0,a.txt,b.txt,c,sub
 bool(false)
 ValueError: scandir(): Argument #1 ($directory) must not be empty

@@ -198,6 +198,7 @@ const PHP_DEFAULT_INI: &[&str] = &[
     "fatal_error_backtraces=Off",
     "display_errors=1",
     "display_startup_errors=1",
+    "error_include_args=0",
     "log_errors=0",
     "html_errors=0",
     "track_errors=0",
@@ -299,6 +300,7 @@ const RHP_INI: &[&str] = &[
     "docref_ext",
     "docref_root",
     "enable_dl",
+    "error_include_args",
     "error_log",
     "error_log_mode",
     "error_reporting",
@@ -345,20 +347,42 @@ const RHP_INI: &[&str] = &[
     "max_execution_time",
     "max_input_vars",
     "max_memory_limit",
+    "mbstring.detect_order",
     "mbstring.encoding_translation",
     "mbstring.http_input",
     "mbstring.http_output",
+    "mbstring.http_output_conv_mimetypes",
     "mbstring.internal_encoding",
+    "mbstring.language",
     "mbstring.regex_retry_limit",
     "mbstring.regex_stack_limit",
+    "mbstring.strict_detection",
+    "mbstring.substitute_character",
     "memory_hard_limit_percent",
     "memory_limit",
+    "mysqli.allow_local_infile",
+    "mysqli.allow_persistent",
+    "mysqli.default_socket",
+    "mysqli.local_infile_directory",
+    "mysqli.max_links",
+    "mysqli.max_persistent",
+    "mysqli.rollback_on_cached_plink",
+    "mysqlnd.collect_memory_statistics",
+    "mysqlnd.collect_statistics",
+    "mysqlnd.net_cmd_buffer_size",
+    "mysqlnd.net_read_timeout",
+    "mysqlnd.sha256_server_public_key",
     "open_basedir",
     "output_buffering",
     "output_encoding",
+    "output_handler",
     "pcre.backtrack_limit",
     "pcre.jit",
     "pcre.recursion_limit",
+    // (rhp has no such cache, which only the phars' speed would show)
+    "phar.cache_list",
+    "phar.readonly",
+    "phar.require_hash",
     "precision",
     "register_argc_argv",
     "report_memleaks",
@@ -1270,6 +1294,20 @@ fn expectf_to_regex(wanted: &str) -> String {
     out
 }
 
+/// A regex whose characters each stand for one byte, with the bytes above
+/// ASCII written as `\xHH`.
+fn escape_high_bytes(re: &str) -> String {
+    let mut out = String::with_capacity(re.len());
+    for c in re.chars() {
+        if c.is_ascii() {
+            out.push(c);
+        } else {
+            out.push_str(&format!("\\x{:02x}", u32::from(c)));
+        }
+    }
+    out
+}
+
 /// Does `out` satisfy the test's own `--EXPECTF--` / `--EXPECTREGEX--`, the
 /// way run-tests.php checks it (`/^...$/s` on the trimmed output)? `None`
 /// when the test has neither section or the pattern doesn't compile.
@@ -1279,12 +1317,14 @@ fn spec_matches(phpt: &Phpt, out: &[u8]) -> Option<bool> {
         (None, Some(w)) => (w, false),
         (None, None) => return None,
     };
-    let wanted = String::from_utf8_lossy(&normalise(wanted)).into_owned();
+    // Byte for byte: some tests expect text that is not UTF-8.
+    let wanted: String = normalise(wanted).iter().map(|&b| char::from(b)).collect();
     let re = if is_f {
         expectf_to_regex(&wanted)
     } else {
         wanted
     };
+    let re = escape_high_bytes(&re);
     let re =
         rhp_builtins::pcre::Pattern::new(&format!("^{re}$"), rhp_builtins::pcre::DOTALL).ok()?;
     re.is_match(&normalise(out)).ok()
@@ -1550,7 +1590,25 @@ impl Ctx {
         script: &Path,
         timeout: Duration,
     ) -> Outcome {
-        let mut cmd = Command::new(php_bin());
+        let capture = if script == inv.script {
+            inv.capture
+        } else {
+            Capture::ALL
+        };
+        let cmd = self.php_cmd(inv, extra_ini, script);
+        run_proc_capturing(cmd, inv.stdin, timeout, capture)
+    }
+
+    /// `php -n <ini> <script> <args>` with the test's environment.
+    fn php_cmd(&self, inv: &Invocation, extra_ini: &[String], script: &Path) -> Command {
+        // By path: a bare name would be looked up in the test's own PATH
+        // (ext/filter/tests/bug71063.phpt sets one).
+        let php = php_bin();
+        let mut cmd = Command::new(if php.contains('/') {
+            PathBuf::from(php)
+        } else {
+            which(&php)
+        });
         cmd.arg("-n")
             .current_dir(inv.dir)
             .envs(self.base_env.iter().cloned())
@@ -1560,12 +1618,7 @@ impl Ctx {
             cmd.arg("-d").arg(kv);
         }
         cmd.arg(script).args(inv.args);
-        let capture = if script == inv.script {
-            inv.capture
-        } else {
-            Capture::ALL
-        };
-        run_proc_capturing(cmd, inv.stdin, timeout, capture)
+        cmd
     }
 
     /// `<program> -C -n -d opcache.enable=0 <ini> -f <script> [-- args]` with
@@ -1598,17 +1651,22 @@ impl Ctx {
 
     /// A CGI test's SKIPIF runs under php-cgi with `-q` (no headers), with
     /// the test's `--ENV--` but without the request variables, as
-    /// run-tests.php runs it.
+    /// run-tests.php runs it. `TEST_PHP_EVALUATING_SKIPIF` tells php-src's
+    /// `tests/probe_cache.inc` that a failed probe means "skip"; run-tests'
+    /// cache directory for those probes is not set, so each one runs.
     fn php_skipif(&self, inv: &Invocation, script: &Path) -> Outcome {
         let (Some(_), Some(cgi)) = (inv.cgi, &self.cgi) else {
-            return self.php(inv, inv.ini, script);
+            let mut cmd = self.php_cmd(inv, inv.ini, script);
+            cmd.env(EVALUATING_SKIPIF.0, EVALUATING_SKIPIF.1);
+            return run_proc(cmd, inv.stdin, self.timeout);
         };
         let mut cmd = Command::new(&cgi.php_cgi);
         cmd.args(["-n", "-q", "-d", "opcache.enable=0"])
             .current_dir(inv.dir)
             .envs(self.base_env.iter().cloned())
             .envs(self.php_sub_env.iter().cloned())
-            .envs(inv.env.iter().cloned());
+            .envs(inv.env.iter().cloned())
+            .env(EVALUATING_SKIPIF.0, EVALUATING_SKIPIF.1);
         for kv in self.php_ini.iter().chain(inv.ini) {
             cmd.arg("-d").arg(kv);
         }
@@ -1928,8 +1986,21 @@ fn run_test_file(
         }
     }
     std::thread::sleep(ctx.skew);
-    // The test (or its CLEAN) may have rewritten or deleted the script.
-    let _ = fs::write(&script, &file);
+    // A SKIPIF may set up what CLEAN removes, outside the directory (the
+    // users of ext/mysqli's tests): rhp's run gets its own, as php's had.
+    let set_up = || {
+        if let (Some(skipif), Some(_)) = (phpt.section("SKIPIF"), phpt.section("CLEAN")) {
+            let skip_script = root.join(format!("{stem}.skip.php"));
+            if fs::write(&skip_script, skipif).is_ok() {
+                let _ = ctx.php_skipif(&inv, &skip_script);
+                let _ = fs::remove_file(&skip_script);
+            }
+            restore(&dir, &pristine);
+        }
+        // The test (or its CLEAN) may have rewritten or deleted the script.
+        let _ = fs::write(&script, &file);
+    };
+    set_up();
     let rhp_out = ctx.rhp_script(&inv);
     let mut v = classify(&php_out, &rhp_out);
     // run-tests retries a failing flaky test once; so does a pair of runs
@@ -1937,10 +2008,10 @@ fn run_test_file(
     let (php_out, rhp_out) = if v.status != Status::Match
         && (flaky || is_flaky_output(&php_out.out) || is_flaky_output(&rhp_out.out))
     {
-        let _ = fs::write(&script, &file);
+        set_up();
         let php_again = ctx.php_script(&inv);
         std::thread::sleep(ctx.skew);
-        let _ = fs::write(&script, &file);
+        set_up();
         let rhp_again = ctx.rhp_script(&inv);
         v = classify(&php_again, &rhp_again);
         (php_again, rhp_again)
@@ -1958,16 +2029,17 @@ fn run_test_file(
         }
         (true, Some((ph, pb)), Some((rh, rb))) => {
             // A plain EXPECT counts here too: the bodies are then both exactly
-            // what the test wants, and only the headers' dates differed.
+            // what the test wants, and only the headers' dates or the random
+            // session id differed.
             let body_ok = |b: &[u8]| match spec_matches(&phpt, b) {
                 Some(ok) => ok,
                 None => phpt
                     .section("EXPECT")
                     .is_some_and(|w| normalise(w) == normalise(b)),
             };
-            mask_http_dates(&normalise(ph)) == mask_http_dates(&normalise(rh))
-                && body_ok(pb)
-                && body_ok(rb)
+            let name = session_name(&phpt);
+            let head = |h: &[u8]| mask_session_id(&mask_http_dates(&normalise(h)), &name);
+            head(ph) == head(rh) && body_ok(pb) && body_ok(rb)
         }
         _ => false,
     };
@@ -2086,7 +2158,6 @@ fn is_word(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
-/// run-tests.php's `is_flaky_output()`: words of a transient failure.
 /// Headers with HTTP dates ("Sun, 08 Nov 2026 17:01:02 GMT") replaced by a
 /// placeholder: a cookie's expires= or an Expires: header is "now + n", and
 /// php's run and rhp's can fall in different seconds.
@@ -2113,6 +2184,42 @@ fn mask_http_dates(head: &[u8]) -> Vec<u8> {
     out
 }
 
+/// The name of the session cookie a test's `--INI--` leaves: the last
+/// `session.name`, else php's default.
+fn session_name(phpt: &Phpt) -> String {
+    let ini = phpt.section("INI").unwrap_or_default();
+    String::from_utf8_lossy(ini)
+        .lines()
+        .filter_map(|l| l.split_once('='))
+        .filter(|(k, _)| k.trim() == "session.name")
+        .map(|(_, v)| v.trim().trim_matches('"').to_string())
+        .next_back()
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "PHPSESSID".into())
+}
+
+/// Headers with the random id of a generated session replaced by a
+/// placeholder in the session cookie's `Set-Cookie`. Only the shape
+/// `session_create_id()` gives by default (32 lower-case hex digits) is
+/// masked: an id the script or the request chose is compared as it is, and
+/// so are the cookie's name, its attributes and the header itself.
+fn mask_session_id(head: &[u8], name: &str) -> Vec<u8> {
+    const SID_LEN: usize = 32;
+    let prefix = format!("Set-Cookie: {name}=");
+    let mask = |line: &[u8]| -> Option<Vec<u8>> {
+        let value = line.strip_prefix(prefix.as_bytes())?;
+        let (id, rest) = value.split_at_checked(SID_LEN)?;
+        let is_random = id.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+        (is_random && matches!(rest.first(), None | Some(b';')))
+            .then(|| [prefix.as_bytes(), b"<SESSION-ID>", rest].concat())
+    };
+    head.split(|&b| b == b'\n')
+        .map(|line| mask(line).unwrap_or_else(|| line.to_vec()))
+        .collect::<Vec<_>>()
+        .join(&b'\n')
+}
+
+/// run-tests.php's `is_flaky_output()`: words of a transient failure.
 fn is_flaky_output(out: &[u8]) -> bool {
     let out = out.to_ascii_lowercase();
     [
@@ -2662,10 +2769,15 @@ fn make_worker_roots(
             .iter()
             .map(|w| {
                 s.spawn(move || {
-                    roots.iter().find_map(|r| {
+                    let failed = roots.iter().find_map(|r| {
                         copy_tree(&php_src.join(r), &w.join(r))
                             .err()
                             .map(|e| format!("copying {r}: {e}"))
+                    });
+                    failed.or_else(|| {
+                        copy_probe_cache(php_src, w)
+                            .err()
+                            .map(|e| format!("copying {PROBE_CACHE}: {e}"))
                     })
                 })
             })
@@ -2682,6 +2794,26 @@ fn make_worker_roots(
         .into_iter()
         .map(|w| w.canonicalize().unwrap_or(w))
         .collect())
+}
+
+/// What run-tests.php adds to a SKIPIF's environment.
+const EVALUATING_SKIPIF: (&str, &str) = ("TEST_PHP_EVALUATING_SKIPIF", "1");
+
+/// The helper that the SKIPIFs of the tests needing a server (mysqli, pgsql,
+/// ldap, PDO, ...) include by `dirname(__DIR__, N) . '/tests/...'`, a form
+/// [`helper_roots`] doesn't see.
+const PROBE_CACHE: &str = "tests/probe_cache.inc";
+
+/// Give a worker [`PROBE_CACHE`] when none of its trees brought it. Without
+/// it the SKIPIF dies before it can print "skip", and the test then fails
+/// alike under both engines, which would count as a match.
+fn copy_probe_cache(php_src: &Path, worker: &Path) -> std::io::Result<()> {
+    let (from, to) = (php_src.join(PROBE_CACHE), worker.join(PROBE_CACHE));
+    if to.exists() || !from.exists() {
+        return Ok(());
+    }
+    fs::create_dir_all(worker.join("tests"))?;
+    fs::copy(from, to).map(drop)
 }
 
 /// Copy the tree `from` to `to`. On macOS a fresh destination is first tried
@@ -3148,6 +3280,9 @@ selection:
   --check-known <file>   run only the listed tests; exit 1 if any no longer match, if
                          the list and tests/phpt/ignored.txt share a test, or if an
                          ignored test is missing from --php-src
+  --no-skipif            with --check-known: a listed test that its SKIPIF skips fails
+                         too. For tests/phpt/known-passing-mysql.txt, whose tests all
+                         skip when their server is not there
   --cgi-only             only CGI tests (--GET--/--POST--/--CGI--/... sections)
   --shard <k>/<n>        only every n-th selected test, starting with the k-th (1-based),
                          to split one run across n machines; not with --write-known
@@ -3192,6 +3327,7 @@ struct Opts {
     filters: Vec<String>,
     limit: Option<usize>,
     check_known: Option<PathBuf>,
+    no_skipif: bool,
     cgi_only: bool,
     shard: Option<(usize, usize)>,
     rhp: Option<PathBuf>,
@@ -3223,6 +3359,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
         filters: Vec::new(),
         limit: None,
         check_known: None,
+        no_skipif: false,
         cgi_only: false,
         shard: None,
         rhp: std::env::var_os("RHP_BIN").map(PathBuf::from),
@@ -3265,6 +3402,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
             "--filter" => o.filters.push(val()?),
             "--limit" => o.limit = Some(num(val()?)? as usize),
             "--check-known" => o.check_known = Some(val()?.into()),
+            "--no-skipif" => o.no_skipif = true,
             "--rhp" => o.rhp = Some(val()?.into()),
             "--cgi-only" => o.cgi_only = true,
             "--shard" => {
@@ -3299,6 +3437,9 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
     }
     if o.php_src.as_os_str().is_empty() {
         return Err("--php-src is required".into());
+    }
+    if o.no_skipif && o.check_known.is_none() {
+        return Err("--no-skipif goes with --check-known".into());
     }
     if o.shard.is_some() && o.write_known.is_some() {
         return Err("--write-known needs every test: not with --shard".into());
@@ -3802,13 +3943,7 @@ pub fn main(args: &[String]) -> ExitCode {
         // itself reports (its SKIPIF, a php timeout/crash). Any other skip —
         // a missing extension, an unreadable file, a newly unsupported
         // section — would silently drop the test from the ratchet.
-        let allowed_skip = |r: &TestResult| {
-            r.status == Status::Skipped
-                && matches!(
-                    r.key.as_str(),
-                    "skipif" | "php-timeout" | "php-crash" | "version"
-                )
-        };
+        let allowed_skip = |r: &TestResult| allowed_skip(r, o.no_skipif);
         let failures: Vec<&TestResult> = results
             .iter()
             .filter(|r| r.status != Status::Match && !allowed_skip(r))
@@ -3849,6 +3984,16 @@ pub fn main(args: &[String]) -> ExitCode {
         println!("\nall {ran} runnable known-passing tests still match");
     }
     ExitCode::SUCCESS
+}
+
+/// Whether `--check-known` accepts that a listed test was skipped.
+fn allowed_skip(r: &TestResult, no_skipif: bool) -> bool {
+    r.status == Status::Skipped
+        && match r.key.as_str() {
+            "skipif" => !no_skipif,
+            "php-timeout" | "php-crash" | "version" => true,
+            _ => false,
+        }
 }
 
 #[cfg(test)]

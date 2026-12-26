@@ -9,6 +9,7 @@
 use std::rc::Rc;
 
 use rhp_bytecode::{HookKind, Reg};
+use rhp_values::text::lossless;
 use rhp_values::{ArrayKey, ClassId, ObjectHandle, PhpArray, PhpStr, Thrown, Value, Visibility};
 
 use crate::classes::{self, PropEntry, PropRes, ResolvedMethod};
@@ -96,12 +97,15 @@ impl Vm {
         let name = || {
             format!(
                 "{}::${}",
-                String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                String::from_utf8_lossy(pe.name.as_bytes())
+                lossless(self.class(cls).name.as_bytes()),
+                lossless(pe.name.as_bytes())
             )
         };
         match &hooks[HookKind::Get as usize] {
-            None if pe.virt => HookRoute::Fail(err(format!("Property {} is write-only", name()))),
+            None if pe.virt => HookRoute::Fail(err(format!(
+                "Cannot read from set-only virtual property {}",
+                name()
+            ))),
             None => HookRoute::Backing,
             Some(get) if self.should_call_hook(h, pe) => HookRoute::Call(get.clone()),
             Some(_) if pe.virt => HookRoute::Fail(err(format!(
@@ -126,12 +130,15 @@ impl Vm {
         let name = || {
             format!(
                 "{}::${}",
-                String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                String::from_utf8_lossy(pe.name.as_bytes())
+                lossless(self.class(cls).name.as_bytes()),
+                lossless(pe.name.as_bytes())
             )
         };
         match &hooks[HookKind::Set as usize] {
-            None if pe.virt => HookRoute::Fail(err(format!("Property {} is read-only", name()))),
+            None if pe.virt => HookRoute::Fail(err(format!(
+                "Cannot write to get-only virtual property {}",
+                name()
+            ))),
             None => HookRoute::Backing,
             Some(set) if self.should_call_hook(h, pe) => {
                 if let Err(e) = classes::set_access_ok(&self.classes, cls, scope, key) {
@@ -208,8 +215,8 @@ impl Vm {
     pub(crate) fn hooked_unset_err(&self, cls: ClassId, pe: &PropEntry) -> Thrown {
         err(format!(
             "Cannot unset hooked property {}::${}",
-            String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-            String::from_utf8_lossy(pe.name.as_bytes())
+            lossless(self.class(cls).name.as_bytes()),
+            lossless(pe.name.as_bytes())
         ))
     }
 
@@ -237,8 +244,8 @@ impl Vm {
                 let cls = h.borrow().class;
                 Err(err(format!(
                     "Indirect modification of {}::${} is not allowed",
-                    String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                    String::from_utf8_lossy(name.as_bytes())
+                    lossless(self.class(cls).name.as_bytes()),
+                    lossless(name.as_bytes())
                 )))
             }
         }
@@ -246,14 +253,23 @@ impl Vm {
 
     /// Whether `$h->name` is a hooked property an internal class declares.
     fn internal_virtual_prop(&self, top: usize, h: &ObjectHandle, name: &PhpStr) -> bool {
+        if self.owned_prop(h, name).is_some() {
+            return true;
+        }
         let cls = h.borrow().class;
         let scope = self.stack[top].defining_class;
-        match classes::resolve_prop(&self.classes, cls, scope, name) {
-            PropRes::Slot(k) => self
-                .hooked_entry(cls, &k)
-                .is_some_and(|pe| self.is_internal_class(pe.declaring_class)),
-            _ => false,
+        let PropRes::Slot(k) = classes::resolve_prop(&self.classes, cls, scope, name) else {
+            return false;
+        };
+        // (php's handler goes by the name: a class may redeclare it)
+        let mut cls = Some(cls);
+        while let Some(pe) = cls.and_then(|c| self.hooked_entry(c, &k)) {
+            if self.is_internal_class(pe.declaring_class) {
+                return true;
+            }
+            cls = self.class(pe.declaring_class).parent;
         }
+        false
     }
 
     /// A read of `$h->name` that keeps a by-reference get hook's reference.
@@ -296,7 +312,25 @@ impl Vm {
     #[inline]
     pub(crate) fn cursor_hooked(&self, top: usize, h: &ObjectHandle, name: &PhpStr) -> bool {
         let cls = h.borrow().class;
-        self.classes[cls as usize].hooked && self.cursor_hooked_slow(top, h, cls, name)
+        let ce = &self.classes[cls as usize];
+        ce.hooked && self.cursor_hooked_slow(top, h, cls, name)
+            || ce.handlers.is_some() && self.owned_prop(h, name).is_some()
+    }
+
+    /// The class's property handlers when `name` is one the object's native
+    /// state holds
+    /// ([`rhp_builtins::zend::object_handlers::ObjectHandlers::property`]).
+    #[inline]
+    pub(crate) fn owned_prop(
+        &self,
+        h: &ObjectHandle,
+        name: &PhpStr,
+    ) -> Option<&'static rhp_builtins::zend::object_handlers::PropertyHandlers> {
+        let cls = h.borrow().class;
+        self.classes[cls as usize]
+            .handlers
+            .and_then(|t| t.property)
+            .filter(|p| (p.owns)(h, name.as_bytes()))
     }
 
     #[cold]
@@ -313,9 +347,27 @@ impl Vm {
             return false;
         };
         match self.hooked_entry(cls, &k) {
+            Some(pe) if self.hooks_leave_slot(pe) => false,
+            Some(pe) if self.unhooked_unset(pe) => true,
             Some(pe) => pe.virt || self.should_call_hook(h, pe),
             None => false,
         }
+    }
+
+    /// Whether the prelude's hooks of `pe` stand for handlers that leave
+    /// references and unsets to the slot
+    /// ([`rhp_builtins::zend::object_handlers::ObjectHandlers::hooks_leave_slot`]).
+    pub(crate) fn hooks_leave_slot(&self, pe: &PropEntry) -> bool {
+        self.class(pe.declaring_class)
+            .handlers
+            .is_some_and(|t| t.hooks_leave_slot)
+    }
+
+    /// Whether unset() of `pe` reaches the slot behind the prelude's hooks.
+    pub(crate) fn unhooked_unset(&self, pe: &PropEntry) -> bool {
+        self.class(pe.declaring_class)
+            .handlers
+            .is_some_and(|t| t.hooks_leave_slot || t.unset_leaves_hooks)
     }
 
     /// `parent::$prop::get()` / `::set()` (INIT_PARENT_PROPERTY_HOOK_CALL):
@@ -346,8 +398,8 @@ impl Vm {
             .get(&pname)
             .and_then(|k| self.class(parent).props.get(k))
             .cloned();
-        let pc = String::from_utf8_lossy(self.class(parent).name.as_bytes()).into_owned();
-        let pn = String::from_utf8_lossy(pname.as_bytes()).into_owned();
+        let pc = lossless(self.class(parent).name.as_bytes()).into_owned();
+        let pn = lossless(pname.as_bytes()).into_owned();
         let Some(pe) = pe else {
             return Err(err(format!("Undefined property {pc}::${pn}")));
         };
@@ -364,10 +416,14 @@ impl Vm {
                     self.enter_method(top, &hook, Some(obj), cls, dst, base, argc)
                 }
                 HookArgs::Array(r) => {
-                    let arr = self.reg_get(top, r);
-                    let (argv, named) = self.split_call_args(&arr)?;
-                    let argv =
-                        self.place_named_args(&hook.proto, Some(hook.defining_class), argv, named)?;
+                    let arr = self.take_args(top, r);
+                    let (argv, named) = self.split_call_args(arr)?;
+                    let argv = self.place_named_args(
+                        &hook.proto,
+                        (Some(hook.defining_class), Some(&obj)),
+                        argv,
+                        named,
+                    )?;
                     self.push_method_frame(
                         &hook,
                         Some(obj),
@@ -384,10 +440,10 @@ impl Vm {
                 (0..argc).map(|i| self.reg_get(top, base + i)).collect()
             }
             HookArgs::Array(r) => {
-                let arr = self.reg_get(top, r);
-                let (mut argv, named) = self.split_call_args(&arr)?;
+                let arr = self.take_args(top, r);
+                let (mut argv, named) = self.split_call_args(arr)?;
                 for (n, v) in named {
-                    let shown = String::from_utf8_lossy(n.as_bytes()).into_owned();
+                    let shown = lossless(n.as_bytes()).into_owned();
                     if kind != HookKind::Set || n.as_bytes() != b"value" {
                         return Err(err(format!("Unknown named parameter ${shown}")));
                     }
@@ -401,9 +457,44 @@ impl Vm {
                 argv
             }
         };
+        let decl = self.class_name_lossy(pe.declaring_class);
+        self.native_calls.push(crate::calls::NativeCall {
+            name: kind.name(),
+            args: argv.as_slice() as *const [Value],
+            shown_str: 0,
+            caller: top,
+            frameless_icall: false,
+            named: &[],
+            method_of: Some((decl.into(), Value::Object(obj.clone()))),
+            hook: Some(PhpStr::from(format!("${pn}::{}", kind.name()).as_str())),
+        });
+        let r = match self.parent_hook_trampoline(top, obj, pe.declaring_class, pname, kind, &argv)
+        {
+            Err(e @ Thrown::Error { .. }) => Err(self.materialize(e, None)),
+            r => r,
+        };
+        self.native_calls.pop();
+        drop(argv);
+        let v = r?;
+        if dst != Reg::MAX {
+            self.reg_set(top, dst, v);
+        }
+        Ok(())
+    }
+
+    /// zend_parent_hook_get_trampoline / zend_parent_hook_set_trampoline.
+    fn parent_hook_trampoline(
+        &mut self,
+        top: usize,
+        obj: ObjectHandle,
+        decl: ClassId,
+        pname: PhpStr,
+        kind: HookKind,
+        argv: &[Value],
+    ) -> Result<Value, Thrown> {
+        let pn = lossless(pname.as_bytes()).into_owned();
         let argc = argv.len();
-        let decl =
-            String::from_utf8_lossy(self.class(pe.declaring_class).name.as_bytes()).into_owned();
+        let decl = self.class_name_lossy(decl);
         let want = match kind {
             HookKind::Get => 0,
             HookKind::Set => 1,
@@ -428,11 +519,7 @@ impl Vm {
             }
         };
         self.hook_bypass = saved;
-        let v = r?;
-        if dst != Reg::MAX {
-            self.reg_set(top, dst, v);
-        }
-        Ok(())
+        r
     }
 
     /// Whether a class of the script's own among `cls` and its parents
@@ -515,15 +602,19 @@ impl Vm {
                         out.insert(ArrayKey::from_php_str(&shown), v.unwrap_or(Value::Null));
                         continue;
                     }
-                    let mut v = self.prop_fetch_as(
-                        Value::Object(h.clone()),
-                        pe.name.clone(),
-                        Some(pe.declaring_class),
-                    )?;
-                    if let Value::Ref(rc) = v {
-                        v = rc.borrow().clone();
+                    let read = match self.hooked_read(h, cls, &key) {
+                        Some(r) => r?,
+                        None => self.prop_fetch_as(
+                            Value::Object(h.clone()),
+                            pe.name.clone(),
+                            Some(pe.declaring_class),
+                        )?,
+                    };
+                    match read {
+                        // (a by-reference get hook's reference is kept)
+                        Value::Ref(rc) if Rc::strong_count(&rc) == 1 => rc.borrow().clone(),
+                        v => v,
                     }
-                    v
                 }
                 None => match h.borrow().props().get(&key) {
                     Some(Value::Ref(rc)) if Rc::strong_count(rc) == 1 => rc.borrow().clone(),
@@ -707,10 +798,8 @@ impl Vm {
                             if pe.readonly {
                                 return Err(err(format!(
                                     "Cannot acquire reference to readonly property {}::${}",
-                                    String::from_utf8_lossy(
-                                        self.class(pe.declaring_class).name.as_bytes()
-                                    ),
-                                    String::from_utf8_lossy(pe.name.as_bytes())
+                                    lossless(self.class(pe.declaring_class).name.as_bytes()),
+                                    lossless(pe.name.as_bytes())
                                 )));
                             }
                         }
@@ -743,8 +832,8 @@ impl Vm {
                     if by_ref && !get.as_ref().is_some_and(|g| g.proto.returns_ref) {
                         return Err(err(format!(
                             "Cannot create reference to property {}::${}",
-                            String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                            String::from_utf8_lossy(name.as_bytes())
+                            lossless(self.class(cls).name.as_bytes()),
+                            lossless(name.as_bytes())
                         )));
                     }
                     match (by_ref, get) {
@@ -903,6 +992,35 @@ impl Vm {
                 _ => None,
             }
         };
+        // zend_is_class_subtype_of_type: equal names need no loaded class.
+        let shown = |vm: &Vm, n: &[u8], scope: ClassId| -> Option<Vec<u8>> {
+            let c = match n.to_ascii_lowercase().as_slice() {
+                b"self" => scope,
+                b"parent" => vm.class(scope).parent?,
+                lc => return Some(lc.strip_prefix(b"\\").unwrap_or(lc).to_vec()),
+            };
+            Some(vm.class(c).name.as_bytes().to_ascii_lowercase())
+        };
+        if let Some(an) = class_of(a).and_then(|n| shown(self, &n, a_scope)) {
+            let same = |n: &[u8]| shown(self, n, sup_scope).as_ref() == Some(&an);
+            let mut kinds = sup
+                .kinds
+                .iter()
+                .map(|k| class_of(k).is_some_and(|n| same(&n)));
+            let hit = if sup.intersection {
+                kinds.all(|x| x)
+            } else {
+                kinds.any(|x| x)
+            };
+            if hit
+                || sup
+                    .groups
+                    .iter()
+                    .any(|g| g.iter().all(|n| same(n.as_bytes())))
+            {
+                return true;
+            }
+        }
         let a_class = match class_of(a) {
             Some(n) => match self.type_class(&n, a_scope) {
                 Some(c) => Some(c),
@@ -982,9 +1100,9 @@ impl Vm {
     /// (verify_property_type_compatibility).
     pub(crate) fn verify_hook_types(&mut self, id: ClassId) -> Result<(), Thrown> {
         let entries: Vec<PropEntry> = self.class(id).props.values().cloned().collect();
-        let cn = String::from_utf8_lossy(self.class(id).name.as_bytes()).into_owned();
+        let cn = lossless(self.class(id).name.as_bytes()).into_owned();
         for pe in entries {
-            let pn = String::from_utf8_lossy(pe.name.as_bytes()).into_owned();
+            let pn = lossless(pe.name.as_bytes()).into_owned();
             let set = pe
                 .hooks
                 .as_ref()
@@ -1000,7 +1118,7 @@ impl Vm {
                                 .unwrap_or_default();
                             let msg = format!(
                                 "Type of parameter ${} of hook {cn}::${pn}::set must be compatible with property type",
-                                String::from_utf8_lossy(vname.as_bytes())
+                                lossless(vname.as_bytes())
                             );
                             let proto = self.class(id).proto.clone();
                             return Err(self.link_fatal(&proto, 64, &msg));
@@ -1028,7 +1146,7 @@ impl Vm {
                     };
                     let msg = format!(
                         "Set type of {cn}::${pn} must be supertype of {shown} (as in {kind} {})",
-                        String::from_utf8_lossy(self.class(owner).name.as_bytes())
+                        lossless(self.class(owner).name.as_bytes())
                     );
                     let proto = self.class(id).proto.clone();
                     return Err(self.link_fatal(&proto, 64, &msg));

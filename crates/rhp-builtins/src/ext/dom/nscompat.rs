@@ -356,27 +356,34 @@ pub fn mark_attribute_list(mapper: &mut NsMapper, node: *mut XmlNode) {
         if (*node).nsDef.is_null() {
             return;
         }
-        let attr = (*node).properties;
-        (*node).properties = ptr::null_mut();
+        let first_original = (*node).properties;
+        let mut first_ns_attr: *mut XmlAttr = ptr::null_mut();
+        let mut last_ns_attr: *mut XmlAttr = ptr::null_mut();
         let mut ns = (*node).nsDef;
-        let mut last_added: *mut XmlAttr = ptr::null_mut();
         while !ns.is_null() {
-            last_added = mark_attribute(mapper, node, ns);
-            mapper.store_parsed_ns(ns);
             let next = (*ns).next;
+            (*node).nsDef = next;
             (*ns).next = ptr::null_mut();
             lxn::set_old_ns((*node).doc, ns);
+            let added = mark_attribute(mapper, node, ns);
+            if !added.is_null() {
+                if first_ns_attr.is_null() {
+                    first_ns_attr = added;
+                }
+                last_ns_attr = added;
+            }
+            mapper.store_parsed_ns(ns);
             ns = next;
         }
-        if !last_added.is_null() {
-            if !attr.is_null() {
-                (*last_added).next = attr;
-                (*attr).prev = last_added;
-            }
-        } else {
-            (*node).properties = attr;
+        // The new attributes are at the end: move them to the front.
+        if !first_ns_attr.is_null() && !first_original.is_null() {
+            let last_original = (*first_ns_attr).prev;
+            (*last_original).next = ptr::null_mut();
+            (*first_ns_attr).prev = ptr::null_mut();
+            (*last_ns_attr).next = first_original;
+            (*first_original).prev = last_ns_attr;
+            (*node).properties = first_ns_attr;
         }
-        (*node).nsDef = ptr::null_mut();
     }
 }
 
@@ -450,6 +457,16 @@ pub fn reconcile_modern(mapper: &mut NsMapper, node: *mut XmlNode) {
         if (*node).type_ == sys::XML_ATTRIBUTE_NODE {
             if !(*node).ns.is_null() {
                 (*node).ns = mapper.get_ns_nullsafe((*(*node).ns).prefix, (*(*node).ns).href);
+            }
+            return;
+        }
+        if (*node).type_ == sys::XML_DOCUMENT_FRAG_NODE {
+            // php returns here, so an adopted fragment's elements keep
+            // namespaces of the document they came from, freed with it.
+            let mut ch = (*node).children;
+            while !ch.is_null() {
+                reconcile_modern(mapper, ch);
+                ch = (*ch).next;
             }
             return;
         }

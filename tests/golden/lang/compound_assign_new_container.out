@@ -1,0 +1,64 @@
+[8192] Automatic conversion of false to array is deprecated
+[2] Undefined array key "x"
+array(1) {
+  ["x"]=>
+  string(1) "1"
+}
+[8192] Automatic conversion of false to array is deprecated
+[2] Undefined array key "x"
+[2] Undefined array key "y"
+array(1) {
+  ["x"]=>
+  array(1) {
+    ["y"]=>
+    string(1) "1"
+  }
+}
+[8192] Automatic conversion of false to array is deprecated
+array(1) {
+  [0]=>
+  string(1) "1"
+}
+[8192] Automatic conversion of false to array is deprecated
+[2] Undefined array key "x"
+array(1) {
+  ["x"]=>
+  int(1)
+}
+[8192] Automatic conversion of false to array is deprecated
+[2] Undefined array key "x"
+array(1) {
+  [0]=>
+  array(1) {
+    ["x"]=>
+    string(1) "1"
+  }
+}
+[8192] Automatic conversion of false to array is deprecated
+[2] Undefined array key "x"
+object(stdClass)#2 (1) {
+  ["p"]=>
+  array(1) {
+    ["x"]=>
+    string(1) "1"
+  }
+}
+array(0) {
+}
+ErrorException: Undefined variable $a
+array(0) {
+}
+ErrorException: Undefined variable $a
+array(0) {
+}
+ErrorException: Undefined variable $a
+array(0) {
+}
+ErrorException: Automatic conversion of false to array is deprecated
+Error: Attempt to assign property "p" on null
+ErrorException: Undefined variable $u
+Error: Attempt to increment/decrement property "p" on null
+ErrorException: Undefined variable $u
+Error: Attempt to modify property "p" on null
+ErrorException: Undefined variable $u
+g(): Cannot load resource element 'nope': U_MISSING_RESOURCE_ERROR

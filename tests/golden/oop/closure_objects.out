@@ -83,7 +83,7 @@ Instantiation of class Closure is not allowed
 int(1)
 int(2)
 int(3)
-object(Closure)#13 (3) {
+object(Closure)#15 (3) {
   ["name"]=>
   string(20) "{closure:T::mk():61}"
   ["file"]=>
@@ -91,7 +91,7 @@ object(Closure)#13 (3) {
   ["line"]=>
   int(61)
 }
-object(Closure)#14 (2) {
+object(Closure)#12 (2) {
   ["function"]=>
   string(6) "strlen"
   ["parameter"]=>

@@ -6,13 +6,20 @@ use rhp_values::Value;
 
 use super::sys::{errno, Cd, Locale, FAILED};
 use super::CSNMAXLEN;
-use crate::main::streams::filter::{filter_warning, Brigade, FilterOps, Status, PSFS_FLAG_NORMAL};
+use crate::main::streams::filter::{
+    filter_warning, write_seek_mode, Brigade, Filter, FilterOps, Seekable, Status, PSFS_FLAG_NORMAL,
+};
 use crate::Host;
+
+/// `sizeof(self->stub)`.
+const STUB_LEN: usize = 128;
 
 struct IconvFilter {
     cd: Cd,
     from: String,
     to: String,
+    /// The start of a character that is still incomplete. It stays when a
+    /// call fails.
     stub: Vec<u8>,
 }
 
@@ -39,40 +46,38 @@ impl IconvFilter {
             out.resize(n, 0);
         };
         if !self.stub.is_empty() {
-            let mut t: Vec<u8> = std::mem::take(&mut self.stub);
-            let mut tpos = 0usize;
-            while tpos < t.len() {
-                let mut tin = &t[tpos..];
-                let before = tin.len();
+            // `pt`; `tcnt` is what follows it in the stub
+            let mut at = 0usize;
+            while at < self.stub.len() {
+                let mut tin = &self.stub[at..];
                 let r = self.cd.conv(&mut tin, &mut out, &mut pos);
-                tpos += before - tin.len();
+                at = self.stub.len() - tin.len();
                 if r == FAILED {
                     match errno() {
                         libc::EILSEQ => return Err(Fail::Warn("invalid multibyte sequence")),
-                        libc::EINVAL => {
-                            if input.is_some() {
-                                if !rest.is_empty() {
-                                    let left = t.len() - tpos;
-                                    if left >= 128 {
-                                        return Err(Fail::Warn("insufficient buffer"));
-                                    }
-                                    t.drain(..tpos);
-                                    tpos = 0;
-                                    t.push(rest[0]);
-                                    rest = &rest[1..];
-                                } else {
-                                    break;
-                                }
-                            } else {
-                                return Err(Fail::Warn("invalid multibyte sequence"));
-                            }
+                        libc::EINVAL if input.is_none() => {
+                            return Err(Fail::Warn("invalid multibyte sequence"))
                         }
+                        libc::EINVAL => match rest.split_first() {
+                            Some(_) if self.stub.len() >= STUB_LEN => {
+                                return Err(Fail::Warn("insufficient buffer"));
+                            }
+                            Some((&c, tail)) => {
+                                self.stub.push(c);
+                                rest = tail;
+                                at = 0;
+                            }
+                            // php sets tcnt to 0 to leave the loop, which
+                            // also forgets the incomplete character: one that
+                            // comes in three pieces is lost.
+                            None => at = self.stub.len(),
+                        },
                         libc::E2BIG => grow(&mut out),
                         _ => return Err(Fail::Warn("unknown error")),
                     }
                 }
             }
-            self.stub = t[tpos..].to_vec();
+            self.stub.clear();
         }
         loop {
             let icnt = if input.is_some() {
@@ -93,7 +98,7 @@ impl IconvFilter {
                     libc::EILSEQ => return Err(Fail::Warn("invalid multibyte sequence")),
                     libc::EINVAL => {
                         if input.is_some() {
-                            if rest.len() > 128 {
+                            if rest.len() > STUB_LEN {
                                 return Err(Fail::Warn("insufficient buffer"));
                             }
                             self.stub = rest.to_vec();
@@ -128,6 +133,35 @@ impl IconvFilter {
 }
 
 impl FilterOps for IconvFilter {
+    fn label(&self) -> &'static str {
+        "convert.iconv.*"
+    }
+
+    /// php_iconv_stream_filter_seek.
+    fn seek(&mut self, host: &mut dyn Host, _: &Value, _: i64, _: i32, _: i64) -> bool {
+        self.stub.clear();
+        let cd = match (
+            CString::new(self.to.as_bytes()),
+            CString::new(self.from.as_bytes()),
+        ) {
+            (Ok(to), Ok(from)) => {
+                let _loc = Locale::enter();
+                Cd::open(&to, &from)
+            }
+            _ => None,
+        };
+        match cd {
+            Some(cd) => {
+                self.cd = cd;
+                true
+            }
+            None => {
+                self.warn(host, Fail::Warn("failed to reset conversion state"));
+                false
+            }
+        }
+    }
+
     fn filter(
         &mut self,
         host: &mut dyn Host,
@@ -160,11 +194,8 @@ impl FilterOps for IconvFilter {
 
 /// php_iconv_stream_filter_factory_create: "convert.iconv.FROM/TO" (or
 /// "FROM.TO").
-pub(crate) fn create(
-    _host: &mut dyn Host,
-    name: &[u8],
-    _params: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
+pub(crate) fn create(host: &mut dyn Host, name: &[u8], params: Option<&Value>) -> Option<Filter> {
+    let write_seekable = write_seek_mode(host, params)?;
     let first = name.iter().position(|&c| c == b'.')? + 1;
     let from_start = name[first..].iter().position(|&c| c == b'.')? + first + 1;
     let rest = &name[from_start..];
@@ -177,10 +208,11 @@ pub(crate) fn create(
     let cto = CString::new(to).ok()?;
     let _loc = Locale::enter();
     let cd = Cd::open(&cto, &cfrom)?;
-    Some(Box::new(IconvFilter {
+    let ops = IconvFilter {
         cd,
         from: String::from_utf8_lossy(from).into_owned(),
         to: String::from_utf8_lossy(to).into_owned(),
         stub: Vec::new(),
-    }))
+    };
+    Some(Filter::new(ops, Seekable::Start, write_seekable))
 }

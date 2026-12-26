@@ -1,0 +1,1 @@
+ini sendmail_path=

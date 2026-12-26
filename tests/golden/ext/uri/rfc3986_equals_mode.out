@@ -1,0 +1,101 @@
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+object(stdClass)#3 (0) {
+}
+TypeError: Uri\Rfc3986\Uri::equals(): Argument #2 ($comparisonMode) must be of type Uri\UriComparisonMode, null given line 23
+#0 rfc3986_equals_mode.php(23): Uri\Rfc3986\Uri->equals(Object(Uri\Rfc3986\Uri), NULL)
+#1 rfc3986_equals_mode.php(11): {closure:rfc3986_equals_mode.php:23}()
+#2 rfc3986_equals_mode.php(23): attempt(Object(Closure))
+#3 {main}
+TypeError: Uri\Rfc3986\Uri::equals(): Argument #2 ($comparisonMode) must be of type Uri\UriComparisonMode, true given line 23
+#0 rfc3986_equals_mode.php(23): Uri\Rfc3986\Uri->equals(Object(Uri\Rfc3986\Uri), true)
+#1 rfc3986_equals_mode.php(11): {closure:rfc3986_equals_mode.php:23}()
+#2 rfc3986_equals_mode.php(23): attempt(Object(Closure))
+#3 {main}
+TypeError: Uri\Rfc3986\Uri::equals(): Argument #2 ($comparisonMode) must be of type Uri\UriComparisonMode, int given line 23
+#0 rfc3986_equals_mode.php(23): Uri\Rfc3986\Uri->equals(Object(Uri\Rfc3986\Uri), 1)
+#1 rfc3986_equals_mode.php(11): {closure:rfc3986_equals_mode.php:23}()
+#2 rfc3986_equals_mode.php(23): attempt(Object(Closure))
+#3 {main}
+TypeError: Uri\Rfc3986\Uri::equals(): Argument #2 ($comparisonMode) must be of type Uri\UriComparisonMode, string given line 23
+#0 rfc3986_equals_mode.php(23): Uri\Rfc3986\Uri->equals(Object(Uri\Rfc3986\Uri), 'ExcludeFragment')
+#1 rfc3986_equals_mode.php(11): {closure:rfc3986_equals_mode.php:23}()
+#2 rfc3986_equals_mode.php(23): attempt(Object(Closure))
+#3 {main}
+TypeError: Uri\Rfc3986\Uri::equals(): Argument #2 ($comparisonMode) must be of type Uri\UriComparisonMode, array given line 23
+#0 rfc3986_equals_mode.php(23): Uri\Rfc3986\Uri->equals(Object(Uri\Rfc3986\Uri), Array)
+#1 rfc3986_equals_mode.php(11): {closure:rfc3986_equals_mode.php:23}()
+#2 rfc3986_equals_mode.php(23): attempt(Object(Closure))
+#3 {main}
+TypeError: Uri\Rfc3986\Uri::equals(): Argument #2 ($comparisonMode) must be of type Uri\UriComparisonMode, stdClass given line 23
+#0 rfc3986_equals_mode.php(23): Uri\Rfc3986\Uri->equals(Object(Uri\Rfc3986\Uri), Object(stdClass))
+#1 rfc3986_equals_mode.php(11): {closure:rfc3986_equals_mode.php:23}()
+#2 rfc3986_equals_mode.php(23): attempt(Object(Closure))
+#3 {main}
+TypeError: Uri\Rfc3986\Uri::equals(): Argument #2 ($comparisonMode) must be of type Uri\UriComparisonMode, Uri\Rfc3986\UriType given line 23
+#0 rfc3986_equals_mode.php(23): Uri\Rfc3986\Uri->equals(Object(Uri\Rfc3986\Uri), Uri\Rfc3986\UriType::Uri)
+#1 rfc3986_equals_mode.php(11): {closure:rfc3986_equals_mode.php:23}()
+#2 rfc3986_equals_mode.php(23): attempt(Object(Closure))
+#3 {main}
+TypeError: Uri\Rfc3986\Uri::equals(): Argument #2 ($comparisonMode) must be of type Uri\UriComparisonMode, null given line 25
+#0 rfc3986_equals_mode.php(25): Uri\Rfc3986\Uri->equals(Object(Uri\Rfc3986\Uri), NULL)
+#1 rfc3986_equals_mode.php(11): {closure:rfc3986_equals_mode.php:25}()
+#2 rfc3986_equals_mode.php(25): attempt(Object(Closure))
+#3 {main}
+bool(false)
+TypeError: Uri\Rfc3986\Uri::equals(): Argument #1 ($uri) must be of type Uri\Rfc3986\Uri, null given line 27
+#0 rfc3986_equals_mode.php(27): Uri\Rfc3986\Uri->equals(NULL, NULL)
+#1 rfc3986_equals_mode.php(11): {closure:rfc3986_equals_mode.php:27}()
+#2 rfc3986_equals_mode.php(27): attempt(Object(Closure))
+#3 {main}
+ArgumentCountError: Uri\Rfc3986\Uri::equals() expects at least 1 argument, 0 given line 28
+#0 rfc3986_equals_mode.php(28): Uri\Rfc3986\Uri->equals()
+#1 rfc3986_equals_mode.php(11): {closure:rfc3986_equals_mode.php:28}()
+#2 rfc3986_equals_mode.php(28): attempt(Object(Closure))
+#3 {main}
+ArgumentCountError: Uri\Rfc3986\Uri::equals() expects at most 2 arguments, 3 given line 29
+#0 rfc3986_equals_mode.php(29): Uri\Rfc3986\Uri->equals(Object(Uri\Rfc3986\Uri), Uri\UriComparisonMode::ExcludeFragment, 1)
+#1 rfc3986_equals_mode.php(11): {closure:rfc3986_equals_mode.php:29}()
+#2 rfc3986_equals_mode.php(29): attempt(Object(Closure))
+#3 {main}
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(true)
+Method [ <internal:uri> public method equals ] {
+
+  - Parameters [2] {
+    Parameter #0 [ <required> Uri\Rfc3986\Uri $uri ]
+    Parameter #1 [ <optional> Uri\UriComparisonMode $comparisonMode = Uri\UriComparisonMode::ExcludeFragment ]
+  }
+  - Return [ bool ]
+}
+enum(Uri\UriComparisonMode::ExcludeFragment)
+string(38) "Uri\UriComparisonMode::ExcludeFragment"
+string(21) "Uri\UriComparisonMode"
+bool(false)
+Uri\InvalidUriException: The specified path is malformed line 41
+#0 rfc3986_equals_mode.php(41): Uri\Rfc3986\UriBuilder->build()
+#1 rfc3986_equals_mode.php(11): {closure:rfc3986_equals_mode.php:41}()
+#2 rfc3986_equals_mode.php(41): attempt(Object(Closure))
+#3 {main}
+Uri\InvalidUriException: The path must not begin with ":" when the URI does not contain a scheme line 41
+#0 rfc3986_equals_mode.php(41): Uri\Rfc3986\UriBuilder->build()
+#1 rfc3986_equals_mode.php(11): {closure:rfc3986_equals_mode.php:41}()
+#2 rfc3986_equals_mode.php(41): attempt(Object(Closure))
+#3 {main}
+Uri\InvalidUriException: The specified path is malformed line 41
+#0 rfc3986_equals_mode.php(41): Uri\Rfc3986\UriBuilder->build()
+#1 rfc3986_equals_mode.php(11): {closure:rfc3986_equals_mode.php:41}()
+#2 rfc3986_equals_mode.php(41): attempt(Object(Closure))
+#3 {main}
+Uri\InvalidUriException: The path must not begin with ":" when the URI does not contain a scheme line 41
+#0 rfc3986_equals_mode.php(41): Uri\Rfc3986\UriBuilder->build()
+#1 rfc3986_equals_mode.php(11): {closure:rfc3986_equals_mode.php:41}()
+#2 rfc3986_equals_mode.php(41): attempt(Object(Closure))
+#3 {main}
+string(3) "a/:"

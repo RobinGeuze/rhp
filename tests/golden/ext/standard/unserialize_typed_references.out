@@ -1,0 +1,27 @@
+Cannot assign string to reference held by property T::$a of type int
+array(2) {
+  [0]=>
+  object(T)#1 (2) {
+    ["a"]=>
+    &int(5)
+    ["r"]=>
+    NULL
+  }
+  [1]=>
+  &int(5)
+}
+Cannot assign string to reference held by property T::$a of type int
+object(T)#4 (2) {
+  ["a"]=>
+  &int(1)
+  ["r"]=>
+  &int(1)
+}
+Cannot assign string to reference held by property U::$a of type int
+object(U)#5 (2) {
+  ["r"]=>
+  &int(1)
+  ["a"]=>
+  &int(1)
+}
+string(4) "text"

@@ -1,0 +1,51 @@
+== a.phar
+PharException: unable to write contents of file "two" to new phar "DIR/a.phar"
+bool(true)
+[8] Phar::offsetSet(): Write of 10000 bytes failed with errno=27 File too large
+BadMethodCallException: Entry three could not be written to
+bool(true)
+int(2)
+int(20000)
+== a.phar.tar
+PharException: tar-based phar "DIR/a.phar.tar" cannot be created, contents of file "two" could not be written
+bool(true)
+[8] Phar::offsetSet(): Write of 10000 bytes failed with errno=27 File too large
+BadMethodCallException: Entry three could not be written to
+bool(true)
+int(3)
+int(20000)
+== a.phar.zip
+PharException: phar zip flush of "DIR/a.phar.zip" failed: unable to write contents of file "two" in zip-based phar "DIR/a.phar.zip"
+bool(true)
+[8] Phar::offsetSet(): Write of 10000 bytes failed with errno=27 File too large
+BadMethodCallException: Entry three could not be written to
+bool(true)
+int(3)
+int(20000)
+== a.tar
+PharException: tar-based phar "DIR/a.tar" cannot be created, contents of file "two" could not be written
+bool(true)
+[8] PharData::offsetSet(): Write of 10000 bytes failed with errno=27 File too large
+BadMethodCallException: Entry three could not be written to
+bool(true)
+int(2)
+int(20000)
+== a.zip
+PharException: phar zip flush of "DIR/a.zip" failed: unable to write contents of file "two" in zip-based phar "DIR/a.zip"
+bool(true)
+[8] PharData::offsetSet(): Write of 10000 bytes failed with errno=27 File too large
+BadMethodCallException: Entry three could not be written to
+bool(true)
+int(2)
+int(20000)
+== a handle
+[8] fwrite(): Write of 10000 bytes failed with errno=27 File too large
+[2] fwrite(): phar error: Could not write 30000 characters to "n" in phar "DIR/h.phar"
+int(30000)
+bool(false)
+int(2)
+int(30002)
+bool(true)
+int(30002)
+int(9)
+bool(true)

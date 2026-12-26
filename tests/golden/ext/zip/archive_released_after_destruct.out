@@ -1,0 +1,16 @@
+destruct kept 1
+cancel kept
+kept: int(0)
+int(0)
+ValueError: Invalid or uninitialized Zip object
+gone
+destruct throws 1
+
+Warning: main(): Cannot destroy the zip context: Operation cancelled in archive_released_after_destruct.php on line 31
+caught e
+1
+shutdown
+destruct end 1
+cancel end
+after: int(0)
+unlinked

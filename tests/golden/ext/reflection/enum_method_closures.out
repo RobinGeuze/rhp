@@ -1,0 +1,160 @@
+object(Closure)#2 (2) {
+  ["function"]=>
+  string(7) "S::from"
+  ["parameter"]=>
+  array(1) {
+    ["$value"]=>
+    string(10) "<required>"
+  }
+}
+Closure [ <internal, prototype BackedEnum> static public method from ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> string|int $value ]
+  }
+  - Return [ static ]
+}
+string(1) "S"
+string(1) "S"
+bool(true)
+object(Closure)#3 (2) {
+  ["function"]=>
+  string(10) "S::tryFrom"
+  ["parameter"]=>
+  array(1) {
+    ["$value"]=>
+    string(10) "<required>"
+  }
+}
+Closure [ <internal, prototype BackedEnum> static public method tryFrom ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> string|int $value ]
+  }
+  - Return [ ?static ]
+}
+string(1) "S"
+string(1) "S"
+bool(true)
+object(Closure)#4 (1) {
+  ["function"]=>
+  string(8) "S::cases"
+}
+Closure [ <internal, prototype UnitEnum> static public method cases ] {
+
+  - Parameters [0] {
+  }
+  - Return [ array ]
+}
+string(1) "S"
+string(1) "S"
+bool(true)
+object(Closure)#5 (1) {
+  ["function"]=>
+  string(8) "U::cases"
+}
+Closure [ <internal, prototype UnitEnum> static public method cases ] {
+
+  - Parameters [0] {
+  }
+  - Return [ array ]
+}
+string(1) "U"
+string(1) "U"
+bool(true)
+object(Closure)#6 (2) {
+  ["function"]=>
+  string(26) "DateTime::createFromFormat"
+  ["parameter"]=>
+  array(3) {
+    ["$format"]=>
+    string(10) "<required>"
+    ["$datetime"]=>
+    string(10) "<required>"
+    ["$timezone"]=>
+    string(10) "<optional>"
+  }
+}
+Closure [ <internal:date> static public method createFromFormat ] {
+
+  - Parameters [3] {
+    Parameter #0 [ <required> string $format ]
+    Parameter #1 [ <required> string $datetime ]
+    Parameter #2 [ <optional> ?DateTimeZone $timezone = null ]
+  }
+  - Tentative return [ DateTime|false ]
+}
+string(8) "DateTime"
+string(8) "DateTime"
+bool(true)
+object(Closure)#8 (2) {
+  ["function"]=>
+  string(18) "ArrayObject::count"
+  ["this"]=>
+  object(ArrayObject)#7 (1) {
+    ["storage":"ArrayObject":private]=>
+    array(0) {
+    }
+  }
+}
+Closure [ <internal:SPL, prototype Countable> public method count ] {
+
+  - Parameters [0] {
+  }
+  - Tentative return [ int ]
+}
+string(11) "ArrayObject"
+string(11) "ArrayObject"
+bool(false)
+object(Closure)#10 (3) {
+  ["function"]=>
+  string(4) "C::m"
+  ["this"]=>
+  object(C)#9 (0) {
+  }
+  ["parameter"]=>
+  array(1) {
+    ["$a"]=>
+    string(10) "<required>"
+  }
+}
+Closure [ <user, prototype I> public method m ] {
+  @@
+
+  - Parameters [1] {
+    Parameter #0 [ <required> int $a ]
+  }
+}
+string(1) "C"
+string(1) "C"
+bool(false)
+object(Closure)#11 (1) {
+  ["function"]=>
+  string(4) "C::s"
+}
+Closure [ <user> static public method s ] {
+  @@
+}
+string(1) "C"
+string(1) "C"
+bool(true)
+object(Closure)#12 (2) {
+  ["function"]=>
+  string(6) "strlen"
+  ["parameter"]=>
+  array(1) {
+    ["$string"]=>
+    string(10) "<required>"
+  }
+}
+Closure [ <internal:Core> function strlen ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> string $string ]
+  }
+  - Return [ int ]
+}
+NULL
+NULL
+bool(false)
+Closure [ <user> public method {closure:C::real():8} ] {

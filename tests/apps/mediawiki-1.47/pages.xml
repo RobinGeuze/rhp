@@ -1,0 +1,326 @@
+<mediawiki xmlns="http://www.mediawiki.org/xml/export-0.11/" version="0.11" xml:lang="en">
+  <page>
+    <title>Main Page</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-04T12:00:00Z</timestamp>
+      <contributor><username>Admin</username></contributor>
+      <comment>Revision 4</comment>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">Welcome to '''{{SITENAME}}'''. See [[Wikitext]], [[Tables and lists]], [[Été]], [[missing page]] and [https://example.com/ a site].
+
+{{Note|text=The {{PAGENAME}} has {{NUMBEROFARTICLES:R}}{{#if:x|&amp;nbsp;articles}}.|colour=blue}}
+__NOTOC__
+[[Category:Start]]</text>
+    </revision>
+  </page>
+  <page>
+    <title>Wikitext</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-01T12:00:00Z</timestamp>
+      <contributor><username>Admin</username></contributor>
+      <comment>Revision 1</comment>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">== Text ==
+'''Bold''', ''italic'', '''''both''''', &lt;code&gt;code&lt;/code&gt;, &lt;nowiki&gt;'''raw''' [[x]]&lt;/nowiki&gt;, H&lt;sub&gt;2&lt;/sub&gt;O, &amp;copy; &amp;#8364; &amp;amp;.
+A line&lt;br&gt;break; ISBN 978-3-16-148410-0, RFC 2616. http://example.org/a_(b) and mailto:a@example.org.
+&lt;div style="color:red; background:url(javascript:x)" onclick="x()"&gt;styled&lt;/div&gt;&lt;script&gt;alert(1)&lt;/script&gt;
+
+: indented
+:: twice
+; term : definition
+
+ preformatted ''text''
+
+&lt;pre&gt;
+literal [[link]]
+&lt;/pre&gt;
+
+== Links ==
+[[Tables and lists|A label]]s, [[Tables and lists#Table]], [[/Sub]], [[:Category:Start]], [[Help:Contents]], [[Special:Version]], [[wikipedia:PHP]], [[#Text]].
+#not a list
+
+=== Notes === 
+First.&lt;ref name="a"&gt;A note with ''markup''&lt;/ref&gt; &lt;ref&gt;[https://example.com/ Two]&lt;/ref&gt; Again.&lt;ref name="a" /&gt; &lt;ref name="lost" /&gt;
+&lt;references /&gt;
+
+</text>
+    </revision>
+    <revision>
+      <timestamp>2026-01-02T12:00:00Z</timestamp>
+      <contributor><username>Editor</username></contributor>
+      <comment>Revision 2</comment>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">== Text ==
+'''Bold''', ''italic'', '''''both''''', &lt;code&gt;code&lt;/code&gt;, &lt;nowiki&gt;'''raw''' [[x]]&lt;/nowiki&gt;, H&lt;sub&gt;2&lt;/sub&gt;O, &amp;copy; &amp;#8364; &amp;amp;.
+A line&lt;br&gt;break; ISBN 978-3-16-148410-0, RFC 2616. http://example.org/a_(b) and mailto:a@example.org.
+&lt;div style="color:red; background:url(javascript:x)" onclick="x()"&gt;styled&lt;/div&gt;&lt;script&gt;alert(1)&lt;/script&gt;
+
+: indented
+:: twice
+; term : definition
+
+ preformatted ''text''
+
+&lt;pre&gt;
+literal [[link]]
+&lt;/pre&gt;
+
+== Links ==
+[[Tables and lists|A label]]s, [[Tables and lists#Table]], [[/Sub]], [[:Category:Start]], [[Help:Contents]], [[Special:Version]], [[wikipedia:PHP]], [[#Text]].
+#not a list
+
+=== Notes === 
+First.&lt;ref name="a"&gt;A note with ''markup''&lt;/ref&gt; Second.&lt;ref&gt;[https://example.com/ Two]&lt;/ref&gt; Again.&lt;ref name="a" /&gt; &lt;ref name="lost" /&gt;
+&lt;references /&gt;
+
+== Functions ==
+{{#ifeq: {{lc:ABC}} | abc | equal | other }}, {{#switch: b | a = 1 | b = 2 | #default = 3 }}, {{#expr: (2 + 3) * 4 / 3 round 3 }}, {{#ifexist: Été | yes | no }}, {{#time: Y-m-d | 2026-01-05 +1 week }}, {{#len:abcé}}, {{#sub:abcdef|1|3}}, {{#replace:a-b-c|-|+}}, {{padleft:7|3|0}}, {{formatnum:1234567.891}}, {{plural:2|one|many}}, {{#titleparts:A/B/C|1|2}}, {{ucfirst:été}}, {{#invalid:}}
+{{Loop|{{Loop|x}}}} {{Undefined template|1}} {{Self}}
+{{#tag:poem|a
+ b}}
+
+[[File:Ellipse.png|thumb|200px|alt=Yellow|An '''ellipse''']] [[File:Ellipse.png|50px|link=]] [[File:No such.png|thumb]]
+[[Category:Start|*]] [[Category:Markup]]
+
+An extra line.
+</text>
+    </revision>
+    <revision>
+      <timestamp>2026-01-04T12:00:00Z</timestamp>
+      <contributor><username>Admin</username></contributor>
+      <comment>Revision 4</comment>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">== Text ==
+'''Bold''', ''italic'', '''''both''''', &lt;code&gt;code&lt;/code&gt;, &lt;nowiki&gt;'''raw''' [[x]]&lt;/nowiki&gt;, H&lt;sub&gt;2&lt;/sub&gt;O, &amp;copy; &amp;#8364; &amp;amp;.
+A line&lt;br&gt;break; ISBN 978-3-16-148410-0, RFC 2616. http://example.org/a_(b) and mailto:a@example.org.
+&lt;div style="color:red; background:url(javascript:x)" onclick="x()"&gt;styled&lt;/div&gt;&lt;script&gt;alert(1)&lt;/script&gt;
+
+: indented
+:: twice
+; term : definition
+
+ preformatted ''text''
+
+&lt;pre&gt;
+literal [[link]]
+&lt;/pre&gt;
+
+== Links ==
+[[Tables and lists|A label]]s, [[Tables and lists#Table]], [[/Sub]], [[:Category:Start]], [[Help:Contents]], [[Special:Version]], [[wikipedia:PHP]], [[#Text]].
+#not a list
+
+=== Notes === 
+First.&lt;ref name="a"&gt;A note with ''markup''&lt;/ref&gt; Second.&lt;ref&gt;[https://example.com/ Two]&lt;/ref&gt; Again.&lt;ref name="a" /&gt; &lt;ref name="lost" /&gt;
+&lt;references /&gt;
+
+== Functions ==
+{{#ifeq: {{lc:ABC}} | abc | same | other }}, {{#switch: b | a = 1 | b = 2 | #default = 3 }}, {{#expr: (2 + 3) * 4 / 3 round 3 }}, {{#ifexist: Été | yes | no }}, {{#time: Y-m-d | 2026-01-05 +1 week }}, {{#len:abcé}}, {{#sub:abcdef|1|3}}, {{#replace:a-b-c|-|+}}, {{padleft:7|3|0}}, {{formatnum:1234567.891}}, {{plural:2|one|many}}, {{#titleparts:A/B/C|1|2}}, {{ucfirst:été}}, {{#invalid:}}
+{{Loop|{{Loop|x}}}} {{Undefined template|1}} {{Self}}
+{{#tag:poem|a
+ b}}
+
+[[File:Ellipse.png|thumb|200px|alt=Yellow|An '''ellipse''']] [[File:Ellipse.png|50px|link=]] [[File:No such.png|thumb]]
+[[Category:Start|*]] [[Category:Markup]]
+</text>
+    </revision>
+  </page>
+  <page>
+    <title>Tables and lists</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-04T12:00:00Z</timestamp>
+      <contributor><username>Admin</username></contributor>
+      <comment>Revision 4</comment>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">* one
+* two
+** two a
+**# numbered
+* three
+
+{| class="wikitable sortable" style="width:50%"
+|+ Caption
+! scope="col" | Name !! Value
+|-
+| Anna || align=right | 1
+|- class="odd"
+| Bert
+| {| class="nested"
+| inner
+|}
+|-
+| colspan="2" | {{Note|text=in a cell}}
+|}
+
+== Table ==
+&lt;gallery&gt;
+Ellipse.png|One
+Ellipse.png|''Two''
+&lt;/gallery&gt;
+&lt;categorytree mode="all"&gt;Start&lt;/categorytree&gt;
+&lt;inputbox&gt;
+type=search
+&lt;/inputbox&gt;
+[[Category:Markup]]</text>
+    </revision>
+  </page>
+  <page>
+    <title>Été</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-04T12:00:00Z</timestamp>
+      <contributor><username>Admin</username></contributor>
+      <comment>Revision 4</comment>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">Ünïcödé: 北京, עברית, عربي, 👩‍👩‍👧, ﬁ. {{lc:ÉTÉ}} {{uc:straße}} {{urlencode:a b/é}} {{anchorencode:a b é}}
+
+#REDIRECT is not at the start. [[Main Page|Home]]{{DEFAULTSORT:Ete}} [[Category:Start]]</text>
+    </revision>
+  </page>
+  <page>
+    <title>Old name</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-04T12:00:00Z</timestamp>
+      <contributor><username>Admin</username></contributor>
+      <comment>Revision 4</comment>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">#REDIRECT [[Wikitext]]</text>
+    </revision>
+  </page>
+  <page>
+    <title>Broken</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-04T12:00:00Z</timestamp>
+      <contributor><username>Admin</username></contributor>
+      <comment>Revision 4</comment>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">&lt;b&gt;open &lt;i&gt;crossed&lt;/b&gt; tail&lt;/i&gt; [[unclosed {{unclosed &lt;ref&gt;open
+{| 
+| a
+== Heading in table ==
+&lt;span&gt;'''bold ''mixed</text>
+    </revision>
+  </page>
+  <page>
+    <title>Template:Note</title>
+    <ns>10</ns>
+    <revision>
+      <timestamp>2026-01-04T12:00:00Z</timestamp>
+      <contributor><username>Admin</username></contributor>
+      <comment>Revision 4</comment>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">&lt;noinclude&gt;Shows a note. &lt;templatedata&gt;{"description":"A note","params":{"text":{"type":"string","required":true},"colour":{"default":"grey"}}}&lt;/templatedata&gt;&lt;/noinclude&gt;&lt;includeonly&gt;&lt;templatestyles src="Note/styles.css" /&gt;&lt;div class="note" style="border-color:{{{colour|grey}}}"&gt;{{{text}}}{{{more|}}}&lt;/div&gt;&lt;/includeonly&gt;</text>
+    </revision>
+  </page>
+  <page>
+    <title>Template:Note/styles.css</title>
+    <ns>10</ns>
+    <revision>
+      <timestamp>2026-01-04T12:00:00Z</timestamp>
+      <contributor><username>Admin</username></contributor>
+      <comment>Revision 4</comment>
+      <model>sanitized-css</model>
+      <format>text/css</format>
+      <text xml:space="preserve">.note { border: 1px solid; padding: 2px }
+@media (min-width: 600px) { .note { float: right; width: calc(50% - 2em) } }</text>
+    </revision>
+  </page>
+  <page>
+    <title>Template:Loop</title>
+    <ns>10</ns>
+    <revision>
+      <timestamp>2026-01-04T12:00:00Z</timestamp>
+      <contributor><username>Admin</username></contributor>
+      <comment>Revision 4</comment>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">({{{1}}}{{{1}}})</text>
+    </revision>
+  </page>
+  <page>
+    <title>Template:Self</title>
+    <ns>10</ns>
+    <revision>
+      <timestamp>2026-01-04T12:00:00Z</timestamp>
+      <contributor><username>Admin</username></contributor>
+      <comment>Revision 4</comment>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">{{Self}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Category:Start</title>
+    <ns>14</ns>
+    <revision>
+      <timestamp>2026-01-04T12:00:00Z</timestamp>
+      <contributor><username>Admin</username></contributor>
+      <comment>Revision 4</comment>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">Pages to start with. [[Category:Markup]]</text>
+    </revision>
+  </page>
+  <page>
+    <title>MediaWiki:Gadgets-definition</title>
+    <ns>8</ns>
+    <revision>
+      <timestamp>2026-01-04T12:00:00Z</timestamp>
+      <contributor><username>Admin</username></contributor>
+      <comment>Revision 4</comment>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">* Hello[ResourceLoader|default]|Hello.js|Hello.css</text>
+    </revision>
+  </page>
+  <page>
+    <title>MediaWiki:Gadget-Hello.js</title>
+    <ns>8</ns>
+    <revision>
+      <timestamp>2026-01-04T12:00:00Z</timestamp>
+      <contributor><username>Admin</username></contributor>
+      <comment>Revision 4</comment>
+      <model>javascript</model>
+      <format>text/javascript</format>
+      <text xml:space="preserve">/* A gadget */
+( function () { var unused = 1; mw.loader.using( 'mediawiki.util' ).then( () =&gt; { document.title += ' '; } ); }() );</text>
+    </revision>
+  </page>
+  <page>
+    <title>MediaWiki:Gadget-Hello.css</title>
+    <ns>8</ns>
+    <revision>
+      <timestamp>2026-01-04T12:00:00Z</timestamp>
+      <contributor><username>Admin</username></contributor>
+      <comment>Revision 4</comment>
+      <model>css</model>
+      <format>text/css</format>
+      <text xml:space="preserve">.hello { margin: 0px 0px; background: url( "/images/x.png" ) }</text>
+    </revision>
+  </page>
+  <page>
+    <title>MediaWiki:Common.css</title>
+    <ns>8</ns>
+    <revision>
+      <timestamp>2026-01-04T12:00:00Z</timestamp>
+      <contributor><username>Admin</username></contributor>
+      <comment>Revision 4</comment>
+      <model>css</model>
+      <format>text/css</format>
+      <text xml:space="preserve">#content { direction: ltr; margin-left: 1px /* flipped in rtl */ }</text>
+    </revision>
+  </page>
+</mediawiki>

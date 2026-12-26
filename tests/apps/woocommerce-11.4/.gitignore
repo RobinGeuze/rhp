@@ -1,0 +1,11 @@
+# Downloaded by `apps.py setup` (see apps.toml): WordPress core, the plugins
+# and themes inside it, and wp-cli.
+/wordpress/
+/wp-cli.phar
+# Copied by setup from the wordpress-7.2 fixture.
+/setup.php
+/wp-cli.yml
+/wp-config.php
+/mu-plugins/rhp-auth.php
+# The database and anything else written at run time.
+/var/

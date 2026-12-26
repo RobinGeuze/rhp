@@ -8,16 +8,17 @@
 //
 // crates/rhp-cli/tests/ref_build.rs runs both and compares them: the
 // "release" section whenever php is the same release as rhp, the "linked"
-// section (libraries rhp links itself) against any php 8.5, the "build"
+// section (libraries rhp links itself) against any php 8.6, the "build"
 // section only against the reference build (Homebrew php on macOS).
 // To bump rhp to a new php release, upgrade the reference php, run this
 // script and copy the changed values into version.rs.
 //
 //     php -n tools/capture-ref-build.php tables
 //
-// prints the reference build's ini directives, constant modules and function
-// modules instead (php-cgi: `php-cgi -n -q -f tools/capture-ref-build.php --
-// tables`), which `rhp-difftest gen dumps` turns into main/ini_table.rs,
+// prints the reference build's ini directives (their order too), classes,
+// constant modules and function modules instead (php-cgi: `php-cgi -n -q -f
+// tools/capture-ref-build.php -- tables`), which `rhp-difftest gen dumps`
+// turns into main/ini_table.rs, main/ini_order.rs, class_modules.rs,
 // const_modules.rs and func_modules.rs.
 
 function row(string $key, mixed $value): void
@@ -62,6 +63,16 @@ function ext_row(string $ext, string $key, callable $value): void
 }
 
 if (($argv[1] ?? '') === 'tables') {
+    // (Before ini_get_all(), which sorts the directives.)
+    echo "# ini order\n";
+    foreach (get_loaded_extensions() as $module) {
+        echo strtolower($module), "\t",
+            implode(' ', array_keys((new ReflectionExtension($module))->getINIEntries())), "\n";
+    }
+    echo "# classes\n";
+    foreach (get_loaded_extensions() as $module) {
+        echo $module, "\t", implode(' ', (new ReflectionExtension($module))->getClassNames()), "\n";
+    }
     // ini_get_all() with each directive's owning module: the (lowercase)
     // name ini_get_all() takes; "core" lists every directive
     $owner = [];
@@ -74,7 +85,8 @@ if (($argv[1] ?? '') === 'tables') {
     echo "# ini\n";
     foreach (ini_get_all(null, true) as $name => $v) {
         echo $owner[$name] ?? 'core', "\t", $name, "\t", $v['access'], "\t",
-            var_export($v['global_value'], true), "\n";
+            var_export($v['global_value'], true), "\t",
+            var_export($v['builtin_default_value'], true), "\n";
     }
     echo "# constants\n";
     foreach (get_defined_constants(true) as $module => $constants) {
@@ -89,6 +101,10 @@ if (($argv[1] ?? '') === 'tables') {
     row('DEFAULT_INCLUDE_PATH', DEFAULT_INCLUDE_PATH);
     exit;
 }
+
+// MB_ONIGURUMA_VERSION is deprecated; the notice is no part of the output.
+// (Not before the tables: they hold error_reporting's own default.)
+error_reporting(E_ALL & ~E_DEPRECATED);
 
 echo "# release\n";
 foreach (['PHP_VERSION', 'PHP_MAJOR_VERSION', 'PHP_MINOR_VERSION', 'PHP_RELEASE_VERSION',

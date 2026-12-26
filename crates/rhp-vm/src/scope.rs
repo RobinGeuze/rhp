@@ -2,14 +2,14 @@
 //! zend_rebuild_symbol_table builds it): what extract(), compact() and
 //! get_defined_vars() see. A function's variables are its compiled slots
 //! (CVs, in compile order) followed by the variables created by name
-//! (`Frame::dyn_vars`); the global scope's is the global symbol table.
+//! (`Rare::dyn_vars`); the global scope's is the global symbol table.
 //! Frames that never use it pay nothing.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use rhp_builtins::ScopeVar;
-use rhp_bytecode::{FunctionProto, Reg};
+use rhp_bytecode::{FunctionProto, Quiet, Reg, VarFetch};
 use rhp_values::{ArrayKey, PhpArray, Thrown, Value};
 
 use crate::dispatch::cell_define;
@@ -44,7 +44,7 @@ impl Vm {
 
     /// The frame that owns `top`'s variables: an include or eval frame runs
     /// in its includer's scope.
-    fn scope_owner(&self, mut top: usize) -> usize {
+    pub(crate) fn scope_owner(&self, mut top: usize) -> usize {
         while !self.stack[top].global_scope {
             match self.stack[top].include_caller() {
                 Some(c) => top = c,
@@ -92,7 +92,7 @@ impl Vm {
             };
             out.insert(ArrayKey::from_php_str(name), v);
         }
-        for (name, cell) in f.dyn_vars.iter() {
+        for (name, cell) in f.dyn_vars() {
             if cell.borrow().is_undef() {
                 continue;
             }
@@ -171,15 +171,20 @@ impl Vm {
     // The variable-variable instructions. Rare in hot code: kept out of
     // the dispatch loop.
 
-    /// `global $$n`.
+    /// `global $$n`: two FETCH_Ws that read the name, one from the global
+    /// symbol table and one of the variable bound to it.
     #[cold]
     #[inline(never)]
     pub(crate) fn bind_global_dyn(&mut self, top: usize, name: Reg) -> Result<(), Thrown> {
         let gname = self.var_name(top, name, false)?;
+        if gname == b"this" && !self.globals.contains_key(&gname[..]) {
+            return Err(Thrown::error("Error", "Cannot re-assign $this"));
+        }
         let cell = self.global_cell(&gname);
         cell_define(&cell);
-        self.ref_globals.insert(gname.clone());
-        self.var_var_bind(top, &gname, cell);
+        self.ref_globals.insert(gname);
+        let vname = self.var_name(top, name, false)?;
+        self.var_var_bind(top, &vname, cell);
         Ok(())
     }
 
@@ -224,8 +229,7 @@ impl Vm {
         Ok(())
     }
 
-    /// `$$n` read: "Undefined variable" when it does not exist, unless
-    /// `quiet` (isset, empty, `??`).
+    /// `FetchVarVar` (zend_fetch_var_address_helper).
     #[cold]
     #[inline(never)]
     pub(crate) fn fetch_var_var(
@@ -233,20 +237,45 @@ impl Vm {
         top: usize,
         dst: Reg,
         name: Reg,
-        quiet: bool,
+        mode: VarFetch,
     ) -> Result<(), Thrown> {
-        let vname = self.var_name(top, name, quiet)?;
-        // A read (not isset) of `$$n` with `$n = 'this'` is `$this`
-        // (zend_fetch_var's BP_VAR_R special case).
-        if !quiet && vname == b"this" {
-            if let Some(cv) = self.stack[top].proto.this_cv {
-                if let v @ Value::Object(_) = self.reg_get(top, cv) {
-                    self.reg_set(top, dst, v);
-                    return Ok(());
+        // (Under `??` the name is read as anywhere.)
+        let operand = matches!(mode, VarFetch::Quiet(Quiet::Isset | Quiet::Empty));
+        let vname = self.var_name(top, name, operand)?;
+        let found = self.var_var_lookup(top, &vname);
+        // zend_fetch_this_var
+        if vname == b"this" && found.is_none() {
+            match mode {
+                VarFetch::Quiet(_) if operand => {}
+                VarFetch::Read | VarFetch::Quiet(_) => {
+                    if let Some(this) = self.current_this(top) {
+                        self.reg_set(top, dst, Value::Object(this));
+                        return Ok(());
+                    }
                 }
+                VarFetch::Write => {
+                    return Err(Thrown::error("Error", "Cannot re-assign $this"));
+                }
+                VarFetch::Unset => return Err(Thrown::error("Error", "Cannot unset $this")),
             }
         }
-        let v = match self.var_var_lookup(top, &vname) {
+        if mode == VarFetch::Write {
+            let v = match self.var_var_slot(top, &vname) {
+                Ok(cv) => {
+                    self.cv_define(top, cv);
+                    self.reg_get(top, cv)
+                }
+                Err(cell) => {
+                    cell_define(&cell);
+                    let v = deref(&cell.borrow());
+                    v
+                }
+            };
+            self.reg_set(top, dst, v);
+            return Ok(());
+        }
+        let quiet = mode != VarFetch::Read;
+        let v = match found {
             Some(Ok(cv)) if quiet => self.reg_get(top, cv),
             Some(Ok(cv)) => self.reg_r(top, cv)?,
             Some(Err(cell)) if quiet || !cell.borrow().is_undef() => deref(&cell.borrow()),
@@ -257,19 +286,21 @@ impl Vm {
                 Value::Null
             }
         };
-        self.reg_set(top, dst, v);
-        Ok(())
+        let v = match v {
+            Value::Undef => Value::Null,
+            v => v,
+        };
+        let want = match mode {
+            VarFetch::Quiet(want) => want,
+            _ => Quiet::Value,
+        };
+        self.set_quiet(top, dst, v, want)
     }
 
     /// `$this` of the builtin's scope (compact('this')).
     pub(crate) fn scope_this(&self) -> Option<Value> {
         let top = self.scope_top()?;
-        let f = &self.stack[top];
-        let cv = f.proto.this_cv?;
-        match f.regs.get(cv as usize)? {
-            v @ Value::Object(_) => Some(v.clone()),
-            _ => None,
-        }
+        self.current_this(top).map(Value::Object)
     }
 }
 

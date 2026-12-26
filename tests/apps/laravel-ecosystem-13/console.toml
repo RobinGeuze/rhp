@@ -1,0 +1,228 @@
+# Console battery for artisan with the packages' own commands (format in
+# console.py). The database is the one setup made (`migrate --seed`).
+
+shared = ["vendor"]
+ini = ["memory_limit=512M"]
+# Compiled views: the requests of `apps.py diff` compare them.
+clear = ["storage/framework/views/*.php"]
+
+# Durations (and the dots padding them to the width) in TwoColumnDetail lines.
+[[mask]]
+name = "duration"
+pattern = ' \.+ [\d.,]+ ?(ms|s)\b'
+replace = " <DOTS> <DURATION>"
+in = ["stdout"]
+
+# Times of the run.
+[[mask]]
+name = "now-datetime"
+builtin = "now-datetime"
+in = ["stdout", "stderr", "files"]
+
+[[mask]]
+name = "now-epoch"
+builtin = "now-epoch"
+in = ["stdout", "stderr", "files"]
+
+# "Next Due: 43 seconds from now".
+[[mask]]
+name = "next-due"
+pattern = '\.+ Next Due: \d+ \w+ from now'
+replace = "<DOTS> Next Due: <SOON>"
+in = ["stdout"]
+commands = ["schedule-list"]
+
+# The UUIDs of queued jobs, and bcrypt's salts.
+[[mask]]
+name = "uuid"
+pattern = '\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b'
+replace = "<UUID>"
+in = ["stdout", "files"]
+
+[[mask]]
+name = "bcrypt"
+pattern = '\$2y\$12\$[./A-Za-z0-9]{53}'
+replace = "<BCRYPT>"
+in = ["files"]
+
+# What Telescope measures: durations and memory.
+[[mask]]
+name = "telescope-measures"
+pattern = '("(?:time|duration|memory)":)(?:"[\d.,]+"|\d+(?:\.\d+)?)'
+replace = '\1<N>'
+in = ["files"]
+
+# A random quote in each new component.
+[[mask]]
+name = "livewire-quote"
+pattern = '\{\{-- .* --\}\}'
+replace = "{{-- <QUOTE> --}}"
+in = ["files"]
+commands = ["make-livewire", "make-livewire-sfc"]
+
+# A day before the run, in the query that Telescope recorded.
+[[mask]]
+name = "day-ago"
+pattern = "(expires_at.{2} < '')20\\d\\d-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d"
+replace = '\1<DAY-AGO>'
+in = ["files"]
+commands = ["sanctum-prune"]
+
+# A migration file carries the time of the run.
+[[mask]]
+name = "migration-time"
+pattern = '\d{4}_\d\d_\d\d_\d{6}'
+replace = "<MIGRATION_TIME>"
+in = ["stdout", "paths"]
+commands = ["make-migration", "permission-publish"]
+
+# Unnamed routes get a random name when cached.
+[[mask]]
+name = "generated-route"
+pattern = 'generated::[A-Za-z0-9]{16}'
+replace = "generated::<RANDOM>"
+in = ["files"]
+
+[[command]]
+id = "about"
+args = 'about'
+
+[[command]]
+id = "list"
+args = 'list'
+
+[[command]]
+id = "route-list-json"
+args = 'route:list --json'
+
+[[command]]
+id = "schedule-list"
+args = 'schedule:list'
+
+[[command]]
+id = "migrate-status"
+args = 'migrate:status'
+
+[[command]]
+id = "migrate-fresh"
+args = 'migrate:fresh --seed --force'
+
+[[command]]
+id = "migrate-rollback"
+args = 'migrate:rollback --step=3 --force'
+
+[[command]]
+id = "db-show"
+args = 'db:show --counts'
+
+[[command]]
+id = "db-table"
+args = 'db:table posts'
+
+[[command]]
+id = "model-show"
+args = 'model:show Post'
+
+[[command]]
+id = "optimize"
+args = 'optimize'
+
+[[command]]
+id = "make-livewire"
+args = 'make:livewire Counter --class'
+
+[[command]]
+id = "make-livewire-sfc"
+args = 'make:livewire post.show'
+
+[[command]]
+id = "livewire-layout"
+args = 'livewire:layout'
+
+[[command]]
+id = "make-filament-resource"
+args = 'make:filament-resource User --generate --no-interaction'
+
+[[command]]
+id = "make-filament-page"
+args = 'make:filament-page Settings --no-interaction'
+
+[[command]]
+id = "make-filament-widget"
+args = 'make:filament-widget Stats --stats-overview --no-interaction'
+
+[[command]]
+id = "filament-assets"
+args = 'filament:assets'
+
+[[command]]
+id = "filament-cache"
+args = 'filament:cache-components'
+
+[[command]]
+id = "permission-show"
+args = 'permission:show'
+
+[[command]]
+id = "permission-create"
+args = 'permission:create-permission "publish posts"'
+
+[[command]]
+id = "permission-role"
+args = 'permission:create-role writer web "view posts|edit posts"'
+
+[[command]]
+id = "permission-cache"
+args = 'permission:cache-reset'
+
+[[command]]
+id = "sanctum-prune"
+args = 'sanctum:prune-expired --hours=24'
+
+[[command]]
+id = "telescope-prune"
+args = 'telescope:prune --hours=0'
+
+[[command]]
+id = "telescope-clear"
+args = 'telescope:clear'
+
+[[command]]
+id = "make-export"
+args = 'make:export UsersExport --model=User'
+
+[[command]]
+id = "make-import"
+args = 'make:import UsersImport --model=User'
+
+[[command]]
+id = "make-migration"
+args = 'make:migration add_notes_to_posts --table=posts'
+
+[[command]]
+id = "vendor-publish-horizon"
+args = 'vendor:publish --tag=horizon-config'
+
+[[command]]
+id = "dispatch"
+args = 'fixture:dispatch 3'
+
+[[command]]
+id = "script-excel"
+script = "console/excel.php"
+
+[[command]]
+id = "script-pdf"
+script = "console/pdf.php"
+
+[[command]]
+id = "script-permission"
+script = "console/permission.php"
+
+[[command]]
+id = "script-livewire"
+script = "console/livewire.php"
+
+[[command]]
+id = "script-worker"
+script = "console/worker.php"

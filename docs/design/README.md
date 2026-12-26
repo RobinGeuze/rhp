@@ -13,9 +13,12 @@ Start with the project [README](../../README.md), then
 | [`oop-model.md`](./oop-model.md) | The runtime class table and object types that `oop.md` builds on. |
 | [`value-model.md`](./value-model.md) | `Value` (the zval analogue), `PhpStr`, `PhpArray`, references, copy-on-write. |
 | [`php-semantics.md`](./php-semantics.md) | php's exact output, number, comparison and conversion rules, as probed on the reference php. |
+| [`object-handlers.md`](./object-handlers.md) | Native state in objects: `ObjectData::payload` and the per-class handler table (php's `zend_object_handlers`). |
+| [`gc.md`](./gc.md) | The cycle collector: possible roots, what the collector traverses, destructors, what a script can observe. |
 | [`fibers.md`](./fibers.md) | Fibers: corosensei stack switching, the per-stack VM state swapped on each switch, destruction. |
 | [`sapi.md`](./sapi.md) | The request layer (`rhp-sapi`): the `Sapi` trait, the request lifecycle, the compiled-script cache, memory accounting, embedding. |
 | [`builtins-layout.md`](./builtins-layout.md) | Where a builtin lives in `rhp-builtins`: the file of the php-src file that defines it. The table maps every file to php-src. |
+| [`mysql.md`](./mysql.md) | The port of mysqlnd, mysqli and pdo_mysql: which C file is which Rust file, who owns connections and results, blocking reads, errors, persistent links, the tests. |
 | [`request-state.md`](./request-state.md) | Every `thread_local!`: what it holds, whether it is per request, per call or a per-thread cache, and what resets it. |
 | [`libraries.md`](./libraries.md) | Policy for the C libraries rhp links or compiles: which, how (static or dynamic), licences, threading, the FFI callback layer. |
 | [`extensions.md`](./extensions.md) | Research on reusing php's native code per extension. `libraries.md` replaces its linking policy. |

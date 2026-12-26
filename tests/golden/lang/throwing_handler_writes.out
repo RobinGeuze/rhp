@@ -1,0 +1,304 @@
+prop++: Exception Creation of dynamic property O::$a is deprecated
+object(O)#3 (3) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+  ["a"]=>
+  int(1)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+++prop: Exception Creation of dynamic property O::$a is deprecated
+object(O)#2 (3) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+  ["a"]=>
+  int(1)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+prop--: Exception Creation of dynamic property O::$a is deprecated
+object(O)#4 (3) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+  ["a"]=>
+  NULL
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+--prop: Exception Creation of dynamic property O::$a is deprecated
+object(O)#3 (3) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+  ["a"]=>
+  NULL
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+prop.=: Exception Creation of dynamic property O::$a is deprecated
+object(O)#2 (3) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+  ["a"]=>
+  string(1) "1"
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+prop+=: Exception Creation of dynamic property O::$a is deprecated
+object(O)#4 (3) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+  ["a"]=>
+  int(1)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+prop[]=: Exception Creation of dynamic property O::$a is deprecated
+object(O)#3 (3) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+  ["a"]=>
+  NULL
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+prop[u]=: Exception Creation of dynamic property O::$a is deprecated
+object(O)#2 (3) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+  ["a"]=>
+  NULL
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+dim++: Exception Undefined array key "x"
+object(O)#4 (2) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+++dim: Exception Undefined array key 7
+object(O)#3 (2) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+dim.=: Exception Undefined array key "x"
+object(O)#2 (2) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+dimdim.=: Exception Undefined array key "x"
+object(O)#4 (2) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+str xy: Exception Only the first byte will be assigned to the string offset
+object(O)#3 (2) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+str off: Exception String offset cast occurred
+object(O)#2 (2) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+str off2: Exception String offset cast occurred
+object(O)#4 (2) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+str neg: Exception Illegal string offset -9
+object(O)#3 (2) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+str nul: Error Cannot assign an empty string to a string offset
+object(O)#2 (2) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+str arr: Exception Array to string conversion
+object(O)#4 (2) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+null ++: Exception Undefined variable $u
+object(O)#3 (2) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+null .=: Exception Undefined variable $u
+object(O)#2 (2) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+null dim ??=: Exception Undefined variable $u
+object(O)#4 (2) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+nest: Exception Undefined variable $u
+object(O)#3 (2) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+nest2: Exception Implicit conversion from float 1.5 to int loses precision
+object(O)#2 (2) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}
+unset: Exception Implicit conversion from float 1.5 to int loses precision
+object(O)#4 (2) {
+  ["q"]=>
+  NULL
+  ["i"]=>
+  int(5)
+}
+string(3) "abc"
+array(1) {
+  [0]=>
+  int(1)
+}

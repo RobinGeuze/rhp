@@ -1,0 +1,63 @@
+pub        11 11 11 11 11 11 11 11
+prot       00 00 11 11 11 11 00 00
+priv       00 00 11 11 00 00 00 00
+privSet    10 10 11 11 10 10 10 10
+protSet    10 10 11 11 11 11 10 10
+ro         10 10 11 10 11 10 10 10
+uninit     11 01 11 01 11 01 11 01
+getOnly    10 11 10 11 10 11 10 11
+setOnly    01 01 01 01 01 01 01 01
+backed     11 11 11 11 11 11 11 11
+st         11 11 11 11
+stUninit   01 01 01 01
+stPriv     00 11 00 00
+4145 Property [ final public private(set) static int $a = 1 ]
+bool(false)
+bool(true)
+2065 Property [ public protected(set) static int $b = 1 ]
+bool(false)
+bool(true)
+4146 Property [ final protected private(set) static int $c = 1 ]
+bool(false)
+bool(true)
+17 Property [ public static int $d = 1 ]
+bool(true)
+bool(true)
+isset(a) bool(true)
+bool(true)
+bool(true)
+bool(true)
+isset(b) bool(false)
+bool(true)
+bool(true)
+bool(true)
+isset(c) bool(true)
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+bool(false)
+bool(true)
+bool(true)
+bool(true)
+bool(false)
+bool(false)
+bool(true)
+bool(false)
+bool(false)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+init bool(true)
+bool(false)
+init bool(false)
+bool(false)
+ReflectionException: null is expected as object argument for static properties
+ReflectionException: null is expected as object argument for static properties
+ReflectionException: Given object is not an instance of the class this property was declared in
+ReflectionException: Given object is not an instance of the class this property was declared in
+Error: Class "Missing" not found
+Error: Class "Missing" not found
+Error: Class "Mis\0sing" not found
+Error: Class "Mis\0sing" not found

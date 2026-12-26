@@ -1,0 +1,82 @@
+App\P:dflt:0 App\P:1:1
+App\C:c:y:0 App\C:1:y:1
+magic m() magic m(1)
+ 1
+App\C:c:y:0 App\C:1:y:1
+App\P:dflt:0 App\P:1:1
+P::priv App\P
+P::priv App\C
+P::priv App\P
+P::priv App\C
+P::prot by App\P
+P::prot by App\C
+P::prot by App\P
+App\P Call to undefined method App\P::zz()
+App\C Call to undefined method App\C::zz()
+static magic s static magic zz
+App\C Call to undefined method App\C::zz()
+App\P:dflt:0
+Call to a member function m() on null
+Call to a member function m() on int
+App\C:c:y:0
+Call to a member function m() on string
+Call to undefined method Closure::m()
+1/NULL
+2/NULL
+3/'s'
+4/'S!'
+TypeError: App\t(): Argument #1 ($i) must be of type int, string given
+5/NULL
+
+Deprecated: Implicit conversion from float 5.5 to int loses precision in call_site_reuse.php on line 36
+5/NULL
+TypeError: App\t(): Argument #1 ($i) must be of type int, null given
+6/'7'
+7/'a'
+8/'a'
+TypeError: App\t(): Argument #3 ($it) must be of type Traversable|array, string given
+ArgumentCountError: Too few arguments to function App\t(), 0 passed on line 40 and at least 1 expected
+int(1)
+string(1) "s"
+object(ArrayObject)#4 (1) {
+  ["storage":"ArrayObject":private]=>
+  array(0) {
+  }
+}
+int(2)
+App\r(): Return value must be of type Countable|string|int, null returned
+App\r(): Return value must be of type Countable|string|int, array returned
+App\r(): Return value must be of type Countable|string|int, App\P returned
+fell off
+NULL
+NULL
+int(1)
+App\nr(): Return value must be of type ?int, none returned
+a1
+a2
+b1
+a1
+App\sh(): Argument #1 ($s) must be of type App\Sh, App\P given
+3
+3
+3
+Call to undefined function App\later()
+later 1
+D1>App\D1/App\D1 D1>App\D1>App\D1 d1
+D2>D1>App\D2/App\D2>App\D2/App\D2 D1>App\D2>App\D2 d1
+App\Base/App\Base App\Base v
+D2>D1>App\D2/App\D2>App\D2/App\D2 D1>App\D2>App\D2 d1
+D1>App\D1/App\D1
+D2>D1>App\D2/App\D2>App\D2/App\D2
+Non-static method App\Base::who() cannot be called statically
+D1>App\D1>App\D1
+D1>App\D2>App\D2
+App\Base
+P::priv
+P::priv
+C::priv
+C::priv
+1 1,2,0 1["changed"] 2["changed",9]
+1 1,2,1 1["changed"] 2["changed",9]
+1 1,2,2 1["changed"] 2["changed",9]
+[0,"q",2,"q",4,"q"]

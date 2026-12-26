@@ -1,0 +1,1140 @@
+%= i: DivisionByZeroError: Modulo by zero
+  int(0)
+ref %= i: DivisionByZeroError: Modulo by zero
+  int(0)
+propref %= i: DivisionByZeroError: Modulo by zero
+  int(0)
+local %= i: DivisionByZeroError: Modulo by zero
+  int(5)
+dim %= i: DivisionByZeroError: Modulo by zero
+  int(5)
+  int(5)
+Implicit conversion from float 1.5 to int loses precision
+%= f: DivisionByZeroError: Modulo by zero
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+ref %= f: DivisionByZeroError: Modulo by zero
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+propref %= f: DivisionByZeroError: Modulo by zero
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+local %= f: DivisionByZeroError: Modulo by zero
+  float(1.5)
+Implicit conversion from float 1.5 to int loses precision
+dim %= f: DivisionByZeroError: Modulo by zero
+  float(1.5)
+  Implicit conversion from float 1.5 to int loses precision
+float(1.5)
+%= n: DivisionByZeroError: Modulo by zero
+  int(0)
+ref %= n: DivisionByZeroError: Modulo by zero
+  int(0)
+propref %= n: DivisionByZeroError: Modulo by zero
+  int(0)
+local %= n: DivisionByZeroError: Modulo by zero
+  int(5)
+dim %= n: DivisionByZeroError: Modulo by zero
+  int(5)
+  int(5)
+%= u: DivisionByZeroError: Modulo by zero
+  int(7)
+ref %= u: DivisionByZeroError: Modulo by zero
+  int(7)
+propref %= u: DivisionByZeroError: Modulo by zero
+  int(7)
+local %= u: DivisionByZeroError: Modulo by zero
+  int(7)
+dim %= u: DivisionByZeroError: Modulo by zero
+  int(7)
+  int(7)
+%= is: DivisionByZeroError: Modulo by zero
+  int(0)
+ref %= is: DivisionByZeroError: Modulo by zero
+  int(0)
+propref %= is: DivisionByZeroError: Modulo by zero
+  int(0)
+local %= is: DivisionByZeroError: Modulo by zero
+  int(5)
+dim %= is: DivisionByZeroError: Modulo by zero
+  int(5)
+  int(5)
+%= str: TypeError: Unsupported operand types: string % int
+  string(2) "ab"
+ref %= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+ref %= str: TypeError: Unsupported operand types: string % int
+  string(2) "ab"
+propref %= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+propref %= str: TypeError: Unsupported operand types: string % int
+  string(2) "ab"
+local %= str: TypeError: Unsupported operand types: string % int
+  string(2) "ab"
+dim %= str: TypeError: Unsupported operand types: string % int
+  string(2) "ab"
+  string(2) "ab"
+%= a: TypeError: Unsupported operand types: array % int
+  array(1) {
+  [0]=>
+  int(1)
+}
+ref %= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+ref %= a: TypeError: Unsupported operand types: array % int
+  array(1) {
+  [0]=>
+  int(1)
+}
+propref %= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+propref %= a: TypeError: Unsupported operand types: array % int
+  array(1) {
+  [0]=>
+  int(1)
+}
+local %= a: TypeError: Unsupported operand types: array % int
+  array(1) {
+  [0]=>
+  int(1)
+}
+dim %= a: TypeError: Unsupported operand types: array % int
+  array(1) {
+  [0]=>
+  int(1)
+}
+  array(1) {
+  [0]=>
+  int(1)
+}
+static %=: DivisionByZeroError: Modulo by zero
+  int(0)
+<<= i: ArithmeticError: Bit shift by negative number
+  int(0)
+ref <<= i: ArithmeticError: Bit shift by negative number
+  int(0)
+propref <<= i: ArithmeticError: Bit shift by negative number
+  int(0)
+local <<= i: ArithmeticError: Bit shift by negative number
+  int(5)
+dim <<= i: ArithmeticError: Bit shift by negative number
+  int(5)
+  int(5)
+Implicit conversion from float 1.5 to int loses precision
+<<= f: ArithmeticError: Bit shift by negative number
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+ref <<= f: ArithmeticError: Bit shift by negative number
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+propref <<= f: ArithmeticError: Bit shift by negative number
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+local <<= f: ArithmeticError: Bit shift by negative number
+  float(1.5)
+Implicit conversion from float 1.5 to int loses precision
+dim <<= f: ArithmeticError: Bit shift by negative number
+  float(1.5)
+  Implicit conversion from float 1.5 to int loses precision
+float(1.5)
+<<= n: ArithmeticError: Bit shift by negative number
+  int(0)
+ref <<= n: ArithmeticError: Bit shift by negative number
+  int(0)
+propref <<= n: ArithmeticError: Bit shift by negative number
+  int(0)
+local <<= n: ArithmeticError: Bit shift by negative number
+  int(5)
+dim <<= n: ArithmeticError: Bit shift by negative number
+  int(5)
+  int(5)
+<<= u: ArithmeticError: Bit shift by negative number
+  int(7)
+ref <<= u: ArithmeticError: Bit shift by negative number
+  int(7)
+propref <<= u: ArithmeticError: Bit shift by negative number
+  int(7)
+local <<= u: ArithmeticError: Bit shift by negative number
+  int(7)
+dim <<= u: ArithmeticError: Bit shift by negative number
+  int(7)
+  int(7)
+<<= is: ArithmeticError: Bit shift by negative number
+  int(0)
+ref <<= is: ArithmeticError: Bit shift by negative number
+  int(0)
+propref <<= is: ArithmeticError: Bit shift by negative number
+  int(0)
+local <<= is: ArithmeticError: Bit shift by negative number
+  int(5)
+dim <<= is: ArithmeticError: Bit shift by negative number
+  int(5)
+  int(5)
+<<= str: TypeError: Unsupported operand types: string << int
+  string(2) "ab"
+ref <<= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+ref <<= str: TypeError: Unsupported operand types: string << int
+  string(2) "ab"
+propref <<= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+propref <<= str: TypeError: Unsupported operand types: string << int
+  string(2) "ab"
+local <<= str: TypeError: Unsupported operand types: string << int
+  string(2) "ab"
+dim <<= str: TypeError: Unsupported operand types: string << int
+  string(2) "ab"
+  string(2) "ab"
+<<= a: TypeError: Unsupported operand types: array << int
+  array(1) {
+  [0]=>
+  int(1)
+}
+ref <<= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+ref <<= a: TypeError: Unsupported operand types: array << int
+  array(1) {
+  [0]=>
+  int(1)
+}
+propref <<= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+propref <<= a: TypeError: Unsupported operand types: array << int
+  array(1) {
+  [0]=>
+  int(1)
+}
+local <<= a: TypeError: Unsupported operand types: array << int
+  array(1) {
+  [0]=>
+  int(1)
+}
+dim <<= a: TypeError: Unsupported operand types: array << int
+  array(1) {
+  [0]=>
+  int(1)
+}
+  array(1) {
+  [0]=>
+  int(1)
+}
+static <<=: ArithmeticError: Bit shift by negative number
+  int(0)
+>>= i: ArithmeticError: Bit shift by negative number
+  int(0)
+ref >>= i: ArithmeticError: Bit shift by negative number
+  int(0)
+propref >>= i: ArithmeticError: Bit shift by negative number
+  int(0)
+local >>= i: ArithmeticError: Bit shift by negative number
+  int(5)
+dim >>= i: ArithmeticError: Bit shift by negative number
+  int(5)
+  int(5)
+Implicit conversion from float 1.5 to int loses precision
+>>= f: ArithmeticError: Bit shift by negative number
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+ref >>= f: ArithmeticError: Bit shift by negative number
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+propref >>= f: ArithmeticError: Bit shift by negative number
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+local >>= f: ArithmeticError: Bit shift by negative number
+  float(1.5)
+Implicit conversion from float 1.5 to int loses precision
+dim >>= f: ArithmeticError: Bit shift by negative number
+  float(1.5)
+  Implicit conversion from float 1.5 to int loses precision
+float(1.5)
+>>= n: ArithmeticError: Bit shift by negative number
+  int(0)
+ref >>= n: ArithmeticError: Bit shift by negative number
+  int(0)
+propref >>= n: ArithmeticError: Bit shift by negative number
+  int(0)
+local >>= n: ArithmeticError: Bit shift by negative number
+  int(5)
+dim >>= n: ArithmeticError: Bit shift by negative number
+  int(5)
+  int(5)
+>>= u: ArithmeticError: Bit shift by negative number
+  int(7)
+ref >>= u: ArithmeticError: Bit shift by negative number
+  int(7)
+propref >>= u: ArithmeticError: Bit shift by negative number
+  int(7)
+local >>= u: ArithmeticError: Bit shift by negative number
+  int(7)
+dim >>= u: ArithmeticError: Bit shift by negative number
+  int(7)
+  int(7)
+>>= is: ArithmeticError: Bit shift by negative number
+  int(0)
+ref >>= is: ArithmeticError: Bit shift by negative number
+  int(0)
+propref >>= is: ArithmeticError: Bit shift by negative number
+  int(0)
+local >>= is: ArithmeticError: Bit shift by negative number
+  int(5)
+dim >>= is: ArithmeticError: Bit shift by negative number
+  int(5)
+  int(5)
+>>= str: TypeError: Unsupported operand types: string >> int
+  string(2) "ab"
+ref >>= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+ref >>= str: TypeError: Unsupported operand types: string >> int
+  string(2) "ab"
+propref >>= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+propref >>= str: TypeError: Unsupported operand types: string >> int
+  string(2) "ab"
+local >>= str: TypeError: Unsupported operand types: string >> int
+  string(2) "ab"
+dim >>= str: TypeError: Unsupported operand types: string >> int
+  string(2) "ab"
+  string(2) "ab"
+>>= a: TypeError: Unsupported operand types: array >> int
+  array(1) {
+  [0]=>
+  int(1)
+}
+ref >>= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+ref >>= a: TypeError: Unsupported operand types: array >> int
+  array(1) {
+  [0]=>
+  int(1)
+}
+propref >>= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+propref >>= a: TypeError: Unsupported operand types: array >> int
+  array(1) {
+  [0]=>
+  int(1)
+}
+local >>= a: TypeError: Unsupported operand types: array >> int
+  array(1) {
+  [0]=>
+  int(1)
+}
+dim >>= a: TypeError: Unsupported operand types: array >> int
+  array(1) {
+  [0]=>
+  int(1)
+}
+  array(1) {
+  [0]=>
+  int(1)
+}
+static >>=: ArithmeticError: Bit shift by negative number
+  int(0)
+/= i: DivisionByZeroError: Division by zero
+  int(0)
+ref /= i: DivisionByZeroError: Division by zero
+  int(0)
+propref /= i: DivisionByZeroError: Division by zero
+  int(0)
+local /= i: DivisionByZeroError: Division by zero
+  int(5)
+dim /= i: DivisionByZeroError: Division by zero
+  int(5)
+  int(5)
+/= f: DivisionByZeroError: Division by zero
+  float(0)
+ref /= f: DivisionByZeroError: Division by zero
+  float(0)
+propref /= f: DivisionByZeroError: Division by zero
+  float(0)
+local /= f: DivisionByZeroError: Division by zero
+  float(1.5)
+dim /= f: DivisionByZeroError: Division by zero
+  float(1.5)
+  float(1.5)
+/= n: DivisionByZeroError: Division by zero
+  int(0)
+ref /= n: DivisionByZeroError: Division by zero
+  int(0)
+propref /= n: DivisionByZeroError: Division by zero
+  int(0)
+local /= n: DivisionByZeroError: Division by zero
+  int(5)
+dim /= n: DivisionByZeroError: Division by zero
+  int(5)
+  int(5)
+/= u: DivisionByZeroError: Division by zero
+  int(7)
+ref /= u: DivisionByZeroError: Division by zero
+  int(7)
+propref /= u: DivisionByZeroError: Division by zero
+  int(7)
+local /= u: DivisionByZeroError: Division by zero
+  int(7)
+dim /= u: DivisionByZeroError: Division by zero
+  int(7)
+  int(7)
+/= is: DivisionByZeroError: Division by zero
+  int(0)
+ref /= is: DivisionByZeroError: Division by zero
+  int(0)
+propref /= is: DivisionByZeroError: Division by zero
+  int(0)
+local /= is: DivisionByZeroError: Division by zero
+  int(5)
+dim /= is: DivisionByZeroError: Division by zero
+  int(5)
+  int(5)
+/= str: TypeError: Unsupported operand types: string / int
+  string(2) "ab"
+ref /= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+ref /= str: TypeError: Unsupported operand types: string / int
+  string(2) "ab"
+propref /= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+propref /= str: TypeError: Unsupported operand types: string / int
+  string(2) "ab"
+local /= str: TypeError: Unsupported operand types: string / int
+  string(2) "ab"
+dim /= str: TypeError: Unsupported operand types: string / int
+  string(2) "ab"
+  string(2) "ab"
+/= a: TypeError: Unsupported operand types: array / int
+  array(1) {
+  [0]=>
+  int(1)
+}
+ref /= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+ref /= a: TypeError: Unsupported operand types: array / int
+  array(1) {
+  [0]=>
+  int(1)
+}
+propref /= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+propref /= a: TypeError: Unsupported operand types: array / int
+  array(1) {
+  [0]=>
+  int(1)
+}
+local /= a: TypeError: Unsupported operand types: array / int
+  array(1) {
+  [0]=>
+  int(1)
+}
+dim /= a: TypeError: Unsupported operand types: array / int
+  array(1) {
+  [0]=>
+  int(1)
+}
+  array(1) {
+  [0]=>
+  int(1)
+}
+static /=: DivisionByZeroError: Division by zero
+  int(0)
++= i: TypeError: Unsupported operand types: int + array
+  int(0)
+ref += i: TypeError: Unsupported operand types: int + array
+  int(0)
+propref += i: TypeError: Unsupported operand types: int + array
+  int(0)
+local += i: TypeError: Unsupported operand types: int + array
+  int(5)
+dim += i: TypeError: Unsupported operand types: int + array
+  int(5)
+  int(5)
++= f: TypeError: Unsupported operand types: float + array
+  float(0)
+ref += f: TypeError: Unsupported operand types: float + array
+  float(0)
+propref += f: TypeError: Unsupported operand types: float + array
+  float(0)
+local += f: TypeError: Unsupported operand types: float + array
+  float(1.5)
+dim += f: TypeError: Unsupported operand types: float + array
+  float(1.5)
+  float(1.5)
++= n: TypeError: Unsupported operand types: int + array
+  int(0)
+ref += n: TypeError: Unsupported operand types: int + array
+  int(0)
+propref += n: TypeError: Unsupported operand types: int + array
+  int(0)
+local += n: TypeError: Unsupported operand types: int + array
+  int(5)
+dim += n: TypeError: Unsupported operand types: int + array
+  int(5)
+  int(5)
++= u: TypeError: Unsupported operand types: int + array
+  int(7)
+ref += u: TypeError: Unsupported operand types: int + array
+  int(7)
+propref += u: TypeError: Unsupported operand types: int + array
+  int(7)
+local += u: TypeError: Unsupported operand types: int + array
+  int(7)
+dim += u: TypeError: Unsupported operand types: int + array
+  int(7)
+  int(7)
++= is: TypeError: Unsupported operand types: int + array
+  int(0)
+ref += is: TypeError: Unsupported operand types: int + array
+  int(0)
+propref += is: TypeError: Unsupported operand types: int + array
+  int(0)
+local += is: TypeError: Unsupported operand types: int + array
+  int(5)
+dim += is: TypeError: Unsupported operand types: int + array
+  int(5)
+  int(5)
++= str: TypeError: Unsupported operand types: string + array
+  string(2) "ab"
+ref += str: TypeError: Cannot assign null to reference held by property A::$str of type string
+ref += str: TypeError: Unsupported operand types: string + array
+  string(2) "ab"
+propref += str: TypeError: Cannot assign null to reference held by property A::$str of type string
+propref += str: TypeError: Unsupported operand types: string + array
+  string(2) "ab"
+local += str: TypeError: Unsupported operand types: string + array
+  string(2) "ab"
+dim += str: TypeError: Unsupported operand types: string + array
+  string(2) "ab"
+  string(2) "ab"
+  array(1) {
+  [0]=>
+  int(1)
+}
+  array(1) {
+  [0]=>
+  int(1)
+}
+  array(1) {
+  [0]=>
+  int(1)
+}
+  array(1) {
+  [0]=>
+  int(1)
+}
+  array(1) {
+  [0]=>
+  int(1)
+}
+  array(1) {
+  [0]=>
+  int(1)
+}
+static +=: TypeError: Unsupported operand types: int + array
+  int(0)
+-= i: TypeError: Unsupported operand types: int - array
+  int(0)
+ref -= i: TypeError: Unsupported operand types: int - array
+  int(0)
+propref -= i: TypeError: Unsupported operand types: int - array
+  int(0)
+local -= i: TypeError: Unsupported operand types: int - array
+  int(5)
+dim -= i: TypeError: Unsupported operand types: int - array
+  int(5)
+  int(5)
+-= f: TypeError: Unsupported operand types: float - array
+  float(0)
+ref -= f: TypeError: Unsupported operand types: float - array
+  float(0)
+propref -= f: TypeError: Unsupported operand types: float - array
+  float(0)
+local -= f: TypeError: Unsupported operand types: float - array
+  float(1.5)
+dim -= f: TypeError: Unsupported operand types: float - array
+  float(1.5)
+  float(1.5)
+-= n: TypeError: Unsupported operand types: int - array
+  int(0)
+ref -= n: TypeError: Unsupported operand types: int - array
+  int(0)
+propref -= n: TypeError: Unsupported operand types: int - array
+  int(0)
+local -= n: TypeError: Unsupported operand types: int - array
+  int(5)
+dim -= n: TypeError: Unsupported operand types: int - array
+  int(5)
+  int(5)
+-= u: TypeError: Unsupported operand types: int - array
+  int(7)
+ref -= u: TypeError: Unsupported operand types: int - array
+  int(7)
+propref -= u: TypeError: Unsupported operand types: int - array
+  int(7)
+local -= u: TypeError: Unsupported operand types: int - array
+  int(7)
+dim -= u: TypeError: Unsupported operand types: int - array
+  int(7)
+  int(7)
+-= is: TypeError: Unsupported operand types: int - array
+  int(0)
+ref -= is: TypeError: Unsupported operand types: int - array
+  int(0)
+propref -= is: TypeError: Unsupported operand types: int - array
+  int(0)
+local -= is: TypeError: Unsupported operand types: int - array
+  int(5)
+dim -= is: TypeError: Unsupported operand types: int - array
+  int(5)
+  int(5)
+-= str: TypeError: Unsupported operand types: string - array
+  string(2) "ab"
+ref -= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+ref -= str: TypeError: Unsupported operand types: string - array
+  string(2) "ab"
+propref -= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+propref -= str: TypeError: Unsupported operand types: string - array
+  string(2) "ab"
+local -= str: TypeError: Unsupported operand types: string - array
+  string(2) "ab"
+dim -= str: TypeError: Unsupported operand types: string - array
+  string(2) "ab"
+  string(2) "ab"
+-= a: TypeError: Unsupported operand types: array - array
+  array(1) {
+  [0]=>
+  int(1)
+}
+ref -= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+ref -= a: TypeError: Unsupported operand types: array - array
+  array(1) {
+  [0]=>
+  int(1)
+}
+propref -= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+propref -= a: TypeError: Unsupported operand types: array - array
+  array(1) {
+  [0]=>
+  int(1)
+}
+local -= a: TypeError: Unsupported operand types: array - array
+  array(1) {
+  [0]=>
+  int(1)
+}
+dim -= a: TypeError: Unsupported operand types: array - array
+  array(1) {
+  [0]=>
+  int(1)
+}
+  array(1) {
+  [0]=>
+  int(1)
+}
+static -=: TypeError: Unsupported operand types: int - array
+  int(0)
+*= i: TypeError: Unsupported operand types: int * array
+  int(0)
+ref *= i: TypeError: Unsupported operand types: int * array
+  int(0)
+propref *= i: TypeError: Unsupported operand types: int * array
+  int(0)
+local *= i: TypeError: Unsupported operand types: int * array
+  int(5)
+dim *= i: TypeError: Unsupported operand types: int * array
+  int(5)
+  int(5)
+*= f: TypeError: Unsupported operand types: float * array
+  float(0)
+ref *= f: TypeError: Unsupported operand types: float * array
+  float(0)
+propref *= f: TypeError: Unsupported operand types: float * array
+  float(0)
+local *= f: TypeError: Unsupported operand types: float * array
+  float(1.5)
+dim *= f: TypeError: Unsupported operand types: float * array
+  float(1.5)
+  float(1.5)
+*= n: TypeError: Unsupported operand types: int * array
+  int(0)
+ref *= n: TypeError: Unsupported operand types: int * array
+  int(0)
+propref *= n: TypeError: Unsupported operand types: int * array
+  int(0)
+local *= n: TypeError: Unsupported operand types: int * array
+  int(5)
+dim *= n: TypeError: Unsupported operand types: int * array
+  int(5)
+  int(5)
+*= u: TypeError: Unsupported operand types: int * array
+  int(7)
+ref *= u: TypeError: Unsupported operand types: int * array
+  int(7)
+propref *= u: TypeError: Unsupported operand types: int * array
+  int(7)
+local *= u: TypeError: Unsupported operand types: int * array
+  int(7)
+dim *= u: TypeError: Unsupported operand types: int * array
+  int(7)
+  int(7)
+*= is: TypeError: Unsupported operand types: int * array
+  int(0)
+ref *= is: TypeError: Unsupported operand types: int * array
+  int(0)
+propref *= is: TypeError: Unsupported operand types: int * array
+  int(0)
+local *= is: TypeError: Unsupported operand types: int * array
+  int(5)
+dim *= is: TypeError: Unsupported operand types: int * array
+  int(5)
+  int(5)
+*= str: TypeError: Unsupported operand types: string * array
+  string(2) "ab"
+ref *= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+ref *= str: TypeError: Unsupported operand types: string * array
+  string(2) "ab"
+propref *= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+propref *= str: TypeError: Unsupported operand types: string * array
+  string(2) "ab"
+local *= str: TypeError: Unsupported operand types: string * array
+  string(2) "ab"
+dim *= str: TypeError: Unsupported operand types: string * array
+  string(2) "ab"
+  string(2) "ab"
+*= a: TypeError: Unsupported operand types: array * array
+  array(1) {
+  [0]=>
+  int(1)
+}
+ref *= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+ref *= a: TypeError: Unsupported operand types: array * array
+  array(1) {
+  [0]=>
+  int(1)
+}
+propref *= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+propref *= a: TypeError: Unsupported operand types: array * array
+  array(1) {
+  [0]=>
+  int(1)
+}
+local *= a: TypeError: Unsupported operand types: array * array
+  array(1) {
+  [0]=>
+  int(1)
+}
+dim *= a: TypeError: Unsupported operand types: array * array
+  array(1) {
+  [0]=>
+  int(1)
+}
+  array(1) {
+  [0]=>
+  int(1)
+}
+static *=: TypeError: Unsupported operand types: int * array
+  int(0)
+**= i: TypeError: Unsupported operand types: int ** array
+  int(0)
+ref **= i: TypeError: Unsupported operand types: int ** array
+  int(0)
+propref **= i: TypeError: Unsupported operand types: int ** array
+  int(0)
+local **= i: TypeError: Unsupported operand types: int ** array
+  int(5)
+dim **= i: TypeError: Unsupported operand types: int ** array
+  int(5)
+  int(5)
+**= f: TypeError: Unsupported operand types: float ** array
+  float(0)
+ref **= f: TypeError: Unsupported operand types: float ** array
+  float(0)
+propref **= f: TypeError: Unsupported operand types: float ** array
+  float(0)
+local **= f: TypeError: Unsupported operand types: float ** array
+  float(1.5)
+dim **= f: TypeError: Unsupported operand types: float ** array
+  float(1.5)
+  float(1.5)
+**= n: TypeError: Unsupported operand types: int ** array
+  int(0)
+ref **= n: TypeError: Unsupported operand types: int ** array
+  int(0)
+propref **= n: TypeError: Unsupported operand types: int ** array
+  int(0)
+local **= n: TypeError: Unsupported operand types: int ** array
+  int(5)
+dim **= n: TypeError: Unsupported operand types: int ** array
+  int(5)
+  int(5)
+**= u: TypeError: Unsupported operand types: int ** array
+  int(7)
+ref **= u: TypeError: Unsupported operand types: int ** array
+  int(7)
+propref **= u: TypeError: Unsupported operand types: int ** array
+  int(7)
+local **= u: TypeError: Unsupported operand types: int ** array
+  int(7)
+dim **= u: TypeError: Unsupported operand types: int ** array
+  int(7)
+  int(7)
+**= is: TypeError: Unsupported operand types: int ** array
+  int(0)
+ref **= is: TypeError: Unsupported operand types: int ** array
+  int(0)
+propref **= is: TypeError: Unsupported operand types: int ** array
+  int(0)
+local **= is: TypeError: Unsupported operand types: int ** array
+  int(5)
+dim **= is: TypeError: Unsupported operand types: int ** array
+  int(5)
+  int(5)
+**= str: TypeError: Unsupported operand types: string ** array
+  string(2) "ab"
+ref **= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+ref **= str: TypeError: Unsupported operand types: string ** array
+  string(2) "ab"
+propref **= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+propref **= str: TypeError: Unsupported operand types: string ** array
+  string(2) "ab"
+local **= str: TypeError: Unsupported operand types: string ** array
+  string(2) "ab"
+dim **= str: TypeError: Unsupported operand types: string ** array
+  string(2) "ab"
+  string(2) "ab"
+**= a: TypeError: Unsupported operand types: array ** array
+  array(1) {
+  [0]=>
+  int(1)
+}
+ref **= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+ref **= a: TypeError: Unsupported operand types: array ** array
+  array(1) {
+  [0]=>
+  int(1)
+}
+propref **= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+propref **= a: TypeError: Unsupported operand types: array ** array
+  array(1) {
+  [0]=>
+  int(1)
+}
+local **= a: TypeError: Unsupported operand types: array ** array
+  array(1) {
+  [0]=>
+  int(1)
+}
+dim **= a: TypeError: Unsupported operand types: array ** array
+  array(1) {
+  [0]=>
+  int(1)
+}
+  array(1) {
+  [0]=>
+  int(1)
+}
+static **=: TypeError: Unsupported operand types: int ** array
+  int(0)
+|= i: TypeError: Unsupported operand types: int | array
+  int(0)
+ref |= i: TypeError: Unsupported operand types: int | array
+  int(0)
+propref |= i: TypeError: Unsupported operand types: int | array
+  int(0)
+local |= i: TypeError: Unsupported operand types: int | array
+  int(5)
+dim |= i: TypeError: Unsupported operand types: int | array
+  int(5)
+  int(5)
+Implicit conversion from float 1.5 to int loses precision
+|= f: TypeError: Unsupported operand types: float | array
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+ref |= f: TypeError: Unsupported operand types: float | array
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+propref |= f: TypeError: Unsupported operand types: float | array
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+local |= f: TypeError: Unsupported operand types: float | array
+  float(1.5)
+Implicit conversion from float 1.5 to int loses precision
+dim |= f: TypeError: Unsupported operand types: float | array
+  float(1.5)
+  Implicit conversion from float 1.5 to int loses precision
+float(1.5)
+|= n: TypeError: Unsupported operand types: int | array
+  int(0)
+ref |= n: TypeError: Unsupported operand types: int | array
+  int(0)
+propref |= n: TypeError: Unsupported operand types: int | array
+  int(0)
+local |= n: TypeError: Unsupported operand types: int | array
+  int(5)
+dim |= n: TypeError: Unsupported operand types: int | array
+  int(5)
+  int(5)
+|= u: TypeError: Unsupported operand types: int | array
+  int(7)
+ref |= u: TypeError: Unsupported operand types: int | array
+  int(7)
+propref |= u: TypeError: Unsupported operand types: int | array
+  int(7)
+local |= u: TypeError: Unsupported operand types: int | array
+  int(7)
+dim |= u: TypeError: Unsupported operand types: int | array
+  int(7)
+  int(7)
+|= is: TypeError: Unsupported operand types: int | array
+  int(0)
+ref |= is: TypeError: Unsupported operand types: int | array
+  int(0)
+propref |= is: TypeError: Unsupported operand types: int | array
+  int(0)
+local |= is: TypeError: Unsupported operand types: int | array
+  int(5)
+dim |= is: TypeError: Unsupported operand types: int | array
+  int(5)
+  int(5)
+|= str: TypeError: Unsupported operand types: string | array
+  string(2) "ab"
+ref |= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+ref |= str: TypeError: Unsupported operand types: string | array
+  string(2) "ab"
+propref |= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+propref |= str: TypeError: Unsupported operand types: string | array
+  string(2) "ab"
+local |= str: TypeError: Unsupported operand types: string | array
+  string(2) "ab"
+dim |= str: TypeError: Unsupported operand types: string | array
+  string(2) "ab"
+  string(2) "ab"
+|= a: TypeError: Unsupported operand types: array | array
+  array(1) {
+  [0]=>
+  int(1)
+}
+ref |= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+ref |= a: TypeError: Unsupported operand types: array | array
+  array(1) {
+  [0]=>
+  int(1)
+}
+propref |= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+propref |= a: TypeError: Unsupported operand types: array | array
+  array(1) {
+  [0]=>
+  int(1)
+}
+local |= a: TypeError: Unsupported operand types: array | array
+  array(1) {
+  [0]=>
+  int(1)
+}
+dim |= a: TypeError: Unsupported operand types: array | array
+  array(1) {
+  [0]=>
+  int(1)
+}
+  array(1) {
+  [0]=>
+  int(1)
+}
+static |=: TypeError: Unsupported operand types: int | array
+  int(0)
+&= i: TypeError: Unsupported operand types: int & array
+  int(0)
+ref &= i: TypeError: Unsupported operand types: int & array
+  int(0)
+propref &= i: TypeError: Unsupported operand types: int & array
+  int(0)
+local &= i: TypeError: Unsupported operand types: int & array
+  int(5)
+dim &= i: TypeError: Unsupported operand types: int & array
+  int(5)
+  int(5)
+Implicit conversion from float 1.5 to int loses precision
+&= f: TypeError: Unsupported operand types: float & array
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+ref &= f: TypeError: Unsupported operand types: float & array
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+propref &= f: TypeError: Unsupported operand types: float & array
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+local &= f: TypeError: Unsupported operand types: float & array
+  float(1.5)
+Implicit conversion from float 1.5 to int loses precision
+dim &= f: TypeError: Unsupported operand types: float & array
+  float(1.5)
+  Implicit conversion from float 1.5 to int loses precision
+float(1.5)
+&= n: TypeError: Unsupported operand types: int & array
+  int(0)
+ref &= n: TypeError: Unsupported operand types: int & array
+  int(0)
+propref &= n: TypeError: Unsupported operand types: int & array
+  int(0)
+local &= n: TypeError: Unsupported operand types: int & array
+  int(5)
+dim &= n: TypeError: Unsupported operand types: int & array
+  int(5)
+  int(5)
+&= u: TypeError: Unsupported operand types: int & array
+  int(7)
+ref &= u: TypeError: Unsupported operand types: int & array
+  int(7)
+propref &= u: TypeError: Unsupported operand types: int & array
+  int(7)
+local &= u: TypeError: Unsupported operand types: int & array
+  int(7)
+dim &= u: TypeError: Unsupported operand types: int & array
+  int(7)
+  int(7)
+&= is: TypeError: Unsupported operand types: int & array
+  int(0)
+ref &= is: TypeError: Unsupported operand types: int & array
+  int(0)
+propref &= is: TypeError: Unsupported operand types: int & array
+  int(0)
+local &= is: TypeError: Unsupported operand types: int & array
+  int(5)
+dim &= is: TypeError: Unsupported operand types: int & array
+  int(5)
+  int(5)
+&= str: TypeError: Unsupported operand types: string & array
+  string(2) "ab"
+ref &= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+ref &= str: TypeError: Unsupported operand types: string & array
+  string(2) "ab"
+propref &= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+propref &= str: TypeError: Unsupported operand types: string & array
+  string(2) "ab"
+local &= str: TypeError: Unsupported operand types: string & array
+  string(2) "ab"
+dim &= str: TypeError: Unsupported operand types: string & array
+  string(2) "ab"
+  string(2) "ab"
+&= a: TypeError: Unsupported operand types: array & array
+  array(1) {
+  [0]=>
+  int(1)
+}
+ref &= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+ref &= a: TypeError: Unsupported operand types: array & array
+  array(1) {
+  [0]=>
+  int(1)
+}
+propref &= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+propref &= a: TypeError: Unsupported operand types: array & array
+  array(1) {
+  [0]=>
+  int(1)
+}
+local &= a: TypeError: Unsupported operand types: array & array
+  array(1) {
+  [0]=>
+  int(1)
+}
+dim &= a: TypeError: Unsupported operand types: array & array
+  array(1) {
+  [0]=>
+  int(1)
+}
+  array(1) {
+  [0]=>
+  int(1)
+}
+static &=: TypeError: Unsupported operand types: int & array
+  int(0)
+^= i: TypeError: Unsupported operand types: int ^ array
+  int(0)
+ref ^= i: TypeError: Unsupported operand types: int ^ array
+  int(0)
+propref ^= i: TypeError: Unsupported operand types: int ^ array
+  int(0)
+local ^= i: TypeError: Unsupported operand types: int ^ array
+  int(5)
+dim ^= i: TypeError: Unsupported operand types: int ^ array
+  int(5)
+  int(5)
+Implicit conversion from float 1.5 to int loses precision
+^= f: TypeError: Unsupported operand types: float ^ array
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+ref ^= f: TypeError: Unsupported operand types: float ^ array
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+propref ^= f: TypeError: Unsupported operand types: float ^ array
+  float(0)
+Implicit conversion from float 1.5 to int loses precision
+local ^= f: TypeError: Unsupported operand types: float ^ array
+  float(1.5)
+Implicit conversion from float 1.5 to int loses precision
+dim ^= f: TypeError: Unsupported operand types: float ^ array
+  float(1.5)
+  Implicit conversion from float 1.5 to int loses precision
+float(1.5)
+^= n: TypeError: Unsupported operand types: int ^ array
+  int(0)
+ref ^= n: TypeError: Unsupported operand types: int ^ array
+  int(0)
+propref ^= n: TypeError: Unsupported operand types: int ^ array
+  int(0)
+local ^= n: TypeError: Unsupported operand types: int ^ array
+  int(5)
+dim ^= n: TypeError: Unsupported operand types: int ^ array
+  int(5)
+  int(5)
+^= u: TypeError: Unsupported operand types: int ^ array
+  int(7)
+ref ^= u: TypeError: Unsupported operand types: int ^ array
+  int(7)
+propref ^= u: TypeError: Unsupported operand types: int ^ array
+  int(7)
+local ^= u: TypeError: Unsupported operand types: int ^ array
+  int(7)
+dim ^= u: TypeError: Unsupported operand types: int ^ array
+  int(7)
+  int(7)
+^= is: TypeError: Unsupported operand types: int ^ array
+  int(0)
+ref ^= is: TypeError: Unsupported operand types: int ^ array
+  int(0)
+propref ^= is: TypeError: Unsupported operand types: int ^ array
+  int(0)
+local ^= is: TypeError: Unsupported operand types: int ^ array
+  int(5)
+dim ^= is: TypeError: Unsupported operand types: int ^ array
+  int(5)
+  int(5)
+^= str: TypeError: Unsupported operand types: string ^ array
+  string(2) "ab"
+ref ^= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+ref ^= str: TypeError: Unsupported operand types: string ^ array
+  string(2) "ab"
+propref ^= str: TypeError: Cannot assign null to reference held by property A::$str of type string
+propref ^= str: TypeError: Unsupported operand types: string ^ array
+  string(2) "ab"
+local ^= str: TypeError: Unsupported operand types: string ^ array
+  string(2) "ab"
+dim ^= str: TypeError: Unsupported operand types: string ^ array
+  string(2) "ab"
+  string(2) "ab"
+^= a: TypeError: Unsupported operand types: array ^ array
+  array(1) {
+  [0]=>
+  int(1)
+}
+ref ^= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+ref ^= a: TypeError: Unsupported operand types: array ^ array
+  array(1) {
+  [0]=>
+  int(1)
+}
+propref ^= a: TypeError: Cannot assign null to reference held by property A::$a of type array
+propref ^= a: TypeError: Unsupported operand types: array ^ array
+  array(1) {
+  [0]=>
+  int(1)
+}
+local ^= a: TypeError: Unsupported operand types: array ^ array
+  array(1) {
+  [0]=>
+  int(1)
+}
+dim ^= a: TypeError: Unsupported operand types: array ^ array
+  array(1) {
+  [0]=>
+  int(1)
+}
+  array(1) {
+  [0]=>
+  int(1)
+}
+static ^=: TypeError: Unsupported operand types: int ^ array
+  int(0)

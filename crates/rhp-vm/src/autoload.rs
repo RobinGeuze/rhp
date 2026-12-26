@@ -57,6 +57,38 @@ fn same(a: &Autoloader, b: &Autoloader) -> bool {
 }
 
 impl Vm {
+    /// zend_fcc_equals: the same entry, or two of which one is a
+    /// first-class callable of the function the other names.
+    fn same_autoloader(&self, a: &Autoloader, b: &Autoloader) -> bool {
+        if same(a, b) {
+            return true;
+        }
+        // What a first-class callable (or an invokable object) runs.
+        let plain = |x: &Autoloader| -> Option<Autoloader> {
+            let callee = match &x.closure {
+                Some(Value::Closure(cd)) => {
+                    let w = cd.wrapped.as_ref()?;
+                    let scope = self
+                        .fcc_scope
+                        .replace(Some((cd.bound_class, cd.bound_static)));
+                    let this = self.fcc_this.replace(cd.bound_this.clone());
+                    let r = self.resolve_callable(w);
+                    self.fcc_scope.set(scope);
+                    *self.fcc_this.borrow_mut() = this;
+                    r.ok()?
+                }
+                _ => x.callee.clone(),
+            };
+            Some(Autoloader {
+                callee,
+                closure: None,
+            })
+        };
+        let is_fcc = |x: &Autoloader| matches!(x.closure, Some(Value::Closure(_)));
+        (is_fcc(a) || is_fcc(b))
+            && matches!((plain(a), plain(b)), (Some(x), Some(y)) if same(&x, &y))
+    }
+
     /// The callable `cb` (checked by zpp) as an autoloader entry.
     fn autoloader_of(&self, cb: &Value) -> Option<Autoloader> {
         let callee = match &self.zpp_fcc {
@@ -85,7 +117,7 @@ impl Vm {
                 "spl_autoload_register(): Argument #1 ($callback) must not be the spl_autoload_call() function",
             ));
         }
-        if self.autoloaders.iter().any(|b| same(b, &a)) {
+        if self.autoloaders.iter().any(|b| self.same_autoloader(b, &a)) {
             return Ok(());
         }
         if prepend {
@@ -110,7 +142,11 @@ impl Vm {
             self.autoloaders.clear();
             return Ok(true);
         }
-        match self.autoloaders.iter().position(|b| same(b, &a)) {
+        match self
+            .autoloaders
+            .iter()
+            .position(|b| self.same_autoloader(b, &a))
+        {
             Some(i) => {
                 self.autoloaders.remove(i);
                 Ok(true)
@@ -164,6 +200,7 @@ impl Vm {
                     Callee::ClosureMethod(cd, lc) => {
                         let name: &[u8] = match &lc[..] {
                             b"bindto" => b"bindTo",
+                            b"__invoke" => b"__invoke",
                             _ => b"call",
                         };
                         let mut a = PhpArray::new();
@@ -189,7 +226,7 @@ impl Vm {
     /// zend_call_known_function).
     pub(crate) fn run_autoloader(&mut self, a: Autoloader, class: Value) -> Result<(), Thrown> {
         if let Some(c) = a.closure {
-            return self.call_callable_value(&c, vec![class]).map(|_| ());
+            return self.call_and_release(&c, vec![class]).map(|_| ());
         }
         let args = self.callee_by_ref_args(&a.callee, vec![class])?;
         self.run_callee(a.callee, args, None, false).map(|_| ())

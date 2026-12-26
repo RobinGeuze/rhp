@@ -63,6 +63,7 @@ ext/dom/tests/gh14702.phpt
 ext/dom/tests/gh16593.phpt
 ext/dom/tests/gh16595.phpt
 ext/dom/tests/gh17224.phpt
+ext/dom/tests/gh22624.phpt
 ext/dom/tests/gh23331_2.phpt
 ext/dom/tests/gh23352.phpt
 ext/dom/tests/gh23365.phpt

@@ -1,6 +1,7 @@
 <?php
 // var_dump runs __debugInfo() when it reaches the object, so what it
 // prints and the diagnostics it raises land mid-dump, as in php.
+ob_start();
 set_error_handler(function ($no, $msg) {
     echo "[error: $msg]\n";
     return true;
@@ -48,3 +49,7 @@ echo "\n";
 var_dump((array) gen(), get_object_vars(gen()));
 var_export(gen());
 echo "\n";
+// Neither the directory of the script nor the number that ends the name of an
+// anonymous class is part of the output.
+$out = str_replace(__DIR__ . '/', '', ob_get_clean());
+echo preg_replace('/(@anonymous\0[^$]*\$)[0-9a-f]+/', '$1N', $out);

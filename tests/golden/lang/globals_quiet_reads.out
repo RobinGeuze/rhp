@@ -1,0 +1,47 @@
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+bool(true)
+bool(false)
+bool(true)
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+bool(false)
+bool(false)
+bool(true)
+key(s) key(q) bool(true)
+bool(false)
+bool(true)
+bool(false)
+bool(true)
+bool(false)
+string(3) "str"
+string(1) "d"
+string(1) "d"
+string(1) "d"
+int(2)
+string(5) "seven"
+key(new) string(3) "new"
+string(3) "new"
+int(5)
+int(6)
+[Array to string conversion on line 28]
+string(4) "none"
+[Array to string conversion on line 29]
+bool(false)
+Object of class stdClass could not be converted to string
+gone
+after
+gone
+after
+string(3) "new"
+int(5)
+array(1) {
+  ["m"]=>
+  int(6)
+}
+bool(true)
+bool(false)

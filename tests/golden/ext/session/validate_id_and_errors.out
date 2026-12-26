@@ -1,0 +1,47 @@
+Error: Session is not active
+string(15) "fixed0123456789"
+array(1) {
+  [0]=>
+  array(2) {
+    [0]=>
+    bool(false)
+    [1]=>
+    bool(false)
+  }
+}
+string(0) ""
+string(15) "fixed0123456789"
+array(1) {
+  [0]=>
+  array(2) {
+    [0]=>
+    bool(true)
+    [1]=>
+    bool(true)
+  }
+}
+array(1) {
+  ["a"]=>
+  int(1)
+}
+ValueError: session_module_name(): Argument #1 ($module) must not contain any null bytes
+ValueError: session_module_name(): Argument #1 ($module) must not be "user"
+[2] session_module_name(): Session handler module "nope" cannot be found
+bool(false)
+[2] ini_set(): "session.save_path" must not contain null bytes
+bool(false)
+[2] ini_set(): "session.cookie_path" must not contain null bytes
+bool(false)
+[2] ini_set(): "session.cookie_domain" must not contain null bytes
+bool(false)
+[2] ini_set(): "session.cache_limiter" must not contain null bytes
+bool(false)
+[2] ini_set(): "session.referer_check" must not contain null bytes
+bool(false)
+[2] ini_set(): session.cookie_lifetime must be between 0 and 9223372034707292159
+bool(false)
+[2] ini_set(): session.cookie_samesite must be "Strict", "Lax", "None", or ""
+bool(false)
+[2] ini_set(): session.cookie_lifetime must be of type int
+write 6
+[2] session_write_close(): Failed to write session data using user defined save handler. (session.save_path: DIR, handler: Fails::write)

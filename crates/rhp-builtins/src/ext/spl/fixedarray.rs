@@ -16,7 +16,7 @@ use rustc_hash::FxHashMap;
 
 use crate::zend::internal_iterator::{self, IteratorFuncs};
 use crate::zend::object_handlers::{
-    self, CloneObj, DimType, DimensionHandlers, ObjectHandlers, PropPurpose,
+    self, CloneObj, DimType, DimensionHandlers, FreeOrder, ObjectHandlers, PropPurpose,
 };
 use crate::zend::zpp::zval_type_name;
 use crate::{Host, Thrown};
@@ -27,6 +27,7 @@ pub(super) static HANDLERS: ObjectHandlers = ObjectHandlers {
     dimension: Some(&DIMENSION),
     get_iterator: Some(get_iterator),
     get_gc: Some(get_gc),
+    free_order: FreeOrder::LastFirst,
     count_elements: Some(count_elements),
     ..ObjectHandlers::STD
 };
@@ -91,9 +92,8 @@ impl FixedArray {
 }
 
 impl Drop for FixedArray {
-    /// `spl_fixedarray_dtor`: from the last element to the first. (The
-    /// engine calls `__destruct` for released objects afterwards, in the
-    /// order they were created; it has no hook to call it from here.)
+    /// `spl_fixedarray_dtor`: from the last element to the first
+    /// ([`ObjectHandlers::free_order`]).
     fn drop(&mut self) {
         let elements = self.elements.get_mut();
         while let Some(v) = elements.pop() {
@@ -231,7 +231,9 @@ fn offset_index_slow(host: &mut dyn Host, offset: &Value) -> Result<usize, Throw
             let id = r.id;
             host.emit_diagnostic(
                 crate::E_WARNING,
-                format!("Resource ID#{id} used as offset, casting to integer ({id})").as_bytes(),
+                &rhp_values::text::bytes(&format!(
+                    "Resource ID#{id} used as offset, casting to integer ({id})"
+                )),
             )?;
             return Ok(id as usize);
         }
@@ -564,7 +566,7 @@ fn get_properties_for(
         return Ok(None);
     }
     let st = state(host, h)?;
-    let props = host.object_props_mangled(h);
+    let props = host.object_props_dup(h);
     if props.is_empty() && st.elements.borrow().is_empty() {
         return Ok(None);
     }
@@ -596,12 +598,16 @@ fn to_array(st: &FixedArray) -> PhpArray {
 /// whatever `offsetGet()` the class has.
 struct FixedArrayIter {
     /// Keeps the array alive.
-    _array: ObjectHandle,
+    array: ObjectHandle,
     st: Rc<FixedArray>,
     current: Cell<i64>,
 }
 
 impl IteratorFuncs for FixedArrayIter {
+    fn object(&self) -> Option<&ObjectHandle> {
+        Some(&self.array)
+    }
+
     fn valid(&self, _: &mut dyn Host) -> Result<bool, Thrown> {
         Ok((self.current.get() as usize) < self.st.elements.borrow().len())
     }
@@ -641,7 +647,7 @@ fn get_iterator(
     internal_iterator::create(
         host,
         Box::new(FixedArrayIter {
-            _array: h.clone(),
+            array: h.clone(),
             st,
             current: Cell::new(0),
         }),
@@ -792,7 +798,7 @@ fn fn_wakeup(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 fn fn_serialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (h, st) = this(host, args)?;
     let mut a = to_array(&st);
-    for (k, v) in host.object_props_mangled(&h).iter() {
+    for (k, v) in host.object_props_dup(&h).iter() {
         if matches!(k, ArrayKey::Str(_)) {
             a.insert(k, v.clone());
         }

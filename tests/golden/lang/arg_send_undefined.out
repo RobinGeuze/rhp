@@ -1,0 +1,126 @@
+[Undefined variable $undef @23]
+printed
+v:[null,1]
+printed
+r:[null,1]
+string(3) "set"
+[Undefined variable $undef @25]
+[Undefined array key 5 @25]
+v:[null,null]
+[Undefined variable $undef @26]
+Error: Undefined constant "NOPE" @26
+[Undefined variable $undef @27]
+v:[null,true]
+[Undefined variable $undef @28]
+[Undefined variable $other @28]
+v:[null,null]
+[Undefined variable $a @29]
+[Undefined variable $c @29]
+bool(false)
+string(1) "b"
+bool(false)
+string(1) "d"
+string(1) "d"
+[Undefined variable $undef @30]
+printed
+sv:[null,1]
+Error: Call to private method A::p() from global scope @31
+Error: Call to undefined method A::nope() @32
+Error: Call to a member function nope() on null @33
+[Undefined variable $undef @34]
+[Undefined variable $undef @35]
+x
+[Undefined variable $undef @36]
+string(4) "made"
+[Undefined variable $undef @37]
+Error: Class "Nope" not found @38
+[Undefined variable $undef @39]
+foo:[null,1]
+[Undefined variable $undef @39]
+b
+bar:[null,1]
+[Undefined variable $undef @18]
+p
+v:[null,1]
+r:[null,0]
+string(3) "set"
+[Undefined variable $un3 @18]
+sv:[null,0]
+r:[null,0]
+string(3) "set"
+[Undefined variable $undef @20]
+Error: Call to undefined function nofn() @42
+[Undefined variable $undef @43]
+string(4) "null"
+TypeError: sort(): Argument #1 ($array) must be of type array, null given @44
+["a"]
+[Undefined variable $undef @46]
+sv:[null,0]
+[Undefined variable $undef @47]
+sv:[null,0]
+r:[null,0]
+string(3) "set"
+Error: Call to undefined method A::nope() @49
+Error: Class "Nope" not found @50
+Error: Value of type int is not callable @51
+[Undefined variable $undef @52]
+p
+ArgumentCountError: E::tryFrom() expects exactly 1 argument, 2 given @52
+Error: Class "Nope" not found @53
+Error: Call to undefined method A::nope() @54
+[Undefined variable $undef @55]
+TypeError: Closure::call(): Argument #1 ($newThis) must be of type object, null given @55
+int(5)
+int(5)
+Error: Call to undefined method Closure::nope() @58
+[Undefined variable $undef @59]
+NULL
+[Undefined variable $undef @59]
+NULL
+[Undefined variable $undef @60]
+NULL
+[Undefined variable $undef @61]
+p
+v:[null,1]
+p
+r:[null,1]
+string(3) "set"
+[Undefined variable $undef @62]
+p
+sv:[null,1]
+Error: Call to undefined method A::nope() @62
+[Undefined variable $undef @63]
+p
+invoke
+[Undefined variable $undef @67]
+[Undefined variable $second @67]
+v:[null,null]
+Error: A::mix(): Argument #2 ($b) could not be passed by reference @73
+[Only variables should be passed by reference @74]
+[Undefined variable $undef @74]
+Error: A::mix(): Argument #2 ($b) could not be passed by reference @75
+Error: {closure:{closure:arg_send_undefined.php:76}:76}(): Argument #1 ($a) could not be passed by reference @76
+[Only variables should be passed by reference @77]
+[Undefined variable $undef @77]
+Error: sort(): Argument #1 ($array) could not be passed by reference @78
+Error: C::__construct(): Argument #2 ($b) could not be passed by reference @79
+[Undefined variable $undef @80]
+sv:[1,2]
+[Undefined variable $f @82]
+Error: Value of type null is not callable @82
+[Undefined variable $o @83]
+Error: Call to a member function m() on null @83
+[Undefined variable $m @84]
+Error: Method name must be a string @84
+[Undefined variable $c @85]
+Error: Class name must be a valid object or a string @85
+[Undefined variable $c @86]
+Error: Class name must be a valid object or a string @86
+[Undefined variable $m @87]
+Error: Method name must be a string @87
+Error: Class name must be a valid object or a string @88
+Error: Class name must be a valid object or a string @89
+[Undefined variable $c @90]
+Error: Class name must be a valid object or a string @90
+ErrorException: Undefined variable $undef @93
+ErrorException: Undefined variable $a @94

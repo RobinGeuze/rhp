@@ -1,0 +1,6 @@
+# Tests php runs and rhp does not run (tests/suites/README.md): each group with its reason.
+# Take a line off when its test runs.
+
+# rhp has no soap extension.
+Monolog\Formatter\LineFormatterTest::testDefFormatWithSoapFaultException
+Monolog\Formatter\NormalizerFormatterTest::testFormatSoapFaultException

@@ -248,7 +248,7 @@ dflt
 <?xml version="1.0"?>
 <a x="1">tzz</a>
 TypeError: Cannot assign array to property DOMNode::$textContent of type string
-Error: Cannot modify readonly property DOMElement::$nodeName
+Error: Cannot modify private(set) property DOMNode::$nodeName from global scope
 bool(true)
 Cannot assign stdClass to property DOMDocument::$encoding of type ?string
 string(3) "1.0"
@@ -267,7 +267,7 @@ Property [ public virtual ?string $encoding ]
 bool(true)
 bool(false)
 bool(false)
-int(513)
+int(4641)
 DOMNode::nodeName: string
 DOMNode::nodeValue: ?string
 DOMNode::nodeType: int

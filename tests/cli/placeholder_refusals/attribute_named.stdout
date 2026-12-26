@@ -1,0 +1,5 @@
+
+Fatal error: Cannot create Closure as attribute argument in attribute_named.inc on line 3
+Stack trace:
+#0 {main}
+Errors parsing attribute_named.inc

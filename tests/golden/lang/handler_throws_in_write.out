@@ -1,0 +1,65 @@
+prop: Exception Undefined variable $u
+typed: Exception Undefined variable $u
+int: Exception Undefined variable $u
+dynamic: Exception Undefined variable $u
+created: Exception Creation of dynamic property P::$cr is deprecated
+refused: Error Cannot create dynamic property E::$x
+name: Exception Undefined variable $u
+static: Exception Undefined variable $u
+elem: Exception Undefined variable $u
+new elem: Exception Undefined variable $u
+append: Exception Undefined variable $u
+var: Exception Undefined variable $u
+object(P)#3 (5) {
+  ["n"]=>
+  NULL
+  ["t"]=>
+  NULL
+  ["i"]=>
+  int(7)
+  ["nn"]=>
+  NULL
+  ["cr"]=>
+  int(5)
+}
+array(3) {
+  ["k"]=>
+  NULL
+  ["z"]=>
+  NULL
+  [0]=>
+  NULL
+}
+NULL
+NULL
+local: NULL
+Exception Undefined variable $u
+--: NULL
+Exception Undefined variable $n
+++: int(1)
+Exception Undefined variable $n
+.=: string(1) "a"
+Exception Undefined variable $k
+.= u: string(1) "b"
+Exception Undefined variable $u
+-= u: int(5)
+Exception Undefined variable $u
+- u: int(5)
+Exception Undefined variable $u
+/= u: int(5)
+DivisionByZeroError Division by zero <- Undefined variable $u
+"a" -= u: string(1) "a"
+Exception Undefined variable $u
+both: int(0)
+Exception Undefined variable $u
+prop .=: Exception Undefined variable $u
+elem +=: Exception Undefined variable $u
+string(1) "q"
+int(3)
+null->a: Error Attempt to assign property "a" on null <- Undefined variable $u
+const: TypeError Cannot use value of type null as class constant name <- Undefined variable $u
+spread: Error Only arrays and Traversables can be unpacked, null given <- Undefined variable $u
+obj[]: Error Cannot use object of type Q as array <- Undefined variable $u
+both read: Exception Undefined variable $j
+released: D4 D Exception Undefined variable $u
+released 2: D5 D6 Exception Creation of dynamic property D::$dyn is deprecated

@@ -1,0 +1,11 @@
+0: Attempt to assign property "p" on null
+1: Attempt to assign property "p" on null
+2: Attempt to assign property "p" on null
+3: Cannot indirectly modify readonly property C::$r
+4: Cannot indirectly modify private(set) property C::$p from global scope
+5: Attempt to modify property "p" on null
+6: Attempt to modify property "p" on null
+7: Attempt to modify property "p" on null
+8: Attempt to modify property "p" on null
+9: Attempt to assign property "p" on null
+10: Attempt to modify property "p" on null

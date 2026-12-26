@@ -159,7 +159,6 @@ fn main() {
         .file("src/ext/gd/shim.c")
         .include(&gd.include)
         .define("RHP_GD_FORMATS", formats.to_string().as_str())
-        .define("RHP_GD_QUANT", gd_quant().to_string().as_str())
         .warnings(true)
         .extra_warnings(true)
         .compile("rhp_gd_shim");
@@ -186,22 +185,6 @@ fn icu_checks(include: &std::path::Path) {
             "{} sets U_DISABLE_RENAMING: rhp needs an ICU built with versioned symbol names",
             uconfig.display()
         );
-    }
-}
-
-/// The quantisation method (gd.h's gdPaletteQuantizationMethod)
-/// imagetruecolortopalette selects. php's gd.c selects none, which is 0
-/// (GD_QUANT_DEFAULT); Debian's php is patched to select 1
-/// (GD_QUANT_JQUANT), and CI, whose php that is, sets `RHP_GD_QUANT`
-/// (.github/actions/native-deps/gd-build-env.sh).
-fn gd_quant() -> u32 {
-    println!("cargo:rerun-if-env-changed=RHP_GD_QUANT");
-    match std::env::var("RHP_GD_QUANT") {
-        Err(_) => 0,
-        Ok(v) => match v.parse() {
-            Ok(n @ 0..=3) => n,
-            _ => panic!("RHP_GD_QUANT={v:?}: expected 0 to 3"),
-        },
     }
 }
 

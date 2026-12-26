@@ -1,0 +1,29 @@
+ArrayObject uasort construct: Error: Modification of ArrayObject during sorting is prohibited {"0":3,"1":1,"2":2,"after":1}
+ArrayObject uasort construct(): ok {"1":1,"2":2,"0":3,"after":1}
+ArrayObject uasort construct object: Error: Modification of ArrayObject during sorting is prohibited {"0":3,"1":1,"2":2,"after":1}
+ArrayObject uasort unserialize: Error: Modification of ArrayObject during sorting is prohibited {"0":3,"1":1,"2":2,"after":1}
+ArrayObject uasort offsetSet: Error: Modification of ArrayObject during sorting is prohibited {"0":3,"1":1,"2":2,"after":1}
+{"1":1,"2":2,"3":4,"4":5}
+ArrayObject uksort construct: Error: Modification of ArrayObject during sorting is prohibited {"0":3,"1":1,"2":2,"after":1}
+ArrayObject uksort construct(): ok {"0":3,"1":1,"2":2,"after":1}
+ArrayObject uksort construct object: Error: Modification of ArrayObject during sorting is prohibited {"0":3,"1":1,"2":2,"after":1}
+ArrayObject uksort unserialize: Error: Modification of ArrayObject during sorting is prohibited {"0":3,"1":1,"2":2,"after":1}
+ArrayObject uksort offsetSet: Error: Modification of ArrayObject during sorting is prohibited {"0":3,"1":1,"2":2,"after":1}
+{"1":1,"2":2,"3":4,"4":5}
+ArrayIterator uasort construct: Error: Modification of ArrayObject during sorting is prohibited {"0":3,"1":1,"2":2,"after":1}
+ArrayIterator uasort construct(): ok {"1":1,"2":2,"0":3,"after":1}
+ArrayIterator uasort construct object: Error: Modification of ArrayObject during sorting is prohibited {"0":3,"1":1,"2":2,"after":1}
+ArrayIterator uasort unserialize: Error: Modification of ArrayObject during sorting is prohibited {"0":3,"1":1,"2":2,"after":1}
+ArrayIterator uasort offsetSet: Error: Modification of ArrayObject during sorting is prohibited {"0":3,"1":1,"2":2,"after":1}
+{"1":1,"2":2,"3":4,"4":5}
+ArrayIterator uksort construct: Error: Modification of ArrayObject during sorting is prohibited {"0":3,"1":1,"2":2,"after":1}
+ArrayIterator uksort construct(): ok {"0":3,"1":1,"2":2,"after":1}
+ArrayIterator uksort construct object: Error: Modification of ArrayObject during sorting is prohibited {"0":3,"1":1,"2":2,"after":1}
+ArrayIterator uksort unserialize: Error: Modification of ArrayObject during sorting is prohibited {"0":3,"1":1,"2":2,"after":1}
+ArrayIterator uksort offsetSet: Error: Modification of ArrayObject during sorting is prohibited {"0":3,"1":1,"2":2,"after":1}
+{"1":1,"2":2,"3":4,"4":5}
+Modification of ArrayObject during sorting is prohibited It
+<load Nope>UnexpectedValueException: Cannot deserialize ArrayObject with iterator class 'Nope'; no such class exists / -
+<load Boom>UnexpectedValueException: Cannot deserialize ArrayObject with iterator class 'Boom'; no such class exists / boom
+UnexpectedValueException: Cannot deserialize ArrayObject with iterator class 'T'; this class is not derived from ArrayIterator / -
+It

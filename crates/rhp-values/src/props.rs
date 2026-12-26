@@ -183,6 +183,26 @@ impl PropTable {
         self.slots.get(i)
     }
 
+    /// Slot `i`, which the layout has.
+    ///
+    /// # Safety
+    /// `i` is below the length of the table's layout.
+    #[inline(always)]
+    pub unsafe fn slot_at(&self, i: usize) -> &Value {
+        debug_assert!(i < self.slots.len());
+        &*self.slots.ptr.as_ptr().add(i)
+    }
+
+    /// [`PropTable::slot_at`], to write.
+    ///
+    /// # Safety
+    /// The same.
+    #[inline(always)]
+    pub unsafe fn slot_at_mut(&mut self, i: usize) -> &mut Value {
+        debug_assert!(i < self.slots.len());
+        &mut *self.slots.ptr.as_ptr().add(i)
+    }
+
     #[inline]
     pub fn slot_mut(&mut self, i: usize) -> Option<&mut Value> {
         self.slots.get_mut(i)

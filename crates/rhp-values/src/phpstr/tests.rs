@@ -20,8 +20,10 @@ fn construct_and_read() {
         for s in [&a, &b, &c] {
             assert_eq!(s.as_bytes(), src);
             assert_eq!(s.len(), src.len());
-            assert_eq!(s.ref_count(), 1);
+            // The short ones are shared.
+            assert_eq!(s.ref_count() == 1, src.len() > 1);
         }
+        assert_eq!(a.ptr_eq(&b), src.len() <= 1);
         assert_eq!(a, b);
         assert_eq!(b, c);
     }
@@ -31,6 +33,20 @@ fn construct_and_read() {
     assert_eq!(PhpStr::concat(b"ab", b"cd").as_bytes(), b"abcd");
     assert_eq!(PhpStr::from_bytes("x".to_string()).as_bytes(), b"x");
     assert_eq!(PhpStr::default().as_bytes(), b"");
+}
+
+#[test]
+fn short_strings_are_shared_until_written() {
+    let mut a = PhpStr::from("x");
+    a.make_mut()[0] = b'y';
+    assert_eq!(a.as_bytes(), b"y");
+    assert_eq!(PhpStr::from("x").as_bytes(), b"x");
+    a.make_mut().truncate(0);
+    a.make_mut().push(b'x');
+    assert!(!a.ptr_eq(&PhpStr::from("x")));
+    let mut e = PhpStr::default();
+    e.make_mut().push(b'z');
+    assert!(PhpStr::default().is_empty());
 }
 
 #[test]
@@ -55,7 +71,8 @@ fn growth_keeps_contents() {
     let mut want = Vec::new();
     for i in 0..20_000u32 {
         let piece = format!("{i},");
-        s.get_mut().unwrap().extend_from_slice(piece.as_bytes());
+        s.make_mut().extend_from_slice(piece.as_bytes());
+        assert_eq!(s.ref_count(), 1);
         want.extend_from_slice(piece.as_bytes());
     }
     assert_eq!(s.as_bytes(), &want[..]);
@@ -127,4 +144,24 @@ fn int_digits_match_to_string() {
     for n in [0, 1, -1, 9, 10, -10, 1234567890, i64::MAX, i64::MIN] {
         assert_eq!(crate::conv::int_str(n).as_bytes(), n.to_string().as_bytes());
     }
+}
+
+#[test]
+fn valid_utf8_is_forgotten_on_write() {
+    let mut s = PhpStr::from("h\u{e9}");
+    assert!(!s.is_valid_utf8());
+    s.mark_valid_utf8();
+    let copy = s.clone();
+    assert!(copy.is_valid_utf8());
+    // A shared string is copied, and its copy knows nothing.
+    s.make_mut()[1] = b'x';
+    assert!(!s.is_valid_utf8());
+    assert!(copy.is_valid_utf8());
+    // A unique one forgets.
+    drop(copy);
+    s.mark_own_char();
+    s.mark_valid_utf8();
+    s.get_mut().unwrap().push(0xff);
+    assert!(!s.is_valid_utf8());
+    assert!(s.is_own_char());
 }

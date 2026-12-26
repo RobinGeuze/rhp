@@ -28,7 +28,9 @@ function out(mixed $v): void {
     var_dump($v);
 }
 // (A document without a URI has the working directory as its file.)
-set_error_handler(function ($no, $msg) { echo "[$no] ", str_replace(getcwd(), "CWD", $msg), "\n"; return true; });
+// libxml2 2.9 and 2.15 word a failed load differently.
+function plain(string $msg): string { return preg_replace('/failed to load (?:external entity )?("[^"]*")(?:: No such file or directory)?/', 'failed to load $1', $msg); }
+set_error_handler(function ($no, $msg) { echo "[$no] ", plain(str_replace(getcwd(), "CWD", $msg)), "\n"; return true; });
 
 Mem::$files['mem://a/inc.xsl'] = '<xsl:stylesheet ' . XSL . '><xsl:template match="i">inc:<xsl:value-of select="."/></xsl:template></xsl:stylesheet>';
 Mem::$files['mem://a/data.xml'] = '<d><i>from data</i></d>';
@@ -89,7 +91,7 @@ $p->setProfiling(dirname($dir) . '/elsewhere.txt');
 set_error_handler(function ($no, $msg) { echo "[$no] ", substr($msg, 0, strpos($msg, '. File(')), "\n"; return true; });
 out($p->transformToXml(doc('<r/>')));
 $p->setProfiling(null);
-set_error_handler(function ($no, $msg) use ($dir) { echo "[$no] ", str_replace(dirname($dir), 'TMP', preg_replace('/rhp_xsl_\d+/', 'DIR', $msg)), "\n"; return true; });
+set_error_handler(function ($no, $msg) use ($dir) { echo "[$no] ", str_replace(dirname($dir), 'TMP', preg_replace('/rhp_xsl_\d+/', 'DIR', plain($msg))), "\n"; return true; });
 $p->importStylesheet(doc('<xsl:stylesheet ' . XSL . '><xsl:output method="text"/><xsl:template match="/">[<xsl:value-of select="document(\'/etc/hosts.xml\')"/>]</xsl:template></xsl:stylesheet>'));
 $p->transformToXml(doc('<r/>'));
 unlink("$dir/profile.txt");

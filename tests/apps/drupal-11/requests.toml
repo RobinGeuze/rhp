@@ -55,6 +55,13 @@ pattern = '("@time";s:)\d+:"[\d.]+ms"'
 replace = '$1<N>:"<DURATION>"'
 in = ["files"]
 
+# The same measure in the log page, which shows it once cron has run by itself
+# (three hours after the app was installed).
+[[mask]]
+name = "cron-took"
+pattern = '(?i)(execution of \w+\(\) took )[\d.]+ms'
+replace = '$1<DURATION>'
+
 [[mask]]
 name = "session-id"
 pattern = "(INSERT INTO sessions VALUES\\(\\d+,')[A-Za-z0-9_-]{43}"

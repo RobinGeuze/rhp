@@ -5,13 +5,13 @@ rb mem://a/data.xml
 string(27) "inc:from data;inc:from data"
 -- a missing include and document
 [2] XSLTProcessor::importStylesheet(): Failed to open stream: "Mem::stream_open" call failed
-[2] XSLTProcessor::importStylesheet(): I/O warning : failed to load external entity "mem://a/none.xsl"
+[2] XSLTProcessor::importStylesheet(): I/O warning : failed to load "mem://a/none.xsl"
 [2] XSLTProcessor::importStylesheet(): compilation error: file CWD/ line 1 element include
 [2] XSLTProcessor::importStylesheet(): xsl:include : unable to load mem://a/none.xsl
 rb mem://a/none.xsl
 bool(false)
 [2] XSLTProcessor::transformToXml(): Failed to open stream: "Mem::stream_open" call failed
-[2] XSLTProcessor::transformToXml(): I/O warning : failed to load external entity "mem://a/none.xml"
+[2] XSLTProcessor::transformToXml(): I/O warning : failed to load "mem://a/none.xml"
 rb mem://a/none.xml
 string(3) "[0]"
 -- writes
@@ -70,4 +70,4 @@ bool(true)
 string(27) "<?xml version="1.0"?>
 <a/>
 "
-[2] XSLTProcessor::transformToXml(): I/O warning : failed to load external entity "/etc/hosts.xml"
+[2] XSLTProcessor::transformToXml(): I/O warning : failed to load "/etc/hosts.xml"

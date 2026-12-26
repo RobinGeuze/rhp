@@ -1378,7 +1378,12 @@ fn fn_append(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 fn fn_copy(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (h, st) = this(host, args)?;
     let t = table(host, &h, &st)?;
-    Ok(Value::Array(copy_table(host, &t)))
+    let mut copy = copy_table(host, &t);
+    if !copy.is_empty() {
+        // zend_array_dup: storage of its own, now.
+        copy.make_mut();
+    }
+    Ok(Value::Array(copy))
 }
 
 fn fn_count(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

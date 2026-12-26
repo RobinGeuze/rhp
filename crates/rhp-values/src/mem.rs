@@ -131,6 +131,8 @@ pub struct MemState {
     /// request it holds them to [`KEEP`]; during one ([`uncounted`]) it is
     /// [`NO_KEEP`].
     idle_room: Cell<usize>,
+    /// Mapped blocks the request freed, the newest first ([`KEEP_MAPPED`]).
+    free_mapped: Cell<[(*mut u8, usize); MAPPED_SLOTS]>,
 }
 
 /// Free lists serve blocks up to this size.
@@ -216,6 +218,7 @@ thread_local! {
                 }
             }; CLASSES],
             idle_room: Cell::new(KEEP),
+            free_mapped: Cell::new(NO_MAPPED),
         }
     };
 }
@@ -551,8 +554,7 @@ impl MemState {
     /// Let the free lists take blocks, until the thread exits.
     fn open_bins(&self) {
         // The lists are open: the last class has room or holds blocks.
-        let last = &self.bins[CLASSES - 1];
-        if SYSTEM_ONLY || last.room.get() != 0 || !last.head.get().is_null() {
+        if SYSTEM_ONLY || self.bins_open() {
             return;
         }
         // Registers the destructor; not while the thread is exiting.
@@ -568,6 +570,61 @@ impl MemState {
         for (c, bin) in self.bins.iter().enumerate() {
             self.free_listed(c, usize::MAX);
             bin.room.set(0);
+        }
+        self.unmap_free();
+    }
+
+    /// Whether the thread has free lists: from its first request to its end.
+    fn bins_open(&self) -> bool {
+        let last = &self.bins[CLASSES - 1];
+        last.room.get() != 0 || !last.head.get().is_null()
+    }
+
+    /// Keep the mapped block `p` of `size` bytes for the request's next one
+    /// of about that size; the oldest ones go for it. False: not kept.
+    fn keep_mapped(&self, p: *mut u8, size: usize) -> bool {
+        if size > KEEP_MAPPED || !self.active.get() || !self.bins_open() {
+            return false;
+        }
+        let old = self.free_mapped.get();
+        let mut new = NO_MAPPED;
+        new[0] = (p, size);
+        let (mut n, mut sum) = (1, size);
+        for (q, len) in old.into_iter().filter(|(q, _)| !q.is_null()) {
+            if n < MAPPED_SLOTS && sum + len <= KEEP_MAPPED {
+                new[n] = (q, len);
+                (n, sum) = (n + 1, sum + len);
+            } else {
+                // SAFETY: a free block, in no slot now.
+                unsafe { unmap(q, len) };
+            }
+        }
+        self.free_mapped.set(new);
+        true
+    }
+
+    /// A kept block for `size` bytes, a multiple of the page size, cut to
+    /// them. Its content is what it was.
+    fn take_mapped(&self, size: usize) -> Option<*mut u8> {
+        let mut slots = self.free_mapped.get();
+        let fits =
+            |&(p, len): &(*mut u8, usize)| !p.is_null() && len >= size && len - size <= size / 4;
+        let i = slots.iter().position(fits)?;
+        let (p, len) = std::mem::replace(&mut slots[i], NO_MAPPED[0]);
+        self.free_mapped.set(slots);
+        if len > size {
+            // SAFETY: the end of a free block, whole pages.
+            unsafe { unmap(p.add(size), len - size) };
+        }
+        Some(p)
+    }
+
+    fn unmap_free(&self) {
+        for (p, len) in self.free_mapped.replace(NO_MAPPED) {
+            if !p.is_null() {
+                // SAFETY: a free block, in no slot now.
+                unsafe { unmap(p, len) };
+            }
         }
     }
 
@@ -744,6 +801,7 @@ pub fn begin_request() {
 pub fn end_request() {
     let s = state();
     s.active.set(false);
+    s.unmap_free();
     s.trim_bins();
 }
 
@@ -1129,6 +1187,12 @@ unsafe fn realloc_class(ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u
 const MAPS_HUGE: bool = cfg!(target_os = "macos") && !SYSTEM_ONLY;
 /// From this size on.
 const HUGE: usize = 1 << 20;
+/// Bytes of freed mapped blocks a request keeps for its next ones, as
+/// zend_mm keeps a few chunks: the kernel takes far longer to map and fill
+/// new pages than the program to use them.
+const KEEP_MAPPED: usize = 8 << 20;
+const MAPPED_SLOTS: usize = 4;
+const NO_MAPPED: [(*mut u8, usize); MAPPED_SLOTS] = [(std::ptr::null_mut(), 0); MAPPED_SLOTS];
 
 #[inline(always)]
 fn is_huge(layout: Layout) -> bool {
@@ -1164,19 +1228,29 @@ unsafe fn unmap(p: *mut u8, size: usize) {
     debug_assert_eq!(r, 0);
 }
 
-/// A new huge block, all zero.
+/// A new huge block, `zeroed` or with any content.
 #[inline(never)]
-unsafe fn alloc_huge(layout: Layout) -> *mut u8 {
-    match mapped(layout.size()) {
-        Some(n) => map(std::ptr::null_mut(), n),
-        None => std::ptr::null_mut(),
+unsafe fn alloc_huge(layout: Layout, zeroed: bool) -> *mut u8 {
+    let Some(n) = mapped(layout.size()) else {
+        return std::ptr::null_mut();
+    };
+    match STATE.try_with(|s| s.take_mapped(n)) {
+        Ok(Some(p)) => {
+            if zeroed {
+                std::ptr::write_bytes(p, 0, layout.size());
+            }
+            p
+        }
+        _ => map(std::ptr::null_mut(), n),
     }
 }
 
 #[inline(never)]
 unsafe fn dealloc_huge(ptr: *mut u8, layout: Layout) {
     if let Some(n) = mapped(layout.size()) {
-        unmap(ptr, n);
+        if !matches!(STATE.try_with(|s| s.keep_mapped(ptr, n)), Ok(true)) {
+            unmap(ptr, n);
+        }
     }
 }
 
@@ -1205,7 +1279,7 @@ unsafe fn realloc_huge(ptr: *mut u8, old: Layout, new: Layout) -> *mut u8 {
     }
     let raw = |l: Layout| class(l).map_or(l, class_layout);
     let p = if is_huge(new) {
-        alloc_huge(new)
+        alloc_huge(new, false)
     } else {
         System.alloc(raw(new))
     };
@@ -1240,7 +1314,8 @@ unsafe fn realloc_moved(ptr: *mut u8, old: Layout, new: Layout) -> *mut u8 {
 
 // SAFETY: a block of a listed size class is a `System` block of
 // `class_layout`, a huge one is mapped (`mapped` bytes of its layout's size),
-// every other block a `System` block of the caller's layout, wherever it is allocated, resized or freed. A block is on a free list only
+// every other block a `System` block of the caller's layout, wherever it is
+// allocated, resized or freed. A block is on a free list or kept mapped only
 // between its `dealloc` and the `alloc` that returns it. The bookkeeping
 // only touches this thread's `Cell`s and never allocates.
 unsafe impl GlobalAlloc for CountingAlloc {
@@ -1253,7 +1328,7 @@ unsafe impl GlobalAlloc for CountingAlloc {
             };
         }
         let p = if is_huge(layout) {
-            alloc_huge(layout)
+            alloc_huge(layout, false)
         } else {
             System.alloc(layout)
         };
@@ -1274,7 +1349,7 @@ unsafe impl GlobalAlloc for CountingAlloc {
             whole = class_layout(c);
         }
         let p = if is_huge(layout) {
-            alloc_huge(layout) // (fresh pages)
+            alloc_huge(layout, true)
         } else {
             System.alloc_zeroed(whole)
         };

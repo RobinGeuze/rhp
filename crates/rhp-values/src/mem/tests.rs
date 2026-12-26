@@ -366,8 +366,6 @@ fn realloc_keeps_the_bytes_in_and_across_classes() {
     });
 }
 
-/// Random blocks of all sizes and alignments never overlap, and the
-/// counters are the ones the calls alone give.
 #[test]
 fn huge_blocks_grow_shrink_and_move() {
     // SAFETY: each block is used and freed with the layout it has.
@@ -409,6 +407,51 @@ fn huge_blocks_grow_shrink_and_move() {
     }
 }
 
+/// Freed mapped blocks serve the next ones of about their size, up to
+/// [`KEEP_MAPPED`] bytes and until the request ends.
+#[test]
+fn freed_huge_blocks_are_reused() {
+    if !MAPS_HUGE {
+        return;
+    }
+    request(|| {
+        let kept = || {
+            let slots = state().free_mapped.get();
+            slots.iter().map(|&(_, n)| n).collect::<Vec<_>>()
+        };
+        // SAFETY: each block is used and freed with the layout it has.
+        unsafe {
+            let p = ALLOC.alloc(layout(2 * HUGE));
+            fill(p, 2 * HUGE, 7);
+            ALLOC.dealloc(p, layout(2 * HUGE));
+            assert_eq!(kept(), [2 * HUGE, 0, 0, 0]);
+            // Too small for it.
+            let q = ALLOC.alloc(layout(HUGE));
+            assert_eq!(kept(), [2 * HUGE, 0, 0, 0]);
+            // Cut to its pages, and zero when that is asked for.
+            let r = ALLOC.alloc_zeroed(layout(2 * HUGE - 100_000));
+            assert_eq!(r, p);
+            assert!(holds(r, 2 * HUGE - 100_000, 0));
+            assert_eq!(kept(), [0; 4]);
+            ALLOC.dealloc(r, layout(2 * HUGE - 100_000));
+            ALLOC.dealloc(q, layout(HUGE));
+            assert_eq!(kept()[0], HUGE);
+            // The oldest ones make room.
+            let big = ALLOC.alloc(layout(KEEP_MAPPED - HUGE));
+            ALLOC.dealloc(big, layout(KEEP_MAPPED - HUGE));
+            assert_eq!(kept(), [KEEP_MAPPED - HUGE, HUGE, 0, 0]);
+            let more = ALLOC.alloc(layout(KEEP_MAPPED + 1));
+            ALLOC.dealloc(more, layout(KEEP_MAPPED + 1));
+            assert_eq!(kept(), [KEEP_MAPPED - HUGE, HUGE, 0, 0]);
+            end_request();
+            assert_eq!(kept(), [0; 4]);
+            begin_request();
+        }
+    });
+}
+
+/// Random blocks of all sizes and alignments never overlap, and the
+/// counters are the ones the calls alone give.
 #[test]
 fn random_blocks_keep_their_bytes_and_counts() {
     request(|| unsafe {

@@ -5232,7 +5232,10 @@ impl Vm {
                 return Ok(());
             }
             // A hooked plain object (see FeReset).
-            if let st @ Value::Array(_) = self.reg_get(top, pos_reg) {
+            // (Not what a user iterator holds, behind a reference.)
+            let st = &self.stack[top].regs[pos_reg as usize];
+            if let Value::Array(_) = st {
+                let st = st.clone();
                 match self.hooked_iter_next(&h, &st, false)? {
                     Some((st, k, v)) => {
                         self.cv_assign(top, val_cv, v)?;

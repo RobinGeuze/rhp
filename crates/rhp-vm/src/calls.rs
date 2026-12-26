@@ -3775,7 +3775,12 @@ impl Vm {
         // A moved-in object or array dies when the call returns: check for
         // released destructible objects then, as a register overwrite would.
         if self.release_pending() {
-            self.note_builtin_args(top, &args);
+            if frameless && builtin.name == "array_key_exists" {
+                // (ZEND_ARRAY_KEY_EXISTS frees its second operand first.)
+                self.note_drops(args.iter().rev());
+            } else {
+                self.note_builtin_args(top, &args);
+            }
         }
         let strict = self.stack[top].proto.strict_types;
         self.call_direct = true;

@@ -58,7 +58,7 @@ d3
 collected
 == ao2
 
-Deprecated: ArrayObject::__construct(): Using an object as a backing array for ArrayObject is deprecated, as it allows violating class constraints and invariants in spl_cycle_destructor_order.php on line 18
+Deprecated: ArrayObject::__construct(): Using an object as a backing array for ArrayObject is deprecated, as it allows violating class constraints and invariants in cycle_destructor_order.php on line 18
 d5
 A1
 d3
@@ -71,7 +71,7 @@ d3
 collected
 == heap
 
-Notice: Object of class D could not be converted to int in spl_cycle_destructor_order.php on line 20
+Notice: Object of class D could not be converted to int in cycle_destructor_order.php on line 20
 H1
 d1
 d2

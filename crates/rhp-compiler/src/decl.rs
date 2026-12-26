@@ -706,6 +706,7 @@ pub(crate) fn compile_class(cx: &FileCtx, class: &Class) -> Result<ClassProto, T
         meta,
         decl_file: cx.file.clone(),
         decl_line: cx.line_of(class.class.span.start.offset),
+        decl_end: class.right_brace.end.offset,
     })
 }
 
@@ -914,6 +915,7 @@ pub(crate) fn compile_anon_class(
     Ok(ClassProto {
         decl_file: cx.file.clone(),
         decl_line: cx.line_of(ac.class.span.start.offset),
+        decl_end: ac.right_brace.end.offset,
         name,
         kind: ClassKind::Class,
         flags,
@@ -1026,6 +1028,7 @@ pub(crate) fn compile_enum(
         enum_backing: backing,
         decl_file: cx.file.clone(),
         decl_line: cx.line_of(en.r#enum.span.start.offset),
+        decl_end: en.right_brace.end.offset,
     })
 }
 
@@ -1705,6 +1708,7 @@ pub(crate) fn compile_trait(
         meta,
         decl_file: cx.file.clone(),
         decl_line: cx.line_of(t.r#trait.span.start.offset),
+        decl_end: t.right_brace.end.offset,
         name,
         kind: ClassKind::Trait,
         flags: ClassFlags::default(),
@@ -1807,6 +1811,7 @@ pub(crate) fn compile_interface(
         meta,
         decl_file: cx.file.clone(),
         decl_line: cx.line_of(iface.interface.span.start.offset),
+        decl_end: iface.right_brace.end.offset,
     })
 }
 

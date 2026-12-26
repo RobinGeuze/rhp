@@ -1287,6 +1287,20 @@ impl Vm {
         }
     }
 
+    /// The position of class `id` in php's class table: its file's classes
+    /// have the slots of that file, in the order they end.
+    pub(crate) fn compiled_at(&self, id: usize) -> usize {
+        let slot = self.class_order[id];
+        let Some(d) = self.decl_classes.get(slot) else {
+            return slot;
+        };
+        let of_file = |s: &&DeclSlot| s.unit == d.unit;
+        let before = self.decl_classes[..slot].iter().rev().take_while(of_file);
+        let start = slot - before.count();
+        let ends = self.decl_classes[start..].iter().take_while(of_file);
+        start + ends.filter(|s| s.proto.decl_end < d.proto.decl_end).count()
+    }
+
     /// Hoist (early-bind) the top-level classes in `range`, in declaration
     /// order, as php's compiler does (zend_compile_class_decl): only a class
     /// with no interfaces (an implicit `Stringable` from `__toString`

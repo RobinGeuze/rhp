@@ -10,3 +10,5 @@ class Ag implements IteratorAggregate{function getIterator():Iterator{return new
 function gen(){ for($i=0;$i<2;$i++){ yield new D("g$i"); echo "after yield\n"; } } foreach(gen() as $o){ $o=null; echo "body\n"; } echo "end\n";
 function f(){ foreach(new I as $o){ $o=null; echo "body\n"; return 5; } } f(); echo "end\n";
 try{ foreach(new I as $o){ $o=null; throw new Exception('x'); } }catch(Exception $e){ echo "caught\n"; }
+class R implements Iterator{public $i=0; function __construct(public $v){} function current():mixed{return $this->v[$this->i];} function key():mixed{return $this->i;} function next():void{$this->i++;} function valid():bool{return $this->i<count($this->v);} function rewind():void{$this->i=0;}}
+foreach(new R([[1],'s',[new D('arr')],fn()=>1,null,[],3,[2]]) as $k=>$o){ echo $k,' ',gettype($o),"\n"; $o=null; }

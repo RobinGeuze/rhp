@@ -1,0 +1,31 @@
+Array
+(
+    [0] => A1
+    [1] => class@anonymous
+    [2] => B1
+    [3] => B1@anonymous
+    [4] => C1
+    [5] => E1
+    [6] => I@anonymous
+    [7] => class@anonymous
+    [8] => class@anonymous
+    [9] => Out
+    [10] => Ab
+)
+Array
+(
+    [0] => A1
+    [1] => class@anonymous
+    [2] => B1
+    [3] => B1@anonymous
+    [4] => C1
+    [5] => E1
+    [6] => I@anonymous
+    [7] => class@anonymous
+    [8] => class@anonymous
+    [9] => Out
+    [10] => Ab
+)
+Out En Ab Ab@anonymous Z9
+Out En InF Ab Ab@anonymous Ab@anonymous Z9
+Out En InF Ab Ab@anonymous Ab@anonymous Z9 outalias Ev class@anonymous Ev2

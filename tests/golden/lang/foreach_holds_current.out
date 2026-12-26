@@ -73,3 +73,12 @@ rewind
 valid
 d0
 caught
+0 array
+1 string
+2 array
+3 object
+4 NULL
+5 array
+6 integer
+7 array
+darr

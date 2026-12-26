@@ -544,7 +544,7 @@ impl Vm {
                     .map(|(rank, id, alias)| (false, rank, id, alias))
                     .chain(
                         (self.internal_classes..self.classes.len())
-                            .map(|id| (true, 2 * self.class_order[id] + 1, id, None)),
+                            .map(|id| (true, 2 * self.compiled_at(id) + 1, id, None)),
                     )
                     .collect();
                 for (alias, cid, at) in &self.class_aliases {

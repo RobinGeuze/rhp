@@ -409,6 +409,11 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
             // php's closure invoke handler: an internal public method of
             // Closure with the closure's own signature.
             $i = __reflect('fn', $objectOrMethod);
+            // A method's closure has its prototype.
+            $of = str_starts_with($i['name'], '{closure') ? null : ($i['scope'] ?? null);
+            $proto = $i['prototype'] ?? null;
+            $proto ??= $of === null ? null : __reflect('method_prototype', $of, $i['name']);
+            $protoName = $i['name'];
             unset($i['closure'], $i['this'], $i['scope'], $i['calledScope'], $i['used']);
             // A user closure's arginfo is ZEND_ACC_USER_ARG_INFO here: no
             // default values (an internal function's FCC keeps its own).
@@ -422,7 +427,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
             $i = ['name' => '__invoke', 'short' => '__invoke', 'ns' => '', 'class' => 'Closure', 'internal' => true,
                   'ext' => false, 'userArgInfo' => $user ?: null, 'file' => false, 'start' => false, 'end' => false, 'doc' => false,
                   'vis' => 1, 'modifiers' => 1, 'static' => false, 'abstract' => false, 'final' => false,
-                  'prototype' => null] + $i;
+                  'prototype' => $proto, 'prototypeName' => $protoName] + $i;
             $this->__i = $i;
             $this->__l = $objectOrMethod;
             $this->name = '__invoke';
@@ -522,7 +527,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public function getPrototype(): ReflectionMethod {
         $p = $this->__proto();
         if ($p === null) { throw new ReflectionException('Method ' . ($this->__r ?? $this->class) . '::' . $this->name . '() does not have a prototype'); }
-        return Reflection::__fn([$p, $this->name]);
+        return Reflection::__fn([$p, $this->__i['prototypeName'] ?? $this->name]);
     }
     public function hasPrototype(): bool { return $this->__proto() !== null; }
     #[\Deprecated(since: '8.5', message: "as it has no effect since PHP 8.1")]

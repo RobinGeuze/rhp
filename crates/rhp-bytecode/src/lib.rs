@@ -2207,6 +2207,8 @@ pub struct ClassProto {
     /// built-in prelude class.
     pub decl_file: PhpStr,
     pub decl_line: u32,
+    /// Where it ends: php adds a class to its table once it is compiled.
+    pub decl_end: u32,
 }
 
 /// A class's trait adaptations: php's `trait_precedences` and

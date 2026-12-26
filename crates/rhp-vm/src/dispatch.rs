@@ -5046,11 +5046,20 @@ impl Vm {
                     let _ = delegate;
                     self.gen_check_open(oid)?;
                     self.fe_iter_handle(top, pos_reg, ocls);
+                    // (Held by the register alone, as in fe_fetch_slow.)
+                    self.reg_set(top, arr_reg, Value::Object(obj));
                     if let Err(t) = self.gen_rewind(oid) {
-                        self.fe_reset_failed(top, pos_reg, obj);
+                        let slot = &mut self.stack[top].regs[arr_reg as usize];
+                        // (`src` keeps its own.)
+                        let held = match src == arr_reg {
+                            true => slot.clone(),
+                            false => std::mem::replace(slot, Value::Null),
+                        };
+                        if let Value::Object(obj) = held {
+                            self.fe_reset_failed(top, pos_reg, obj);
+                        }
                         return Err(t);
                     }
-                    self.reg_set(top, arr_reg, Value::Object(obj));
                     self.reg_set(top, pos_reg, Value::Int(0));
                 } else if internal {
                     // ce->get_iterator's iterator, which no PHP code can
@@ -5215,6 +5224,9 @@ impl Vm {
         if let Value::Object(h) = self.reg_get(top, arr_reg) {
             let id = h.borrow().id;
             if self.generators.contains_key(&id) {
+                // (The loop's register holds it: the collector sees that one
+                // when a fiber suspends in the generator.)
+                drop(h);
                 let first = matches!(self.reg_get(top, pos_reg), Value::Int(0));
                 if !first {
                     self.advance_gen(id)?;
@@ -5265,7 +5277,12 @@ impl Vm {
                     self.stack[top].set_pc(end as usize);
                 } else {
                     let v = self.call_iter_method(&h, b"current")?;
-                    self.fe_keep_current(top, pos_reg, &v);
+                    // (php_sxe_iterator's data is that object's own hold.)
+                    if builtins::is_sxe_object(&Value::Object(h.clone())) {
+                        self.fe_keep_current(top, pos_reg, &Value::Null);
+                    } else {
+                        self.fe_keep_current(top, pos_reg, &v);
+                    }
                     self.cv_assign(top, val_cv, v)?;
                     if key_cv != Reg::MAX {
                         let k = self.call_iter_method(&h, b"key")?;
@@ -7002,6 +7019,11 @@ impl Vm {
         }
         if !self.stack[top].proto.send_kinds.is_empty() {
             self.check_dyn_sends(top, &c, base, argc)?;
+        }
+        if matches!(c, Value::Array(_))
+            && self.enter_pair(top, callee, &c, CallRegs { dst, base, argc })
+        {
+            return Ok(());
         }
         // A Generator's method: a direct call, which holds nothing the
         // cycle collector does not see when a fiber suspends in it.

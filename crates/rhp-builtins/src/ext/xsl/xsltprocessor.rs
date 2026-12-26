@@ -41,14 +41,15 @@ pub(super) fn fn_xsl(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
         b"XSLTProcessor::getSecurityPrefs" => get_security_prefs,
         _ => unreachable!("the prelude names a method"),
     };
-    let this = arg(args, 1);
+    let null = Value::Null;
+    let this = args.get(1).unwrap_or(&null);
     let mut cx = Cx {
         host,
         fname: String::from_utf8_lossy(&name).into_owned(),
         quiet: false,
         lazy_fname: false,
     };
-    m(&mut cx, &this, &args[2.min(args.len())..])
+    m(&mut cx, this, &args[2.min(args.len())..])
 }
 
 fn arg(args: &[Value], i: usize) -> Value {

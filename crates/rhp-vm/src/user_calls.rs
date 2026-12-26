@@ -235,6 +235,49 @@ impl Vm {
         self.note_drop(&Value::Array(pair));
     }
 
+    /// `$f(...)` of frame `top`, `$f` being `[$object, 'method']`, read from
+    /// register `callee`: the method's frame is pushed. False, with nothing
+    /// done but references read: the general path has to make the call.
+    pub(crate) fn enter_pair(
+        &mut self,
+        top: usize,
+        callee: rhp_bytecode::Reg,
+        pair: &Value,
+        CallRegs { dst, base, argc }: CallRegs,
+    ) -> bool {
+        if self.fcc_scope.get().is_some() {
+            return false;
+        }
+        let Some(Callback::User(t, Some(this), called)) = self.plain_callback(top, pair) else {
+            return false;
+        };
+        if t.by_ref {
+            return false;
+        }
+        let f = &self.stack[top];
+        let temp = callee >= f.proto.num_cvs;
+        // SAFETY: the compiler numbers `argc` registers from `base`, and
+        // registers do not move while their frame is on the stack.
+        let entered = unsafe {
+            let w = f.regs.base().add(base as usize);
+            for i in 0..argc as usize {
+                // (No parameter wants the variable itself.)
+                let v = &mut *w.add(i);
+                if let Value::Ref(r) = v {
+                    let plain = r.borrow().clone();
+                    *v = plain;
+                }
+            }
+            self.enter_callback(top, t, Some(&this), called, None, (w, argc), dst)
+        };
+        if entered && temp {
+            // ZEND_INIT_DYNAMIC_CALL frees its operand.
+            let v = std::mem::replace(&mut self.stack[top].regs[callee as usize], Value::Null);
+            self.note_drop(&v);
+        }
+        entered
+    }
+
     /// `[$object, 'method']` or `['Class', 'method']`.
     fn pair_callback(&mut self, top: usize, of: &Value, name: &Value) -> Option<Callback> {
         let Value::Str(name) = name else {

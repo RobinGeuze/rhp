@@ -850,6 +850,68 @@ impl Vm {
                 }
                 Ok(Value::Array(out))
             }
+            // (class, name): whether properties_info has the name, a parent's
+            // private included.
+            b"prop_known" => {
+                let cid = self.refl_class(args)?;
+                let name = PhpStr::from_bytes(arg_bytes(args, 1));
+                let mut c = Some(cid);
+                let mut known = false;
+                while let (Some(id), false) = (c, known) {
+                    let e = self.class(id);
+                    known = e.own_private.contains_key(&name)
+                        || e.static_props.contains_key(name.as_bytes());
+                    c = e.parent;
+                }
+                Ok(Value::Bool(known))
+            }
+            // (class, args): the constructor's arguments as
+            // zend_call_function takes them (a value for a by-reference
+            // parameter warns).
+            b"ctor_args" => {
+                let cid = self.refl_class(args)?;
+                let given = arg(args, 1);
+                let Some(m) = self.lookup_method(cid, b"__construct") else {
+                    return Ok(given);
+                };
+                let (Value::Array(mut a), true) =
+                    (given.clone(), m.proto.params.iter().any(|p| p.by_ref))
+                else {
+                    return Ok(given);
+                };
+                let positional = |(k, v): (ArrayKey, &Value)| match k {
+                    ArrayKey::Int(_) => Some(v.clone()),
+                    ArrayKey::Str(_) => None,
+                };
+                let vals: Vec<Value> = a.iter().filter_map(positional).collect();
+                let name = format!(
+                    "{}::{}",
+                    lossless(self.class(m.defining_class).name.as_bytes()),
+                    lossless(m.proto.name.as_bytes())
+                );
+                let vals = self.wrap_by_ref_args(&m.proto, &name, vals)?;
+                for (i, v) in vals.into_iter().enumerate() {
+                    a.insert(ArrayKey::Int(i as i64), v);
+                }
+                for (i, p) in m.proto.params.iter().enumerate() {
+                    let pname = &m.proto.names[p.name as usize];
+                    let key = ArrayKey::Str(pname.clone());
+                    let Some(v) = a.get(&key).cloned() else {
+                        continue;
+                    };
+                    if !p.by_ref || p.variadic || matches!(v, Value::Ref(_)) {
+                        continue;
+                    }
+                    let msg = format!(
+                        "{name}(): Argument #{} (${}) must be passed by reference, value given",
+                        i + 1,
+                        lossless(pname.as_bytes())
+                    );
+                    self.diag(rhp_builtins::E_WARNING, &msg)?;
+                    a.insert(key, Value::Ref(Rc::new(RefCell::new(v))));
+                }
+                Ok(Value::Array(a))
+            }
             b"eager_check" => self.eager_check(args),
             b"same_closure" => {
                 let same = self.closure_identity(&arg(args, 0))?
@@ -1756,13 +1818,14 @@ impl Vm {
         let mut mods = vis_flag(vis);
         if is_static {
             mods |= 16;
+            if e.static_props.get(name).is_some_and(|sp| sp.is_final) {
+                mods |= 32;
+            }
         }
         if readonly {
             mods |= 128;
         }
         match setvis {
-            // private(set) is implicitly final.
-            Some(Visibility::Private) if is_static => mods |= 4096 | 32,
             Some(Visibility::Private) => mods |= 4096,
             Some(Visibility::Protected) => mods |= 2048,
             _ => {}
@@ -2343,6 +2406,15 @@ impl Vm {
                         pair.push(Value::str("__invoke"));
                         w = Value::Array(pair);
                     }
+                    if let Value::Str(n) = &w {
+                        let b = n.as_bytes();
+                        if let Some(at) = b.windows(2).position(|x| x == b"::") {
+                            let mut pair = PhpArray::new();
+                            pair.push(Value::str(&b[..at]));
+                            pair.push(Value::str(&b[at + 2..]));
+                            w = Value::Array(pair);
+                        }
+                    }
                     match self.fn_subject(&w)? {
                         // (The class declares it static.)
                         Some(FnSubject::Method { class, mut m }) if instance_form => {
@@ -2515,6 +2587,7 @@ impl Vm {
         crate::stub_default::eval(text, &mut |n| match n {
             crate::stub_default::Name::Const(c) => {
                 let c = c.trim_start_matches('\\');
+                rhp_builtins::Host::const_fetch_deprecation(self, c.as_bytes())?;
                 self.constants
                     .get(c.as_bytes())
                     .cloned()
@@ -2745,7 +2818,11 @@ impl Vm {
                     if n == b"this" || matches!(cd.captures.get(i), Some(Value::Undef)) {
                         continue;
                     }
-                    let v = cd.captures.get(i).map(deref).unwrap_or(Value::Null);
+                    let v = cd
+                        .captures
+                        .get(i)
+                        .map(rhp_values::ops::copy_elem)
+                        .unwrap_or(Value::Null);
                     used.insert(ArrayKey::from_bytes(&n), v);
                 }
                 put(&mut a, "used", Value::Array(used));
@@ -2996,7 +3073,29 @@ impl Vm {
         );
         put(&mut a, "abstract", Value::Bool(false));
         put(&mut a, "final", Value::Bool(false));
-        put(&mut a, "attrs", Value::Array(PhpArray::new()));
+        // zend_get_call_trampoline_func: the magic method's attributes.
+        let magic: &[u8] = if is_static {
+            b"__callstatic"
+        } else {
+            b"__call"
+        };
+        let attrs = match self.lookup_method(cid, magic) {
+            Some(m) => {
+                let owner = self.class(m.defining_class).name.clone();
+                self.attrs_desc(&m.proto.meta.attributes, T_METHOD, |i| {
+                    let mut l = PhpArray::new();
+                    l.push(Value::Str(owner.clone()));
+                    l.push(Value::Str(m.proto.name.clone()));
+                    let mut k = PhpArray::new();
+                    k.push(s(b"fn"));
+                    k.push(Value::Array(l));
+                    k.push(Value::Int(i as i64));
+                    Value::Array(k)
+                })
+            }
+            None => Value::Array(PhpArray::new()),
+        };
+        put(&mut a, "attrs", attrs);
         put(&mut a, "tentative", Value::Null);
         put(&mut a, "ret", Value::Null);
         let mut d = PhpArray::new();

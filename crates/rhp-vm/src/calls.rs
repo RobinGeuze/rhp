@@ -1451,6 +1451,11 @@ impl Vm {
                 {
                     return None;
                 }
+                // reflection_method_invoke refuses an abstract method before
+                // zpp; the bodies count.
+                if cname == b"ReflectionMethod" && (is("invoke") || is("invokeArgs")) {
+                    return None;
+                }
                 let name = self.public_method_name(cls, proto.name.as_bytes());
                 let st = rhp_bytecode::signatures::method(cname, name)?;
                 // IntlCalendar::set() deprecates more than 2 arguments

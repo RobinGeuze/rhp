@@ -167,7 +167,7 @@ fn fold_const_array<'a>(
 
 /// `Name::class` of a named class: a string at compile time
 /// (zend_try_compile_const_expr_resolve_class_name).
-fn class_name_const(cx: &FileCtx, a: &Access) -> Option<Value> {
+pub(crate) fn class_name_const(cx: &FileCtx, a: &Access) -> Option<Value> {
     let Access::ClassConstant(c) = a else {
         return None;
     };

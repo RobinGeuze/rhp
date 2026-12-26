@@ -1067,12 +1067,13 @@ class MultipleIterator implements Iterator {
         if (!$this->__its) { throw new RuntimeException('Called ' . ($cur ? 'current' : 'key') . '() on an invalid iterator'); }
         $out = [];
         foreach ($this->__its as $h => $it) {
+            // (the iterator's methods may detach it)
+            $info = $this->__infos[$h];
             if ($it->valid() === true) { $v = $cur ? $it->current() : $it->key(); }
             elseif ($this->__flags & self::MIT_NEED_ALL) {
                 throw new RuntimeException('Called ' . ($cur ? 'current' : 'key') . '() with non valid sub iterator');
             } else { $v = null; }
             if ($this->__flags & self::MIT_KEYS_ASSOC) {
-                $info = $this->__infos[$h];
                 if ($info === null) { throw new InvalidArgumentException('Sub-Iterator is associated with NULL'); }
                 $out[$info] = $v;
             } else { $out[] = $v; }

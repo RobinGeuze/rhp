@@ -2332,6 +2332,7 @@ pub struct StaticPropProto {
     pub has_default: bool,
     /// Asymmetric write visibility (`private(set)` / `protected(set)`).
     pub set_visibility: Option<Visibility>,
+    pub is_final: bool,
 }
 
 #[derive(Clone)]

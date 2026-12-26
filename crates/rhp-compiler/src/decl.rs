@@ -337,7 +337,7 @@ impl AttrNames<'_, '_> {
 /// zend_try_ct_eval_class_const: the value of a constant the active class
 /// declared earlier, named `self::X` (outside a trait) or by the class's
 /// name.
-fn own_class_const(cx: &FileCtx, e: &Expression) -> Option<Value> {
+pub(crate) fn own_class_const(cx: &FileCtx, e: &Expression) -> Option<Value> {
     use crate::parse::cst::ClassLikeConstantSelector as Sel;
     let Expression::Access(Access::ClassConstant(c)) = crate::util::unparen(e) else {
         return None;
@@ -1690,6 +1690,7 @@ fn compile_property_items(
                 meta,
                 has_default,
                 set_visibility,
+                is_final,
             });
         } else {
             out.props.push(PropProto {

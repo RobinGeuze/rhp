@@ -9,14 +9,29 @@
 #   overlay  files copied from tests/suites/<name>/ into the work dir before
 #            `install` (the lock pins every dependency).
 #   download pinned archives unpacked into the work dir (as in apps.toml).
+#   require_dev  replaces the require-dev of the clone's composer.json (which
+#            brings linters, or packages only skipped tests use); composer.lock
+#            here is resolved from the result (`suites.py lock SUITE`).
 #   setup    commands run with php after install, in the work dir.
 #   phpunit  the PHPUnit script, relative to the work dir.
 #   args     arguments for every part; `part_args` is formatted with {part}.
 #   parts    one PHPUnit process each: a crash or timeout only loses the
-#            rest of that part.
+#            rest of that part. A small library is one part, `all`, without
+#            `part_args`.
 #   reset    paths (relative to the work dir) emptied before each part.
 #   env      extra environment for the tests.
+#   server   { listen, docroot }: a `-S` server of the engine under test that
+#            runs beside every part.
+#   mysql    { config, database }: the suite needs a MySQL server (root at
+#            RHP_MYSQL_HOST, _PORT, _PASSWORD; default 127.0.0.1, 3306, root).
+#            `config` is its PHPUnit configuration for driver {part}; the suite
+#            drops and creates `database`.
+#   base     another suite, whose clone, lock and setup this one uses.
 #   timeout  seconds per part.
+#   job      the nightly job the suite runs in (default: one of its own name).
+#            Small libraries share one; keep a job below 30 minutes.
+#   jobs     { job = [parts] }: parts that run in jobs of their own.
+#   off      why the nightly leaves the suite out; it still runs by name.
 
 [[suite]]
 name = "laravel-13"
@@ -72,12 +87,320 @@ phpunit = "vendor/bin/phpunit"
 args = ["-c", "phpunit.xml.dist", "--do-not-cache-result"]
 part_args = "--group {part}"
 # The DB-light groups first (wordpress.md, "Coverage").
-parts = ["formatting", "kses", "shortcode", "blocks", "html-api", "restapi"]
+# Groups that belong together are one part; they overlap, and a test that runs
+# in two parts keeps its worse outcome.
+parts = [
+    "formatting", "kses", "shortcode", "blocks", "html-api", "restapi",
+    "post,query,meta", "taxonomy,rewrite,canonical", "xmlrpc,feed,oembed,privacy",
+    "comment,user,capabilities,option", "media,image", "theme,themes,menu,customize,widgets",
+    "cron,date,l10n,functions,general",
+    "admin,ajax,template,dependencies,script-modules,block-supports,interactivity-api,abilities-api,http,mail,plugins,hooks,cache",
+]
 reset = ["var/database"]
 timeout = 3600
+
+[suite.jobs]
+wordpress-content = ["post,query,meta", "taxonomy,rewrite,canonical", "xmlrpc,feed,oembed,privacy"]
+wordpress-users-media = ["comment,user,capabilities,option", "media,image", "theme,themes,menu,customize,widgets"]
+wordpress-admin = [
+    "cron,date,l10n,functions,general",
+    "admin,ajax,template,dependencies,script-modules,block-supports,interactivity-api,abilities-api,http,mail,plugins,hooks,cache",
+]
 
 # The same plugin build as the fixture app (apps.toml).
 [[suite.download]]
 url = "https://downloads.wordpress.org/plugin/sqlite-database-integration.3.2.1.zip"
 sha256 = "931fb6767b8296e69eb6e681725f4b194cc7faabb9b0976150553d14277bf798"
 to = "src/wp-content/plugins/sqlite-database-integration"
+
+[[suite]]
+name = "symfony-8.1"
+title = "Symfony components"
+version = "8.1.15"
+# The components symfony-7.4 does not run, installed from source like it.
+overlay = ["composer.json", "composer.lock"]
+install = "composer install --no-interaction --no-progress --no-scripts --no-plugins"
+phpunit = "vendor/bin/phpunit"
+args = ["--do-not-cache-result"]
+part_args = "-c vendor/symfony/{part}/phpunit.xml.dist --bootstrap vendor/autoload.php"
+# Left out: http-client (its tests wait for servers; no end under php either).
+parts = [
+    "asset", "asset-mapper", "browser-kit", "css-selector", "dom-crawler", "dotenv",
+    "emoji", "expression-language", "form", "html-sanitizer", "intl", "json-path",
+    "json-streamer", "lock", "mailer", "messenger", "notifier", "object-mapper",
+    "options-resolver", "password-hasher", "property-access", "property-info",
+    "rate-limiter", "scheduler", "security-core", "security-csrf", "security-http",
+    "semaphore", "serializer", "tui", "type-info", "uid", "validator", "web-link",
+    "webhook", "workflow",
+]
+timeout = 600
+
+[[suite]]
+name = "twig-3"
+title = "Twig"
+version = "3.32.1"
+job = "libraries"
+git = { url = "https://github.com/twigphp/Twig.git", ref = "v3.32.1", commit = "8e37d923b298a6a82023b741ec49db46bf443689" }
+overlay = ["composer.lock"]
+install = "composer install --no-interaction --no-progress --no-scripts --no-plugins --ignore-platform-req=php"
+phpunit = "vendor/bin/phpunit"
+args = ["--do-not-cache-result"]
+parts = ["all"]
+timeout = 900
+
+[suite.require_dev]
+"phpunit/phpunit" = "^12.5"
+"psr/container" = "^1.0|^2.0"
+"symfony/phpunit-bridge" = "^7.0"
+
+[[suite]]
+name = "php-parser-5"
+title = "nikic/php-parser"
+version = "5.10.0"
+job = "libraries"
+git = { url = "https://github.com/nikic/PHP-Parser.git", ref = "v5.10.0", commit = "95d3450d7b8421795182fb4e310aa3c949423fa7" }
+overlay = ["composer.lock"]
+install = "composer install --no-interaction --no-progress --no-scripts --no-plugins --ignore-platform-req=php"
+phpunit = "vendor/bin/phpunit"
+args = ["--do-not-cache-result"]
+parts = ["all"]
+timeout = 900
+
+[suite.require_dev]
+"phpunit/phpunit" = "^9.0"
+
+[[suite]]
+name = "uuid-4"
+title = "ramsey/uuid"
+version = "4.10.0"
+job = "libraries"
+git = { url = "https://github.com/ramsey/uuid.git", ref = "4.10.0", commit = "f9aa3efc8015fcbc013d84d699583b268ccb593a" }
+overlay = ["composer.lock"]
+install = "composer install --no-interaction --no-progress --no-scripts --no-plugins --ignore-platform-req=php"
+phpunit = "vendor/bin/phpunit"
+args = ["--do-not-cache-result"]
+parts = ["all"]
+timeout = 900
+
+[suite.require_dev]
+"mockery/mockery" = "^1.6.15"
+"paragonie/random-lib" = "^2.0.3"
+"php-mock/php-mock" = "^2.7.0"
+"php-mock/php-mock-mockery" = "^1.5.0"
+"phpunit/phpunit" = "^9.6.39"
+
+[[suite]]
+name = "dompdf-3"
+title = "dompdf"
+version = "3.1.6"
+job = "libraries"
+git = { url = "https://github.com/dompdf/dompdf.git", ref = "v3.1.6", commit = "6d4b4eb8500f7a786da8868ba463a71b725a4005" }
+overlay = ["composer.lock"]
+install = "composer install --no-interaction --no-progress --no-scripts --no-plugins --ignore-platform-req=php"
+phpunit = "vendor/bin/phpunit"
+args = ["--do-not-cache-result"]
+parts = ["all"]
+timeout = 900
+
+[suite.require_dev]
+"mockery/mockery" = "^1.3"
+"phpunit/phpunit" = "^11"
+"symfony/process" = "^7.0"
+
+[[suite]]
+name = "psr7-2"
+title = "guzzlehttp/psr7"
+version = "2.13.8"
+job = "libraries"
+git = { url = "https://github.com/guzzle/psr7.git", ref = "2.13.8", commit = "18359f9bc85cd6827f5dc59fc820499fc2ddd9f3" }
+overlay = ["composer.lock"]
+install = "composer install --no-interaction --no-progress --no-scripts --no-plugins --ignore-platform-req=php"
+phpunit = "vendor/bin/phpunit"
+args = ["--do-not-cache-result", "--order-by=default"]
+parts = ["all"]
+timeout = 900
+
+[suite.require_dev]
+"http-interop/http-factory-tests" = "1.1.0"
+"jshttp/mime-db" = "1.54.0.1"
+"phpunit/phpunit" = "^9.6.34"
+
+[[suite]]
+name = "guzzle-7"
+title = "Guzzle"
+version = "7.19.1"
+job = "libraries"
+git = { url = "https://github.com/guzzle/guzzle.git", ref = "7.19.1", commit = "b63861354193ae6b39c8fba17338076742d3d38e" }
+overlay = ["composer.lock"]
+install = "composer install --no-interaction --no-progress --no-scripts --no-plugins --ignore-platform-req=php"
+phpunit = "vendor/bin/phpunit"
+args = ["--do-not-cache-result", "--order-by=default"]
+parts = ["all"]
+timeout = 900
+
+[suite.server]
+listen = "127.0.0.1:10000"
+docroot = "vendor/guzzle/client-integration-tests/fixture"
+
+[suite.require_dev]
+"guzzle/client-integration-tests" = "3.0.3"
+"guzzlehttp/test-server" = "^0.8"
+"php-http/message-factory" = "^1.1"
+"phpunit/phpunit" = "^9.6.34"
+"psr/log" = "^1.1 || ^2.0 || ^3.0"
+
+[[suite]]
+name = "monolog-3"
+title = "Monolog"
+version = "3.14.0"
+job = "libraries"
+git = { url = "https://github.com/Seldaek/monolog.git", ref = "3.14.0", commit = "e371dd283fca4d46506428fef72ba85f49b60530" }
+overlay = ["composer.lock"]
+install = "composer install --no-interaction --no-progress --no-scripts --no-plugins --ignore-platform-req=php"
+phpunit = "vendor/bin/phpunit"
+args = ["--do-not-cache-result"]
+parts = ["all"]
+timeout = 900
+
+[suite.require_dev]
+"elasticsearch/elasticsearch" = "^8 || ^9"
+"graylog2/gelf-php" = "^2.0"
+"guzzlehttp/guzzle" = "^7.4.5"
+"guzzlehttp/psr7" = "^2.2"
+"php-amqplib/php-amqplib" = "^3"
+"phpunit/phpunit" = "^11.0.7"
+"predis/predis" = "^3"
+"psr/clock" = "^1.0"
+"ruflin/elastica" = "^8 || ^9"
+"symfony/mailer" = "^6"
+"symfony/mime" = "^6"
+
+[[suite]]
+name = "phpmyadmin-5.2"
+title = "phpMyAdmin"
+version = "5.2.3"
+job = "libraries"
+git = { url = "https://github.com/phpmyadmin/phpmyadmin.git", ref = "RELEASE_5_2_3", commit = "962857e4f63d42e38f11ff4d63f5e722018add76" }
+overlay = ["composer.lock"]
+install = "composer install --no-interaction --no-progress --no-scripts --no-plugins --ignore-platform-req=php"
+phpunit = "vendor/bin/phpunit"
+# (Its phpunit.xml.dist asks for a random order.)
+args = ["--do-not-cache-result", "--order-by=default"]
+parts = ["all"]
+timeout = 900
+
+[suite.require_dev]
+"bacon/bacon-qr-code" = "^2.0 || ^3.0"
+"code-lts/u2f-php-server" = "^1.2"
+"phpunit/phpunit" = "^9.6"
+"pragmarx/google2fa-qrcode" = "^2.1"
+"symfony/console" = "^5.2.3"
+
+[[suite]]
+name = "doctrine-dbal-4"
+title = "Doctrine DBAL"
+version = "4.6.0"
+job = "doctrine-carbon"
+git = { url = "https://github.com/doctrine/dbal.git", ref = "4.6.0", commit = "1b56fbfb22704712786fea81ff4bb156fcc6427e" }
+overlay = ["composer.lock"]
+install = "composer install --no-interaction --no-progress --no-scripts --no-plugins --ignore-platform-req=php"
+# This test names Pdo\Pgsql in an attribute: without pdo_pgsql (rhp, CI's php)
+# PHPUnit stops while it loads the suite.
+setup = ["php -r '@unlink(\"tests/Driver/PDO/PgSQL/DriverTest.php\");'"]
+phpunit = "vendor/bin/phpunit"
+args = ["--do-not-cache-result"]
+parts = ["all"]
+timeout = 900
+
+[suite.require_dev]
+"fig/log-test" = "^1"
+"phpunit/phpunit" = "11.5.56"
+"symfony/cache" = "^6.3.8|^7.0|^8.0"
+"symfony/console" = "^5.4|^6.3|^7.0|^8.0"
+"symfony/service-contracts" = "^2.2 || ^3.0"
+
+[[suite]]
+name = "doctrine-orm-3"
+title = "Doctrine ORM"
+version = "3.8.0"
+job = "doctrine-carbon"
+git = { url = "https://github.com/doctrine/orm.git", ref = "3.8.0", commit = "243f25157055d553da52d7c4bbe73c4623dadc61" }
+overlay = ["composer.lock"]
+install = "composer install --no-interaction --no-progress --no-scripts --no-plugins --ignore-platform-req=php"
+phpunit = "vendor/bin/phpunit"
+args = ["--do-not-cache-result"]
+parts = ["all"]
+timeout = 900
+
+[suite.require_dev]
+"doctrine/orm-plugin-second-level-cache" = "^1.0"
+"phpunit/phpunit" = "^11.5"
+"psr/log" = "^1 || ^2 || ^3"
+"symfony/cache" = "^5.4 || ^6.2 || ^7.0 || ^8.0"
+
+[[suite]]
+name = "carbon-3"
+title = "Carbon"
+version = "3.16.1"
+job = "doctrine-carbon"
+git = { url = "https://github.com/CarbonPHP/carbon.git", ref = "3.16.1", commit = "c4507bf22f272f3d632e77322a5e17a86f1de766" }
+overlay = ["composer.lock"]
+install = "composer install --no-interaction --no-progress --no-scripts --no-plugins --ignore-platform-req=php"
+phpunit = "vendor/bin/phpunit"
+args = ["--do-not-cache-result"]
+parts = ["all"]
+timeout = 900
+
+[suite.require_dev]
+"doctrine/dbal" = "^4.0"
+"doctrine/orm" = "^3.0"
+"phpstan/phpstan" = "^2.3.7"
+"phpunit/phpunit" = "^10.5.67"
+"squizlabs/php_codesniffer" = "^4.0.4"
+
+[[suite]]
+name = "phpspreadsheet-5"
+title = "PhpSpreadsheet"
+version = "5.13.0"
+job = "phpspreadsheet"
+git = { url = "https://github.com/PHPOffice/PhpSpreadsheet.git", ref = "5.13.0", commit = "5b1987f100a008392e774da82413fb08c9ff13dd" }
+overlay = ["composer.lock"]
+install = "composer install --no-interaction --no-progress --no-scripts --no-plugins --ignore-platform-req=php"
+phpunit = "vendor/bin/phpunit"
+# Secf5w4Test fills a cache of 1048576 rows with `if (!isset($this->p[$k]))
+# $this->p[$k] = ...`, which copies the array each time under rhp: php needs
+# half a second, rhp does not finish in 15 minutes. Take it back in when that is fixed.
+args = ["--do-not-cache-result", "--exclude-filter", "Secf5w4Test"]
+parts = ["all"]
+timeout = 1500
+
+[suite.require_dev]
+"dompdf/dompdf" = "^2.0 || ^3.0"
+"mitoteam/jpgraph" = "^10.5"
+"mpdf/mpdf" = "^8.1.1"
+"phpstan/phpstan" = "^2.0"
+"phpunit/phpunit" = "^11.0"
+"tecnickcom/tcpdf" = "^6.8 || ^7.0"
+
+# Doctrine once more on a MySQL server, with both drivers.
+[[suite]]
+name = "doctrine-dbal-4-mysql"
+title = "Doctrine DBAL on MySQL"
+base = "doctrine-dbal-4"
+job = "doctrine-mysql"
+parts = ["pdo_mysql", "mysqli"]
+
+[suite.mysql]
+config = "ci/github/phpunit/{part}.xml"
+database = "rhp_suite_dbal"
+
+[[suite]]
+name = "doctrine-orm-3-mysql"
+title = "Doctrine ORM on MySQL"
+base = "doctrine-orm-3"
+job = "doctrine-mysql"
+parts = ["pdo_mysql", "mysqli"]
+
+[suite.mysql]
+config = "ci/github/phpunit/{part}.xml"
+database = "rhp_suite_orm"

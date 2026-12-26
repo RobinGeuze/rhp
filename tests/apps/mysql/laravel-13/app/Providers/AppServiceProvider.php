@@ -21,6 +21,6 @@ class AppServiceProvider extends ServiceProvider
     {
         \Illuminate\Support\Str::createRandomStringsUsing(fn ($n) => str_repeat('r', $n));
         config(['cache.stores.database.lock_lottery' => [0, 100], 'session.lottery' => [0, 100]]);
-        //
+        \Illuminate\Support\Facades\Route::middleware('web')->group(base_path('routes/shop.php'));
     }
 }

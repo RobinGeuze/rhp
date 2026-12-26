@@ -503,7 +503,8 @@ jobs:
 
   # The fixture apps on a MySQL server (tests/apps/mysql_apps.py): WordPress on
   # mysqli, Laravel and Doctrine on pdo_mysql. Their console batteries, with
-  # what each command leaves in the database and sends to the server.
+  # what each command leaves in the database and sends to the server, and
+  # their request corpora.
   apps-mysql:
     name: app ${{ matrix.app }} on MySQL
     needs: build
@@ -546,6 +547,9 @@ jobs:
         run: python3 tests/apps/mysql_apps.py setup ${{ matrix.app }}
       - name: Known console commands still match php
         run: python3 tests/apps/mysql_apps.py console ${{ matrix.app }}
+      # The default pass only: all of them run nightly (apps-nightly.yml).
+      - name: Known requests still answer like php-cgi
+        run: python3 tests/apps/mysql_apps.py requests ${{ matrix.app }} -- --pass default
 
   # The suite runner's own tests (TeamCity reader, comparison, manifest).
   # The suites themselves run nightly (suites-nightly.yml).

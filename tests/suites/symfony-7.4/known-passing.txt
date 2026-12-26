@@ -7086,6 +7086,7 @@ Symfony\Component\Filesystem\Tests\FilesystemTest::testTempnamWithPHPTempSchemeF
 Symfony\Component\Filesystem\Tests\FilesystemTest::testTempnamWithSuffix
 Symfony\Component\Filesystem\Tests\FilesystemTest::testTempnamWithSuffix0
 Symfony\Component\Filesystem\Tests\FilesystemTest::testTempnamWithSuffixIsPrivate
+Symfony\Component\Filesystem\Tests\FilesystemTest::testTempnamWithZlibSchemeFails
 Symfony\Component\Filesystem\Tests\FilesystemTest::testTouchCreatesEmptyFile
 Symfony\Component\Filesystem\Tests\FilesystemTest::testTouchCreatesEmptyFilesFromArray
 Symfony\Component\Filesystem\Tests\FilesystemTest::testTouchCreatesEmptyFilesFromTraversableObject
@@ -8219,6 +8220,7 @@ Symfony\Component\Finder\Tests\Iterator\VcsIgnoredFilterIteratorTest::testAccept
 Symfony\Component\Finder\Tests\Iterator\VcsIgnoredFilterIteratorTest::testAccept with data set "simple file at root"
 Symfony\Component\Finder\Tests\Iterator\VcsIgnoredFilterIteratorTest::testAccept with data set "simple file in nested .gitignore"
 Symfony\Component\Finder\Tests\Iterator\VcsIgnoredFilterIteratorTest::testAccept with data set "simple file"
+Symfony\Component\Finder\Tests\Iterator\VcsIgnoredFilterIteratorTest::testAcceptAtRootDirectory
 Symfony\Component\Finder\Tests\Iterator\VcsIgnoredFilterIteratorTest::testAcceptMatchesSymlinksAgainstTheirOwnPath
 Symfony\Component\Finder\Tests\Iterator\VcsIgnoredFilterIteratorTest::testAcceptWithSymlinkedBaseDirectory
 Symfony\Component\Finder\Tests\Iterator\VcsIgnoredFilterIteratorTest::testGitInfoExcludeDirectoryPatternsAreAppliedToContents
@@ -17351,6 +17353,7 @@ Symfony\Component\Translation\Tests\Util\XliffUtilsTest::testEntityLoaderTempora
 Symfony\Component\Translation\Tests\Util\XliffUtilsTest::testGetFileUrlEncodesPathSegments with data set "POSIX path with non-ASCII characters"
 Symfony\Component\Translation\Tests\Util\XliffUtilsTest::testGetFileUrlEncodesPathSegments with data set "POSIX path with spaces"
 Symfony\Component\Translation\Tests\Util\XliffUtilsTest::testGetFileUrlEncodesPathSegments with data set "plain POSIX path"
+Symfony\Component\Translation\Tests\Util\XliffUtilsTest::testSchemaValidationInsideAPharDoesNotLeakTemporaryFiles
 Symfony\Component\Translation\Tests\Writer\TranslationWriterTest::testFormatIsNotSupported
 Symfony\Component\Translation\Tests\Writer\TranslationWriterTest::testGetFormats
 Symfony\Component\Translation\Tests\Writer\TranslationWriterTest::testUnwritableDirectory
@@ -17598,6 +17601,7 @@ Symfony\Component\VarDumper\Tests\Caster\IntlCasterTest::testCastIntlTimeZoneWit
 Symfony\Component\VarDumper\Tests\Caster\IntlCasterTest::testCastIntlTimeZoneWithoutDST
 Symfony\Component\VarDumper\Tests\Caster\IntlCasterTest::testCastNumberFormatter
 Symfony\Component\VarDumper\Tests\Caster\IntlCasterTest::testMessageFormatter
+Symfony\Component\VarDumper\Tests\Caster\MysqliCasterTest::testNotConnected
 Symfony\Component\VarDumper\Tests\Caster\OpenSSLCasterTest::testAsymmetricKey
 Symfony\Component\VarDumper\Tests\Caster\OpenSSLCasterTest::testOpensslCsr
 Symfony\Component\VarDumper\Tests\Caster\PdoCasterTest::testCastPdo
@@ -17630,7 +17634,11 @@ Symfony\Component\VarDumper\Tests\Caster\ReflectionCasterTest::testReturnType
 Symfony\Component\VarDumper\Tests\Caster\ReflectionCasterTest::testUnionReturnType
 Symfony\Component\VarDumper\Tests\Caster\ResourceCasterTest::testCastCurlIsDeprecated
 Symfony\Component\VarDumper\Tests\Caster\ResourceCasterTest::testCastGdIsDeprecated
+Symfony\Component\VarDumper\Tests\Caster\SocketCasterTest::testCastSocket
+Symfony\Component\VarDumper\Tests\Caster\SocketCasterTest::testCastSocketIpV6
+Symfony\Component\VarDumper\Tests\Caster\SocketCasterTest::testCastUnixSocket
 Symfony\Component\VarDumper\Tests\Caster\SplCasterTest::testArrayIterator
+Symfony\Component\VarDumper\Tests\Caster\SplCasterTest::testBadSplFileInfo
 Symfony\Component\VarDumper\Tests\Caster\SplCasterTest::testCastArrayObject
 Symfony\Component\VarDumper\Tests\Caster\SplCasterTest::testCastFileInfo with data set #0
 Symfony\Component\VarDumper\Tests\Caster\SplCasterTest::testCastFileInfo with data set #1
@@ -17658,6 +17666,8 @@ Symfony\Component\VarDumper\Tests\Caster\StubCasterTest::testVirtualPropertyStub
 Symfony\Component\VarDumper\Tests\Caster\StubCasterTest::testVirtualPropertyWithoutTypeStub
 Symfony\Component\VarDumper\Tests\Caster\SymfonyCasterTest::testCastUlid
 Symfony\Component\VarDumper\Tests\Caster\SymfonyCasterTest::testCastUuid
+Symfony\Component\VarDumper\Tests\Caster\XmlReaderCasterTest::testParserProperty
+Symfony\Component\VarDumper\Tests\Caster\XmlReaderCasterTest::testWithUninitializedXMLReader
 Symfony\Component\VarDumper\Tests\Cloner\DataTest::testArray
 Symfony\Component\VarDumper\Tests\Cloner\DataTest::testBasicData
 Symfony\Component\VarDumper\Tests\Cloner\DataTest::testHardRefs
@@ -17704,6 +17714,7 @@ Symfony\Component\VarDumper\Tests\Dumper\CliDumperTest::testFileLinkFormat
 Symfony\Component\VarDumper\Tests\Dumper\CliDumperTest::testFlags
 Symfony\Component\VarDumper\Tests\Dumper\CliDumperTest::testGet
 Symfony\Component\VarDumper\Tests\Dumper\CliDumperTest::testIncompleteClass
+Symfony\Component\VarDumper\Tests\Dumper\CliDumperTest::testJsonCast
 Symfony\Component\VarDumper\Tests\Dumper\CliDumperTest::testObjectCast
 Symfony\Component\VarDumper\Tests\Dumper\CliDumperTest::testRefsInProperties
 Symfony\Component\VarDumper\Tests\Dumper\CliDumperTest::testVirtualProperties
@@ -17803,6 +17814,7 @@ Symfony\Component\VarExporter\Tests\ProxyHelperTest::testGenerateLazyProxyWithNe
 Symfony\Component\VarExporter\Tests\ProxyHelperTest::testGenerateLazyProxyWithStringParameterDefaults
 Symfony\Component\VarExporter\Tests\ProxyHelperTest::testNullStandaloneReturnType
 Symfony\Component\VarExporter\Tests\ProxyHelperTest::testPropertyHooks
+Symfony\Component\VarExporter\Tests\VarExporterTest::testBcMathNumber
 Symfony\Component\VarExporter\Tests\VarExporterTest::testExport with data set #0
 Symfony\Component\VarExporter\Tests\VarExporterTest::testExport with data set #1
 Symfony\Component\VarExporter\Tests\VarExporterTest::testExport with data set #10
@@ -17849,6 +17861,7 @@ Symfony\Component\VarExporter\Tests\VarExporterTest::testFailingSerialization wi
 Symfony\Component\VarExporter\Tests\VarExporterTest::testFailingSerialization with data set #7
 Symfony\Component\VarExporter\Tests\VarExporterTest::testFailingSerialization with data set #8
 Symfony\Component\VarExporter\Tests\VarExporterTest::testFailingSerialization with data set #9
+Symfony\Component\VarExporter\Tests\VarExporterTest::testHashContext
 Symfony\Component\VarExporter\Tests\VarExporterTest::testPhpIncompleteClassesAreForbidden
 Symfony\Component\VarExporter\Tests\VarExporterTest::testSleepListingUninitializedTypedPropertyEmitsNoNotice
 Symfony\Component\VarExporter\Tests\VarExporterTest::testUnicodeDirectionality

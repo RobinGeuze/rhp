@@ -5,6 +5,7 @@ name: apps nightly
 # the internet (`network = true` in console.toml), and the apps too slow for
 # it (`nightly`, `pr_passes` and `pr_console` in apps.toml). Fails like PR CI:
 # when a request or command on the app's known list stops matching php. The
+# mysql job runs every pass of the request corpora on MySQL (mysql_apps.py); the
 # memory job runs long processes, whose growth is compared with php's.
 
 on:
@@ -83,3 +84,38 @@ jobs:
       - run: python3 tests/apps/apps.py setup laravel-ecosystem-13
       - name: A queue worker of 1000 jobs
         run: python3 tests/apps/memory.py --worker
+
+  # Every pass of the request corpora with the apps' data in MySQL.
+  mysql:
+    name: app ${{ matrix.app }} on MySQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [wordpress-7.2, laravel-13, symfony-8.1]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h127.0.0.1 -uroot -proot"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "RHP_MYSQL_CLIENT=docker exec -i $SERVER" >> "$GITHUB_ENV"
+        env:
+          SERVER: ${{ job.services.mysql.id }}
+      - uses: ./.github/actions/setup-php
+        with:
+          php-version: '8.6'
+      - uses: ./.github/actions/native-deps
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p rhp-cli -p rhp-difftest
+      - run: python3 tests/apps/mysql_apps.py setup ${{ matrix.app }}
+      - name: Every pass of the request corpus
+        run: python3 tests/apps/mysql_apps.py requests ${{ matrix.app }}

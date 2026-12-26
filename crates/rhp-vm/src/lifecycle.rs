@@ -929,6 +929,16 @@ impl Vm {
                 status = c;
             }
         }
+        // 6. php_output_deactivate sends the headers: a callback of
+        // header_register_callback can still autoload.
+        self.enter_shutdown_scope();
+        self.sapi_send_headers();
+        if let Some(t) = self.pending_throw.take() {
+            self.enter_shutdown_scope();
+            if let Some(c) = on_throw(self, t)? {
+                status = c;
+            }
+        }
         // 7. the shutdown functions and 8. the autoloaders go, with what only
         // their closures hold.
         drop(registered);

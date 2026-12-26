@@ -3261,6 +3261,11 @@ Illuminate\Tests\Database\DatabaseMariaDbSchemaGrammarTest::testEngineCreateTabl
 Illuminate\Tests\Database\DatabaseMariaDbSchemaGrammarTest::testGrammarsAreMacroable
 Illuminate\Tests\Database\DatabaseMariaDbSchemaGrammarTest::testRenameIndex
 Illuminate\Tests\Database\DatabaseMariaDbSchemaGrammarTest::testRenameTable
+Illuminate\Tests\Database\DatabaseMariaDbSchemaStateTest::testConnectionString with data set "default"
+Illuminate\Tests\Database\DatabaseMariaDbSchemaStateTest::testConnectionString with data set "no_ssl"
+Illuminate\Tests\Database\DatabaseMariaDbSchemaStateTest::testConnectionString with data set "ssl_ca"
+Illuminate\Tests\Database\DatabaseMariaDbSchemaStateTest::testConnectionString with data set "ssl_cert_and_key"
+Illuminate\Tests\Database\DatabaseMariaDbSchemaStateTest::testConnectionString with data set "unix socket"
 Illuminate\Tests\Database\DatabaseMigrationCreatorTest::testBasicCreateMethodCallsPostCreateHooks
 Illuminate\Tests\Database\DatabaseMigrationCreatorTest::testBasicCreateMethodStoresMigrationFile
 Illuminate\Tests\Database\DatabaseMigrationCreatorTest::testMigrationsCreatedWithinTheSameSecondHaveIncreasingDatePrefixes
@@ -3483,6 +3488,11 @@ Illuminate\Tests\Database\DatabaseMySqlSchemaGrammarTest::testGrammarsAreMacroab
 Illuminate\Tests\Database\DatabaseMySqlSchemaGrammarTest::testIndexWithAlgorithmAndLock
 Illuminate\Tests\Database\DatabaseMySqlSchemaGrammarTest::testRenameIndex
 Illuminate\Tests\Database\DatabaseMySqlSchemaGrammarTest::testRenameTable
+Illuminate\Tests\Database\DatabaseMySqlSchemaStateTest::testConnectionString with data set "default"
+Illuminate\Tests\Database\DatabaseMySqlSchemaStateTest::testConnectionString with data set "no_ssl"
+Illuminate\Tests\Database\DatabaseMySqlSchemaStateTest::testConnectionString with data set "ssl_ca"
+Illuminate\Tests\Database\DatabaseMySqlSchemaStateTest::testConnectionString with data set "ssl_cert_and_key"
+Illuminate\Tests\Database\DatabaseMySqlSchemaStateTest::testConnectionString with data set "unix socket"
 Illuminate\Tests\Database\DatabaseMySqlSchemaStateTest::testExecuteDumpProcessForDepth
 Illuminate\Tests\Database\DatabasePostgresBuilderTest::testCreateDatabase
 Illuminate\Tests\Database\DatabasePostgresBuilderTest::testDropAllTablesWhenSearchPathIsArrayOfMany
@@ -4705,6 +4715,7 @@ Illuminate\Tests\Filesystem\FilesystemTest::testDirnameReturnsDirectory
 Illuminate\Tests\Filesystem\FilesystemTest::testExistsReturnsFalseForPharUri
 Illuminate\Tests\Filesystem\FilesystemTest::testExtensionReturnsExtension
 Illuminate\Tests\Filesystem\FilesystemTest::testFileCreationAndContentVerification
+Illuminate\Tests\Filesystem\FilesystemTest::testFilesInsideTheRunningPharCanBeRead
 Illuminate\Tests\Filesystem\FilesystemTest::testFilesMethod
 Illuminate\Tests\Filesystem\FilesystemTest::testFilesMethodReturnsFileInfoObjects
 Illuminate\Tests\Filesystem\FilesystemTest::testGetChmod
@@ -5012,6 +5023,7 @@ Illuminate\Tests\Foundation\Cloud\QueueTest::testItEmitsReleasedEventWhenWorkerS
 Illuminate\Tests\Foundation\Cloud\QueueTest::testItEmitsReleasedJobEvents
 Illuminate\Tests\Foundation\Cloud\QueueTest::testItEmitsStartedEventWhenJobIsSuccessfullyPopped
 Illuminate\Tests\Foundation\Cloud\QueueTest::testItEmitsTheExceptionIdWithFailedJobEvents
+Illuminate\Tests\Foundation\Cloud\QueueTest::testItExitsWithTheTimedOutExitCodeWhenKilledForManagedQueues
 Illuminate\Tests\Foundation\Cloud\QueueTest::testItNormalizesFifoQueueNamesWithoutLeakingTheSuffix
 Illuminate\Tests\Foundation\Cloud\QueueTest::testItRemembersTheQueueForTheProcessedEvent
 Illuminate\Tests\Foundation\Cloud\QueueTest::testItRespectsDispatchAfterTransaction

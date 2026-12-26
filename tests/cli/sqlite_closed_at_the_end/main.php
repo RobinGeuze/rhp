@@ -3,7 +3,7 @@
 // then: SQLite removes the files of its write-ahead log.
 $dir = sys_get_temp_dir() . '/rhp-closed-' . getmypid();
 $files = fn () => implode(' ', array_map(basename(...), glob("$dir/*"))) . "\n";
-foreach (['PDO', 'PDO, global', 'PDO, transaction', 'PDO, statement', 'SQLite3', 'SQLite3, global', 'SQLite3, statement'] as $what) {
+foreach (['PDO', 'PDO, global', 'PDO, transaction', 'PDO, statement', 'SQLite3', 'SQLite3, global', 'SQLite3, statement', 'PDO, compile error'] as $what) {
     mkdir($dir);
     if (pcntl_fork() === 0) {
         // The child ends as a script does.
@@ -27,6 +27,11 @@ foreach (['PDO', 'PDO, global', 'PDO, transaction', 'PDO, statement', 'SQLite3',
         }
         unset($holder);
         echo "$what: ", $files();
+        if (str_ends_with($what, 'compile error')) {
+            ini_set('display_errors', '0');
+            ini_set('log_errors', '0');
+            eval('class Z { function a() {} function a() {} }');
+        }
         return;
     }
     pcntl_wait($status);

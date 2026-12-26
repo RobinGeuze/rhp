@@ -19,3 +19,6 @@ SQLite3, global: db db-shm db-wal
 SQLite3, statement: db db-shm db-wal
   db
   1
+PDO, compile error: db db-shm db-wal
+  db
+  1

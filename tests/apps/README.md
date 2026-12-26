@@ -240,10 +240,11 @@ included), taken by each engine from its own response.
    | `laravel-cookie` | Decrypts encrypted cookies with the `APP_KEY` from `.env` (AES-256-CBC, with the MAC checked) and shows them as `decrypted(<prefix>\|<value>)` |
    | `token-rename` | Renames each capture of the corpus `tokens` patterns, and each decrypted cookie value, to `<TOKn>`. Numbering follows the order of first appearance in the run, so equal tokens stay equal across headers, bodies, steps and written files |
    | `log-timestamp` | Masks ISO 8601 and `Y-m-d H:i:s` timestamps in stderr and in written files |
+   | `database-time` | Only for `@database`, the dump of a database on a server (`--database`), whose times are not masked: a time that differs is hidden only when it lies as far from the start of its engine's run as the other one does, give or take the length of a run. So "now" and "now plus an hour" pass, while a wrong date, zone or expiry, and a change to seeded data, are differences |
    | `sqlite-dump` | Shows a written SQLite database (any file starting with `SQLite format 3`) as `sqlite3 <copy> .dump` prints it (with its write-ahead log; blobs that are text are shown as text), then applies the other file rules to that text. The bytes differ between any two runs (page layout, free list, change counter) |
    | `clock` | With `clock = true` in the corpus: masks the times an engine took from the clock during its run (`<TSNOW>`, `<DTNOW>`, `<MINUTENOW>`, ...) and a whole number of minutes, hours or days after (`<TSNOW+86400>`). Any other time stays, so another date in the data is a difference |
    | `body-length` | With `body_length = true` in the corpus: a `Content-Length` that is the size of the received body becomes `<BODY>` (pages with random ids vary in length). Any other value stays, so a wrong length is a difference |
-   | `mask:<name>` | Applies a corpus `[[mask]]` (`name`, `pattern`, `replace`, `in = ["body", "headers", "stderr", "files", "paths"]` where `paths` renames written files, and `pass = [...]` to limit it to some passes) |
+   | `mask:<name>` | Applies a corpus `[[mask]]` (`name`, `pattern`, `replace`, `in = ["body", "headers", "stderr", "files", "paths", "database"]` where `paths` renames written files, and `pass = [...]` to limit it to some passes) |
 
 4. The files each engine created, changed or deleted under the state dirs,
    such as compiled Blade views, the Twig cache and session files, are
@@ -412,6 +413,7 @@ docker run -d --name rhp-mysql -e MYSQL_ROOT_PASSWORD=root -p 33306:3306 mysql:8
 export RHP_MYSQL_PORT=33306 RHP_MYSQL_CLIENT="docker exec -i rhp-mysql"
 python3 tests/apps/mysql_apps.py setup
 python3 tests/apps/mysql_apps.py console [APP] [--write-known] [-- OPTIONS]
+python3 tests/apps/mysql_apps.py requests [APP] [--write-known] [-- OPTIONS]
 ```
 
 `mysql/apps.toml` lists three of the apps above with a MySQL database:
@@ -421,7 +423,7 @@ Symfony with Doctrine and Messenger (pdo_mysql, and mysqli through DBAL).
 `mysql/<app>/` holds only the files that differ. `setup` puts base and
 difference together in `target/apps-mysql/<app>/`; edit the sources, not
 those copies. `mysql/<app>/console.toml` is appended to the base's list, so
-the base's commands run on MySQL too.
+the base's commands run on MySQL too; `requests.toml` likewise.
 
 It is the console battery with a server: every command starts from the same
 dump, and two more things are compared like written files. `@db` is what
@@ -432,8 +434,18 @@ a statement closed at another moment, or a flag missing in the login, is a
 difference even when the page is the same. Scrambles and times are masked.
 
 Not listed as passing: WordPress's `e-fmt` and `dbquery`, which print object
-ids that depend on when the cycle collector ran. The request corpora do not
-run on MySQL, and neither do the commands that start `mysql` or `mysqldump`.
+ids that depend on when the cycle collector ran. The commands that start
+`mysql` or `mysqldump` do not run on MySQL.
+
+`requests` sends the request corpora through php-cgi and `rhp --cgi`. Both
+start from the same database, and what the requests left there is compared
+under `@files` as `@database` (`rhp-difftest app --database`). Laravel and
+Symfony have routes of their own for it (`routes/shop.php`,
+`src/Controller/ShopController.php`): Eloquent and Doctrine entities,
+validation against a table, pagination, transactions that fail, sessions,
+cache and queue in tables. WordPress runs its base corpus, without the page
+of the SQLite plugin (`without` in `mysql/apps.toml`). PR CI runs the default
+pass, `apps-nightly.yml` all of them.
 
 ## Adding a framework version
 

@@ -291,8 +291,7 @@ impl Vm {
             line,
             &trace,
         );
-        self.destructibles.clear();
-        self.unclean_shutdown = true;
+        self.mark_objects_destructed();
     }
 
     /// The main script failed to parse: php reports the uncaught `class`

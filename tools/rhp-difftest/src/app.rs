@@ -67,7 +67,8 @@ struct Mask {
     re: Regex,
     replace: Vec<u8>,
     /// Where it applies: any of "headers", "body", "stderr", "files", "paths"
-    /// (the names of written files).
+    /// (the names of written files), "database" (the dump of `--database`,
+    /// which "files" leaves alone).
     targets: Vec<String>,
     /// The passes it applies in (`pass = [...]`); empty means every pass.
     passes: Vec<String>,
@@ -569,6 +570,63 @@ fn take_snapshot(root: &Path, state: &[String]) -> Snapshot {
     snap
 }
 
+/// The app's database on a server (`--database <cmd>`): state like the state
+/// dirs. `<cmd> dump` prints it as SQL text, which `<cmd> load` takes on stdin
+/// to fill the database anew. A pass starts from the text of the pristine
+/// state, and the text an engine leaves is a written file named `@database`.
+struct Database(Vec<String>);
+
+const DATABASE_FILE: &str = "@database";
+
+impl Database {
+    fn run(&self, what: &str, input: &[u8]) -> Result<Vec<u8>, String> {
+        let fail = |e: &dyn std::fmt::Display| format!("{} {what}: {e}", self.0.join(" "));
+        let mut child = Command::new(&self.0[0])
+            .args(&self.0[1..])
+            .arg(what)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| fail(&e))?;
+        let mut stdin = child.stdin.take().expect("piped");
+        let input = input.to_vec();
+        // (A thread: neither side may wait for the other's pipe.)
+        let writer = std::thread::spawn(move || {
+            let _ = stdin.write_all(&input);
+        });
+        let out = child.wait_with_output().map_err(|e| fail(&e))?;
+        let _ = writer.join();
+        if !out.status.success() {
+            return Err(fail(&out.status));
+        }
+        Ok(out.stdout)
+    }
+}
+
+/// [`take_snapshot`] with the database, when the app has one.
+fn snapshot(root: &Path, state: &[String], db: Option<&Database>) -> Result<Snapshot, String> {
+    let mut snap = take_snapshot(root, state);
+    if let Some(db) = db {
+        let text = db.run("dump", b"")?;
+        snap.files.insert(DATABASE_FILE.into(), (text, None));
+    }
+    Ok(snap)
+}
+
+/// [`restore_snapshot`] with the database, when the app has one.
+fn restore(
+    root: &Path,
+    state: &[String],
+    db: Option<&Database>,
+    snap: &Snapshot,
+) -> Result<(), String> {
+    restore_snapshot(root, state, snap).map_err(|e| format!("restoring app state: {e}"))?;
+    if let (Some(db), Some((text, _))) = (db, snap.files.get(Path::new(DATABASE_FILE))) {
+        db.run("load", text)?;
+    }
+    Ok(())
+}
+
 /// Put the state dirs back exactly as `snap` has them (mtimes included:
 /// Blade and Twig decide freshness by them, and Drupal names a compiled
 /// template after its directory's).
@@ -585,6 +643,9 @@ fn restore_snapshot(root: &Path, state: &[String], snap: &Snapshot) -> std::io::
         fs::create_dir_all(root.join(d))?;
     }
     for (rel, (data, mtime)) in &snap.files {
+        if rel == Path::new(DATABASE_FILE) {
+            continue;
+        }
         let p = root.join(rel);
         if let Some(parent) = p.parent() {
             fs::create_dir_all(parent)?;
@@ -1375,11 +1436,99 @@ impl<'a> Normalizer<'a> {
         let p = String::from_utf8_lossy(&p).into_owned();
         let data = data.map(|d| {
             let d = self.rename(&d);
+            if path == Path::new(DATABASE_FILE) {
+                // Its times are data: `align_times` compares them.
+                return self.masks("database", d);
+            }
             let d = self.timestamps(d);
             self.masks("files", d)
         });
         (p, data)
     }
+}
+
+/// A time in a database dump: `(start, end, unix seconds, digits of the
+/// fraction)`. A Unix time is one of 2023 to 2033, for a date and time any
+/// year; a date and time is read as UTC, whatever zone the app writes.
+type Time = (usize, usize, f64, usize);
+
+fn times(text: &[u8]) -> Vec<Time> {
+    let re = regex(
+        r"(?<!\d)(?:(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d):(\d\d)(?:\.(\d+))?|1[789]\d{8})(?!\d)",
+    )
+    .expect("builtin regex");
+    let mut out = Vec::new();
+    for caps in re.captures_all(text) {
+        let Some((start, end)) = caps[0] else {
+            continue;
+        };
+        let num = |i: usize| -> Option<i64> {
+            let (s, e) = caps.get(i).copied().flatten()?;
+            std::str::from_utf8(&text[s..e]).ok()?.parse().ok()
+        };
+        let (secs, digits) = match (num(1), num(2), num(3), num(4), num(5), num(6)) {
+            (Some(y), Some(m), Some(d), Some(h), Some(i), Some(s)) => {
+                // Days since 1970-01-01 of a Gregorian date (years from March).
+                let (y, m) = if m > 2 { (y, m - 3) } else { (y - 1, m + 9) };
+                let days = 365 * y + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + d - 719_469;
+                let digits = caps.get(7).copied().flatten().map_or(0, |(s, e)| e - s);
+                (days * 86400 + h * 3600 + i * 60 + s, digits)
+            }
+            _ => match std::str::from_utf8(&text[start..end]).map(str::parse) {
+                Ok(Ok(n)) => (n, 0),
+                _ => continue,
+            },
+        };
+        out.push((start, end, secs as f64, digits));
+    }
+    out
+}
+
+/// Seconds since the epoch.
+fn unix(t: SystemTime) -> f64 {
+    t.duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64())
+}
+
+/// Compare the times in what two runs left in the database. The runs were
+/// not at the same time, so a time that depends on the clock differs by as
+/// much as their starts do, give or take what a run lasts (`slack`): a login,
+/// a cache entry's expiry, tomorrow's cron job. Such a pair becomes
+/// `<TIME>` in both texts. Any other time stays and must be equal: data, or
+/// a wrong zone, year or expiry.
+fn align_times(a: &[u8], b: &[u8], start: [f64; 2], slack: f64) -> (Vec<u8>, Vec<u8>) {
+    // Line by line, so that a line only one run has does not shift the rest.
+    let (la, lb) = (split_lines(a), split_lines(b));
+    let (ta, tb) = (
+        la.iter().map(|l| times(l)).collect::<Vec<_>>(),
+        lb.iter().map(|l| times(l)).collect::<Vec<_>>(),
+    );
+    if la.len() != lb.len() {
+        return (a.to_vec(), b.to_vec());
+    }
+    let (mut oa, mut ob) = (Vec::new(), Vec::new());
+    for i in 0..la.len() {
+        let (mut pa, mut pb) = (0, 0);
+        if ta[i].len() == tb[i].len() {
+            for (x, y) in ta[i].iter().zip(&tb[i]) {
+                let same_run_time = ((x.2 - start[0]) - (y.2 - start[1])).abs() <= slack;
+                if la[i][x.0..x.1] != lb[i][y.0..y.1] && x.3 == y.3 && same_run_time {
+                    oa.extend_from_slice(&la[i][pa..x.0]);
+                    ob.extend_from_slice(&lb[i][pb..y.0]);
+                    oa.extend_from_slice(b"<TIME>");
+                    ob.extend_from_slice(b"<TIME>");
+                    (pa, pb) = (x.1, y.1);
+                }
+            }
+        }
+        oa.extend_from_slice(&la[i][pa..]);
+        ob.extend_from_slice(&lb[i][pb..]);
+    }
+    (oa, ob)
+}
+
+fn split_lines(text: &[u8]) -> Vec<&[u8]> {
+    text.split_inclusive(|c| *c == b'\n').collect()
 }
 
 const SQLITE_MAGIC: &[u8] = b"SQLite format 3\0";
@@ -1461,6 +1610,9 @@ struct EngineRun {
     /// What a `server = true` pass's server logged (see [`Server::stop`]).
     log: Vec<u8>,
     window: Window,
+    /// When the first request started, and what all of them took.
+    started: SystemTime,
+    took: Duration,
 }
 
 type Env = Vec<(String, String)>;
@@ -1799,6 +1951,9 @@ app path, and compares the normalized responses and written files.
   --check-known <file>   exit 1 if a listed request id is not SAME (one app only)
   --write-known <file>   write the SAME request ids (one app only)
   --out <dir>            write each engine's normalized responses + a diff summary
+  --database <cmd>       the app's database, on a server, is state too: `<cmd> dump`
+                         prints it as SQL, `<cmd> load` fills it from stdin
+                         (tests/apps/mysql_apps.py); compared under @files
   --pass <name>          run only this pass of the corpus (repeatable; default:
                          every pass: `default` and the corpus `[[pass]]` tables)
   --verbose              log every request as it runs
@@ -1815,6 +1970,8 @@ struct Opts {
     out: Option<PathBuf>,
     /// `--pass`: run only these passes (default: all).
     passes: Vec<String>,
+    /// `--database <cmd>`: see [`Database`].
+    database: Option<String>,
     verbose: bool,
 }
 
@@ -1829,6 +1986,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
         write_known: None,
         out: None,
         passes: Vec::new(),
+        database: None,
         verbose: false,
     };
     let mut it = args.iter();
@@ -1851,6 +2009,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
             "--write-known" => o.write_known = Some(val()?.into()),
             "--out" => o.out = Some(val()?.into()),
             "--pass" => o.passes.push(val()?),
+            "--database" => o.database = Some(val()?),
             "--verbose" | "-v" => o.verbose = true,
             "-h" | "--help" => return Err(String::new()),
             s if s.starts_with('-') => return Err(format!("unknown option {s:?}")),
@@ -1983,7 +2142,13 @@ fn run_app(o: &Opts, target: &str, php_cgi: &Path, candidate: &[String]) -> Resu
     let gap = version_gap(version_pair.as_ref());
 
     // The app as found, put back at the end whatever happens in between.
-    let original = take_snapshot(&app.root, &corpus.state);
+    let database = o
+        .database
+        .as_deref()
+        .map(|c| Database(c.split_whitespace().map(String::from).collect()))
+        .filter(|d| !d.0.is_empty());
+    let database = database.as_ref();
+    let original = snapshot(&app.root, &corpus.state, database)?;
     let ctx = PassCtx {
         engines: &|pass| {
             let cgi = vec![php_cgi.to_string_lossy().into_owned()];
@@ -2006,6 +2171,7 @@ fn run_app(o: &Opts, target: &str, php_cgi: &Path, candidate: &[String]) -> Resu
         timeout,
         version_pair: version_pair.clone(),
         original: &original,
+        database,
     };
     let mut results = Vec::new();
     let mut failure = None;
@@ -2021,12 +2187,12 @@ fn run_app(o: &Opts, target: &str, php_cgi: &Path, candidate: &[String]) -> Resu
             }
         }
     }
-    let restored = restore_snapshot(&app.root, &corpus.state, &original);
+    let restored = restore(&app.root, &corpus.state, database, &original);
     let _ = fs::remove_dir_all(&scratch);
     if let Some(e) = failure {
         return Err(e);
     }
-    restored.map_err(|e| format!("restoring the app's original state: {e}"))?;
+    restored?;
 
     let verdicts: Vec<&Verdict> = results.iter().flat_map(|r| &r.verdicts).collect();
     let same = verdicts.iter().filter(|v| v.same).count();
@@ -2123,6 +2289,7 @@ struct PassCtx<'a> {
     version_pair: Option<(String, String)>,
     /// The state as the run found it; each pass starts from it.
     original: &'a Snapshot,
+    database: Option<&'a Database>,
 }
 
 struct PassResult {
@@ -2152,7 +2319,7 @@ fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
         let r = run_corpus(app, corpus, pass, &via, warmup, timeout, verbose);
         Ok((r, server.stop()))
     };
-    restore_snapshot(&app.root, &corpus.state, c.original).map_err(io)?;
+    restore(&app.root, &corpus.state, c.database, c.original)?;
     if pass.warmup == Warmup::Corpus {
         for d in &corpus.warmup_clear {
             let p = app.root.join(d);
@@ -2183,19 +2350,23 @@ fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
             fs::create_dir_all(&p).map_err(io)?;
         }
     }
-    let pristine = take_snapshot(&app.root, &corpus.state);
+    let pristine = snapshot(&app.root, &corpus.state, c.database)?;
     let mut runs = Vec::new();
     for engine in &engines {
-        restore_snapshot(&app.root, &corpus.state, &pristine).map_err(io)?;
+        restore(&app.root, &corpus.state, c.database, &pristine)?;
         let mut window = Window::open();
+        let (started, clock) = (SystemTime::now(), Instant::now());
         let (responses, log) = run(engine, false)?;
+        let took = clock.elapsed();
         window.close();
-        let after = take_snapshot(&app.root, &corpus.state);
+        let after = snapshot(&app.root, &corpus.state, c.database)?;
         runs.push(EngineRun {
             responses,
             written: written_files(&pristine, &after),
             log,
             window,
+            started,
+            took,
         });
     }
     let requests = pass.select(&corpus.requests);
@@ -2288,10 +2459,22 @@ fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
     // Written files, normalized with the same token maps.
     norm_ref.fired.clear();
     norm_cand.fired.clear();
-    let files_a = norm_ref.files(&runs[0].written);
-    let files_b = norm_cand.files(&runs[1].written);
+    let mut files_a = norm_ref.files(&runs[0].written);
+    let mut files_b = norm_cand.files(&runs[1].written);
     let mut files_rules: BTreeSet<String> =
         norm_ref.fired.union(&norm_cand.fired).cloned().collect();
+    if let (Some(Some(a)), Some(Some(b))) = (
+        files_a.get_mut(DATABASE_FILE),
+        files_b.get_mut(DATABASE_FILE),
+    ) {
+        let slack = runs[0].took.max(runs[1].took).as_secs_f64() + 2.0;
+        let start = [unix(runs[0].started), unix(runs[1].started)];
+        let aligned = align_times(a, b, start, slack);
+        if aligned.0 != *a {
+            files_rules.insert("database-time".into());
+            (*a, *b) = aligned;
+        }
+    }
     let files_detail = {
         let names: BTreeSet<&String> = files_a.keys().chain(files_b.keys()).collect();
         let differing: Vec<String> = names

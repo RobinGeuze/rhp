@@ -1,0 +1,110 @@
+# Tests php runs and rhp does not run (tests/suites/README.md): each group with its reason.
+# Take a line off when its test runs.
+
+# The class's doc comment stands before a `require_once`. php gives it to the
+# class after that statement; rhp drops it, and with it the class's @group.
+Tests_General_Template::test_customize_preview_wp_site_icon_dirty
+Tests_General_Template::test_customize_preview_wp_site_icon_empty
+Tests_General_Template::test_get_custom_logo
+Tests_General_Template::test_get_custom_logo_aria_current_attribute_blog_front_page with data set "Blog post"
+Tests_General_Template::test_get_custom_logo_aria_current_attribute_blog_front_page with data set "Front page"
+Tests_General_Template::test_get_custom_logo_aria_current_attribute_blog_front_page with data set "Sample page"
+Tests_General_Template::test_get_custom_logo_aria_current_attribute_blog_set_to_page_with_front_page_defined with data set "Blog index"
+Tests_General_Template::test_get_custom_logo_aria_current_attribute_blog_set_to_page_with_front_page_defined with data set "Blog post"
+Tests_General_Template::test_get_custom_logo_aria_current_attribute_blog_set_to_page_with_front_page_defined with data set "Front page"
+Tests_General_Template::test_get_custom_logo_aria_current_attribute_blog_set_to_page_with_front_page_defined with data set "Sample page"
+Tests_General_Template::test_get_custom_logo_aria_current_attribute_blog_set_to_page_without_front_page_defined with data set "Blog index"
+Tests_General_Template::test_get_custom_logo_aria_current_attribute_blog_set_to_page_without_front_page_defined with data set "Blog post"
+Tests_General_Template::test_get_custom_logo_aria_current_attribute_blog_set_to_page_without_front_page_defined with data set "Front page"
+Tests_General_Template::test_get_custom_logo_aria_current_attribute_blog_set_to_page_without_front_page_defined with data set "Sample page"
+Tests_General_Template::test_get_footer_returns_nothing_on_success
+Tests_General_Template::test_get_header_returns_nothing_on_success
+Tests_General_Template::test_get_sidebar_returns_nothing_on_success
+Tests_General_Template::test_get_site_icon_url
+Tests_General_Template::test_get_site_icon_url_returns_fallback_when_attachment_url_fails
+Tests_General_Template::test_get_site_icon_url_scheme
+Tests_General_Template::test_get_template_part_passes_arguments_to_template
+Tests_General_Template::test_get_template_part_returns_false_on_failure
+Tests_General_Template::test_get_template_part_returns_nothing_on_success
+Tests_General_Template::test_get_the_archive_title_is_correct_for_author_queries
+Tests_General_Template::test_has_custom_logo
+Tests_General_Template::test_has_site_icon
+Tests_General_Template::test_site_icon_url
+Tests_General_Template::test_the_custom_logo
+Tests_General_Template::test_the_custom_logo_with_alt
+Tests_General_Template::test_the_embed_site_title_contains_site_icon_when_set
+Tests_General_Template::test_the_embed_site_title_omits_img_when_url_is_empty
+Tests_General_Template::test_the_embed_site_title_omits_srcset_when_1x_and_2x_urls_are_identical
+Tests_General_Template::test_the_embed_site_title_uses_fallback_when_attachment_url_fails
+Tests_General_Template::test_the_embed_site_title_uses_fallback_without_srcset_when_no_site_icon_set
+Tests_General_Template::test_wp_site_icon
+Tests_General_Template::test_wp_site_icon_with_filter
+Tests_Image_Editor_GD::test_crop with data set "dst height and width can be string but must be greater than 0"
+Tests_Image_Editor_GD::test_crop with data set "dst height and width must be greater than 0"
+Tests_Image_Editor_GD::test_crop with data set "src height and width can be string but must be greater than 0"
+Tests_Image_Editor_GD::test_crop with data set "src height and width must be greater than 0"
+Tests_Image_Editor_GD::test_crop_invalid_dimensions with data set "dst height must be numeric and greater than 0"
+Tests_Image_Editor_GD::test_crop_invalid_dimensions with data set "src and dst height and width can be string but must be greater than 0"
+Tests_Image_Editor_GD::test_crop_invalid_dimensions with data set "src and dst height and width must be greater than 0"
+Tests_Image_Editor_GD::test_crop_invalid_dimensions with data set "src height must be greater than 0"
+Tests_Image_Editor_GD::test_crop_invalid_dimensions with data set "src height must be numeric and greater than 0"
+Tests_Image_Editor_GD::test_crop_invalid_dimensions with data set "src width must be greater than 0"
+Tests_Image_Editor_GD::test_flip
+Tests_Image_Editor_GD::test_flip_both_axes_matches_rotate_180
+Tests_Image_Editor_GD::test_flip_converts_palette_image_to_truecolor with data set "both"
+Tests_Image_Editor_GD::test_flip_converts_palette_image_to_truecolor with data set "horizontal flip"
+Tests_Image_Editor_GD::test_flip_converts_palette_image_to_truecolor with data set "no flip"
+Tests_Image_Editor_GD::test_flip_converts_palette_image_to_truecolor with data set "vertical flip"
+Tests_Image_Editor_GD::test_flip_disables_alpha_blending_after_rotate with data set "both"
+Tests_Image_Editor_GD::test_flip_disables_alpha_blending_after_rotate with data set "horizontal flip"
+Tests_Image_Editor_GD::test_flip_disables_alpha_blending_after_rotate with data set "no flip"
+Tests_Image_Editor_GD::test_flip_disables_alpha_blending_after_rotate with data set "vertical flip"
+Tests_Image_Editor_GD::test_flip_keeps_alpha_channel with data set "both"
+Tests_Image_Editor_GD::test_flip_keeps_alpha_channel with data set "horizontal flip"
+Tests_Image_Editor_GD::test_flip_keeps_alpha_channel with data set "no flip"
+Tests_Image_Editor_GD::test_flip_keeps_alpha_channel with data set "vertical flip"
+Tests_Image_Editor_GD::test_flip_moves_every_pixel with data set "both"
+Tests_Image_Editor_GD::test_flip_moves_every_pixel with data set "horizontal flip"
+Tests_Image_Editor_GD::test_flip_moves_every_pixel with data set "no flip"
+Tests_Image_Editor_GD::test_flip_moves_every_pixel with data set "vertical flip"
+Tests_Image_Editor_GD::test_flip_resets_resolution_and_interlace with data set "both"
+Tests_Image_Editor_GD::test_flip_resets_resolution_and_interlace with data set "horizontal flip"
+Tests_Image_Editor_GD::test_flip_resets_resolution_and_interlace with data set "no flip"
+Tests_Image_Editor_GD::test_flip_resets_resolution_and_interlace with data set "vertical flip"
+Tests_Image_Editor_GD::test_flip_returns_error_for_invalid_image with data set "both"
+Tests_Image_Editor_GD::test_flip_returns_error_for_invalid_image with data set "horizontal flip"
+Tests_Image_Editor_GD::test_flip_returns_error_for_invalid_image with data set "no flip"
+Tests_Image_Editor_GD::test_flip_returns_error_for_invalid_image with data set "vertical flip"
+Tests_Image_Editor_GD::test_flipped_palette_image_can_be_saved_as_webp
+Tests_Image_Editor_GD::test_image_non_existent_extension
+Tests_Image_Editor_GD::test_image_preserves_alpha
+Tests_Image_Editor_GD::test_image_preserves_alpha_on_resize
+Tests_Image_Editor_GD::test_image_preserves_alpha_on_rotate
+Tests_Image_Editor_GD::test_maybe_exif_rotate_flips_image with data set "orientation 2: mirrored horizontally"
+Tests_Image_Editor_GD::test_maybe_exif_rotate_flips_image with data set "orientation 3: upside down"
+Tests_Image_Editor_GD::test_maybe_exif_rotate_flips_image with data set "orientation 4: mirrored vertically"
+Tests_Image_Editor_GD::test_multi_resize
+Tests_Image_Editor_GD::test_multi_resize_does_not_create
+Tests_Image_Editor_GD::test_resize
+Tests_Image_Editor_GD::test_resize_and_crop
+Tests_Image_Editor_GD::test_rotate
+Tests_Image_Editor_GD::test_save_to_stream
+Tests_Image_Editor_GD::test_save_to_stream_fails_when_flush_fails
+Tests_Image_Editor_GD::test_save_to_stream_fails_when_write_fails
+Tests_Image_Editor_GD::test_single_multi_resize
+Tests_Image_Editor_GD::test_supports_mime_type_gif
+Tests_Image_Editor_GD::test_supports_mime_type_jpeg
+Tests_Image_Editor_GD::test_supports_mime_type_png
+Tests_Image_Resize_GD::test_resize_bad_image
+Tests_Image_Resize_GD::test_resize_gif
+Tests_Image_Resize_GD::test_resize_jpg
+Tests_Image_Resize_GD::test_resize_larger
+Tests_Image_Resize_GD::test_resize_non_existent_image
+Tests_Image_Resize_GD::test_resize_png
+Tests_Image_Resize_GD::test_resize_thumb_0x96
+Tests_Image_Resize_GD::test_resize_thumb_128x0
+Tests_Image_Resize_GD::test_resize_thumb_128x96
+Tests_Image_Resize_GD::test_resize_thumb_150x100_crop
+Tests_Image_Resize_GD::test_resize_thumb_150x150_crop
+Tests_Image_Resize_GD::test_resize_thumb_50x150_crop
+Tests_Image_Resize_GD::test_resize_webp

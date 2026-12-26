@@ -1003,6 +1003,9 @@ fn std_compare_objects(
     } else {
         (x, y, xc, yc)
     };
+    if let Some(o) = compare_plain_slots(x, y, xc, cx) {
+        return Ok(o);
+    }
     // Snapshot the property tables: comparing nested values may run user code
     // (`__toString`) that touches these objects.
     if let Some(pairs) = slot_pairs(x, y, xc, cx) {
@@ -1093,6 +1096,43 @@ fn std_compare_objects(
         }
     }
     Ok(Ordering::Equal)
+}
+
+/// The order of two objects of class `class` when the values that decide it
+/// are plain ones: nothing here can run code, throw or compare `x` again.
+fn compare_plain_slots(
+    x: &crate::ObjectHandle,
+    y: &crate::ObjectHandle,
+    class: crate::ClassId,
+    cx: &mut dyn CompareCx,
+) -> Option<Ordering> {
+    let (bx, by) = (x.borrow(), y.borrow());
+    let (px, py) = (bx.props(), by.props());
+    let n = px.pos_len();
+    if px.has_dynamic() || py.has_dynamic() || py.pos_len() != n {
+        return None;
+    }
+    let mut order = Ordering::Equal;
+    for i in 0..n {
+        order = match (px.slot(i)?, py.slot(i)?) {
+            (Value::Int(a), Value::Int(b)) => a.cmp(b),
+            (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
+            (Value::Null, Value::Null) | (Value::Undef, Value::Undef) => Ordering::Equal,
+            (Value::Str(a), Value::Str(b)) if a == b => Ordering::Equal,
+            _ => return None,
+        };
+        if order != Ordering::Equal {
+            if cx.is_internal_prop(class, px.get_index(i)?.0) {
+                return None;
+            }
+            break;
+        }
+    }
+    // (`x` within its own comparison is php's nesting error.)
+    let p = std::rc::Rc::as_ptr(x) as *const u8 as usize;
+    CMP_GUARD
+        .with(|g| !g.borrow().contains(&p))
+        .then_some(order)
 }
 
 /// The declared slots of two objects of class `class` side by side (empty

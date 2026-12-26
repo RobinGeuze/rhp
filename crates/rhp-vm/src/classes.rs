@@ -2653,7 +2653,7 @@ impl Vm {
         top: usize,
         cls: ClassId,
         name: &PhpStr,
-    ) -> Option<&Rc<RefCell<Value>>> {
+    ) -> Option<&StaticProp> {
         let ce = &self.classes[cls as usize];
         if !ce.updated || ce.kind == ClassKind::Trait {
             return None;
@@ -2672,7 +2672,7 @@ impl Vm {
         if sp.init.is_some() || !self.static_prop_accessible(self.stack[top].defining_class, sp) {
             return None;
         }
-        Some(&sp.cell)
+        Some(sp)
     }
 
     pub(crate) fn static_prop_cell(

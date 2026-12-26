@@ -633,8 +633,8 @@ impl Vm {
         let cls = self.resolve_class_autoload(top, class)?;
         let key = &proto.names[name as usize];
         if let Some(c) = self.static_prop_plain(top, cls, key) {
-            self.remember_static_prop(top, site, class, c);
-            let c = c.borrow();
+            self.remember_static_prop(top, site, class, &c.cell);
+            let c = c.cell.borrow();
             if !c.is_undef() {
                 let v = c.clone();
                 drop(c);
@@ -2775,9 +2775,19 @@ impl Vm {
                     Instr::LvalStaticProp { class, name, rw } => {
                         let cls = self.resolve_class_autoload(top, class)?;
                         let key = &proto.names[name as usize];
+                        if !rw {
+                            // (An autoloader may have run.)
+                            load_frame!();
+                            // SAFETY: the running frame's.
+                            let n = unsafe { self.assign_static_direct(top, regs, ip, cls, key) };
+                            if let Some(n) = n {
+                                unsafe { (*fp).ip = ip.add(n) };
+                                stay!();
+                            }
+                        }
                         let pname = key.as_bytes();
                         let cell = match self.static_prop_plain(top, cls, key) {
-                            Some(c) => c.clone(),
+                            Some(sp) => sp.cell.clone(),
                             None => {
                                 self.check_static_prop_access(top, cls, pname)?;
                                 self.static_prop_cell(cls, pname)?
@@ -3374,7 +3384,10 @@ impl Vm {
                     } => {
                         let cls = self.resolve_class_autoload(top, class)?;
                         let key = &proto.names[name as usize];
-                        if let Some(c) = self.static_prop_plain(top, cls, key) {
+                        // (An autoloader may have run.)
+                        load_frame!();
+                        if let Some(sp) = self.static_prop_plain(top, cls, key) {
+                            let c = &sp.cell;
                             if let Quiet::Isset = want {
                                 let set = !is_null(&c.borrow());
                                 test!(dst, set);

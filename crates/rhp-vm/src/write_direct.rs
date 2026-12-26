@@ -12,7 +12,7 @@
 //! is declined with nothing changed, and the instructions run one by one.
 
 use rhp_bytecode::{FunctionProto, Instr, Reg};
-use rhp_values::{gc, ArrayKey, PhpArray, PhpStr, Value};
+use rhp_values::{gc, ArrayKey, ClassId, PhpArray, PhpStr, Value};
 
 use crate::dispatch::{int_of, is_scalar};
 use crate::memory::{append_in, concat_operand};
@@ -191,6 +191,81 @@ impl Vm {
             self.reg_set(top, dst, v);
         }
         Some(n + 2)
+    }
+
+    /// The write that the `LvalStaticProp` at `ip` opens, of the property
+    /// `name` of class `cls` or of an element of it. As
+    /// [`Vm::assign_direct`].
+    ///
+    /// # Safety
+    /// As [`Vm::assign_direct`].
+    #[inline(never)]
+    pub(crate) unsafe fn assign_static_direct(
+        &mut self,
+        top: usize,
+        regs: *mut Value,
+        ip: *const Instr,
+        cls: ClassId,
+        name: &PhpStr,
+    ) -> Option<usize> {
+        let (last, n) = match *ip.add(1) {
+            Instr::LvalKey { key } => (Some(Last::Key(key)), 2),
+            Instr::LvalAppend => (Some(Last::Append), 2),
+            _ => (None, 1),
+        };
+        let Instr::AssignLval { src, dst } = *ip.add(n) else {
+            return None;
+        };
+        let (cell, ty) = {
+            let sp = self.static_prop_plain(top, cls, name)?;
+            if sp.set_visibility.is_some() {
+                return None;
+            }
+            (
+                sp.cell.clone(),
+                sp.ty.as_ref().map(|t| (t.clone(), sp.declaring_class)),
+            )
+        };
+        let mut val = match &*regs.add(src as usize) {
+            Value::Undef => return None,
+            Value::Ref(rc) => match &*rc.try_borrow().ok()? {
+                Value::Undef => return None,
+                v => v.clone(),
+            },
+            v => v.clone(),
+        };
+        let res = (dst != src && !dead(*ip.add(n + 1), dst)).then(|| val.clone());
+        {
+            let mut place = cell.try_borrow_mut().ok()?;
+            match (last, &mut *place) {
+                (None, Value::Ref(_)) => return None,
+                (None, place) => {
+                    if ty.is_some_and(|(t, decl)| !self.exact_type(&t, &val, decl)) {
+                        return None;
+                    }
+                    std::mem::swap(place, &mut val);
+                }
+                (Some(last), Value::Array(a)) => {
+                    let key = match last {
+                        Last::Key(r) => Some(key_of(&*regs.add(r as usize))?),
+                        Last::Append => None,
+                    };
+                    swap_elem(a, key, &mut val)?;
+                }
+                _ => return None,
+            }
+        }
+        if !is_scalar(&val) {
+            if !matches!(val, Value::Str(_)) {
+                self.note_drop(&val);
+                gc::possible_root(&val);
+            }
+            drop(val);
+        }
+        if let Some(v) = res {
+            self.reg_set(top, dst, v);
+        }
+        Some(n + 1)
     }
 
     /// The compound assignment that the `LvalCvRw` at `ip` opens, when its

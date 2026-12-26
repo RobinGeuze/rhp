@@ -91,6 +91,9 @@ $order->set_payment_method( 'cod' );
 $order->calculate_totals();
 $order->set_date_created( '2026-01-02 10:00:00' );
 $order->set_status( 'completed' );
+// The reports go by the day of payment.
+$order->set_date_paid( '2026-01-02 10:00:00' );
+$order->set_date_completed( '2026-01-02 10:00:00' );
 $order->save();
 Automattic\WooCommerce\Internal\Admin\Schedulers\OrdersScheduler::import( $order->get_id() );
 

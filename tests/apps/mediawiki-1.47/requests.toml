@@ -376,7 +376,7 @@ status = 200
 
 [[request]]
 id = "rest-search"
-path = "/rest.php/v1/search/page?q=paragraph"
+path = "/rest.php/v1/search/page?q=ellipse"
 status = 200
 
 [[request]]

@@ -711,6 +711,12 @@ pub enum Instr {
         callee: Reg,
         name: NIdx,
     },
+    /// The callable in the temporary `callee`, checked: php keeps nothing of
+    /// a static method's `[$object, 'method']`, whose object may go before
+    /// the arguments and the call.
+    FreeCallee {
+        callee: Reg,
+    },
     /// ZEND_SEND_ARRAY of `call_user_func_array($f, array_slice($arr, SKIP,
     /// $len))`: `dst` = the arguments, references among them kept (a call of
     /// array_slice() gives up those only the array holds).
@@ -719,6 +725,8 @@ pub enum Instr {
         arr: Reg,
         len: Reg,
         skip: u32,
+        /// The callback, or [`NO_ARGS`].
+        callee: Reg,
     },
     /// Not from the compiler: default value `idx` of a function that is
     /// partially applied (the VM's table), in the body `MakePartial` makes.

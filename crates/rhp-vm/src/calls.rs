@@ -3000,8 +3000,32 @@ impl Vm {
         dst: Reg,
         (arr, len): (Reg, Reg),
         skip: u32,
+        callee: Reg,
     ) -> Result<(), Thrown> {
-        let r = self.sliced_args(top, arr, len, skip as usize);
+        let mut r = self.sliced_args(top, arr, len, skip as usize);
+        if callee != rhp_bytecode::NO_ARGS {
+            if let Ok(a) = &mut r {
+                // (Warned about while the array is whole.)
+                let args = a.iter().map(|(_, v)| v.clone()).collect();
+                let c = self.reg_get(top, callee);
+                let args = match self.callable_proto(&c) {
+                    Some((p, scope)) if p.params.iter().any(|q| q.by_ref) => {
+                        let name = self.func_display_name(&p, scope);
+                        self.wrap_by_ref_args(&p, &name, args)?
+                    }
+                    Some(_) => args,
+                    None => match self.callable_builtin(&c) {
+                        Some((b, sig)) => self.wrap_builtin_ref_args(sig, b.name, args)?,
+                        None => args,
+                    },
+                };
+                *a = args
+                    .into_iter()
+                    .zip(0..)
+                    .map(|(v, i)| (rhp_values::ArrayKey::Int(i), v))
+                    .collect();
+            }
+        }
         // FREE_OP2, FREE_OP1: temporaries go before the call.
         self.free_operand(top, len);
         self.free_operand(top, arr);

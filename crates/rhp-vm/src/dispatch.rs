@@ -2508,13 +2508,20 @@ impl Vm {
                         let c = self.reg_get(top, callee);
                         self.init_user_call(&c, &proto.names[name as usize])?;
                     }
+                    Instr::FreeCallee { callee } => {
+                        if self.release_pending() {
+                            self.free_callee(top, callee);
+                            continue 'frame;
+                        }
+                    }
                     Instr::SliceArgs {
+                        callee,
                         dst,
                         arr,
                         len,
                         skip,
                     } => {
-                        self.slice_args(top, dst, (arr, len), skip)?;
+                        self.slice_args(top, dst, (arr, len), skip, callee)?;
                     }
                     Instr::PartialDefault { dst, idx } => {
                         let v = self.partial_default(top, idx)?;

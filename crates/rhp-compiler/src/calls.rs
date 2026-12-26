@@ -516,7 +516,12 @@ impl ProtoBuilder<'_> {
                 let arr = self.compile_expr(arr)?;
                 let len = self.compile_expr(len)?;
                 let dst = self.alloc_temp();
+                let callee = match slots.first() {
+                    Some(ArgSlot::Value(r)) => *r,
+                    _ => rhp_bytecode::NO_ARGS,
+                };
                 self.emit(Instr::SliceArgs {
+                    callee,
                     dst,
                     arr,
                     len,
@@ -601,8 +606,17 @@ impl ProtoBuilder<'_> {
                     });
                     let name = self.intern_name(&name_lc);
                     self.emit(Instr::InitUserCall { callee, name });
+                    self.free_callee(p.value, callee);
                     slots.push(ArgSlot::Value(callee));
                     continue;
+                }
+                if i == 0
+                    && fallback.is_none()
+                    && builtin.is_some()
+                    && matches!(&name_lc[..], b"call_user_func" | b"call_user_func_array")
+                    && compiled_inline(&name_lc, argc)
+                {
+                    self.free_callee(p.value, r);
                 }
                 let r = if frameless || key_exists {
                     r
@@ -733,6 +747,28 @@ impl ProtoBuilder<'_> {
             .ok()
             .filter(|n| *n <= i32::MAX as u32)?;
         Some((arr, skip, len))
+    }
+
+    /// [`Instr::FreeCallee`] for the callable `e` in `callee`, when nothing
+    /// else may hold its object.
+    fn free_callee(&mut self, e: &Expression, callee: Reg) {
+        use crate::parse::cst::ArrayElement;
+        let fresh = |e: &Expression| {
+            matches!(
+                unparen(e),
+                Expression::Call(_) | Expression::Instantiation(_) | Expression::Clone(_)
+            )
+        };
+        let of =
+            |e: Option<&ArrayElement>| matches!(e, Some(ArrayElement::Value(v)) if fresh(v.value));
+        let last = match unparen(e) {
+            Expression::Array(a) => of(a.elements.nodes.first()),
+            Expression::LegacyArray(a) => of(a.elements.nodes.first()),
+            e => fresh(e),
+        };
+        if last && callee as usize >= self.cv_map.len() {
+            self.emit(Instr::FreeCallee { callee });
+        }
     }
 
     /// The check of an unknown callee, where the arguments can show that it
@@ -1289,6 +1325,7 @@ impl ProtoBuilder<'_> {
         if args_run_code(fc.argument_list.arguments.iter()) {
             self.emit(Instr::InitDynCall { callee });
         }
+        self.free_callee(fc.function, callee);
 
         if has_spread(&fc.argument_list) || has_named(&fc.argument_list) {
             let args =

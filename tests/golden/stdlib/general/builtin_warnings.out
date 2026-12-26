@@ -45,6 +45,7 @@ bool(false)
 bool(false)
 [2] unserialize(): Error at offset 0 of 4 bytes
 bool(false)
+[2] unserialize(): Error at offset 0 of 0 bytes
 bool(false)
 [2] unserialize(): Class 'X' not found
 [2] unserialize(): Error at offset 0 of 10 bytes

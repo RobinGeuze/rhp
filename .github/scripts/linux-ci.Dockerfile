@@ -15,12 +15,12 @@ RUN apt-get update -q && apt-get install -y --no-install-recommends \
  && apt-get update -q
 
 # setup-php's extension list (.github/actions/setup-php/action.yml). Several are
-# part of php8.5-common or compiled in; the rest are their own packages.
+# part of php8.6-common or compiled in; the rest are their own packages.
 RUN apt-get install -y --no-install-recommends \
-      php8.5-cli php8.5-cgi php8.5-dev php8.5-common \
-      php8.5-bcmath php8.5-bz2 php8.5-curl php8.5-xml php8.5-gmp php8.5-intl \
-      php8.5-mbstring php8.5-zip php8.5-sqlite3 php8.5-gd php8.5-readline \
- && php -v && php-cgi8.5 -v
+      php8.6-cli php8.6-cgi php8.6-dev php8.6-common \
+      php8.6-bcmath php8.6-bz2 php8.6-curl php8.6-xml php8.6-gmp php8.6-intl \
+      php8.6-mbstring php8.6-zip php8.6-sqlite3 php8.6-mysql php8.6-gd php8.6-readline \
+ && php -v && php-cgi8.6 -v
 
 # native-deps: the libraries rhp links (keep in sync with that action).
 RUN apt-get install -y --no-install-recommends \

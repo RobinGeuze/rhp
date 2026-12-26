@@ -5,7 +5,8 @@ use std::rc::Rc;
 
 use rhp_bytecode::{FunctionProto, Instr};
 use rhp_values::ops::{copy_elem, deref};
-use rhp_values::{ClosureData, ObjectHandle, PhpArray, PhpStr, Thrown, Value};
+use rhp_values::text::lossless;
+use rhp_values::{ClassId, ClosureData, PhpArray, PhpStr, Thrown, Value};
 
 use crate::Vm;
 
@@ -89,12 +90,155 @@ fn dup_cell(c: &rhp_values::PhpRef) -> Value {
     }
 }
 
+/// Closure objects php makes once: they live until the request ends
+/// (EG(lambda_cache), EG(callable_convert_cache)).
+#[derive(Default)]
+pub(crate) struct ClosureCache {
+    /// ZEND_DECLARE_LAMBDA_FUNCTION's cache slots.
+    lambdas: rustc_hash::FxHashMap<LambdaKey, LambdaSlot>,
+    /// By closure proto: the scope its first Closure object was made in,
+    /// which its shared run-time cache is for (the outer None: no Closure
+    /// yet).
+    scopes: Vec<Option<Option<ClassId>>>,
+    /// By lowercase name: the Closure of a function called by name.
+    functions: rustc_hash::FxHashMap<Vec<u8>, Rc<ClosureData>>,
+}
+
+/// Which run-time cache a slot is in: php has one per function, one per
+/// copy of a trait's method, and one of its own for a Closure object
+/// rebound to another scope.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct LambdaKey {
+    /// The closure proto declared there (one instruction makes it).
+    fnidx: u32,
+    /// The declaring function: a trait method and its aliases share the
+    /// closure proto, not the cache.
+    func: *const FunctionProto,
+    /// The declaring function's scope.
+    scope: Option<ClassId>,
+    /// The address of the declaring Closure object, when it has a run-time
+    /// cache of its own; else 0.
+    owner: usize,
+}
+
+struct LambdaSlot {
+    /// The closure and the called scope it is bound to: another called
+    /// scope gets a new Closure each time (GH-23911). None: not cached.
+    closure: Option<(Option<ClassId>, Rc<ClosureData>)>,
+    /// Keeps the address in [`LambdaKey::owner`] from being used again.
+    _owner: Option<std::rc::Weak<ClosureData>>,
+}
+
+/// What [`Vm::lambda_cached`] found.
+pub(crate) enum LambdaCache {
+    Hit(Rc<ClosureData>),
+    /// Make it, then [`Vm::lambda_fill`].
+    Fill(LambdaKey),
+    Off,
+}
+
 impl Vm {
+    /// ZEND_DECLARE_LAMBDA_FUNCTION's cache lookup for the static closure
+    /// `fnidx`, which captures nothing, declared by the running instruction
+    /// of frame `top`.
+    pub(crate) fn lambda_cached(&mut self, top: usize, fnidx: u32) -> LambdaCache {
+        let f = &self.stack[top];
+        let (scope, called) = (f.defining_class, f.called_class);
+        let owner = f.closure.as_ref();
+        let owner = owner.filter(|cd| cd.statics.own_cache.get()).cloned();
+        let key = LambdaKey {
+            fnidx,
+            func: Rc::as_ptr(&f.proto),
+            scope,
+            owner: owner.as_ref().map_or(0, |cd| Rc::as_ptr(cd) as usize),
+        };
+        if let Some(slot) = self.closure_cache.lambdas.get(&key) {
+            return match &slot.closure {
+                Some((c, cd)) if *c == called => LambdaCache::Hit(cd.clone()),
+                _ => LambdaCache::Off,
+            };
+        }
+        if self.lambda_cacheable(top, fnidx) {
+            return LambdaCache::Fill(key);
+        }
+        let slot = LambdaSlot {
+            closure: None,
+            _owner: owner.as_ref().map(Rc::downgrade),
+        };
+        self.closure_cache.lambdas.insert(key, slot);
+        LambdaCache::Off
+    }
+
+    /// Whether a Closure of proto `fnidx` declared in `scope` gets a
+    /// run-time cache of its own (zend_create_closure_ex): the first one
+    /// decides which scope the shared cache is for.
+    pub(crate) fn closure_own_cache(&mut self, fnidx: u32, scope: Option<ClassId>) -> bool {
+        let scopes = &mut self.closure_cache.scopes;
+        let at = fnidx as usize;
+        if scopes.len() <= at {
+            scopes.resize(self.closures.len().max(at + 1), None);
+        }
+        *scopes[at].get_or_insert(scope) != scope
+    }
+
+    /// Whether the compiler gives the declaration a cache slot
+    /// (zend_compile_func_decl_ex): not in a file's own code, not in a
+    /// constant expression, and not for a closure with static variables.
+    fn lambda_cacheable(&self, top: usize, fnidx: u32) -> bool {
+        use rhp_bytecode::ProtoFlags;
+        let f = &self.stack[top];
+        let flags = ProtoFlags::INTERNAL.union(ProtoFlags::CONST_EXPR);
+        if f.global_scope || f.include_kind().is_some() || f.proto.flags.intersects(flags) {
+            return false;
+        }
+        // A parameter's default value is a constant expression.
+        let pc = f.pc() - 1;
+        let in_default = f.proto.code[..pc]
+            .iter()
+            .any(|i| matches!(i, Instr::JmpIfArg { target, .. } if *target as usize > pc));
+        !in_default && declared_statics(&self.closures[fnidx as usize].proto).is_empty()
+    }
+
+    /// Keep the closure made for [`LambdaCache::Fill`].
+    pub(crate) fn lambda_fill(&mut self, key: LambdaKey, cd: &Rc<ClosureData>) {
+        let owner = match &self.stack[self.stack.len() - 1].closure {
+            Some(o) if key.owner != 0 => Some(Rc::downgrade(o)),
+            _ => None,
+        };
+        let slot = LambdaSlot {
+            closure: Some((cd.bound_static, cd.clone())),
+            _owner: owner,
+        };
+        self.closure_cache.lambdas.insert(key, slot);
+    }
+
+    /// The one Closure of function `name` (ZEND_CALLABLE_CONVERT's cache).
+    pub(crate) fn fcc_shared(&mut self, name: PhpStr) -> Rc<ClosureData> {
+        let n = name.as_bytes();
+        let key = n.strip_prefix(b"\\").unwrap_or(n).to_ascii_lowercase();
+        let make = || {
+            Rc::new(ClosureData {
+                fnidx: u32::MAX,
+                captures: Vec::new(),
+                bound_this: None,
+                bound_class: None,
+                bound_static: None,
+                wrapped: Some(Box::new(Value::Str(name))),
+                id: rhp_values::alloc_object_id(),
+                statics: Default::default(),
+                weakly_referenced: Default::default(),
+                gc_buffered: Default::default(),
+            })
+        };
+        let cache = &mut self.closure_cache.functions;
+        cache.entry(key).or_insert_with(make).clone()
+    }
+
     /// zend_closure_get_debug_info: what `var_dump`/`print_r` show for a
     /// Closure.
     pub(crate) fn closure_debug_info(&self, cd: &ClosureData) -> PhpArray {
         let mut a = PhpArray::new();
-        let mut this = cd.bound_this.clone();
+        let mut this = cd.bound_this.clone().map(Value::Object);
         let params = match &cd.wrapped {
             Some(w) => {
                 let (name, params, fcc_this) = self.fcc_debug_target(w, cd).unwrap_or_default();
@@ -118,13 +262,11 @@ impl Vm {
                 put(&mut a, "line", Value::Int(p.meta.start_line as i64));
                 // `$this` captured like a variable.
                 if this.is_none() {
-                    if let Some(Value::Object(h)) = p
+                    this = p
                         .this_cv
                         .and_then(|r| cd.captures.get(r as usize))
                         .map(deref)
-                    {
-                        this = Some(h);
-                    }
+                        .filter(|v| matches!(v, Value::Object(_) | Value::Closure(_)));
                 }
                 let st = self.closure_statics(cd);
                 if !st.is_empty() {
@@ -133,8 +275,8 @@ impl Vm {
                 proto_params(p)
             }
         };
-        if let Some(h) = this {
-            put(&mut a, "this", Value::Object(h));
+        if let Some(v) = this {
+            put(&mut a, "this", v);
         }
         if !params.is_empty() {
             let mut ps = PhpArray::new();
@@ -158,12 +300,22 @@ impl Vm {
         &self,
         w: &Value,
         cd: &ClosureData,
-    ) -> Option<(Vec<u8>, Vec<DebugParam>, Option<ObjectHandle>)> {
-        let method = |cid: u32, m: &[u8], this: Option<ObjectHandle>| {
-            let rm = self.lookup_method(cid, m)?;
+    ) -> Option<(Vec<u8>, Vec<DebugParam>, Option<Value>)> {
+        // A method __call() or __callStatic() stands in for: the
+        // trampoline's one parameter is variadic.
+        if let Some((rm, this, _, name)) = self.callable_magic_in(w, cd) {
             let cname = self.classes[rm.defining_class as usize].name.as_bytes();
-            let name = [cname, b"::", rm.proto.name.as_bytes()].concat();
-            let params = match rhp_bytecode::signatures::method(cname, rm.proto.name.as_bytes()) {
+            let params = vec![(b"arguments".to_vec(), false, true)];
+            let name = [cname, b"::", &name].concat();
+            return Some((name, params, this.map(Value::Object)));
+        }
+        let method = |cid: u32, m: &[u8], this: Option<Value>| {
+            let hook = || self.hook_method(cd.bound_class?, m);
+            let rm = self.lookup_method(cid, m).or_else(hook)?;
+            let cname = self.classes[rm.defining_class as usize].name.as_bytes();
+            let mname = self.public_method_name(rm.defining_class, rm.proto.name.as_bytes());
+            let name = [cname, b"::", mname].concat();
+            let params = match rhp_bytecode::signatures::method(cname, mname) {
                 Some(sig) if self.is_internal_class(rm.defining_class) => stub_params(sig.params),
                 _ => proto_params(&rm.proto),
             };
@@ -197,10 +349,14 @@ impl Vm {
                 match target {
                     Value::Object(h) => {
                         let cid = h.borrow().class;
-                        method(cid, &m, Some(h.clone()))
+                        method(cid, &m, Some(target.clone()))
                     }
                     Value::Closure(c) if m.eq_ignore_ascii_case(b"__invoke") => {
                         self.closure_invoke_target(c)
+                    }
+                    Value::Closure(_) => {
+                        let cid = self.scoped_class(b"Closure", cd)?;
+                        method(cid, &m, Some(target.clone()))
                     }
                     other => {
                         let n = rhp_values::conv::to_string_bytes(other);
@@ -211,7 +367,7 @@ impl Vm {
             }
             Value::Object(h) => {
                 let cid = h.borrow().class;
-                method(cid, b"__invoke", Some(h.clone()))
+                method(cid, b"__invoke", Some(Value::Object(h)))
             }
             Value::Closure(c) => self.closure_invoke_target(&c),
             _ => None,
@@ -302,7 +458,7 @@ impl Vm {
     fn closure_invoke_target(
         &self,
         c: &Rc<ClosureData>,
-    ) -> Option<(Vec<u8>, Vec<DebugParam>, Option<ObjectHandle>)> {
+    ) -> Option<(Vec<u8>, Vec<DebugParam>, Option<Value>)> {
         let params = match &c.wrapped {
             Some(w) => self.fcc_debug_target(w, c)?.1,
             None => proto_params(&self.closures.get(c.fnidx as usize)?.proto),
@@ -339,7 +495,8 @@ impl Vm {
                     Value::Closure(_) => return None,
                     other => self.scoped_class(&rhp_values::conv::to_string_bytes(other), cd)?,
                 };
-                self.lookup_method(cid, &m)
+                let hook = || self.hook_method(cd.bound_class?, &m);
+                self.lookup_method(cid, &m).or_else(hook)
             }
             Value::Object(h) => {
                 let cid = h.borrow().class;
@@ -366,7 +523,7 @@ impl Vm {
         let type_err = |vm: &Self, n: usize, name: &str, ty: &str, v: &Value| {
             Thrown::type_error(format!(
                 "{func}(): Argument #{n} (${name}) must be of type {ty}, {} given",
-                rhp_builtins::zval_type_name(vm, v)
+                rhp_builtins::zval_value_name(vm, v)
             ))
         };
         let cd = match deref(closure) {
@@ -405,6 +562,17 @@ impl Vm {
                 Some(Value::Null) => None,
                 Some(Value::Object(h)) => Some(h.borrow().class),
                 Some(Value::Closure(_)) => closure_cls,
+                Some(v @ (Value::Int(_) | Value::Float(_) | Value::Bool(_)))
+                    if rhp_builtins::Host::caller_strict_types(self) =>
+                {
+                    return Err(type_err(
+                        self,
+                        first + 1,
+                        "newScope",
+                        "object|string|null",
+                        &v,
+                    ))
+                }
                 Some(v @ (Value::Str(_) | Value::Int(_) | Value::Float(_) | Value::Bool(_))) => {
                     let name = rhp_values::conv::to_string_bytes(&v);
                     if name == b"static" {
@@ -415,11 +583,7 @@ impl Vm {
                             None => {
                                 self.diag(
                                     rhp_builtins::E_WARNING,
-                                    format!(
-                                        "Class \"{}\" not found",
-                                        String::from_utf8_lossy(&name)
-                                    )
-                                    .as_bytes(),
+                                    &format!("Class \"{}\" not found", lossless(&name)),
                                 )?;
                                 return Ok(Value::Null);
                             }
@@ -437,26 +601,36 @@ impl Vm {
                 }
             },
         };
-        // zend_valid_closure_binding
+        // zend_valid_closure_binding: a partial application binds like the
+        // first-class callable of its function.
+        use rhp_bytecode::ProtoFlags;
         let has_this = cd.bound_this.is_some();
-        let uses_this = cd.wrapped.is_none()
-            && self
+        let body = match &cd.wrapped {
+            None => self
                 .closures
                 .get(cd.fnidx as usize)
-                .is_some_and(|f| f.proto.flags.contains(rhp_bytecode::ProtoFlags::USES_THIS));
+                .map(|f| f.proto.clone()),
+            Some(_) => None,
+        };
+        let flag = |f: ProtoFlags| body.as_ref().is_some_and(|p| p.flags.contains(f));
+        let uses_this = flag(ProtoFlags::USES_THIS);
+        let partial_of_closure = flag(ProtoFlags::PARTIAL_OF_CLOSURE);
+        let is_fake = fake.is_some() || flag(ProtoFlags::PARTIAL);
         let refuse = if let Some(nt) = &new_this_h {
             let nt_cls = nt.borrow().class;
             if func_static {
                 Some("Cannot bind an instance to a static closure".to_string())
-            } else if let (Some(_), Some(s)) = (&fake, func_scope) {
+            } else if let (true, Some(s)) = (is_fake, func_scope) {
                 (nt_cls != s && !self.class(nt_cls).ancestors.contains(&s)).then(|| {
                     format!(
                         "Cannot bind method {}::{}() to object of class {}",
                         self.class_name_str(s),
-                        String::from_utf8_lossy(
+                        lossless(
                             fake.as_ref()
                                 .and_then(|m| m.as_ref())
-                                .map_or(&b""[..], |m| m.proto.name.as_bytes())
+                                .map(|m| &m.proto)
+                                .or(body.as_ref())
+                                .map_or(&b""[..], |p| p.name.as_bytes())
                         ),
                         self.class_name_str(nt_cls)
                     )
@@ -464,9 +638,9 @@ impl Vm {
             } else {
                 None
             }
-        } else if fake.is_some() && func_scope.is_some() && !func_static {
+        } else if is_fake && func_scope.is_some() && !func_static {
             Some("Cannot unbind $this of method".to_string())
-        } else if fake.is_none() && has_this && uses_this {
+        } else if !is_fake && has_this && uses_this {
             Some("Cannot unbind $this of closure using $this".to_string())
         } else {
             None
@@ -479,7 +653,7 @@ impl Vm {
             _ => None,
         });
         let refuse = refuse.or_else(|| {
-            (fake.is_some() && scope_cls != func_scope).then(|| {
+            (is_fake && scope_cls != func_scope).then(|| {
                 if func_scope.is_none() {
                     "Cannot rebind scope of closure created from function".to_string()
                 } else {
@@ -525,11 +699,20 @@ impl Vm {
         let (id, statics) = match mode {
             BindMode::Bind => (rhp_values::alloc_object_id(), cd.statics_copy()),
             // php's fake closure shares the static variables and has no handle.
-            BindMode::Call => (0, std::cell::RefCell::new(cd.statics.borrow().clone())),
+            BindMode::Call => (0, cd.statics.share()),
         };
+        if scope_cls != cd.bound_class {
+            statics.own_cache.set(true);
+        }
         // A nested arrow function's `$this` is captured: it follows the
         // new binding (gone when unbound).
         let mut captures: Vec<Value> = cd.captures.iter().map(Value::copy_slot).collect();
+        // do_closure_bind: the Closure a partial application calls follows.
+        if let (true, BindMode::Bind, Some(inner)) =
+            (partial_of_closure, mode, captures.first_mut())
+        {
+            *inner = self.bind_closure(func, first, inner, new_this, scope, mode)?;
+        }
         if cd.wrapped.is_none() {
             let this_cv = self
                 .closures
@@ -570,7 +753,7 @@ impl Vm {
     }
 
     fn class_name_str(&self, c: u32) -> String {
-        String::from_utf8_lossy(self.classes[c as usize].name.as_bytes()).into_owned()
+        lossless(self.classes[c as usize].name.as_bytes()).into_owned()
     }
 }
 

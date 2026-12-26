@@ -1,6 +1,8 @@
 //! Object expressions: class references, member names, property access and `new`.
 
+use crate::assign::{CursorStep, LvalRoot};
 use crate::parse::cst::{Access, ClassLikeMemberSelector, Expression, Variable};
+use mago_span::HasSpan;
 use rhp_bytecode::{ClassRef, Instr, NIdx, Reg};
 use rhp_values::{Thrown, Value};
 
@@ -121,6 +123,7 @@ impl ProtoBuilder<'_> {
             class,
             const_expr,
         });
+        self.free_class_operand(e, class);
         Ok(dst)
     }
 
@@ -160,11 +163,12 @@ impl ProtoBuilder<'_> {
     ) -> Result<Sel, Thrown> {
         if let ClassLikeMemberSelector::Expression(e) = sel {
             if let Ok(Value::Array(_)) = crate::fold::fold_const(self.cx, e.expression) {
-                self.cx.compile_diags.borrow_mut().push((
+                self.cx.diag_line(
                     rhp_values::E_WARNING,
-                    "Array to string conversion".into(),
+                    mago_span::HasSpan::span(e.expression).start.offset,
                     self.cur_line,
-                ));
+                    "Array to string conversion".into(),
+                );
                 return Ok(Sel::Static(self.intern_name(b"Array")));
             }
         }
@@ -177,6 +181,10 @@ impl ProtoBuilder<'_> {
         &mut self,
         sel: &crate::parse::cst::ClassLikeMemberSelector,
     ) -> Result<Sel, Thrown> {
+        // The name is compiled as an expression.
+        if self.scope_kind != crate::builder::ScopeKind::Init {
+            self.cur_line = self.cx.line_of(mago_span::HasSpan::span(sel).start.offset);
+        }
         match sel {
             ClassLikeMemberSelector::Identifier(li) => Ok(Sel::Static(self.intern_name(li.value))),
             ClassLikeMemberSelector::Variable(Variable::Direct(d)) => {
@@ -203,6 +211,9 @@ impl ProtoBuilder<'_> {
 
     /// The name of `C::$name` (static) or `C::${expr}` / `C::$$x` (runtime).
     pub(crate) fn static_prop_sel(&mut self, v: &Variable) -> Result<Sel, Thrown> {
+        if self.scope_kind != crate::builder::ScopeKind::Init {
+            self.cur_line = self.cx.line_of(mago_span::HasSpan::span(v).start.offset);
+        }
         match v {
             Variable::Direct(d) => Ok(Sel::Static(self.intern_name(strip_dollar(d.name)))),
             other => Ok(Sel::Dyn(self.var_name_reg(other)?)),
@@ -256,7 +267,11 @@ impl ProtoBuilder<'_> {
         let obj = early.then(|| {
             let dst = self.alloc_temp();
             let start = self.code.len() as rhp_bytecode::Pc;
-            self.emit(Instr::NewObj { dst, class });
+            self.emit(Instr::NewObj {
+                dst,
+                class,
+                site: 0,
+            });
             (dst, start)
         });
         // `new class(...$a)` / `new class(name: $v)`: the arguments as an
@@ -301,7 +316,9 @@ impl ProtoBuilder<'_> {
                     PartialArgument::Positional(p) if p.ellipsis.is_none() => {
                         v.push(crate::parse::cst::Argument::Positional(p.clone()))
                     }
-                    PartialArgument::VariadicPlaceholder(_) => {
+                    PartialArgument::VariadicPlaceholder(_)
+                    | PartialArgument::Placeholder(_)
+                    | PartialArgument::NamedPlaceholder(_) => {
                         return Err(compile_error(
                             "Cannot create Closure for new expression",
                             self.cur_line,
@@ -310,7 +327,7 @@ impl ProtoBuilder<'_> {
                     _ => {
                         return Err(Thrown::unsupported(
                             "anonymous class argument",
-                            "placeholder arguments deferred",
+                            "named or unpacked arguments deferred",
                         ))
                     }
                 }
@@ -318,10 +335,9 @@ impl ProtoBuilder<'_> {
         }
         // By-reference constructor parameters (SEND_VAR_EX / SEND_FUNC_ARG),
         // as for a named class.
-        let mask = self.method_ref_mask(b"__construct");
         let ctor = self.intern_name(b"__construct");
         let (base, argc) =
-            self.compile_arg_window_of(&v, &mask, true, Some(ArgRefTarget::Static(class, ctor)))?;
+            self.compile_arg_window_of(&v, Some(ArgRefTarget::Static(class, ctor)))?;
         if let Some((dst, start)) = obj {
             self.new_ranges
                 .push((start, self.code.len() as rhp_bytecode::Pc, dst));
@@ -334,6 +350,7 @@ impl ProtoBuilder<'_> {
             class,
             base,
             argc,
+            site: 0,
         });
         Ok(dst)
     }
@@ -357,6 +374,7 @@ impl ProtoBuilder<'_> {
                 class,
                 base: 0,
                 argc: 0,
+                site: 0,
             });
             return Ok(dst);
         };
@@ -364,7 +382,14 @@ impl ProtoBuilder<'_> {
         // of nested `new`s follow from that).
         let dst = self.alloc_temp();
         let start = self.code.len() as rhp_bytecode::Pc;
-        self.emit(Instr::NewObj { dst, class });
+        self.emit(Instr::NewObj {
+            dst,
+            class,
+            site: 0,
+        });
+        let at = inst.span().start.offset;
+        self.known_callee =
+            self.spans_lines(list) && self.knows_static(inst.class, b"__construct", at);
         if has_spread(list) || has_named(list) {
             // The object exists: its constructor is asked.
             let ctor = self.intern_name(b"__construct");
@@ -374,14 +399,9 @@ impl ProtoBuilder<'_> {
             self.emit(Instr::NewCallV { dst, args });
             return Ok(dst);
         }
-        let mask = self.method_ref_mask(b"__construct");
         let ctor = self.intern_name(b"__construct");
-        let (base, argc) = self.compile_arg_window_t(
-            Some(list),
-            &mask,
-            true,
-            Some(ArgRefTarget::Static(class, ctor)),
-        )?;
+        let (base, argc) =
+            self.compile_arg_window_t(Some(list), Some(ArgRefTarget::Static(class, ctor)))?;
         self.new_ranges
             .push((start, self.code.len() as rhp_bytecode::Pc, dst));
         self.emit(Instr::NewCall { dst, base, argc });
@@ -407,7 +427,12 @@ impl ProtoBuilder<'_> {
                 let obj = self.compile_quiet(pa.object)?;
                 let dst = self.alloc_temp();
                 match self.compile_prop_selector(&pa.property)? {
-                    Sel::Static(name) => self.emit(Instr::FetchPropIs { dst, obj, name }),
+                    Sel::Static(name) => self.emit(Instr::FetchPropIs {
+                        dst,
+                        obj,
+                        name,
+                        site: 0,
+                    }),
                     Sel::Dyn(name) => self.emit(Instr::FetchPropDynIs { dst, obj, name }),
                 }
                 Ok(dst)
@@ -424,6 +449,7 @@ impl ProtoBuilder<'_> {
                         dst: t,
                         obj: dst,
                         name,
+                        site: 0,
                     }),
                     Sel::Dyn(name) => self.emit(Instr::FetchPropDynIs {
                         dst: t,
@@ -431,7 +457,7 @@ impl ProtoBuilder<'_> {
                         name,
                     }),
                 }
-                self.emit(Instr::Mov { dst, src: t });
+                self.emit(Instr::MovTake { dst, src: t });
                 let end = self.here();
                 self.code[jn] = Instr::JmpNull {
                     src: dst,
@@ -440,7 +466,7 @@ impl ProtoBuilder<'_> {
                 Ok(dst)
             }
             Expression::Access(Access::StaticProperty(spa)) => {
-                let class = self.class_ref(spa.class)?;
+                let class = self.fetch_class_ref(spa.class)?;
                 let dst = self.alloc_temp();
                 match self.static_prop_sel(&spa.property)? {
                     Sel::Static(name) => self.emit(Instr::FetchStaticPropIs { dst, class, name }),
@@ -462,35 +488,139 @@ impl ProtoBuilder<'_> {
     /// element there is php's BP_VAR_W fetch (`$o->a->b = v` fetches
     /// `$o->a` for writing).
     pub(crate) fn compile_write_object(&mut self, e: &Expression) -> Result<Reg, Thrown> {
-        // `$a[]->p = v`: FETCH_DIM_W with no dimension. An array gets a
-        // null element, so the property write then fails ("Attempt to
-        // assign property on null"); an ArrayAccess object gives
-        // offsetGet(null)'s object.
-        if let Expression::ArrayAppend(ap) = e {
-            if !is_globals_var(ap.array) {
-                let arr = self.compile_write_object(ap.array)?;
-                let dst = self.alloc_temp();
-                self.emit(Instr::DimAppendW { dst, arr });
-                return Ok(dst);
+        let mut steps = Vec::new();
+        let root = self.write_object_steps(e, &mut steps, false)?;
+        Ok(self.emit_write_fetches(root, &steps))
+    }
+
+    /// The parts of [`Self::compile_write_object`] php evaluates before the
+    /// assigned value (zend_delayed_compile_var): offsets, names, and an
+    /// object that is no fetch. The fetches themselves run after the value
+    /// ([`Self::emit_write_fetches`]). `memoized`: the target of `??=`, whose
+    /// parts are read twice.
+    pub(crate) fn write_object_steps(
+        &mut self,
+        e: &Expression,
+        steps: &mut Vec<CursorStep>,
+        memoized: bool,
+    ) -> Result<LvalRoot, Thrown> {
+        match e {
+            // `$a[]->p = v`: FETCH_DIM_W with no dimension. An array gets a
+            // null element, so the property write then fails ("Attempt to
+            // assign property on null"); an ArrayAccess object gives
+            // offsetGet(null)'s object.
+            Expression::ArrayAppend(ap) if !is_globals_var(ap.array) => {
+                let root = self.write_object_steps(ap.array, steps, memoized)?;
+                steps.push(CursorStep::Append);
+                Ok(root)
             }
-        }
-        if let Expression::ArrayAccess(aa) = e {
-            if !is_globals_var(aa.array) {
-                let arr = self.compile_write_object(aa.array)?;
+            Expression::ArrayAccess(aa) if is_globals_var(aa.array) => {
+                Ok(LvalRoot::Global(self.compile_expr(aa.index)?))
+            }
+            Expression::ArrayAccess(aa) => {
+                let root = self.write_object_steps(aa.array, steps, memoized)?;
                 let key = self.compile_expr(aa.index)?;
-                let dst = self.alloc_temp();
-                self.emit(Instr::DimFetchW { dst, arr, key });
-                return Ok(dst);
+                steps.push(CursorStep::Key(key));
+                Ok(root)
             }
+            Expression::Access(Access::StaticProperty(spa)) => {
+                let class = if memoized {
+                    self.class_ref(spa.class)?
+                } else {
+                    self.fetch_class_ref(spa.class)?
+                };
+                Ok(match self.static_prop_sel(&spa.property)? {
+                    Sel::Static(name) => LvalRoot::StaticProp(class, name),
+                    Sel::Dyn(name) => LvalRoot::StaticPropDyn(class, name),
+                })
+            }
+            Expression::Access(Access::Property(pa)) => {
+                let root = self.write_object_steps(pa.object, steps, memoized)?;
+                steps.push(match self.compile_prop_selector(&pa.property)? {
+                    Sel::Static(name) => CursorStep::Prop(name),
+                    Sel::Dyn(name) => CursorStep::PropDyn(name),
+                });
+                Ok(root)
+            }
+            _ if memoized => Ok(LvalRoot::Cv(self.compile_quiet(e)?)),
+            _ => Ok(LvalRoot::Cv(self.compile_expr(e)?)),
         }
-        let Expression::Access(Access::Property(pa)) = e else {
-            return self.compile_expr(e);
+    }
+
+    /// The BP_VAR_W fetches of `steps` below `root`: the register of the
+    /// object they lead to.
+    pub(crate) fn emit_write_fetches(&mut self, root: LvalRoot, steps: &[CursorStep]) -> Reg {
+        let mut cur = match root {
+            LvalRoot::Cv(r) => r,
+            root => {
+                let dst = self.alloc_temp();
+                self.emit(match root {
+                    LvalRoot::StaticProp(class, name) => Instr::FetchStaticProp {
+                        dst,
+                        class,
+                        name,
+                        write: true,
+                        site: 0,
+                    },
+                    LvalRoot::StaticPropDyn(class, name) => Instr::FetchStaticPropDyn {
+                        dst,
+                        class,
+                        name,
+                        write: true,
+                    },
+                    LvalRoot::VarVar(name) => Instr::FetchVarVar { dst, name },
+                    LvalRoot::Global(name) => Instr::FetchGlobal {
+                        dst,
+                        name,
+                        write: true,
+                    },
+                    LvalRoot::Cv(_) => unreachable!("handled above"),
+                });
+                dst
+            }
         };
-        let obj = self.compile_write_object(pa.object)?;
+        for step in steps {
+            let dst = self.alloc_temp();
+            self.emit(match *step {
+                CursorStep::Key(key) => Instr::DimFetchW { dst, arr: cur, key },
+                CursorStep::Append => Instr::DimAppendW { dst, arr: cur },
+                CursorStep::Prop(name) => Instr::FetchPropW {
+                    dst,
+                    obj: cur,
+                    name,
+                },
+                CursorStep::PropDyn(name) => Instr::FetchPropDynW {
+                    dst,
+                    obj: cur,
+                    name,
+                },
+            });
+            cur = dst;
+        }
+        cur
+    }
+
+    /// `C::$s` as the object of a property write or unset.
+    fn static_prop_object(
+        &mut self,
+        spa: &crate::parse::cst::StaticPropertyAccess,
+    ) -> Result<Reg, Thrown> {
+        let class = self.fetch_class_ref(spa.class)?;
         let dst = self.alloc_temp();
-        match self.compile_prop_selector(&pa.property)? {
-            Sel::Static(name) => self.emit(Instr::FetchPropW { dst, obj, name }),
-            Sel::Dyn(name) => self.emit(Instr::FetchPropDynW { dst, obj, name }),
+        match self.static_prop_sel(&spa.property)? {
+            Sel::Static(name) => self.emit(Instr::FetchStaticProp {
+                dst,
+                class,
+                name,
+                write: true,
+                site: 0,
+            }),
+            Sel::Dyn(name) => self.emit(Instr::FetchStaticPropDyn {
+                dst,
+                class,
+                name,
+                write: true,
+            }),
         }
         Ok(dst)
     }
@@ -516,16 +646,9 @@ impl ProtoBuilder<'_> {
                 }
                 Ok(dst)
             }
-            // FETCH_STATIC_PROP_UNSET: an uninitialized typed static is null.
-            Expression::Access(Access::StaticProperty(spa)) => {
-                let class = self.class_ref(spa.class)?;
-                let dst = self.alloc_temp();
-                match self.static_prop_sel(&spa.property)? {
-                    Sel::Static(name) => self.emit(Instr::FetchStaticPropIs { dst, class, name }),
-                    Sel::Dyn(name) => self.emit(Instr::FetchStaticPropDynIs { dst, class, name }),
-                }
-                Ok(dst)
-            }
+            Expression::Access(Access::StaticProperty(spa)) => self.static_prop_object(spa),
+            // (`$GLOBALS['x']`: BP_VAR_UNSET, no warning.)
+            Expression::ArrayAccess(_) => self.compile_quiet(e),
             _ => self.compile_expr(e),
         }
     }
@@ -546,7 +669,12 @@ impl ProtoBuilder<'_> {
         }
         let dst = self.alloc_temp();
         match sel {
-            Sel::Static(name) => self.emit(Instr::FetchProp { dst, obj, name }),
+            Sel::Static(name) => self.emit(Instr::FetchProp {
+                dst,
+                obj,
+                name,
+                site: 0,
+            }),
             Sel::Dyn(name) => self.emit(Instr::FetchPropDyn { dst, obj, name }),
         }
         Ok(dst)
@@ -572,14 +700,26 @@ impl ProtoBuilder<'_> {
                 self.fetch_prop(obj, &npa.property)
             }
             Access::StaticProperty(spa) => {
-                let class = self.class_ref(spa.class)?;
+                let class = self.fetch_class_ref(spa.class)?;
                 let dst = self.alloc_temp();
                 match self.static_prop_sel(&spa.property)? {
                     Sel::Static(name) => {
-                        self.emit(Instr::FetchStaticProp { dst, class, name });
+                        self.emit(Instr::FetchStaticProp {
+                            dst,
+                            class,
+                            name,
+                            write: false,
+                            site: 0,
+                        });
                     }
-                    Sel::Dyn(name) => self.emit(Instr::FetchStaticPropDyn { dst, class, name }),
+                    Sel::Dyn(name) => self.emit(Instr::FetchStaticPropDyn {
+                        dst,
+                        class,
+                        name,
+                        write: false,
+                    }),
                 }
+                self.free_class_operand(spa.class, class);
                 Ok(dst)
             }
             Access::ClassConstant(cca) => {
@@ -593,7 +733,7 @@ impl ProtoBuilder<'_> {
                         return self.compile_class_name(cca.class);
                     }
                 }
-                let class = self.class_ref(cca.class)?;
+                let class = self.fetch_class_ref(cca.class)?;
                 let name = match &cca.constant {
                     crate::parse::cst::ClassLikeConstantSelector::Identifier(li) => {
                         self.intern_name(li.value)
@@ -602,12 +742,19 @@ impl ProtoBuilder<'_> {
                         let name = self.compile_expr(e.expression)?;
                         let dst = self.alloc_temp();
                         self.emit(Instr::FetchClassConstDyn { dst, class, name });
+                        self.free_class_operand(cca.class, class);
                         return Ok(dst);
                     }
                     _ => return Err(Thrown::unsupported("dynamic class constant", "deferred")),
                 };
                 let dst = self.alloc_temp();
-                self.emit(Instr::FetchClassConst { dst, class, name });
+                self.emit(Instr::FetchClassConst {
+                    dst,
+                    class,
+                    name,
+                    site: 0,
+                });
+                self.free_class_operand(cca.class, class);
                 Ok(dst)
             }
         }

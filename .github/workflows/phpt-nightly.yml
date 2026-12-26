@@ -1,7 +1,7 @@
 name: phpt nightly
 
 # Discovery only, never failing:
-# - phpt: full php-src .phpt corpus + mutation against php 8.5. The summary
+# - phpt: full php-src .phpt corpus + mutation against php 8.6. The summary
 #   lists newly passing tests to add to tests/phpt/known-passing.txt,
 #   regressions, and the biggest failure clusters.
 # - php-bugs: the same corpus and mutants against php built with ASan + UBSan
@@ -57,7 +57,7 @@ jobs:
             /sapi/*/tests/
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
       - uses: ./.github/actions/native-deps
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -86,10 +86,13 @@ jobs:
           # --write-known lists only tests that ran and matched, so one that
           # didn't match tonight regressed, was unsteady, or was skipped here:
           # its SKIPIF, a php timeout, or a version-printing test when
-          # setup-php's 8.5 patch isn't the one rhp reports.
+          # setup-php's 8.6 patch isn't the one rhp reports.
           strip out/passing-all.txt > out/passing.txt || true
           strip tests/phpt/known-passing.txt > out/known.txt
-          comm -13 out/known.txt out/passing.txt > out/newly-passing.txt
+          # The MySQL tests have their own list; without a server here, some of
+          # them run (they play it themselves) and the rest skip.
+          strip tests/phpt/known-passing-mysql.txt > out/known-mysql.txt
+          comm -13 out/known.txt out/passing.txt | comm -23 - out/known-mysql.txt > out/newly-passing.txt
           comm -23 out/known.txt out/passing.txt > out/no-longer-passing.txt
           {
             echo "## phpt nightly (php-src ${{ steps.ref.outputs.sha }})"

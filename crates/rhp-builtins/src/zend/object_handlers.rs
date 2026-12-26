@@ -86,6 +86,10 @@ pub type CastFn = fn(&mut dyn Host, &ObjectHandle, CastTarget) -> Result<Option<
 /// `free_obj_host` (once, with a host, after it).
 pub type DtorFn = fn(&mut dyn Host, &ObjectHandle) -> Result<(), Thrown>;
 
+/// `dtor_obj_after` (once, with a host, right after `__destruct`, if there
+/// is one). The last argument: that threw, and the exception is pending.
+pub type AfterDtorFn = fn(&mut dyn Host, &ObjectHandle, bool) -> Result<(), Thrown>;
+
 /// The fetch a `read_dimension` serves (php's `BP_VAR_*`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DimType {
@@ -133,8 +137,9 @@ pub type GetIteratorFn = fn(&mut dyn Host, &ObjectHandle, bool) -> Result<Object
 /// (PDOStatement's read-only `queryString`); an error stops it.
 pub type PropCheckFn = fn(&mut dyn Host, &ObjectHandle, &[u8]) -> Result<(), Thrown>;
 
-/// See [`ObjectHandlers::has_property`].
-pub type PropHasFn = fn(&mut dyn Host, &ObjectHandle, &[u8]) -> Result<Option<bool>, Thrown>;
+/// See [`ObjectHandlers::has_property`]. The flag is php's `check_empty`:
+/// the caller is `empty()` (ZEND_PROPERTY_NOT_EMPTY).
+pub type PropHasFn = fn(&mut dyn Host, &ObjectHandle, &[u8], bool) -> Result<Option<bool>, Thrown>;
 
 /// `get_gc`: push the values the object's native state holds (what php's
 /// handler returns besides the properties), for the cycle collector. A
@@ -157,6 +162,18 @@ pub enum CloneObj {
     None,
 }
 
+/// See [`ObjectHandlers::free_order`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum FreeOrder {
+    /// As they are stored.
+    Stored,
+    /// From the last to the first.
+    LastFirst,
+    /// Each object, then its data (`SplObjectStorage`, whose first two
+    /// properties are the objects and the data).
+    ObjectThenInfo,
+}
+
 /// One internal class's handlers. `free_obj` is the payload's `Drop`
 /// ([`rhp_values::Payload`]).
 #[derive(Clone, Copy)]
@@ -166,20 +183,33 @@ pub struct ObjectHandlers {
     /// with hooked properties shows zend_std_get_properties_for's hooked
     /// table to `get_object_vars`, `json_encode` and `var_export`.
     pub hooks_replace_properties: bool,
+    /// Its table is php's `get_properties` and more than the declared
+    /// properties: foreach walks it too.
+    pub foreach_properties: bool,
     /// Whether that table is a copy each time: json_encode() guards the
     /// table against recursion, so a cycle through such an object only ends
     /// at the depth limit.
     pub properties_copied: bool,
+    /// The prelude class's `__get`, `__set`, `__isset` and `__unset` stand
+    /// for php's property handlers (SimpleXML), which never call the magic
+    /// methods of a subclass.
+    pub accessors_are_handlers: bool,
     pub clone_obj: CloneObj,
     pub compare: Option<CompareFn>,
     pub do_operation: Option<DoOperationFn>,
     pub cast_object: Option<CastFn>,
     pub dtor_obj: Option<DtorFn>,
+    /// The part of php's `dtor_obj` after its call of `__destruct`, which
+    /// runs even if that kept the object (ZipArchive gives up its archive).
+    pub dtor_obj_after: Option<AfterDtorFn>,
     /// The part of php's `free_obj` that may call PHP (ZipArchive closing
     /// its archive runs the archive's callbacks): run by the destructor
     /// pass right after `__destruct` (in its place when there is none),
     /// unless the destructor kept a reference to the object.
     pub free_obj_host: Option<DtorFn>,
+    /// `free_obj_host` runs only for the objects that `Host::track_object`
+    /// names (a PDO statement whose driver has to talk to a server).
+    pub free_on_request: bool,
     /// Native dimension access (WeakMap); `None` goes through the
     /// class's `ArrayAccess` methods.
     pub dimension: Option<&'static DimensionHandlers>,
@@ -187,6 +217,8 @@ pub struct ObjectHandlers {
     /// here with the handlers); `None` uses `getIterator()` / `Iterator`.
     pub get_iterator: Option<GetIteratorFn>,
     pub get_gc: Option<GetGcFn>,
+    /// The order in which php's `free_obj` lets go of the elements.
+    pub free_order: FreeOrder,
     /// `count_elements`: what `count($o)` answers, instead of calling the
     /// class's `count()` method.
     pub count_elements: Option<CountFn>,
@@ -194,14 +226,23 @@ pub struct ObjectHandlers {
     pub write_property: Option<PropCheckFn>,
     /// Checks before a property unset (`unset_property`).
     pub unset_property: Option<PropCheckFn>,
+    /// php has its own `read_property` and `write_property` here, but the
+    /// standard `get_property_ptr_ptr` and `unset_property`: a reference, a
+    /// compound assignment and an unset reach the declared slot, which no
+    /// read shows (mysqli).
+    pub hooks_leave_slot: bool,
+    /// Only the unset is standard: it reaches the declared slot, while
+    /// `get_property_ptr_ptr` is php's own (ZipArchive).
+    pub unset_leaves_hooks: bool,
     /// php's `has_property` for a prelude-hooked property under `isset()`
-    /// / `empty()` / `??`: `Some(false)` says unset without running the
-    /// get hook.
+    /// / `empty()` / `??`: whether it is set, or not empty, without running
+    /// the get hook; `None` leaves the answer to the property's value.
     pub has_property: Option<PropHasFn>,
     /// The part of php's `get_method` handler that finds methods the class
-    /// does not declare (PDO's driver methods): `(name, helper)` pairs,
-    /// where calling `name` on an object runs the class's hidden
-    /// `__`-prefixed prelude method `helper`.
+    /// does not declare (PDO's driver methods) or declares static
+    /// (`XMLReader::open`): `(name, helper)` pairs, where calling `name`
+    /// on an object runs the class's hidden `__`-prefixed prelude method
+    /// `helper`.
     pub get_method: &'static [(&'static str, &'static str)],
 }
 
@@ -210,19 +251,26 @@ impl ObjectHandlers {
     pub const STD: ObjectHandlers = ObjectHandlers {
         get_properties_for: None,
         hooks_replace_properties: false,
+        foreach_properties: false,
         properties_copied: false,
+        accessors_are_handlers: false,
         clone_obj: CloneObj::Std,
         compare: None,
         do_operation: None,
         cast_object: None,
         dtor_obj: None,
+        dtor_obj_after: None,
         free_obj_host: None,
+        free_on_request: false,
         dimension: None,
         get_iterator: None,
         get_gc: None,
+        free_order: FreeOrder::Stored,
         count_elements: None,
         write_property: None,
         unset_property: None,
+        hooks_leave_slot: false,
+        unset_leaves_hooks: false,
         has_property: None,
         get_method: &[],
     };
@@ -340,7 +388,7 @@ const CORE: &[ClassHandlers] = &[
     },
     ClassHandlers {
         class: "HashContext",
-        handlers: &ObjectHandlers::STD,
+        handlers: &crate::ext::hash::CONTEXT_HANDLERS,
         create_object: true,
     },
 ];
@@ -592,11 +640,10 @@ pub fn object_to_number(
     };
     host.emit_diagnostic(
         crate::E_WARNING,
-        format!(
+        &rhp_values::text::bytes(&format!(
             "Object of class {} could not be converted to {ty}",
-            String::from_utf8_lossy(&class)
-        )
-        .as_bytes(),
+            rhp_values::text::lossless(&class)
+        )),
     )?;
     Ok(Some(one))
 }

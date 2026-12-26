@@ -59,7 +59,10 @@ pub unsafe extern "C" fn io_close(ctx: *mut c_void) -> c_int {
         let io = unsafe { Box::from_raw(ctx as *mut Io) };
         // Without a host (libxml2 freed the buffer outside a builtin), the
         // last reference to the resource frees the stream.
-        match call_host(|h| Ok(h.stream_close(&io.res))) {
+        match call_host(|h| {
+            h.stream_no_fclose(&io.res, false);
+            Ok(h.stream_close(&io.res))
+        }) {
             Some(true) | None => 0,
             Some(false) => -1,
         }
@@ -109,7 +112,8 @@ fn open_wrapper(
     // php_stream_locate_url_wrapper: a file:// URL opens as a plain path.
     let (scheme, _) = crate::main::streams::split_scheme(&resolved);
     let is_url = resolved.len() > scheme.len() && resolved[scheme.len()..].starts_with(b"://");
-    let plain = !is_url || scheme.eq_ignore_ascii_case(b"file");
+    let plain = !crate::main::streams::is_data_url(&resolved) && !is_url
+        || is_url && scheme.eq_ignore_ascii_case(b"file");
     let path: Vec<u8> = if is_url && scheme.eq_ignore_ascii_case(b"file") {
         let localhost =
             resolved.len() >= 17 && resolved[..17].eq_ignore_ascii_case(b"file://localhost/");
@@ -140,7 +144,7 @@ fn open_wrapper(
             if !crate::main::fopen_wrappers::check(h, &fname, &path, false)? {
                 return Ok(None);
             }
-        } else if !crate::main::fopen_wrappers::check_open(h, &fname, &path, &path)? {
+        } else if !crate::main::fopen_wrappers::check_open(h, &fname, &path)? {
             return Ok(None);
         }
     }
@@ -149,21 +153,30 @@ fn open_wrapper(
     }
     // php_libxml_get_stream_context: without libxml's own context the open
     // uses (and first allocates) the default one.
-    if super::stream_context().is_none() {
+    let ctx = super::stream_context().unwrap_or(Value::Null);
+    if matches!(ctx, Value::Null) {
         h.default_stream_context();
     }
-    if crate::ext::standard::http_fopen_wrapper::is_url_stream(&path) {
-        let ctx = super::stream_context().unwrap_or(Value::Null);
-        return crate::ext::standard::http_fopen_wrapper::open(h, &fname, &path, mode, &ctx, false);
-    }
-    crate::main::streams::clear_errno();
-    match h.stream_open(&path, mode) {
-        Some(res) => Ok(Some(res)),
-        None => {
+    let is_data = crate::main::streams::is_data_url(&path)
+        && crate::main::streams::userspace::locate(h, &path).is_none();
+    let opened = if is_data && !crate::main::streams::userspace::ini_on(h, b"allow_url_fopen") {
+        crate::url_refused(h, &fname, &path, "allow_url_fopen")?;
+        None
+    } else if crate::ext::standard::http_fopen_wrapper::is_url_stream(&path) {
+        crate::ext::standard::http_fopen_wrapper::open(h, &fname, &path, mode, &ctx, false)?
+    } else {
+        crate::main::streams::clear_errno();
+        let opened = h.stream_open_ctx(&path, mode, &ctx);
+        if opened.is_none() {
             crate::open_failed(h, &fname, &path)?;
-            Ok(None)
         }
+        opened
+    };
+    // Prevent from closing this by fclose().
+    if let Some(res) = &opened {
+        h.stream_no_fclose(res, true);
     }
+    Ok(opened)
 }
 
 fn open_read(filename: &[u8]) -> Option<Value> {
@@ -348,7 +361,7 @@ fn external_entity_loader(
                     Err::<(), _>(Thrown::type_error(format!(
                         "{}(): The user entity loader callback \"{}\" has returned a resource, but it is not a stream",
                         super::ffi::fname(),
-                        String::from_utf8_lossy(&name)
+                        rhp_values::text::lossless(&name)
                     )))
                 });
             }
@@ -397,7 +410,7 @@ pub(crate) fn to_string(h: &mut dyn Host, v: &Value) -> Result<Vec<u8>, Thrown> 
                     "Error",
                     format!(
                         "Object of class {} could not be converted to string",
-                        String::from_utf8_lossy(&cls)
+                        rhp_values::text::lossless(&cls)
                     ),
                 ))
             }

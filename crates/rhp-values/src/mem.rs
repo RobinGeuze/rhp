@@ -642,6 +642,14 @@ impl MemState {
         }
     }
 
+    /// A block of `old` bytes that [`MemState::charge`] counted has `new`
+    /// bytes now: counted, and checked against the limit, as `realloc` is.
+    pub fn recharge(&self, old: usize, new: usize) {
+        if self.active.get() {
+            self.on_realloc(old, new);
+        }
+    }
+
     /// [`uncounted`] through this reference (no thread-local lookup).
     #[inline]
     pub fn uncounted<T>(&self, f: impl FnOnce() -> T) -> T {
@@ -752,8 +760,15 @@ pub fn compiling<T>(f: impl FnOnce() -> T) -> T {
     r
 }
 
-/// Has an allocation gone past the hard limit ([`compiling`])? The
-/// compiler then stops.
+/// [`compiling`]'s check for library code that php runs with emalloc and
+/// that takes as much as someone else sends (ext/mysqlnd reading a result):
+/// `f` must look at [`hard_oom_pending`] as it goes and stop.
+pub fn hard_limited<T>(f: impl FnOnce() -> T) -> T {
+    compiling(f)
+}
+
+/// Has an allocation gone past the hard limit ([`compiling`],
+/// [`hard_limited`])? The compiler then stops.
 #[inline]
 pub fn hard_oom_pending() -> bool {
     matches!(state().pending.get(), Some(Oom::Hard { .. }))

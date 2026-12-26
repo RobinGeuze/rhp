@@ -1,0 +1,17 @@
+object(Closure)#2 (2) {
+  ["function"]=>
+  string(6) "strlen"
+  ["parameter"]=>
+  array(1) {
+    ["$string"]=>
+    string(10) "<required>"
+  }
+}
+string(30) "Call to undefined function x()"
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(false)
+bool(true)

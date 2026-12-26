@@ -1,0 +1,31 @@
+stdClass
+stdClass
+TypeError: PDOStatement::fetchObject(): Argument #1 ($class) must be a valid class name or null, int given
+TypeError: PDOStatement::fetchObject(): Argument #1 ($class) must be a valid class name or null, float given
+TypeError: PDOStatement::fetchObject(): Argument #1 ($class) must be a valid class name or null, true given
+TypeError: PDOStatement::fetchObject(): Argument #1 ($class) must be a valid class name or null, "" given
+load Nope
+TypeError: PDOStatement::fetchObject(): Argument #1 ($class) must be a valid class name or null, "Nope" given
+TypeError: PDOStatement::fetchObject(): Argument #1 ($class) must be a valid class name or null, "C" given
+C
+C
+TypeError: PDOStatement::fetchObject(): Argument #1 ($class) must be a valid class name or null, array given
+TypeError: PDOStatement::fetchObject(): Argument #1 ($class) must be a valid class name or null, stdClass given
+C
+N
+ValueError: PDOStatement::fetchObject(): Argument #2 ($constructorArgs) must be empty when class provided in argument #1 ($class) does not have a constructor
+ValueError: PDOStatement::fetchObject(): Argument #2 ($constructorArgs) must be empty when class provided in argument #1 ($class) does not have a constructor
+C
+Method [ <internal:PDO> public method fetchObject ] {
+
+  - Parameters [2] {
+    Parameter #0 [ <optional> ?string $class = "stdClass" ]
+    Parameter #1 [ <optional> array $constructorArgs = [] ]
+  }
+  - Tentative return [ object|false ]
+}
+ValueError: Column index must be greater than or equal to 0
+int(7)
+ValueError: Column index must be greater than or equal to 0
+ValueError: Invalid column index
+Error: Cannot create dynamic property Closure::$a

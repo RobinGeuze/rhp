@@ -1,0 +1,1284 @@
+== 0 0
+  E: Undefined property: T::$u
+N;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"u";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 0 1
+  E: Undefined property: T::$u
+Exception Undefined property: T::$u
+N;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"u";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 1 0
+  E: Undefined property: T::$u
+s:1:"x";
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"u";s:1:"x";s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 1 1
+  E: Undefined property: T::$u
+Exception Undefined property: T::$u
+N;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"u";s:1:"x";s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 2 0
+Error Typed property T::$i must not be accessed before initialization
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 2 1
+Error Typed property T::$i must not be accessed before initialization
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 3 0
+Error Typed property T::$i must not be accessed before initialization
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 3 1
+Error Typed property T::$i must not be accessed before initialization
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 4 0
+  E: Undefined variable $zz
+  E: Undefined property: T::$u
+i:0;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"u";i:0;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 4 1
+  E: Undefined variable $zz
+Exception Undefined variable $zz
+N;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"u";i:0;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 5 0
+  E: Undefined property: T::$u
+DivisionByZeroError Modulo by zero
+N;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"u";N;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 5 1
+  E: Undefined property: T::$u
+DivisionByZeroError Modulo by zero
+Exception Undefined property: T::$u
+N;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"u";N;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 6 0
+  E: Undefined property: A::$x
+s:1:"q";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":1:{s:1:"x";s:1:"q";}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 6 1
+  E: Undefined property: A::$x
+Exception Undefined property: A::$x
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":1:{s:1:"x";s:1:"q";}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 7 0
+  E: Undefined property: A::$x
+  E: Undefined array key "k"
+s:1:"q";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":1:{s:1:"x";a:1:{s:1:"k";s:1:"q";}}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 7 1
+  E: Undefined property: A::$x
+Exception Undefined property: A::$x
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":1:{s:1:"x";N;}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 8 0
+  E: Undefined property: A::$x
+Error Attempt to assign property "y" on null
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":1:{s:1:"x";N;}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 8 1
+  E: Undefined property: A::$x
+Exception Undefined property: A::$x
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":1:{s:1:"x";N;}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 9 0
+  E: Undefined property: A::$x
+  E: Undefined array key "k"
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":1:{s:1:"x";a:1:{s:1:"k";i:1;}}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 9 1
+  E: Undefined property: A::$x
+Exception Undefined property: A::$x
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":1:{s:1:"x";N;}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 10 0
+  E: Creation of dynamic property T::$zz is deprecated
+i:1;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;s:2:"zz";a:1:{s:1:"k";i:1;}}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 10 1
+  E: Creation of dynamic property T::$zz is deprecated
+Exception Creation of dynamic property T::$zz is deprecated
+N;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;s:2:"zz";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 11 0
+  E: Creation of dynamic property T::$zz is deprecated
+Error Attempt to assign property "x" on null
+N;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;s:2:"zz";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 11 1
+  E: Creation of dynamic property T::$zz is deprecated
+Exception Creation of dynamic property T::$zz is deprecated
+N;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;s:2:"zz";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 12 0
+  E: Creation of dynamic property T::$zz is deprecated
+s:3:"abc";
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;s:2:"zz";a:1:{s:1:"k";a:1:{s:1:"j";s:3:"abc";}}}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 12 1
+  E: Creation of dynamic property T::$zz is deprecated
+Exception Creation of dynamic property T::$zz is deprecated
+N;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;s:2:"zz";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 13 0
+  E: Creation of dynamic property T::$zz is deprecated
+s:3:"abc";
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;s:2:"zz";s:3:"abc";}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 13 1
+  E: Creation of dynamic property T::$zz is deprecated
+Exception Creation of dynamic property T::$zz is deprecated
+N;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;s:2:"zz";s:3:"abc";}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 14 0
+  E: Creation of dynamic property T::$zz is deprecated
+N;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;s:2:"zz";i:1;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 14 1
+  E: Creation of dynamic property T::$zz is deprecated
+Exception Creation of dynamic property T::$zz is deprecated
+N;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;s:2:"zz";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 15 0
+  E: Creation of dynamic property T::$zz is deprecated
+N;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;s:2:"zz";a:1:{s:1:"a";i:1;}}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 15 1
+  E: Creation of dynamic property T::$zz is deprecated
+Exception Creation of dynamic property T::$zz is deprecated
+N;
+O:1:"T":6:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;s:2:"zz";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 16 0
+get x
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+i:1;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:1:{s:1:"x";a:1:{s:0:"";a:1:{s:0:"";i:1;}}}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 16 1
+get x
+  E: Undefined variable $u
+Exception Undefined variable $u
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:1:{s:1:"x";a:0:{}}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 17 0
+  E: Undefined variable $u
+get x
+set x ""
+s:0:"";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:1:{s:1:"x";s:0:"";}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 17 1
+  E: Undefined variable $u
+Exception Undefined variable $u
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 18 0
+get x
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+s:1:"q";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:1:{s:1:"x";a:1:{s:0:"";s:1:"q";}}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 18 1
+get x
+  E: Undefined variable $u
+Exception Undefined variable $u
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:1:{s:1:"x";a:0:{}}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 19 0
+  E: Creation of dynamic property S2::$x is deprecated
+  E: Undefined property: S2::$x
+s:1:"q";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":2:{s:1:"a";N;s:1:"x";s:1:"q";}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 19 1
+  E: Creation of dynamic property S2::$x is deprecated
+Exception Creation of dynamic property S2::$x is deprecated
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":2:{s:1:"a";N;s:1:"x";s:1:"q";}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 20 0
+  E: Creation of dynamic property S2::$x is deprecated
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+s:1:"q";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":2:{s:1:"a";N;s:1:"x";a:1:{s:0:"";s:1:"q";}}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 20 1
+  E: Creation of dynamic property S2::$x is deprecated
+Exception Creation of dynamic property S2::$x is deprecated
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":2:{s:1:"a";N;s:1:"x";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 21 0
+  E: Creation of dynamic property S2::$x is deprecated
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+s:1:"q";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":2:{s:1:"a";N;s:1:"x";a:1:{s:0:"";a:1:{s:0:"";s:1:"q";}}}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 21 1
+  E: Creation of dynamic property S2::$x is deprecated
+Exception Creation of dynamic property S2::$x is deprecated
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":2:{s:1:"a";N;s:1:"x";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 22 0
+  E: Only the first byte will be assigned to the string offset
+s:1:"q";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"aqc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 22 1
+  E: Only the first byte will be assigned to the string offset
+Exception Only the first byte will be assigned to the string offset
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 23 0
+s:1:"5";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"a5c";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 23 1
+s:1:"5";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"a5c";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 24 0
+  E: Illegal string offset "1x"
+s:1:"q";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"aqc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 24 1
+  E: Illegal string offset "1x"
+Exception Illegal string offset "1x"
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 25 0
+TypeError Cannot access offset of type string on string
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 25 1
+TypeError Cannot access offset of type string on string
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 26 0
+  E: String offset cast occurred
+  E: Array to string conversion
+  E: Only the first byte will be assigned to the string offset
+s:1:"A";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"aAc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 26 1
+  E: String offset cast occurred
+Exception String offset cast occurred
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 27 0
+  E: Undefined variable $u
+  E: String offset cast occurred
+  E: Undefined variable $v
+Error Cannot assign an empty string to a string offset
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 27 1
+  E: Undefined variable $u
+Exception Undefined variable $u
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 28 0
+Error Cannot assign an empty string to a string offset
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 28 1
+Error Cannot assign an empty string to a string offset
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 29 0
+  E: String offset cast occurred
+  E: Only the first byte will be assigned to the string offset
+s:1:"k";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:6:"abc  k";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 29 1
+  E: String offset cast occurred
+Exception String offset cast occurred
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 30 0
+  E: Undefined variable $u
+  E: String offset cast occurred
+Error Cannot use string offset as an array
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 30 1
+  E: Undefined variable $u
+Exception Undefined variable $u
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 31 0
+  E: Automatic conversion of false to array is deprecated
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+s:2:"kk";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";a:1:{s:0:"";a:1:{s:0:"";s:2:"kk";}}i:0;i:5;}
+N;
+s:3:"xyz";
+== 31 1
+  E: Automatic conversion of false to array is deprecated
+Exception Automatic conversion of false to array is deprecated
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";a:0:{}i:0;i:5;}
+N;
+s:3:"xyz";
+== 32 0
+  E: Automatic conversion of false to array is deprecated
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+s:2:"kk";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";a:1:{s:0:"";a:1:{s:0:"";s:2:"kk";}}i:0;i:5;}
+N;
+s:3:"xyz";
+== 32 1
+  E: Automatic conversion of false to array is deprecated
+Exception Automatic conversion of false to array is deprecated
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";a:0:{}i:0;i:5;}
+N;
+s:3:"xyz";
+== 33 0
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:5:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;s:0:"";a:1:{i:0;N;}}
+N;
+s:3:"xyz";
+== 33 1
+  E: Undefined variable $u
+Exception Undefined variable $u
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 34 0
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $w
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:5:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;i:1;a:1:{s:0:"";a:1:{s:0:"";N;}}}
+N;
+s:3:"xyz";
+== 34 1
+  E: Undefined variable $u
+Exception Undefined variable $u
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:5:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;i:1;a:0:{}}
+N;
+s:3:"xyz";
+== 35 0
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+i:2;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";a:1:{s:0:"";a:1:{s:0:"";i:2;}}s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 35 1
+  E: Undefined variable $u
+Exception Undefined variable $u
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";a:0:{}s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 36 0
+  E: Undefined array key 5
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+i:2;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:5:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;i:5;a:1:{s:0:"";a:1:{s:0:"";i:2;}}}
+N;
+s:3:"xyz";
+== 36 1
+  E: Undefined array key 5
+Exception Undefined array key 5
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 37 0
+TypeError Cannot auto-initialize an array inside property T::$n of type ?int
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 37 1
+TypeError Cannot auto-initialize an array inside property T::$n of type ?int
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 38 0
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+i:2;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";a:1:{s:0:"";a:1:{s:0:"";i:2;}}s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 38 1
+  E: Undefined variable $u
+Exception Undefined variable $u
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";a:0:{}s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 39 0
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+i:2;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";a:1:{s:0:"";a:1:{s:0:"";i:2;}}s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 39 1
+  E: Undefined variable $u
+Exception Undefined variable $u
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";a:0:{}s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 40 0
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+i:2;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+a:1:{s:0:"";a:1:{s:0:"";i:2;}}
+s:3:"xyz";
+== 40 1
+  E: Undefined variable $u
+Exception Undefined variable $u
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+a:0:{}
+s:3:"xyz";
+== 41 0
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined array key ""
+s:1:"2";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+a:1:{s:0:"";a:1:{s:0:"";s:1:"2";}}
+s:3:"xyz";
+== 41 1
+  E: Undefined variable $u
+Exception Undefined variable $u
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+a:0:{}
+s:3:"xyz";
+== 42 0
+  E: Only the first byte will be assigned to the string offset
+s:1:"k";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xkz";
+== 42 1
+  E: Only the first byte will be assigned to the string offset
+Exception Only the first byte will be assigned to the string offset
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 43 0
+  E: Undefined variable $u
+  E: String offset cast occurred
+s:1:"k";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"kyz";
+== 43 1
+  E: Undefined variable $u
+Exception Undefined variable $u
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 44 0
+Error Cannot access private property T::$priv
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 44 1
+Error Cannot access private property T::$priv
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 45 0
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+Error Cannot use a scalar value as an array
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 45 1
+  E: Undefined variable $u
+Exception Undefined variable $u
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 46 0
+  E: Undefined variable $u
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $v
+  E: Undefined variable $w
+  E: Undefined variable $v
+  E: String offset cast occurred
+Error Cannot use string offset as an array
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 46 1
+  E: Undefined variable $u
+Exception Undefined variable $u
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 47 0
+  E: Automatic conversion of false to array is deprecated
+  E: Undefined variable $v
+  E: Undefined variable $w
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 47 1
+  E: Automatic conversion of false to array is deprecated
+Exception Automatic conversion of false to array is deprecated
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 48 0
+Error Cannot unset offset in a non-array variable
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 48 1
+Error Cannot unset offset in a non-array variable
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 49 0
+  E: Implicit conversion from float 1.5 to int loses precision
+  E: Undefined variable $v
+  E: Using null as an array offset is deprecated, use an empty string instead
+  E: Undefined variable $w
+  E: Using null as an array offset is deprecated, use an empty string instead
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:5:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;i:1;a:1:{s:0:"";a:1:{s:0:"";N;}}}
+N;
+s:3:"xyz";
+== 49 1
+  E: Implicit conversion from float 1.5 to int loses precision
+Exception Implicit conversion from float 1.5 to int loses precision
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 50 0
+  E: Only the first byte will be assigned to the string offset
+s:1:"Q";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"aQc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 50 1
+  E: Only the first byte will be assigned to the string offset
+Exception Only the first byte will be assigned to the string offset
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 51 0
+  E: String offset cast occurred
+  E: Only the first byte will be assigned to the string offset
+s:1:"Q";
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"aQc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";
+== 51 1
+  E: String offset cast occurred
+Exception String offset cast occurred
+N;
+O:1:"T":5:{s:1:"n";N;s:3:"arr";N;s:1:"s";s:3:"abc";s:7:"~T~priv";i:1;s:1:"o";N;}
+O:1:"M":1:{s:4:"~M~d";a:0:{}}
+O:2:"S2":1:{s:1:"a";N;}
+O:1:"A":0:{}
+s:3:"abc";
+a:4:{s:1:"s";s:3:"abc";s:1:"n";N;s:1:"f";b:0;i:0;i:5;}
+N;
+s:3:"xyz";

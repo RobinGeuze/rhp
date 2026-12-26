@@ -1,7 +1,7 @@
 <?php
 // Call frames count toward memory_get_usage() as php's VM stack pages
-// (256 KiB each): deep recursion takes pages and gives them back, and
-// there is no fixed depth limit.
+// (256 KiB each): deep recursion takes pages, which stay allocated for the
+// next calls (up to 32), and there is no fixed depth limit.
 function r($n) {
     if ($n == 0) {
         return memory_get_usage();
@@ -24,7 +24,7 @@ $total = sum(100000);
 $after_sum = memory_get_usage() - $base;
 $methods = (new Deep)->down(70000);
 echo "shallow: ", $shallow < 4096 ? "same page" : "grew $shallow", "\n";
-echo "deep: ", $deep > 2000000 && $deep < 4000000 ? "pages" : "unexpected $deep", "\n";
+echo "deep: ", $deep === 0 ? "pages of the first run" : "unexpected $deep", "\n";
 echo "after: $after\n";
 echo "sum: $total\n";
 echo "after sum: $after_sum\n";

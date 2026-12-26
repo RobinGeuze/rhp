@@ -2,10 +2,13 @@
 //! `zend_parse_parameters` applies to a builtin's scalar and array
 //! parameters, driven by the stub signatures.
 
+use std::ptr::NonNull;
+
 use rhp_builtins as builtins;
 use rhp_builtins::zend::object_handlers::CastTarget;
 use rhp_builtins::E_DEPRECATED;
 use rhp_bytecode::signatures::{ScalarParam, Zpp};
+use rhp_values::text::lossless;
 use rhp_values::{conv, fmt, ArrayKey, Thrown, Value};
 
 use crate::{deref, Vm};
@@ -31,7 +34,14 @@ impl Vm {
     /// frameless call, which parses into temporaries. A scalar zpp would
     /// turn into a string in place is left for the builtin to convert:
     /// the returned mask (with the error too) has its bit set, so a trace
-    /// shows the string.
+    /// shows the string. What the C variables were parsed from stays in
+    /// `passed_args` until [`Vm::forget_passed`]: a trace shows the argument
+    /// as it was passed.
+    ///
+    /// `shown`: the copy of `args` that the call's frame shows meanwhile. An
+    /// object made a string in place is let go of there too, and destructed
+    /// before the next argument is parsed.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn coerce_builtin_args(
         &mut self,
         name: &str,
@@ -40,6 +50,7 @@ impl Vm {
         user: bool,
         strict: bool,
         frameless: bool,
+        shown: Option<NonNull<Value>>,
     ) -> Result<u64, (Thrown, u64)> {
         let mut undo = Vec::new();
         let mut shown_str = 0;
@@ -50,11 +61,17 @@ impl Vm {
             user,
             strict,
             frameless,
+            shown,
             &mut undo,
             &mut shown_str,
         );
         match r {
-            Ok(()) => Ok(shown_str),
+            Ok(()) => {
+                if !undo.is_empty() {
+                    self.passed_args.push((args.as_ptr(), undo));
+                }
+                Ok(shown_str)
+            }
             Err(e) => {
                 for (i, v) in undo.into_iter().rev() {
                     args[i] = v;
@@ -74,17 +91,26 @@ impl Vm {
         i: usize,
         v: &Value,
     ) -> Result<(), Thrown> {
+        let suppress = std::mem::take(&mut self.cuf_checked);
         match deref(v) {
             Value::Null if sp.nullable => return Ok(()),
             // A Closure is callable as is (no lookup, no deprecation).
             Value::Closure(_) => return Ok(()),
             _ => {}
         }
-        self.callable_dep_thrown = false;
+        self.callable_refused = None;
         // An error handler run by a deprecation would consume it.
         let cuf = (self.cuf_caller, self.cuf_direct);
-        let checked = self.check_callable_ex(v, false);
+        let checked = self.check_callable_ex(v, suppress);
         (self.cuf_caller, self.cuf_direct) = cuf;
+        let head = || {
+            format!(
+                "{name}(): Argument #{}{} must be a valid callback{}, ",
+                i + 1,
+                arg_label(sp),
+                if sp.nullable { " or null" } else { "" }
+            )
+        };
         let why = match checked {
             Ok(Ok(callee)) => {
                 // Kept for the builtin's call of this argument (php's fcc).
@@ -94,25 +120,18 @@ impl Vm {
             Ok(Err(why)) => why,
             // A user error handler threw from a deprecation. zpp keeps
             // just that exception; `call_user_func[_array]` compiled as
-            // ZEND_INIT_USER_CALL still raises its TypeError (with no
-            // reason), chained to it.
-            Err(t) if std::mem::take(&mut self.callable_dep_thrown) && cuf.0.is_some() => {
-                let e = Thrown::type_error(format!(
-                    "{name}(): Argument #{}{} must be a valid callback{}, (null)",
-                    i + 1,
-                    arg_label(sp),
-                    if sp.nullable { " or null" } else { "" }
-                ));
+            // ZEND_INIT_USER_CALL still raises its TypeError when the check
+            // failed, chained to it.
+            Err(t) => {
+                let Some(why) = self.callable_refused.take().filter(|_| cuf.0.is_some()) else {
+                    return Err(t);
+                };
+                let why = why.unwrap_or_else(|| rhp_builtins::NotCallable(b"(null)".to_vec()));
+                let e = why.type_error(self, &head());
                 return Err(rhp_builtins::Host::chain_thrown(self, e, t));
             }
-            Err(t) => return Err(t),
         };
-        Err(Thrown::type_error(format!(
-            "{name}(): Argument #{}{} must be a valid callback{}, {why}",
-            i + 1,
-            arg_label(sp),
-            if sp.nullable { " or null" } else { "" }
-        )))
+        Err(why.type_error(self, &head()))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -124,6 +143,7 @@ impl Vm {
         user: bool,
         strict: bool,
         frameless: bool,
+        shown: Option<NonNull<Value>>,
         undo: &mut Vec<(usize, Value)>,
         shown_str: &mut u64,
     ) -> Result<(), Thrown> {
@@ -155,13 +175,17 @@ impl Vm {
                     // referenced value must already be an array.
                     match deref(&args[i]) {
                         Value::Array(_) => Got::Keep,
+                        Value::Null if sp.nullable => Got::Keep,
+                        Value::Object(_) | Value::Closure(_) if sp.kind == Zpp::ArrayOrObject => {
+                            Got::Keep
+                        }
                         _ if user => Got::Fail,
                         _ => Got::Keep,
                     }
                 } else if user && i < prefix {
                     self.zpp_arg(name, sp, i, &args[i], strict)?
                 } else if user {
-                    self.zpp_generic_arg(name, sp, i, &args[i])?
+                    self.zpp_generic_arg(name, sp, i, &args[i], strict)?
                 } else {
                     self.zpp_object_arg(sp, &args[i], false)?
                 };
@@ -176,18 +200,32 @@ impl Vm {
                         use Zpp::*;
                         let in_place = !frameless
                             && match sp.kind {
-                                Str | ArrayOrStr | Number | NumberOrStr | Class => true,
+                                Str | ArrayOrStr | ObjectOrStr | Number | NumberOrStr | Class => {
+                                    true
+                                }
                                 StrOrLong => matches!(v, Value::Str(_)),
                                 _ => false,
                             };
                         let old = std::mem::replace(&mut args[i], v);
                         if !in_place {
                             undo.push((i, old));
+                            continue;
+                        }
+                        if let Some(shown) = shown {
+                            // SAFETY: `shown` points at a copy of the
+                            // arguments, which lives through this call, and
+                            // no reference into it is held here.
+                            unsafe { *shown.as_ptr().add(i) = args[i].clone() };
+                        }
+                        if matches!(old, Value::Object(_)) {
+                            self.zpp_freed(old);
                         }
                     }
                     Got::Fail => {
                         let given = rhp_builtins::zval_value_name(self, &deref(&args[i]));
-                        let ty = sp.kind.expected(sp.nullable).unwrap_or(sp.ty);
+                        let ty = rhp_bytecode::signatures::zpp_type_of(name, sp.name)
+                            .or_else(|| sp.kind.expected(sp.nullable))
+                            .unwrap_or(sp.ty);
                         return Err(Thrown::type_error(format!(
                             "{name}(): Argument #{}{} must be of type {ty}, {given} given",
                             i + 1,
@@ -198,40 +236,37 @@ impl Vm {
             }
         }
         // Elements stringified inside the builtin (zval_get_string).
-        let elems: Option<(usize, bool)> = match name {
-            "implode" | "join" => Some((0, true)),
-            "sprintf" | "printf" => Some((1, false)),
-            "fprintf" => Some((2, false)),
-            "vsprintf" | "vprintf" => Some((1, true)),
-            "vfprintf" => Some((2, true)),
-            _ => None,
-        };
-        if let Some((from, arrays)) = elems {
-            for arg in args.iter_mut().skip(from) {
-                if arrays {
-                    let Value::Array(a) = &*arg else { continue };
-                    let hits: Vec<ArrayKey> = a
-                        .iter()
-                        .filter(|(_, v)| self.is_stringable(&deref(v)))
-                        .map(|(k, _)| k.clone())
-                        .collect();
-                    if hits.is_empty() {
-                        continue;
-                    }
-                    let mut a = a.clone();
-                    for k in hits {
-                        let v = deref(a.get(&k).unwrap_or(&Value::Null));
-                        let s = self.to_string_vm(&v)?;
-                        a.insert(k, Value::str(s));
-                    }
-                    *arg = Value::Array(a);
-                } else if self.is_stringable(arg) {
-                    let s = self.to_string_vm(arg)?;
-                    *arg = Value::str(s);
+        if let ("implode" | "join", Some(Value::Array(a))) = (name, args.first()) {
+            let hits: Vec<ArrayKey> = a
+                .iter()
+                .filter(|(_, v)| self.is_stringable(&deref(v)))
+                .map(|(k, _)| k.clone())
+                .collect();
+            if !hits.is_empty() {
+                let mut a = a.clone();
+                for k in hits {
+                    let v = deref(a.get(&k).unwrap_or(&Value::Null));
+                    let s = self.to_string_vm(&v)?;
+                    a.insert(k, Value::str(s));
                 }
+                args[0] = Value::Array(a);
             }
         }
         Ok(())
+    }
+
+    /// zend_parse_arg_str_weak's zval_ptr_dtor of an argument whose string
+    /// took its place. What the destructor throws is there when the builtin
+    /// returns, unless another object is to be made a string.
+    #[cold]
+    #[inline(never)]
+    fn zpp_freed(&mut self, old: Value) {
+        drop(old);
+        if self.release_pending() {
+            if let Err(t) = self.collect_released_now() {
+                self.pending_throw.get_or_insert(t);
+            }
+        }
     }
 
     /// An object with `__toString()` or an internal class's `cast_object`.
@@ -259,9 +294,16 @@ impl Vm {
     ) -> Result<Got, Thrown> {
         use Zpp::*;
         match sp.kind {
-            Class => return self.zpp_class(name, sp, i, v),
+            Class => return self.zpp_class(name, sp, i, v, strict),
             Resource | Stream => return self.zpp_resource(name, sp, i, v),
+            Object => {
+                let ok = matches!(v, Value::Null) && sp.nullable || self.is_a_named(v, sp.class());
+                return Ok(if ok { Got::Keep } else { Got::Fail });
+            }
             _ => {}
+        }
+        if matches!(sp.kind, ObjectOrStr | ObjectOrLong) && self.is_a_named(v, sp.class()) {
+            return Ok(Got::Keep);
         }
         if let Value::Null = v {
             if sp.nullable {
@@ -278,17 +320,23 @@ impl Vm {
             );
             self.diag(E_DEPRECATED, &msg)?;
             return Ok(match sp.kind {
-                Long | Number | StrOrLong | NumberOrStr | ArrayOrLong => Got::Set(Value::Int(0)),
+                Long | Number | StrOrLong | NumberOrStr | ArrayOrLong | ObjectOrLong => {
+                    Got::Set(Value::Int(0))
+                }
                 Double => Got::Set(Value::Float(0.0)),
                 Bool => Got::Set(Value::Bool(false)),
-                Str | ArrayOrStr | Array | Class | Resource | Stream | Callable | Other => {
+                Str | ArrayOrStr | ObjectOrStr => Got::KeepStr,
+                Array | ArrayOrObject | Class | Resource | Stream | Callable | Object | Other => {
                     Got::Keep
                 }
             });
         }
         let ok = match (sp.kind, v) {
-            (Str | StrOrLong | NumberOrStr | ArrayOrStr, Value::Str(_)) => true,
-            (Long | Number | StrOrLong | NumberOrStr | ArrayOrLong, Value::Int(_)) => true,
+            (Str | StrOrLong | NumberOrStr | ArrayOrStr | ObjectOrStr, Value::Str(_)) => true,
+            (
+                Long | Number | StrOrLong | NumberOrStr | ArrayOrLong | ObjectOrLong,
+                Value::Int(_),
+            ) => true,
             (Double | Number | NumberOrStr, Value::Float(_)) => true,
             (Bool, Value::Bool(_)) => true,
             (Array | ArrayOrStr | ArrayOrLong, Value::Array(_)) => true,
@@ -304,7 +352,7 @@ impl Vm {
             return Ok(Got::Fail);
         }
         Ok(match sp.kind {
-            Str | ArrayOrStr => match v {
+            Str | ArrayOrStr | ObjectOrStr => match v {
                 Value::Float(f) => {
                     self.nan_coerced(*f, "string")?;
                     Got::KeepStr
@@ -312,7 +360,7 @@ impl Vm {
                 Value::Int(_) | Value::Bool(_) => Got::KeepStr,
                 _ => self.zpp_str_object(v)?,
             },
-            Long | ArrayOrLong => self.zpp_long(v)?,
+            Long | ArrayOrLong | ObjectOrLong => self.zpp_long(v)?,
             StrOrLong => match self.zpp_long(v)? {
                 Got::Fail => match v {
                     // Not an int (NAN, INF, out of range): a string.
@@ -355,8 +403,68 @@ impl Vm {
                 Value::Bool(b) => Got::Set(Value::Int(*b as i64)),
                 _ => self.zpp_str_object(v)?,
             },
-            Array | Class | Resource | Stream | Callable | Other => Got::Fail,
+            Array | ArrayOrObject | Class | Resource | Stream | Callable | Object | Other => {
+                Got::Fail
+            }
         })
+    }
+
+    /// The builtin with the arguments at `args` is done.
+    #[inline(always)]
+    pub(crate) fn forget_passed(&mut self, args: &[Value]) {
+        if !self.passed_args.is_empty() {
+            self.forget_passed_args(args);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn forget_passed_args(&mut self, args: &[Value]) {
+        // (By address: a fiber's calls come and go on their own.)
+        let of = args.as_ptr();
+        let Some(i) = self.passed_args.iter().rposition(|p| p.0 == of) else {
+            return;
+        };
+        let (_, old) = self.passed_args.remove(i);
+        if self.release_pending() {
+            // (In the arguments' order.)
+            let passed = |(i, v)| match old.iter().find(|(p, _)| *p == i) {
+                Some((_, old)) => old,
+                None => v,
+            };
+            self.note_drops(args.iter().enumerate().map(passed));
+        }
+    }
+
+    /// Argument `i` of the running builtin `n` as a trace shows it.
+    pub(crate) fn traced_arg(&self, n: &crate::NativeCall, i: usize, v: &Value) -> Value {
+        if i < 64 && n.shown_str >> i & 1 != 0 {
+            return Value::str(conv::to_string_bytes(&deref(v)));
+        }
+        let at = n.args.cast::<Value>();
+        let passed = self.passed_args.iter().rev().find(|(of, _)| *of == at);
+        match passed.and_then(|(_, old)| old.iter().find(|(p, _)| *p == i)) {
+            Some((_, old)) => old.clone(),
+            None => deref(v),
+        }
+    }
+
+    /// Whether `v` is an object of the class `class` (or any, for
+    /// `object`).
+    #[inline]
+    pub(crate) fn is_a_named(&self, v: &Value, class: &str) -> bool {
+        match v {
+            Value::Object(h) => {
+                let c = h.borrow().class;
+                class == "object"
+                    || self.class(c).name.as_bytes() == class.as_bytes()
+                    || self
+                        .resolve_class_by_name(class.as_bytes())
+                        .is_ok_and(|id| self.instance_of(c, id))
+            }
+            Value::Closure(_) => matches!(class, "object" | "Closure"),
+            _ => false,
+        }
     }
 
     /// Z_PARAM_RESOURCE, or PHP_Z_PARAM_STREAM, which also wants the
@@ -385,8 +493,8 @@ impl Vm {
         })
     }
 
-    /// zend_parse_arg_class: null where the type allows it, else the value
-    /// as a string (try_convert_to_string, in either mode), which must name
+    /// zend_parse_arg_class: null where the type allows it, else a string
+    /// (a Stringable object in coercive mode), which must name
     /// a class (autoloaded) derived from the parameter's base class when
     /// it has one.
     #[cold]
@@ -396,41 +504,54 @@ impl Vm {
         sp: &ScalarParam,
         i: usize,
         v: &Value,
+        strict: bool,
     ) -> Result<Got, Thrown> {
         let base = rhp_bytecode::signatures::class_param_base(name, sp.name);
         if sp.nullable && matches!(v, Value::Null) {
             return Ok(Got::Keep);
         }
+        let or_null = if sp.nullable { " or null" } else { "" };
+        let fail = |want: &str, given: &str| {
+            Err(Thrown::type_error(format!(
+                "{name}(): Argument #{}{} must be {want}{or_null}, {given} given",
+                i + 1,
+                arg_label(sp)
+            )))
+        };
+        // Only a string or, in coercive mode, a Stringable object names a
+        // class.
         let s = match v {
-            Value::Closure(_) => {
-                return Err(Thrown::error(
-                    "Error",
-                    "Object of class Closure could not be converted to string",
-                ))
+            Value::Str(s) => s.as_bytes().to_vec(),
+            Value::Object(_) if !strict => match self.zpp_str_object(v)? {
+                Got::Set(s) => conv::to_string_bytes(&s),
+                _ => {
+                    return fail(
+                        "a valid class name",
+                        &rhp_builtins::zval_value_name(self, v),
+                    )
+                }
+            },
+            _ => {
+                return fail(
+                    "a valid class name",
+                    &rhp_builtins::zval_value_name(self, v),
+                )
             }
-            _ => self.to_string_vm(v)?,
         };
         let found = builtins::Host::resolve_class_autoload(self, &s)?;
-        let ok = match (found, base) {
-            (None, _) => false,
-            (Some(_), None) => true,
-            (Some(id), Some(base)) => {
+        if let Some(base) = base {
+            let derived = found.is_some_and(|id| {
                 let class = self.class(id).name.as_bytes().to_vec();
                 builtins::Host::reflect_is_a(self, &class, base.as_bytes())
+            });
+            if !derived {
+                let given = format!("\"{}\"", lossless(crate::errors::c_name(&s)));
+                return fail(&format!("a class name derived from {base}"), &given);
             }
-        };
-        if !ok {
-            let or_null = if sp.nullable { " or null" } else { "" };
-            let want = match base {
-                Some(b) => format!("a class name derived from {b}{or_null}"),
-                None => format!("a valid class name{or_null}"),
-            };
-            return Err(Thrown::type_error(format!(
-                "{name}(): Argument #{}{} must be {want}, {} given",
-                i + 1,
-                arg_label(sp),
-                String::from_utf8_lossy(&s)
-            )));
+        } else if found.is_none() {
+            let shown = s.split(|&b| b == 0).next().unwrap_or_default();
+            let given = format!("\"{}\"", lossless(shown));
+            return fail("a valid class name", &given);
         }
         Ok(Got::Set(Value::str(s)))
     }
@@ -445,8 +566,11 @@ impl Vm {
         sp: &ScalarParam,
         i: usize,
         v: &Value,
+        strict: bool,
     ) -> Result<Got, Thrown> {
         Ok(match v {
+            Value::Null if !sp.nullable && strict => Got::Fail,
+            Value::Object(_) if strict && sp.has_str => Got::Fail,
             Value::Null if !sp.nullable => {
                 if sp.has_str || sp.ty != "array" {
                     let msg = format!(
@@ -478,7 +602,7 @@ impl Vm {
                 None => Got::Fail,
                 Some(n) => {
                     if n as f64 != *f {
-                        let shown = String::from_utf8_lossy(&fmt::float_serialize(*f)).into_owned();
+                        let shown = lossless(&fmt::float_serialize(*f)).into_owned();
                         self.diag(
                             E_DEPRECATED,
                             &format!(
@@ -497,7 +621,7 @@ impl Vm {
                         if n as f64 != f {
                             let msg = format!(
                                 "Implicit conversion from float-string \"{}\" to int loses precision",
-                                String::from_utf8_lossy(s.as_bytes())
+                                lossless(s.as_bytes())
                             );
                             self.diag(E_DEPRECATED, &msg)?;
                         }
@@ -524,6 +648,10 @@ impl Vm {
     /// zend_parse_arg_str_weak for an object: its `cast_object` to string.
     fn zpp_str_object(&mut self, v: &Value) -> Result<Got, Thrown> {
         if let Value::Object(h) = v {
+            // (zend_call_function calls nothing with an exception around.)
+            if let Some(t) = self.pending_throw.take() {
+                return Err(t);
+            }
             if let Some(s) = self.cast_object_vm(h, CastTarget::Str)? {
                 return Ok(Got::Set(Value::str(conv::to_string_bytes(&s))));
             }

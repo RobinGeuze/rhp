@@ -78,26 +78,110 @@ fn fn_ext(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 .iter()
                 .find(|md| md.name.eq_ignore_ascii_case(&name))
             {
-                for (k, v) in (md.constants)() {
+                // In the order the module registers them.
+                let order = crate::zend::builtin_functions::module_constants()
+                    .iter()
+                    .find(|(m, _)| *m == md.name)
+                    .map_or(&[][..], |(_, names)| names);
+                let mut rows = (md.constants)();
+                rows.sort_by_cached_key(|(k, _)| {
+                    order.iter().position(|n| n == &**k).unwrap_or(usize::MAX)
+                });
+                for (k, v) in rows {
                     out.insert(rhp_values::ArrayKey::from_bytes(k.as_bytes()), v);
                 }
             }
         }
         b"ini" => {
             let lc = name.to_ascii_lowercase();
-            for e in crate::main::ini_table::INI_TABLE
-                .iter()
-                .filter(|e| e.0 == lc)
-            {
-                let v = crate::main::ini::ini_value(e.1.as_bytes())
+            for d in crate::main::ini::module_directives(&lc) {
+                let v = crate::main::ini::ini_value(d.as_bytes())
                     .flatten()
                     .map_or(Value::Null, Value::str);
-                out.insert(rhp_values::ArrayKey::from_bytes(e.1.as_bytes()), v);
+                out.insert(rhp_values::ArrayKey::from_bytes(d.as_bytes()), v);
+            }
+        }
+        // _extension_ini_string's rows: the access bits, the value and,
+        // once ini_set() touched it, the original one.
+        b"ini_rows" => {
+            let lc = name.to_ascii_lowercase();
+            let text = |v: Option<Option<Vec<u8>>>| Value::str(v.flatten().unwrap_or_default());
+            for d in crate::main::ini::module_directives(&lc) {
+                let access = crate::main::ini_table::INI_TABLE
+                    .iter()
+                    .find(|e| e.1 == d)
+                    .map_or(0, |e| e.3);
+                let mut row = rhp_values::PhpArray::new();
+                row.push(Value::Int(access as i64));
+                row.push(text(crate::main::ini::ini_value(d.as_bytes())));
+                if crate::main::ini::ini_modified(d) {
+                    row.push(text(crate::main::ini::ini_default_value(d.as_bytes())));
+                }
+                out.insert(
+                    rhp_values::ArrayKey::from_bytes(d.as_bytes()),
+                    Value::Array(row),
+                );
+            }
+        }
+        // The arguments of an internal function's or constant's
+        // `#[\Deprecated]`, in its stub's order.
+        b"deprecated_function" => {
+            let row = rhp_bytecode::signatures::function(name.as_bytes())
+                .and_then(rhp_bytecode::signatures::deprecation);
+            if let Some((since, message)) = row {
+                return Ok(deprecated_args(&name, since, message));
+            }
+        }
+        b"deprecated_constant" | b"deprecated_class_constant" => {
+            // "Constant X is deprecated since 8.4, the error level ..."
+            let text = match name.split_once("::") {
+                Some((class, c)) => {
+                    crate::registry::class_constant_deprecation(class.as_bytes(), c.as_bytes())
+                }
+                None => crate::registry::builtin_constant_deprecation(name.as_bytes()),
+            };
+            if let Some((_, rest)) = text.as_deref().and_then(|t| t.split_once(" since ")) {
+                let (since, message) = rest.split_once(", ").unwrap_or((rest, ""));
+                return Ok(deprecated_args(&name, since, message));
+            }
+        }
+        b"constant_module" => {
+            let key = crate::zend::builtin_functions::const_key(name.as_bytes()).into_owned();
+            let module = crate::registry::constant_module(&key);
+            if let Some(m) = module {
+                out.push(Value::str(m));
             }
         }
         _ => {}
     }
     Ok(Value::Array(out))
+}
+
+/// The stubs written for 8.6 name the message first.
+const MESSAGE_FIRST: &[&str] = &[
+    "SORT_LOCALE_STRING",
+    "doubleval",
+    "is_double",
+    "is_integer",
+    "is_long",
+    "spl_classes",
+    "spl_object_hash",
+    "strcoll",
+];
+
+fn deprecated_args(name: &str, since: &str, message: &str) -> Value {
+    let mut pairs = vec![("since", since), ("message", message)];
+    if MESSAGE_FIRST.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+        pairs.reverse();
+    }
+    let mut out = rhp_values::PhpArray::new();
+    for (k, v) in pairs.into_iter().filter(|(_, v)| !v.is_empty()) {
+        out.insert(
+            rhp_values::ArrayKey::from_bytes(k.as_bytes()),
+            Value::str(v),
+        );
+    }
+    Value::Array(out)
 }
 
 pub fn register(m: &mut crate::Registry) {

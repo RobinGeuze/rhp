@@ -790,7 +790,10 @@ pub fn debug_view(cx: &mut Cx, v: &Value) -> Result<PhpArray, Thrown> {
     if let Value::Object(h) = v {
         let b = h.borrow();
         for (k, val) in b.props().iter() {
-            out.insert(rhp_values::ArrayKey::Str(k.clone()), val.clone());
+            out.insert(
+                rhp_values::ArrayKey::Str(k.clone()),
+                rhp_values::ops::copy_elem(val),
+            );
         }
     }
     let st = state_of(v);
@@ -852,7 +855,8 @@ fn deprecated(cx: &mut Cx, msg: &str) -> Result<(), Thrown> {
     if cx.quiet {
         return Ok(());
     }
-    cx.host.emit_diagnostic(crate::E_DEPRECATED, msg.as_bytes())
+    cx.host
+        .emit_diagnostic(crate::E_DEPRECATED, &rhp_values::text::bytes(msg))
 }
 
 fn some(v: Value) -> Result<Option<Value>, Thrown> {
@@ -970,7 +974,7 @@ fn node_type(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> {
 
 fn parent_get(cx: &mut Cx, d: &Rc<DomObject>, only_element: bool) -> Result<Option<Value>, Thrown> {
     let n = node_of(cx, d)?;
-    let p = unsafe { (*n).parent };
+    let p = super::node::parent_of(d, n);
     if p.is_null() || (only_element && unsafe { (*p).type_ } != sys::XML_ELEMENT_NODE) {
         return some(Value::Null);
     }
@@ -1059,6 +1063,11 @@ fn attributes(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> {
 
 fn is_connected_read(cx: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> {
     let n = node_of(cx, d)?;
+    let n = if unsafe { (*n).type_ } == sys::XML_NAMESPACE_DECL {
+        super::node::parent_of(d, n)
+    } else {
+        n
+    };
     some(Value::Bool(is_connected(n)))
 }
 

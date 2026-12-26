@@ -1,0 +1,64 @@
+open ii://x rb 65665
+
+Warning: parse_ini_file(): I::stream_set_option is not implemented! in parse_ini_file_wrappers.php on line 10
+close
+Array
+(
+    [a] => 1
+    [s] => Array
+        (
+            [b] => 2
+        )
+
+)
+open ii://x rb 65665
+boo
+open ii://x rb 65665
+
+Warning: parse_ini_file(): Failed to open stream: "I::stream_open" call failed in parse_ini_file_wrappers.php on line 12
+bool(false)
+== data:,a=1
+
+Warning: parse_ini_file(): data:// wrapper is disabled in the server configuration by allow_url_include=0 in parse_ini_file_wrappers.php on line 14
+
+Warning: parse_ini_file(): Failed to open stream: no suitable wrapper could be found in parse_ini_file_wrappers.php on line 14
+bool(false)
+== php://memory
+array(0) {
+}
+== php://filter/read=string.toupper/resource=TMP/rhp_ini_wrappers.ini
+array(2) {
+  ["A"]=>
+  string(1) "1"
+  ["B"]=>
+  string(1) "X"
+}
+== nope
+
+Warning: parse_ini_file(): Failed to open stream: No such file or directory in parse_ini_file_wrappers.php on line 14
+bool(false)
+== 
+parse_ini_file(): Argument #1 ($filename) must not be empty
+== foo://x
+
+Warning: parse_ini_file(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in parse_ini_file_wrappers.php on line 14
+
+Warning: parse_ini_file(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in parse_ini_file_wrappers.php on line 14
+
+Warning: parse_ini_file(): Failed to open stream: No such file or directory in parse_ini_file_wrappers.php on line 14
+bool(false)
+== http://127.0.0.1:1/x
+
+Warning: parse_ini_file(): http:// wrapper is disabled in the server configuration by allow_url_include=0 in parse_ini_file_wrappers.php on line 14
+
+Warning: parse_ini_file(): Failed to open stream: no suitable wrapper could be found in parse_ini_file_wrappers.php on line 14
+bool(false)
+== .
+
+Warning: parse_ini_file(): Failed to open stream: No such file or directory in parse_ini_file_wrappers.php on line 14
+bool(false)
+
+Warning: parse_ini_file(): ll:// wrapper is disabled in the server configuration by allow_url_include=0 in parse_ini_file_wrappers.php on line 15
+
+Warning: parse_ini_file(): Failed to open stream: no suitable wrapper could be found in parse_ini_file_wrappers.php on line 15
+bool(false)

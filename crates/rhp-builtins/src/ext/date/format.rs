@@ -299,8 +299,8 @@ pub fn php_format_date(format: &[u8], ts: i64, localtime: bool) -> Vec<u8> {
 }
 
 /// `php_idate(format, ts, localtime)`. Note php's inverted flag: idate()
-/// passes `localtime = false` and gets the default zone. `None` for php's
-/// -1 (also a field whose value is -1).
+/// passes `localtime = false` and gets the default zone. `None` for an
+/// unknown format character.
 pub(crate) fn php_idate(format: u8, ts: i64, localtime: bool) -> Option<i32> {
     let mut t = Time::new();
     let tzi = if !localtime {
@@ -346,7 +346,7 @@ pub(crate) fn php_idate(format: u8, ts: i64, localtime: bool) -> Option<i32> {
         b'I' => offset.as_ref().map_or(0, |o| o.is_dst as i32),
         b'Z' => offset.as_ref().map_or(0, |o| o.offset),
         b'U' => t.sse as i32,
-        _ => -1,
+        _ => return None,
     };
-    (retval != -1).then_some(retval)
+    Some(retval)
 }

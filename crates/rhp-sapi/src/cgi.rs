@@ -753,7 +753,7 @@ pub fn main(args: &[String], env: CgiEnv) -> i32 {
         let mut status = 0;
         for file in files {
             let (name, source) = match file {
-                Some(f) => match open_primary(&f) {
+                Some(f) => match open_primary(&f).and_then(|()| check_basedir(&opts, &f)) {
                     Ok(_) => (f.clone(), std::fs::read(&f).unwrap_or_default()),
                     Err((code, msg)) => {
                         bare_response(&ini, code, msg, true);
@@ -784,7 +784,15 @@ pub fn main(args: &[String], env: CgiEnv) -> i32 {
         return status;
     }
     // php_fopen_primary_script: a directory is no script either.
-    if let Some(Err((code, msg))) = script.as_deref().map(open_primary) {
+    let opened = script.as_deref().map(|s| {
+        open_primary(s)?;
+        match opts.behavior {
+            Behavior::Highlight | Behavior::Strip => check_basedir(&opts, s),
+            // ([`run_request`] checks it, with the request's settings.)
+            _ => Ok(()),
+        }
+    });
+    if let Some(Err((code, msg))) = opened {
         bare_response(&ini, code, msg, no_headers);
         return 255;
     }
@@ -801,9 +809,6 @@ pub fn main(args: &[String], env: CgiEnv) -> i32 {
     let content_length = from_env("CONTENT_LENGTH")
         .map(|v| rhp_builtins::c_atol(&v))
         .unwrap_or(0);
-    let mut stdin = Some(CgiStdin {
-        left: content_length.max(0) as u64,
-    });
     let server_self = php_self(&env, info.request_uri.as_deref(), fix_pathinfo);
     // php_execute_script: chdir to the script's directory (unless -C).
     let cwd = match script
@@ -839,8 +844,10 @@ pub fn main(args: &[String], env: CgiEnv) -> i32 {
                 .from_env
                 .then(|| env.get("CONTENT_TYPE").unwrap_or_default()),
             body: Vec::new(),
-            // A later run finds stdin already read.
-            body_reader: stdin.take().map(|r| Box::new(r) as Box<dyn std::io::Read>),
+            // Each run (-T) reads its own body.
+            body_reader: Some(Box::new(CgiStdin {
+                left: content_length.max(0) as u64,
+            })),
             content_length: Some(content_length),
             authorization: from_env("HTTP_AUTHORIZATION"),
             request_time,
@@ -853,6 +860,9 @@ pub fn main(args: &[String], env: CgiEnv) -> i32 {
             // zend_highlight / zend_strip: highlight_file() and
             // php_strip_whitespace() print the same.
             (s, b @ (Behavior::Highlight | Behavior::Strip)) => {
+                if s.is_none() {
+                    rhp_builtins::highlight_stdin();
+                }
                 let path = s.as_deref().unwrap_or("php://stdin");
                 let lit = path.replace('\\', "\\\\").replace('\'', "\\'");
                 Script::Code(if b == Behavior::Highlight {
@@ -873,6 +883,7 @@ pub fn main(args: &[String], env: CgiEnv) -> i32 {
             php_binary: None,
             cwd: cwd.clone(),
             ini_files: Some(opts.ini_files.clone()),
+            hide_script: false,
         };
         let sapi = if cgi {
             CgiSapi::for_request()
@@ -881,7 +892,11 @@ pub fn main(args: &[String], env: CgiEnv) -> i32 {
         };
         let code = match run_request(Box::new(sapi), req) {
             Outcome::Exit(code) => code,
-            Outcome::CannotRead { .. } => 255,
+            // open_basedir forbids it (EPERM, so no 403).
+            Outcome::CannotRead { .. } => {
+                bare_response(&ini, 404, b"No input file specified.\n", no_headers);
+                return 255;
+            }
         };
         if exit_status == 0 {
             exit_status = code;
@@ -912,9 +927,26 @@ pub fn main(args: &[String], env: CgiEnv) -> i32 {
     exit_status
 }
 
+/// The status and body php-cgi answers with when the script does not open.
+type Refusal = (i64, &'static [u8]);
+
+/// php_fopen_primary_script's open_basedir check for the modes that run no
+/// request of the script's own (-l, -s and -w).
+fn check_basedir(opts: &Opts, script: &str) -> Result<(), Refusal> {
+    let mut vm = rhp_vm::Vm::new(Box::new(CgiSapi::new()));
+    crate::load_ini_files(&mut vm, &opts.ini_files);
+    for (k, v) in &opts.ini {
+        vm.set_ini(k.as_bytes(), v.as_bytes());
+    }
+    match rhp_builtins::main::fopen_wrappers::refusal(script.as_bytes()) {
+        Some(_) => Err((404, b"No input file specified.\n")),
+        None => Ok(()),
+    }
+}
+
 /// php_fopen_primary_script: the script opens and is no directory, else
 /// the status and body php-cgi answers with.
-fn open_primary(script: &str) -> Result<(), (i64, &'static [u8])> {
+fn open_primary(script: &str) -> Result<(), Refusal> {
     let opened = std::fs::File::open(script).and_then(|f| {
         if f.metadata()?.is_dir() {
             return Err(std::io::ErrorKind::IsADirectory.into());

@@ -271,15 +271,15 @@ impl Vm {
         let mut out = Vec::new();
         for f in self.stack.iter() {
             if !f.proto.is_internal() {
-                for (at, i) in f.proto.code.iter().enumerate().take(f.pc) {
+                for (at, i) in f.proto.code.iter().enumerate().take(f.pc()) {
                     if let Instr::FeReset { arr_reg, end, .. } = i {
-                        if at < f.pc && f.pc <= *end as usize {
+                        if at < f.pc() && f.pc() <= *end as usize {
                             out.extend(f.regs.get(*arr_reg as usize).cloned());
                         }
                     }
                 }
             }
-            for &(pos, _, by_ref, _) in f.fe_live.iter().flat_map(|l| l.iter()) {
+            for &(pos, _, by_ref, _) in f.fe_live() {
                 if let (true, Some(Value::Ref(r))) = (by_ref, f.regs.get(pos as usize + 1)) {
                     if let Ok(v) = r.try_borrow() {
                         out.push(v.clone());
@@ -300,7 +300,7 @@ impl Vm {
         if self.destructibles.iter().any(called) {
             let all = std::mem::take(&mut self.destructibles);
             let (gone, kept): (Vec<_>, Vec<_>) = all.into_iter().partition(called);
-            self.destructibles = kept;
+            self.destructibles = kept.into();
             for h in &gone {
                 let id = h.try_borrow().map(|o| o.id).unwrap_or(0);
                 gc::set_flag(id, gc::CALLED, false);
@@ -384,7 +384,7 @@ impl Vm {
                 let (cls, id, extra) = (o.class, o.id, o.has_extra());
                 drop(o);
                 if self.generators.contains_key(&id) && self.is_generator_class(cls) {
-                    self.gen_gc_children(id, out);
+                    self.gen_gc_children(h, id, out);
                 }
                 if let Some(get_gc) = self.class(cls).handlers.and_then(|t| t.get_gc) {
                     get_gc(h, out);
@@ -421,7 +421,7 @@ impl Vm {
         }
     }
 
-    fn is_generator_class(&self, cls: rhp_values::ClassId) -> bool {
+    pub(crate) fn is_generator_class(&self, cls: rhp_values::ClassId) -> bool {
         self.class(cls).name.as_bytes() == b"Generator"
     }
 
@@ -438,7 +438,7 @@ impl Vm {
         drop(o);
         // On the destructor list and not destructed yet.
         if tracked.contains(&(Rc::as_ptr(h) as usize)) && gc::flags(id) & gc::TRACKED != 0 {
-            return true;
+            return !self.only_freed(cls);
         }
         self.is_generator_class(cls) && self.gen_has_frame(id)
     }
@@ -629,6 +629,7 @@ impl Vm {
         // goes and its handle returns to the free list.
         let t = Instant::now();
         let mut holds = Vec::new();
+        let mut freed = FxHashSet::default();
         for idx in FIRST_ROOT..end {
             let Slot::Garbage(n) = gc::slot(idx) else {
                 continue;
@@ -643,6 +644,16 @@ impl Vm {
                         if self.is_generator_class(cls) {
                             drop(self.gen_gc_free(id));
                         }
+                        if gc::flags(id) & gc::TRACKED != 0 && self.only_freed(cls) {
+                            gc::set_flag(id, gc::TRACKED, false);
+                            freed.insert(Rc::as_ptr(h) as usize);
+                            if let Err(e) = self.free_object_host(h) {
+                                if !e.is_catchable() {
+                                    return Err(e);
+                                }
+                                self.gc_dtor_threw(e);
+                            }
+                        }
                         rhp_values::gc_free_object(h);
                     }
                     Value::Closure(c) => rhp_values::gc_free_closure(c),
@@ -651,6 +662,10 @@ impl Vm {
                 holds.push(v);
             }
             drop(gc::remove_slot(idx));
+        }
+        if !freed.is_empty() {
+            self.destructibles
+                .retain(|h| !freed.contains(&(Rc::as_ptr(h) as usize)));
         }
         // Garbage references go with what holds them (php frees them as
         // the arrays and objects holding them are destroyed).

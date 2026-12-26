@@ -1,4 +1,4 @@
-//! php's bundled libmagic 5.46 (ext/fileinfo/libmagic, with php's patches)
+//! php's bundled libmagic 5.48 (ext/fileinfo/libmagic, with php's patches)
 //! and its compiled magic database (data_file.c), as ext/fileinfo uses them.
 //! libmagic reads files and runs regexes through php's streams and PCRE;
 //! here it calls the [`Hooks`] rhp-builtins installs with [`set_hooks`].
@@ -50,7 +50,7 @@ fn init() {
     });
 }
 
-/// `magic_version()`: 546 for libmagic 5.46.
+/// `magic_version()`: 548 for libmagic 5.48.
 pub fn version() -> i32 {
     unsafe { sys::rhp_magic_version() }
 }

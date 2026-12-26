@@ -1,0 +1,18 @@
+int(3)
+STOR /a.txt 3 e34d514f7db5c8aac72a7c8191a09617
+int(300000)
+STOR /a.txt 300000 b9c683230a9e20ee0a15acf7f070f508
+int(4)
+STOR /a.txt 4 23734cd52ad4a4fb877d8a1e26e5df5f
+int(13)
+STOR /a.txt 13 05eda24f097712f934ef120fd498f94c
+int(4)
+APPE /a.txt 4 addec426932e71323700afa1911f8f1c
+int(0)
+STOR /a.txt 0 d41d8cd98f00b204e9800998ecf8427e
+[2] file_put_contents(): Failed to open stream: Remote file already exists and overwrite context option not specified
+FTP server reports 213 3
+
+bool(false)
+[2] file_put_contents(): Failed to open stream: HTTP wrapper does not support writeable connections
+bool(false)

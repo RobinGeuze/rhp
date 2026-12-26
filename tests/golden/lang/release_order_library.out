@@ -1,0 +1,121 @@
+-- 1
+~oj1
+~j1
+"oj1"
+~oj2
+~x
+~y
+~j2
+~a3
+~q
+["oj2",{"0":"x","k":"y"},"q"]
+-- 2
+ser
+~sd
+~s
+O:1:"D":1:{i:0;O:2:"D2":1:{s:1:"n";s:2:"sd";}}
+wake
+unser
+~sd
+~un
+~p
+~q
+wake
+wake
+~p
+~q
+-- 3
+object(D2)#3 (1) {
+  ["n"]=>
+  string(2) "vd"
+}
+~vd
+D2 Object
+(
+    [n] => pr
+)
+~pr
+\D2::__set_state(array(
+   'n' => 've',
+))~ve
+
+-- 4
+~cl
+~clc
+~cw
+~new
+-- 5
+~rp
+rp
+~set
+~na
+~na
+~wc
+-- 6
+init
+lz
+~lz
+px
+~px
+no
+-- 7
+X~OB
+
+-- 8
+a
+~m1
+b
+~m2
+c
+~m3
+-- 9
+~c1
+d
+~c2
+~fl
+e
+~col
+-- 10
+~gk
+~g0
+~G
+g
+~gk2
+-- 11
+~sing
+rs
+-- 12
+~rec0
+~rec1
+~rec2
+r
+~rec0
+k
+~rec1
+-- 13
+~t3
+fi
+~t1
+~t2
+t3
+-- 14
+~f1
+~f2
+f1-f2
+~f3
+f3
+~zz
+czzb
+2~sv
+sv
+-- 15
+D2
+D2
+~g1
+~g2
+~glob
+-- 16
+sd
+~l2
+~static
+~l1

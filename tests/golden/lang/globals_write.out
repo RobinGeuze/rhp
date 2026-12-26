@@ -1,0 +1,13 @@
+Attempt to modify property "p" on null
+Warning: Undefined global variable $zz3 in globals_write.php on line 5
+
+Warning: Undefined global variable $zz4 in globals_write.php on line 5
+Attempt to increment/decrement property "p" on null
+array(1) {
+  ["r"]=>
+  &int(1)
+}
+array(1) {
+  ["r"]=>
+  &int(5)
+}

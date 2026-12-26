@@ -1,0 +1,107 @@
+G bool(true)
+Array
+(
+    [0] => get
+)
+bool(true)
+bool(true)
+bool(false)
+bool(false)
+bool(true)
+Property [ public virtual string $data { get; } ]
+string(3) "abc"
+string(3) "abc"
+bool(true)
+abc
+string(10) "$data::get"
+string(1) "G"
+S bool(true)
+Array
+(
+    [0] => set
+)
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+bool(false)
+Property [ public virtual string $data { set; } ]
+string(3) "abc"
+string(3) "abc"
+bool(true)
+abc
+string(10) "$data::set"
+string(1) "S"
+R bool(false)
+Array
+(
+)
+bool(false)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+Property [ public string $data = 'zz' ]
+string(3) "abc"
+string(3) "abc"
+bool(true)
+abc
+Q bool(false)
+Array
+(
+)
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+bool(true)
+Property [ public virtual string $data ]
+string(3) "abc"
+string(3) "abc"
+bool(true)
+abc
+B bool(true)
+Array
+(
+    [0] => get
+)
+bool(false)
+bool(true)
+bool(false)
+bool(true)
+bool(true)
+Property [ public string $data { get; } ]
+string(3) "abc"
+string(3) "abc"
+bool(true)
+abc
+string(10) "$data::get"
+string(1) "B"
+GG bool(true)
+Array
+(
+    [0] => get
+    [1] => set
+)
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+bool(true)
+Property [ public virtual string $data { get; set; } ]
+string(3) "abc"
+string(3) "abc"
+bool(true)
+abc
+string(10) "$data::get"
+string(1) "G"
+new
+n2
+new
+n2
+new
+n2
+string(1) "x"
+Cannot modify readonly property DOMText::$wholeText
+string(12) "DateInterval"
+Cannot modify readonly property DatePeriod::$interval

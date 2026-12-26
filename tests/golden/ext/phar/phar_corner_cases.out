@@ -1,0 +1,94 @@
+mapPhar: PharException: __HALT_COMPILER(); must be declared in a phar
+__halt_compiler(); ?>
+: [1,"<?php __halt_compiler(); ?>\r\n","xyz"]
+__HALT_compiler(); ?>
+: [1,"<?php __HALT_compiler(); ?>\n","xyz"]
+__HALT_COMPILER(); ?>: [1,"<?php __HALT_COMPILER(); ?>","xyz"]
+__HALT_COMPILER();
+?>
+: [1,"<?php __HALT_COMPILER();\n?>\n","xyz"]
+__HALT_COMPILER();: [1,"<?php __HALT_COMPILER();","xyz"]
+__HALT_COMPILER ();
+: UnexpectedValueException: internal corruption of phar "DIR/s5.phar" (__HALT_COMPILER(); not found)
+short: UnexpectedValueException: internal corruption of phar "DIR/mshort.phar" (too many manifest entries for size of manifest)
+no name: UnexpectedValueException: zero-length filename encountered in phar "DIR/mno name.phar"
+long name: UnexpectedValueException: internal corruption of phar "DIR/mlong name.phar" (truncated manifest entry)
+long metadata: UnexpectedValueException: internal corruption of phar "DIR/mlong metadata.phar" (truncated manifest entry)
+sizes: UnexpectedValueException: internal corruption of phar "DIR/msizes.phar" (compressed and uncompressed size does not match for uncompressed entry)
+long path: UnexpectedValueException: Phar creation or opening failed
+phar.readonly: [false,"1","1",false,"1"]
+phar.require_hash: [false,"1","1",false,"1"]
+directory: {"one":"DIR/in/one","sub/two.txt":"DIR/in/sub/two.txt"}
+relative: {"one":"DIR/in/one","sub/two.txt":"DIR/in/sub/two.txt"}
+pattern: {"sub/two.txt":"DIR/in/sub/two.txt"}
+names: ["one","two.txt"]
+outside: UnexpectedValueException: Iterator RegexIterator returned a path "DIR/inner/x" that is not in the base directory "DIR/in"
+outside: UnexpectedValueException: Iterator ArrayIterator returned a path "DIR/inner/x" that is not in the base directory "DIR/in"
+not a parent: UnexpectedValueException: Iterator ArrayIterator returned a path "DIR/inner/x" that is not in the base directory "DIR/in"
+strings: {"one":"DIR/in/one"}
+object(RecursiveDirectoryIterator) (4) {
+  ["pathName":"SplFileInfo":private]=>
+  string(6) "in/sub"
+  ["fileName":"SplFileInfo":private]=>
+  string(3) "sub"
+  ["glob":"DirectoryIterator":private]=>
+  bool(false)
+  ["subPathName":"RecursiveDirectoryIterator":private]=>
+  string(0) ""
+}
+RecursiveDirectoryIterator Object
+(
+    [pathName:SplFileInfo:private] => in/sub/two.txt
+    [fileName:SplFileInfo:private] => two.txt
+    [glob:DirectoryIterator:private] => 
+    [subPathName:RecursiveDirectoryIterator:private] => sub
+)
+RecursiveDirectoryIterator Object
+(
+    [pathName:SplFileInfo:private] => 
+    [glob:DirectoryIterator:private] => 
+    [subPathName:RecursiveDirectoryIterator:private] => 
+)
+object(FilesystemIterator) (4) {
+  ["pathName":"SplFileInfo":private]=>
+  string(7) "inner/x"
+  ["fileName":"SplFileInfo":private]=>
+  string(1) "x"
+  ["glob":"DirectoryIterator":private]=>
+  bool(false)
+  ["subPathName":"RecursiveDirectoryIterator":private]=>
+  string(0) ""
+}
+object(GlobIterator) (4) {
+  ["pathName":"SplFileInfo":private]=>
+  string(N) "DIR/inner/x"
+  ["fileName":"SplFileInfo":private]=>
+  string(1) "x"
+  ["glob":"DirectoryIterator":private]=>
+  string(N) "glob://DIR/inner/*"
+  ["subPathName":"RecursiveDirectoryIterator":private]=>
+  string(0) ""
+}
+object(GlobIterator) (3) {
+  ["pathName":"SplFileInfo":private]=>
+  string(0) ""
+  ["glob":"DirectoryIterator":private]=>
+  string(N) "glob://DIR/none*"
+  ["subPathName":"RecursiveDirectoryIterator":private]=>
+  string(0) ""
+}
+PharData Object
+(
+    [pathName:SplFileInfo:private] => 
+    [glob:DirectoryIterator:private] => 
+    [subPathName:RecursiveDirectoryIterator:private] => 
+)
+string(0) ""
+string(0) ""
+PharData Object
+(
+    [pathName:SplFileInfo:private] => phar://DIR/6.tar/f
+    [fileName:SplFileInfo:private] => f
+    [glob:DirectoryIterator:private] => 
+    [subPathName:RecursiveDirectoryIterator:private] => 
+)

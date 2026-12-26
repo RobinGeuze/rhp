@@ -50,8 +50,28 @@ fn ignore_list_format() {
     );
 }
 
-/// The committed list parses, is C-sorted, and known-passing.txt lists
-/// none of it (`--check-known` checks that too).
+/// A skipped test of the list is a note, but where `--no-skipif` says that
+/// everything the SKIPIFs look for is there.
+#[test]
+fn skips_of_known_tests() {
+    let result = |status, key: &str| TestResult {
+        test: "a.phpt".into(),
+        status,
+        key: key.into(),
+    };
+    let skipif = result(Status::Skipped, "skipif");
+    assert!(allowed_skip(&skipif, false) && !allowed_skip(&skipif, true));
+    let timeout = result(Status::Skipped, "php-timeout");
+    assert!(allowed_skip(&timeout, false) && allowed_skip(&timeout, true));
+    assert!(!allowed_skip(&result(Status::Skipped, "ini:a.b"), false));
+    assert!(!allowed_skip(&result(Status::Mismatch, "skipif"), false));
+    let args = |a: &[&str]| parse_opts(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert!(args(&["--php-src", "x", "--no-skipif"]).is_err());
+    assert!(args(&["--php-src", "x", "--no-skipif", "--check-known", "l"]).is_ok());
+}
+
+/// The committed list parses, is C-sorted, and no known-passing list has
+/// any of it (`--check-known` checks that too); those two share no test.
 #[test]
 fn committed_ignore_list() {
     let ignored = parse_ignored(IGNORED).unwrap();
@@ -62,12 +82,18 @@ fn committed_ignore_list() {
         .filter_map(|l| l.split_whitespace().next())
         .collect();
     assert!(order.is_sorted(), "tests/phpt/ignored.txt is not C-sorted");
-    let known = read_known(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/phpt/known-passing.txt"),
-    )
-    .unwrap();
-    let both: Vec<&String> = known.iter().filter(|t| ignored.contains_key(*t)).collect();
+    let list = |name: &str| {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/phpt");
+        read_known(&dir.join(name)).unwrap()
+    };
+    let known = list("known-passing.txt");
+    let mysql = list("known-passing-mysql.txt");
+    assert!(mysql.iter().is_sorted(), "known-passing-mysql.txt");
+    let listed = known.iter().chain(&mysql);
+    let both: Vec<&String> = listed.filter(|t| ignored.contains_key(*t)).collect();
     assert!(both.is_empty(), "known-passing and ignored: {both:?}");
+    let both: Vec<&String> = mysql.iter().filter(|t| known.contains(t)).collect();
+    assert!(both.is_empty(), "on both known-passing lists: {both:?}");
 }
 
 #[test]
@@ -80,11 +106,8 @@ fn ini_noops_run_others_skip() {
     let test_ini = |p: &Phpt| rules.test_ini(p, dir, false);
     let p = Phpt::parse(b"--INI--\nprecision=14\nopcache.enable=0\n--FILE--\n");
     assert_eq!(test_ini(&p).unwrap().len(), 2);
-    let p = Phpt::parse(b"--INI--\nmbstring.substitute_character=none\n--FILE--\n");
-    assert_eq!(
-        test_ini(&p).unwrap_err(),
-        "ini:mbstring.substitute_character"
-    );
+    let p = Phpt::parse(b"--INI--\nsyslog.ident=x\n--FILE--\n");
+    assert_eq!(test_ini(&p).unwrap_err(), "ini:syslog.ident");
     let p = Phpt::parse(b"--INI--\noutput_buffering=0\ndisplay_errors=On\n--FILE--\n");
     assert_eq!(test_ini(&p).unwrap().len(), 2);
     let p = Phpt::parse(b"--INI--\nauto_append_file=tail.inc\n--FILE--\n");
@@ -319,6 +342,55 @@ fn http_dates_masked_in_headers() {
         mask_http_dates(b"Max-Age=3600"),
         mask_http_dates(b"Max-Age=3601")
     );
+}
+
+#[test]
+fn only_a_random_session_id_is_masked() {
+    let head = |cookie: &str| format!("X-A: b\n{cookie}\nContent-type: text/html").into_bytes();
+    let mask = |cookie: &str| mask_session_id(&head(cookie), "PHPSESSID");
+    let a = mask("Set-Cookie: PHPSESSID=0123456789abcdef0123456789abcdef; path=/; HttpOnly");
+    let same = "Set-Cookie: PHPSESSID=ffffffffffffffffffffffffffffffff; path=/; HttpOnly";
+    assert_eq!(a, mask(same));
+    for other in [
+        // Another cookie, other attributes, no cookie at all.
+        "Set-Cookie: OTHER=ffffffffffffffffffffffffffffffff; path=/; HttpOnly",
+        "Set-Cookie: PHPSESSID=ffffffffffffffffffffffffffffffff; path=/",
+        "Set-Cookie: PHPSESSID=ffffffffffffffffffffffffffffffff; path=/x; HttpOnly",
+        "X-B: c",
+        // Ids no generator made: another length, or one the request chose.
+        "Set-Cookie: PHPSESSID=fffffffffffffffffffffffffffffffff; path=/; HttpOnly",
+        "Set-Cookie: PHPSESSID=ffffffff; path=/; HttpOnly",
+        "Set-Cookie: PHPSESSID=rfc1867-sid-post-use-only-cookie; path=/; HttpOnly",
+    ] {
+        assert_ne!(a, mask(other), "{other}");
+    }
+}
+
+#[test]
+fn session_name_comes_from_the_ini_section() {
+    let name = |ini: &str| {
+        let text = format!("--TEST--\nt\n{ini}--FILE--\n<?php\n");
+        session_name(&Phpt::parse(text.as_bytes()))
+    };
+    assert_eq!(name(""), "PHPSESSID");
+    assert_eq!(name("--INI--\nsession.use_cookies=1\n"), "PHPSESSID");
+    assert_eq!(name("--INI--\nsession.name = blah\n"), "blah");
+}
+
+#[test]
+fn every_worker_gets_the_probe_cache() {
+    let tmp = std::env::temp_dir().join(format!("rhp-probe-cache-{}", std::process::id()));
+    let (src, work) = (tmp.join("src"), tmp.join("work"));
+    fs::create_dir_all(src.join("ext/mysqli/tests")).unwrap();
+    fs::create_dir_all(src.join("tests/lang")).unwrap();
+    fs::write(src.join(PROBE_CACHE), "<?php // probe").unwrap();
+    fs::write(src.join("tests/lang/a.phpt"), "").unwrap();
+    let roots = BTreeSet::from(["ext/mysqli/tests".to_string()]);
+    for w in make_worker_roots(&work, 0..2, &roots, &src).unwrap() {
+        assert_eq!(fs::read(w.join(PROBE_CACHE)).unwrap(), b"<?php // probe");
+        assert!(!w.join("tests/lang").exists());
+    }
+    let _ = fs::remove_dir_all(&tmp);
 }
 
 #[test]
@@ -568,4 +640,19 @@ fn conflicts_and_flakiness_follow_run_tests() {
 fn shell_quoting_matches_php() {
     assert_eq!(escapeshellarg("/a b/it's"), r"'/a b/it'\''s'");
     assert_eq!(addslashes(r#"a"b'c\d"#), r#"a\"b\'c\\d"#);
+}
+
+#[test]
+fn a_spec_is_matched_byte_for_byte() {
+    let phpt = Phpt::parse(
+        b"--TEST--\nt\n--FILE--\n<?php\n--EXPECTF--\n'a' and '\x80' is int(-%d)\n\xc3\xa9%s\n",
+    );
+    let is = |out: &[u8]| spec_matches(&phpt, out);
+    assert_eq!(is(b"'a' and '\x80' is int(-1)\n\xc3\xa9x\n"), Some(true));
+    assert_eq!(
+        is(b"'a' and '\x80' is int(-31)\n\xc3\xa9\xff\n"),
+        Some(true)
+    );
+    // Another byte that is not UTF-8 either.
+    assert_eq!(is(b"'a' and '\x81' is int(-1)\n\xc3\xa9x\n"), Some(false));
 }

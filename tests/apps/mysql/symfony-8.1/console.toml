@@ -1,0 +1,131 @@
+
+# --- on MySQL (appended to ../../symfony-8.1/console.toml by mysql_apps.py) ---
+
+[[mask]]
+name = "uuid"
+pattern = '[0-9a-f]{8}-[0-9a-f]{4}-[47][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
+replace = "<UUID>"
+
+# Any time of the run, also those that lie before it (the fixture's own are of
+# January and February 2026).
+[[mask]]
+name = "datetime"
+pattern = '(?!2026-0[12]-)20[2-9]\d-\d\d-\d\d[ T]\d\d:\d\d:\d\d'
+replace = "<DT>"
+
+[[mask]]
+name = "migration-time"
+pattern = "(Version2026\\d+', *'?<?[^,]*, *)\\d+"
+replace = '\1<MS>'
+
+[[mask]]
+name = "microseconds"
+pattern = '(<DT>|\d\d:\d\d:\d\d)\.\d{6}'
+replace = '\1.<US>'
+
+[[mask]]
+name = "stats"
+pattern = 'in [\d.]+m?s, used [\d.]+M'
+replace = "in <T>, used <M>"
+
+[[mask]]
+name = "stats2"
+pattern = '\d+(\.\d+)? ?ms|\d+ms'
+replace = "<T>"
+
+[[command]]
+id = "my-w-doctrine"
+script = "console/doctrine.php"
+
+[[command]]
+id = "my-migrate"
+args = 'doctrine:migrations:migrate --no-interaction -v'
+
+[[command]]
+id = "my-mig-down"
+args = 'doctrine:migrations:migrate prev --no-interaction'
+
+[[command]]
+id = "my-mig-status"
+args = 'doctrine:migrations:status'
+
+[[command]]
+id = "my-mig-list"
+args = 'doctrine:migrations:list'
+
+[[command]]
+id = "my-mig-dry"
+args = 'doctrine:migrations:migrate first --dry-run --no-interaction'
+
+[[command]]
+id = "my-mig-diff"
+args = 'doctrine:migrations:diff --no-interaction'
+
+[[command]]
+id = "my-mig-uptodate"
+args = 'doctrine:migrations:up-to-date'
+
+[[command]]
+id = "my-sch-validate"
+args = 'doctrine:schema:validate -v'
+
+[[command]]
+id = "my-sch-update"
+args = 'doctrine:schema:update --dump-sql'
+
+[[command]]
+id = "my-sch-drop"
+args = 'doctrine:schema:drop --full-database --force'
+
+[[command]]
+id = "my-sch-create-sql"
+args = 'doctrine:schema:create --dump-sql'
+
+[[command]]
+id = "my-map-info"
+args = 'doctrine:mapping:info'
+
+[[command]]
+id = "my-map-describe"
+args = 'doctrine:mapping:describe Article'
+
+[[command]]
+id = "my-dbal-sql"
+args = 'dbal:run-sql "SELECT version, execution_time > 0 AS t, 1.50, NULL FROM doctrine_migration_versions"'
+
+[[command]]
+id = "my-dbal-err"
+args = 'dbal:run-sql "SELECT nope"'
+
+[[command]]
+id = "my-db-create"
+args = 'doctrine:database:create --if-not-exists'
+
+[[command]]
+id = "my-db-drop"
+args = 'doctrine:database:drop --force --if-exists'
+
+[[command]]
+id = "my-mes-setup"
+args = 'messenger:setup-transports'
+
+[[command]]
+id = "my-mes-stats"
+args = 'messenger:stats'
+
+[[command]]
+id = "my-mes-consume"
+args = 'messenger:consume async --limit=1 --time-limit=2 -vv'
+
+[[command]]
+id = "my-mes-failed"
+args = 'messenger:failed:show'
+
+[[command]]
+id = "my-queue"
+script = "console/queue.php"
+
+[[command]]
+id = "my-setup"
+args = "doctrine:migrations:migrate --no-interaction"
+fresh = true

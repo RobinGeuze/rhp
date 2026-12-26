@@ -1,0 +1,103 @@
+int(2)
+int(3)
+int(3)
+bool(true)
+int(5)
+int(4)
+B
+bool(true)
+Error: Undefined constant "NOPE" 13
+Error: Undefined constant "NOPE" 13
+Error: Undefined constant "NOPE" 14
+Error: Undefined constant "NOPE" 14
+Error: Undefined constant "NOPE" 14
+Error: Undefined constant "NOPE" 14
+int(3)
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(1)
+}
+array(0) {
+}
+array(1) {
+  ["TC"]=>
+  int(5)
+}
+array(1) {
+  ["TC"]=>
+  int(5)
+}
+array(1) {
+  ["IC"]=>
+  int(8)
+}
+int(5)
+int(5)
+int(10)
+bool(true)
+string(1) "b"
+enum(E::B)
+int(8)
+int(7)
+Constant [ public E B ] { Object }
+ReflectionException: Enum case U::A is not a backed case 20
+ReflectionException: Constant E::D is not a case 20
+array(3) {
+  ["A"]=>
+  enum(E::A)
+  ["B"]=>
+  enum(E::B)
+  ["D"]=>
+  enum(E::A)
+}
+enum(E::A)
+Enum [ <user> enum E: string implements UnitEnum, BackedEnum ] {
+  @@ reflection_constant_values.php 9-9
+
+  - Enum cases [2] {
+    Case A = a
+    Case B = b
+  }
+
+  - Constants [1] {
+    Constant [ public E D ] { Object }
+  }
+
+  - Static properties [0] {
+  }
+
+  - Static methods [3] {
+    Method [ <internal, prototype UnitEnum> static public method cases ] {
+
+      - Parameters [0] {
+      }
+      - Return [ array ]
+    }
+
+    Method [ <internal, prototype BackedEnum> static public method from ] {
+
+      - Parameters [1] {
+        Parameter #0 [ <required> string|int $value ]
+      }
+      - Return [ static ]
+    }
+
+    Method [ <internal, prototype BackedEnum> static public method tryFrom ] {
+
+      - Parameters [1] {
+        Parameter #0 [ <required> string|int $value ]
+      }
+      - Return [ ?static ]
+    }
+  }
+
+  - Properties [2] {
+    Property [ public protected(set) readonly string $name ]
+    Property [ public protected(set) readonly string $value ]
+  }
+
+  - Methods [0] {
+  }
+}

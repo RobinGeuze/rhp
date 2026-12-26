@@ -1,0 +1,26 @@
+#0 constexpr_default_sites.inc(3): T->__construct()
+#1 constexpr_default_sites_trait.php(9): U->m()
+
+Warning: Undefined variable $u in constexpr_default_sites_trait.php on line 4
+
+Warning: Undefined array key 5 in constexpr_default_sites_trait.php on line 5
+5constexpr_default_sites.inc
+#0 constexpr_default_sites_trait.php(10): U->n()
+#1 {main}
+
+Warning: Undefined array key 5 in constexpr_default_sites_trait.php on line 10
+9constexpr_default_sites_trait.php
+#0 constexpr_default_sites_trait.php(13): [constant expression]()
+#1 {main}
+V::a(): Argument #1 ($x) must be of type int, string given, called in constexpr_default_sites_trait.php on line 2315constexpr_default_sites_trait.php
+#0 constexpr_default_sites_trait.php(23): V->a()
+#1 {main}
+V::b(): Argument #1 ($y) must be of type int, string given, called in constexpr_default_sites_trait.php on line 2320constexpr_default_sites_trait.php
+#0 constexpr_default_sites_trait.php(23): V->b()
+#1 {main}
+#0 constexpr_default_sites_trait.php(24): T->__construct()
+#1 constexpr_default_sites_trait.php(25): ctr()
+
+Warning: Undefined variable $u in constexpr_default_sites_trait.php on line 4
+
+Warning: Undefined array key 3 in constexpr_default_sites_trait.php on line 24

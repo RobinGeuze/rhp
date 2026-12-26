@@ -1,0 +1,25 @@
+array(5) {
+  [5]=>
+  int(5)
+  [12]=>
+  int(6)
+  [-3]=>
+  int(7)
+  ["007"]=>
+  int(8)
+  [""]=>
+  int(9)
+}
+int(6)
+bool(true)
+string(4) "null"
+string(4) "null"
+string(4) "blob"
+string(4) "blob"
+SQLite3Exception[23]: Unable to prepare statement: not authorized on line 20
+SQLite3Exception[0]: An error occurred while invoking the authorizer callback on line 20
+LogicException[4]: boom on line 17
+SQLite3Exception[23]: Unable to prepare statement: not authorized on line 20
+SQLite3Exception[0]: The authorizer callback returned an invalid type: expected int on line 20
+SQLite3Exception[23]: Unable to prepare statement: not authorized on line 20
+SQLite3Exception[0]: The authorizer callback returned an invalid value: 7 on line 20

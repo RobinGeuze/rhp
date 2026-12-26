@@ -1,0 +1,6 @@
+first
+second
+still open
+bool(false)
+string(48) "fopen(): Failed to open stream: operation failed"
+<?php

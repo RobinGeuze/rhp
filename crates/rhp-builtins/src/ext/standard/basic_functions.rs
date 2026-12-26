@@ -233,6 +233,8 @@ thread_local! {
 /// ZEND_TICKS when its count is reached). A function already running is
 /// skipped.
 pub fn run_tick_functions(host: &mut dyn Host) -> Result<(), Thrown> {
+    // pcntl_tick_handler: php registers it before any user function.
+    crate::ext::pcntl::dispatch(host)?;
     let ids: Vec<u64> = TICK_FUNCS.with(|t| t.borrow().iter().map(|f| f.id).collect());
     for id in ids {
         let call = TICK_FUNCS.with(|t| {
@@ -259,7 +261,8 @@ pub fn run_tick_functions(host: &mut dyn Host) -> Result<(), Thrown> {
 }
 
 /// What zend_fcc_equals compares of a callable: the bound object (by
-/// identity) or closure, and the lowercased class and function names.
+/// identity) or closure, and the lowercased class and function names. A
+/// first-class callable counts as the function it wraps.
 #[derive(PartialEq)]
 enum CallableKey {
     Closure(usize),
@@ -273,9 +276,23 @@ fn callable_key(host: &dyn Host, v: &Value) -> Option<CallableKey> {
         b.to_ascii_lowercase()
     };
     match deref(v) {
-        Value::Closure(c) => Some(CallableKey::Closure(
-            std::rc::Rc::as_ptr(&c) as *const u8 as usize
-        )),
+        Value::Closure(c) => match &c.wrapped {
+            // `f(...)` equals the callable it was made from
+            // (zend_fcc_closure_equals_ex).
+            Some(w) => callable_key(host, w),
+            None => Some(CallableKey::Closure(
+                std::rc::Rc::as_ptr(&c) as *const u8 as usize
+            )),
+        },
+        Value::Object(o) => {
+            let class = host.object_class_name(&Value::Object(o.clone()))?;
+            let id = std::rc::Rc::as_ptr(&o) as *const u8 as usize;
+            Some(CallableKey::Method(
+                Some(id),
+                name(&class),
+                b"__invoke".to_vec(),
+            ))
+        }
         Value::Str(s) => {
             let s = s.as_bytes();
             match s.windows(2).position(|w| w == b"::") {
@@ -379,10 +396,10 @@ pub(crate) fn env_get(name: &[u8]) -> Option<Vec<u8>> {
 
 /// `$local_only` (arg 2) skips the SAPI's own environment. rhp's SAPIs
 /// keep the request environment in the process one, so both lookups agree.
-fn fn_getenv(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+fn fn_getenv(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     match args.first() {
         Some(v) if !matches!(deref(v), Value::Null) => {
-            let name = conv::to_string_bytes(&deref(v));
+            let name = crate::zend::zpp::path_param(host, args, 0, "getenv", "name")?;
             match env_get(&name) {
                 Some(val) => Ok(Value::str(val)),
                 None => Ok(Value::Bool(false)),
@@ -415,7 +432,7 @@ fn fn_getenv(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// `putenv("NAME=value")` sets, `putenv("NAME")` unsets (in the request's
 /// environment overlay: `getenv` sees it; see [`env_overrides`]).
 fn fn_putenv(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let a = crate::zend::zpp::str_param(host, args, 0, "putenv", "assignment")?;
+    let a = crate::zend::zpp::path_param(host, args, 0, "putenv", "assignment")?;
     if a.is_empty() || a[0] == b'=' {
         return Err(Thrown::error(
             "ValueError",
@@ -426,9 +443,6 @@ fn fn_putenv(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         Some(p) => (&a[..p], Some(&a[p + 1..])),
         None => (&a[..], None),
     };
-    if name.contains(&0) || value.is_some_and(|v| v.contains(&0)) {
-        return Ok(Value::Bool(false));
-    }
     if name == b"TZ" {
         set_process_tz(value);
     } else if is_locale_var(name) {
@@ -562,9 +576,10 @@ fn fn_register_shutdown_function(host: &mut dyn Host, args: &[Value]) -> Result<
     let cb = deref(&args[0]);
     // Checked by the engine's zpp already.
     if let Some(why) = host.callable_error(&cb) {
-        return Err(Thrown::type_error(format!(
-            "register_shutdown_function(): Argument #1 ($callback) must be a valid callback, {why}"
-        )));
+        return Err(why.type_error(
+            host,
+            "register_shutdown_function(): Argument #1 ($callback) must be a valid callback, ",
+        ));
     }
     // php keeps the resolved zend_fcall_info_cache: `self` / `static` mean
     // the registering scope, not the (absent) one at shutdown.
@@ -647,9 +662,30 @@ fn fn_ini_alter(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     ini_set_impl(host, args, "ini_alter")
 }
 
+/// The directives registered without a handler. zend_restore_ini_entry_cb
+/// takes that for a failed one, so ini_restore() leaves them as they are.
+const INI_WITHOUT_HANDLER: &[&str] = &[
+    "date.default_latitude",
+    "date.default_longitude",
+    "date.sunrise_zenith",
+    "date.sunset_zenith",
+    "gd.jpeg_ignore_warning",
+    "highlight.comment",
+    "highlight.default",
+    "highlight.html",
+    "highlight.keyword",
+    "highlight.string",
+    "sendmail_from",
+    "SMTP",
+    "smtp_port",
+];
+
 fn fn_ini_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let name = str_param(host, args, 0, "ini_restore", "option")?;
     let key = String::from_utf8_lossy(&name).into_owned();
+    if INI_WITHOUT_HANDLER.contains(&key.as_str()) {
+        return Ok(Value::Null);
+    }
     if name == b"open_basedir" && STARTUP_DIAGS.with(|d| d.borrow().changed.contains(&key)) {
         // OnUpdateBaseDir runs at run time on the startup value: a loosening
         // fails, and the entry keeps its value.
@@ -678,9 +714,26 @@ fn fn_ini_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
             return Ok(Value::Null);
         }
         crate::ext::iconv::ini_runtime_update(host, &name, "ini_restore")?;
+        #[cfg(feature = "mbstring-libmbfl")]
+        {
+            let v = INI_STARTUP
+                .with(|m| m.borrow().get(&key).cloned())
+                .or_else(|| ini_default_value(&name).flatten());
+            if let Some((diags, ok)) = crate::ext::mbstring::ini_on_modify(&name, v.as_deref()) {
+                for (level, msg) in diags {
+                    host.emit_diagnostic(
+                        level,
+                        &rhp_values::text::bytes(&format!("ini_restore(): {msg}")),
+                    )?;
+                }
+                if !ok {
+                    return Ok(Value::Null);
+                }
+            }
+        }
     }
     for w in restore.flatten().unwrap_or_default() {
-        host.emit_diagnostic(crate::E_WARNING, w.as_bytes())?;
+        host.emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&w))?;
     }
     // Back to the startup value (`-d`), else the default.
     let startup = INI_STARTUP.with(|m| m.borrow().get(&key).cloned());
@@ -706,32 +759,43 @@ fn fn_ini_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
         }
         ini_apply(&name, v.as_deref());
     }
+    // php_internal_encoding_changed: mbstring follows internal_encoding,
+    // input_encoding, output_encoding and default_charset back.
+    #[cfg(feature = "mbstring-libmbfl")]
+    if modified && !name.starts_with(b"mbstring.") {
+        for (level, msg) in crate::ext::mbstring::ini_changed(&name) {
+            host.emit_diagnostic(
+                level,
+                &rhp_values::text::bytes(&format!("ini_restore(): {msg}")),
+            )?;
+        }
+    }
     Ok(Value::Null)
 }
 
 fn fn_ini_get_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let ext = str_or_null_param(host, args, 0, "ini_get_all", "extension")?;
     let details = bool_param(host, args, 1, "ini_get_all", "details", true)?;
-    let ext_lc = ext.as_ref().map(|e| e.to_ascii_lowercase());
-    if let Some(e) = &ext_lc {
-        if !module_loaded(&String::from_utf8_lossy(e)) {
-            let shown = ext.as_deref().unwrap_or_default();
-            let shown = &shown[..shown.iter().position(|&b| b == 0).unwrap_or(shown.len())];
-            let msg = [b"Extension \"".as_slice(), shown, b"\" cannot be found"].concat();
+    if let Some(e) = &ext {
+        // The module registry's keys are lower case, and looked up as is.
+        if e.iter().any(u8::is_ascii_uppercase) || !module_loaded(&String::from_utf8_lossy(e)) {
+            let msg = [b"Extension \"".as_slice(), e, b"\" cannot be found"].concat();
             crate::warn(host, "ini_get_all", &msg)?;
             return Ok(Value::Bool(false));
         }
     }
+    crate::main::ini::ini_sort_entries();
     let mut entries: Vec<_> = INI_TABLE
         .iter()
         .filter(|e| module_loaded(e.0))
         .filter(|e| {
-            ext_lc
-                .as_ref()
-                .is_none_or(|x| x.as_slice() == e.0.as_bytes())
+            // core is module number 0, which selects every entry.
+            ext.as_ref()
+                .is_none_or(|x| x == b"core" || x.as_slice() == e.0.as_bytes())
         })
         .collect();
-    entries.sort_by(|a, b| a.1.cmp(b.1));
+    // zend_ini_sort_entries ignores the case (`SMTP`).
+    entries.sort_by_key(|e| e.1.to_ascii_lowercase());
     let mut out = PhpArray::new();
     for e in entries {
         let cur = ini_value(e.1.as_bytes()).flatten();
@@ -742,6 +806,10 @@ fn fn_ini_get_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
                 ini_opt_value(ini_default_value(e.1.as_bytes()).flatten()),
             );
             d.insert(ArrayKey::from_bytes(b"local_value"), ini_opt_value(cur));
+            d.insert(
+                ArrayKey::from_bytes(b"builtin_default_value"),
+                ini_opt_value(e.4.map(|v| v.as_bytes().to_vec())),
+            );
             d.insert(ArrayKey::from_bytes(b"access"), Value::Int(e.3 as i64));
             Value::Array(d)
         } else {
@@ -759,34 +827,65 @@ fn fn_ini_get_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
 fn fn_error_log(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let msg = str_param(host, args, 0, "error_log", "message")?;
     let ty = int_param(host, args, 1, "error_log", "message_type", 0)?;
-    let dest = str_or_null_param(host, args, 2, "error_log", "destination")?;
-    let _headers = str_or_null_param(host, args, 3, "error_log", "additional_headers")?;
+    let dest = match args.get(2).map(deref) {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(crate::zend::zpp::path_param(
+            host,
+            args,
+            2,
+            "error_log",
+            "destination",
+        )?),
+    };
+    let headers = str_or_null_param(host, args, 3, "error_log", "additional_headers")?;
+    // (The C passes it on as an int.)
+    let ty = ty as i32;
     match ty {
-        // Mail: no mailer configured.
-        1 => Ok(Value::Bool(false)),
-        3 => {
-            let Some(path) = dest else {
+        1 => {
+            let Some(to) = dest else {
                 return Ok(Value::Bool(false));
             };
-            if crate::main::streams::split_scheme(&path).0 == b"file"
-                && !crate::main::fopen_wrappers::check_open(
-                    host,
-                    "error_log",
-                    crate::main::streams::file_path(&path),
-                    &path,
-                )?
-            {
-                return Ok(Value::Bool(false));
-            }
-            let ok = crate::zend::virtual_cwd::append_file(&path, &msg, 0o666).is_ok();
+            let ok = crate::ext::standard::mail::php_mail(
+                host,
+                "error_log",
+                &to,
+                b"PHP error_log message",
+                &msg,
+                headers.as_deref(),
+                None,
+            )?;
             Ok(Value::Bool(ok))
+        }
+        // The TCP/IP option.
+        2 => Err(Thrown::error(
+            "ValueError",
+            "TCP/IP option is not available for error logging",
+        )),
+        3 => {
+            let path = dest.unwrap_or_default();
+            if path.is_empty() {
+                return Err(Thrown::error("ValueError", "Path must not be empty"));
+            }
+            let Some(url) = crate::locate_for_open(host, "error_log", &path)? else {
+                return Ok(Value::Bool(false));
+            };
+            crate::main::streams::clear_errno();
+            let Some(res) = host.stream_open(&url, b"a") else {
+                crate::open_failed(host, "error_log", &path)?;
+                return Ok(Value::Bool(false));
+            };
+            let n = host.stream_write(&res, &msg);
+            host.stream_close(&res);
+            Ok(Value::Bool(n == Some(msg.len())))
         }
         // 0 / 4: php_log_err_with_severity. The error_log file when it
         // opens, else the SAPI's logger (the CLI's writes "msg\n" to
         // stderr); error_log=syslog sends type 0 to syslog.
         _ => {
+            // The loggers take a C string: it ends at the first NUL.
+            let msg = msg.split(|&b| b == 0).next().unwrap_or_default();
             if ty == 0 && ini_value(b"error_log").flatten().as_deref() == Some(b"syslog") {
-                crate::ext::standard::syslog::php_syslog(libc::LOG_NOTICE as i64, &msg);
+                crate::ext::standard::syslog::php_syslog(libc::LOG_NOTICE as i64, msg);
                 return Ok(Value::Bool(true));
             }
             let log_target = ini_value(b"error_log")
@@ -806,14 +905,14 @@ fn fn_error_log(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                         true,
                     ));
                     line.extend_from_slice(b"] ");
-                    line.extend_from_slice(&msg);
+                    line.extend_from_slice(msg);
                     line.push(b'\n');
                     let mode = crate::main::ini::error_log_mode();
                     if crate::zend::virtual_cwd::append_file(&path, &line, mode).is_err() {
-                        host.log_message(&msg);
+                        host.log_message(msg);
                     }
                 }
-                _ => host.log_message(&msg),
+                _ => host.log_message(msg),
             }
             Ok(Value::Bool(true))
         }
@@ -1110,7 +1209,7 @@ fn fn_get_include_path(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Throw
 }
 
 fn fn_set_include_path(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let p = str_param(host, args, 0, "set_include_path", "include_path")?;
+    let p = crate::zend::zpp::path_param(host, args, 0, "set_include_path", "include_path")?;
     if p.is_empty() {
         return Ok(Value::Bool(false));
     }
@@ -1162,10 +1261,10 @@ fn fn_inet_ntop(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_usleep(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let us = zpp_long(host, args, 0, "usleep", "microseconds")?;
-    if us < 0 {
+    if !(0..=u32::MAX as i64).contains(&us) {
         return Err(Thrown::error(
             "ValueError",
-            "usleep(): Argument #1 ($microseconds) must be greater than or equal to 0",
+            "usleep(): Argument #1 ($microseconds) must be between 0 and 4294967295",
         ));
     }
     // php calls usleep(3) once: a signal cuts the sleep short.
@@ -1175,14 +1274,40 @@ fn fn_usleep(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_sleep(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let s = zpp_long(host, args, 0, "sleep", "seconds")?;
-    if s < 0 {
+    if !(0..=u32::MAX as i64).contains(&s) {
         return Err(Thrown::error(
             "ValueError",
-            "sleep(): Argument #1 ($seconds) must be greater than or equal to 0",
+            "sleep(): Argument #1 ($seconds) must be between 0 and 4294967295",
         ));
     }
     // php's sleep(3): returns the unslept seconds when a signal interrupts.
     Ok(Value::Int(unsafe { libc::sleep(s as libc::c_uint) } as i64))
+}
+
+/// `ftok($filename, $project_id)`: ext/standard/ftok.c.
+fn fn_ftok(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let path = crate::zend::zpp::path_param(host, args, 0, "ftok", "filename")?;
+    let proj = str_param(host, args, 1, "ftok", "project_id")?;
+    let error = |n, p, msg| Err(crate::zend::zpp::value_error("ftok", n, p, msg));
+    if path.is_empty() {
+        return error(1, "filename", "must not be empty");
+    }
+    let [id] = proj[..] else {
+        return error(2, "project_id", "must be a single character");
+    };
+    if !crate::main::fopen_wrappers::check(host, "ftok", &path, true)? {
+        return Ok(Value::Int(-1));
+    }
+    let k = match crate::zend::virtual_cwd::c_path(&path) {
+        // SAFETY: the path is a C string.
+        Some(c) => unsafe { libc::ftok(c.as_ptr(), id as libc::c_char as libc::c_int) },
+        None => -1,
+    };
+    if k == -1 {
+        let e = crate::main::streams::strerror(crate::main::streams::errno());
+        crate::warn(host, "ftok", &format!("ftok() failed - {e}"))?;
+    }
+    Ok(Value::Int(k as i64))
 }
 
 /// `ini_parse_quantity($shorthand)`: zend_ini_parse_quantity, its
@@ -1191,7 +1316,7 @@ fn fn_ini_parse_quantity(host: &mut dyn Host, args: &[Value]) -> Result<Value, T
     let s = str_param(host, args, 0, "ini_parse_quantity", "shorthand")?;
     let n = crate::main::ini::ini_parse_quantity(&s);
     if let Some(e) = crate::main::ini::quantity_error(&s) {
-        host.emit_diagnostic(crate::E_WARNING, e.as_bytes())?;
+        host.emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&e))?;
     }
     Ok(Value::Int(n))
 }
@@ -1505,7 +1630,7 @@ fn report_syntax_error(
         " in {} on line {line}\n",
         String::from_utf8_lossy(file)
     ));
-    host.emit_diagnostic(crate::E_WARNING, m.as_bytes())?;
+    host.emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&m))?;
     Ok(true)
 }
 
@@ -1661,21 +1786,8 @@ fn fn_parse_ini_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     }
     let sections = bool_param(host, args, 1, "parse_ini_file", "process_sections", false)?;
     let mode = int_param(host, args, 2, "parse_ini_file", "scanner_mode", MODE_NORMAL)?;
-    // zend_stream_open: USE_PATH | REPORT_ERRORS
-    crate::main::streams::clear_errno();
-    let target = crate::ext::standard::file::include_path_target(host, &path);
-    if crate::main::streams::split_scheme(&target).0 == b"file"
-        && !crate::main::fopen_wrappers::check_open(
-            host,
-            "parse_ini_file",
-            crate::main::streams::file_path(&target),
-            &target,
-        )?
-    {
-        return Ok(Value::Bool(false));
-    }
-    let Some(src) = host.stream_get_contents(&target) else {
-        crate::open_failed(host, "parse_ini_file", &path)?;
+    let Some(src) = crate::ext::standard::file::read_for_zend(host, "parse_ini_file", &path)?
+    else {
         return Ok(Value::Bool(false));
     };
     if !mode_ok(mode) {
@@ -1691,21 +1803,37 @@ fn fn_parse_ini_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     })
 }
 
+/// The SAPI runs `-s` or `-w` on standard input, which these functions may
+/// read then: it is the primary script, not an include.
+static STDIN_IS_SCRIPT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// For a SAPI: see [`STDIN_IS_SCRIPT`].
+pub fn highlight_stdin() {
+    STDIN_IS_SCRIPT.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// The source behind `path` for highlighting / stripping
 /// (php_stream_open_for_zend: include_path, open errors reported).
 fn read_source(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Option<Vec<u8>>, Thrown> {
     if path.is_empty() {
         return Err(Thrown::error("ValueError", "Path must not be empty"));
     }
-    let target = ext::standard::file::include_path_target(host, path);
-    ext::standard::md5::read_file_for_hash(host, fname, &target)
+    if path == b"php://stdin" && STDIN_IS_SCRIPT.load(std::sync::atomic::Ordering::Relaxed) {
+        return ext::standard::md5::read_file_for_hash(host, fname, path);
+    }
+    ext::standard::file::read_for_zend(host, fname, path)
 }
 
 /// Run `f` the way php runs code that prints into a buffer it then reads
-/// back (php_output_start_default … php_output_discard): starting the buffer
-/// inside a running output handler is fatal, and with output deactivated
-/// (after such a fatal) it is an Error.
-fn buffered<T>(host: &mut dyn Host, f: impl FnOnce(&mut dyn Host) -> T) -> Result<T, Thrown> {
+/// back (php_output_start_default … php_output_get_contents,
+/// php_output_discard): what was printed and `f`'s text. Where `f` gives
+/// none, the buffer is flushed (php_output_end). Starting the buffer inside a
+/// running output handler is fatal, and with output deactivated (after such
+/// a fatal) it is an Error.
+fn buffered(
+    host: &mut dyn Host,
+    f: impl FnOnce(&mut dyn Host) -> Result<Option<Vec<u8>>, Thrown>,
+) -> Result<Option<Vec<u8>>, Thrown> {
     let started = matches!(
         host.output_control(crate::ObCall::StartDefault)?,
         Value::Bool(true)
@@ -1716,8 +1844,17 @@ fn buffered<T>(host: &mut dyn Host, f: impl FnOnce(&mut dyn Host) -> T) -> Resul
             .unwrap_or_else(|| Thrown::error("Error", "Unable to start output handler")));
     }
     let r = f(host);
+    if !matches!(r, Ok(Some(_))) {
+        host.output_control(crate::ObCall::EndFlush)?;
+        return r;
+    }
+    let printed = host.output_control(crate::ObCall::GetContents)?;
     host.output_control(crate::ObCall::Discard)?;
-    Ok(r)
+    Ok(r?.map(|html| {
+        let mut all = conv::to_string_bytes(&printed);
+        all.extend_from_slice(&html);
+        all
+    }))
 }
 
 fn fn_highlight_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -1737,27 +1874,30 @@ fn highlight_file(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Va
     }
     let failed = |host: &mut dyn Host| {
         let mut m = b"Failed opening '".to_vec();
-        m.extend_from_slice(&path);
+        m.extend_from_slice(&ext::standard::http_fopen_wrapper::strip_url_passwd(&path));
         m.extend_from_slice(b"' for highlighting");
         crate::warn(host, fname, &m)
     };
     if path.is_empty() {
         failed(host)?;
     }
-    let Some(src) = read_source(host, fname, &path)? else {
-        failed(host)?;
-        return Ok(Value::Bool(false));
-    };
-    let highlight = |_: &mut dyn Host| {
-        zend::highlight::highlight(
+    let highlight = |host: &mut dyn Host| {
+        let Some(src) = read_source(host, fname, &path)? else {
+            failed(host)?;
+            return Ok(None);
+        };
+        Ok(Some(zend::highlight::highlight(
             zend::highlight::skip_shebang(&src),
             &zend::highlight::Colors::from_ini(),
-        )
+        )))
     };
     if ret {
-        return Ok(Value::str(buffered(host, highlight)?));
+        let html = buffered(host, highlight)?;
+        return Ok(html.map_or(Value::Bool(false), Value::str));
     }
-    let html = highlight(host);
+    let Some(html) = highlight(host)? else {
+        return Ok(Value::Bool(false));
+    };
     host.write_out(&html);
     Ok(Value::Bool(true))
 }
@@ -1765,12 +1905,11 @@ fn highlight_file(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Va
 fn fn_highlight_string(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let src = conv::to_string_bytes(&deref(&args[0]));
     let ret = args.get(1).is_some_and(|v| conv::to_bool(&deref(v)));
-    let highlight =
-        |_: &mut dyn Host| zend::highlight::highlight(&src, &zend::highlight::Colors::from_ini());
+    let html = zend::highlight::highlight(&src, &zend::highlight::Colors::from_ini());
     if ret {
-        return Ok(Value::str(buffered(host, highlight)?));
+        let html = buffered(host, |_| Ok(Some(html)))?;
+        return Ok(html.map_or(Value::Bool(false), Value::str));
     }
-    let html = highlight(host);
     host.write_out(&html);
     Ok(Value::Bool(true))
 }
@@ -1778,13 +1917,11 @@ fn fn_highlight_string(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
 fn fn_php_strip_whitespace(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let fname = "php_strip_whitespace";
     let path = zend::zpp::path_param(host, args, 0, fname, "filename")?;
-    buffered(host, |_| ())?;
-    let Some(src) = read_source(host, fname, &path)? else {
-        return Ok(Value::str(""));
-    };
-    Ok(Value::str(zend::highlight::strip(
-        zend::highlight::skip_shebang(&src),
-    )))
+    let code = buffered(host, |host| {
+        let src = read_source(host, fname, &path)?;
+        Ok(src.map(|src| zend::highlight::strip(zend::highlight::skip_shebang(&src))))
+    })?;
+    Ok(Value::str(code.unwrap_or_default()))
 }
 
 pub fn register(m: &mut crate::Registry) {
@@ -1833,6 +1970,7 @@ pub fn register(m: &mut crate::Registry) {
             ("inet_pton", fn_inet_pton),
             ("inet_ntop", fn_inet_ntop),
             ("usleep", fn_usleep),
+            ("ftok", fn_ftok),
             ("sleep", fn_sleep),
             ("ignore_user_abort", fn_ignore_user_abort),
             ("connection_status", fn_connection_status),

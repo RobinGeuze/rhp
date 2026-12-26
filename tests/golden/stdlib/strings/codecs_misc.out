@@ -1,16 +1,42 @@
-Thompson => 0MPSN 0M
-knight => NFT NF
-Schmidt => SXMTT SX
-Xavier => SFR SF
-wheel => WL WL
-aero => ER ER
-ghost => FST FS
-dumb => TM TM
-Science => SNS SN
-laugh => LF LF
-Chris => XRS XR
- =>  
-123 =>  
+Thompson => [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+0MPSN [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+0M
+knight => [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+NFT [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+NF
+Schmidt => [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+SXMTT [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+SX
+Xavier => [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+SFR [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+SF
+wheel => [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+WL [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+WL
+aero => [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+ER [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+ER
+ghost => [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+FST [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+FS
+dumb => [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+TM [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+TM
+Science => [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+SNS [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+SN
+laugh => [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+LF [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+LF
+Chris => [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+XRS [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+XR
+ => [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+ [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+
+123 => [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+ [8192] Function metaphone() is deprecated since 8.6, use a userland phonetic matching library instead
+
 =C3=A9 ab=3Dc=09=C3=A9 ab=3Dc=09=C3=A9 ab=3Dc=09=C3=A9 ab=3Dc=09=C3=A9 ab=
 =3Dc=09=C3=A9 ab=3Dc=09=C3=A9 ab=3Dc=09=C3=A9 ab=3Dc=09=C3=A9 ab=3Dc=09=
 =C3=A9 ab=3Dc=09=C3=A9 ab=3Dc=09=C3=A9 ab=3Dc=09
@@ -24,7 +50,7 @@ M=6EC:R!B<F]W;B!F;W@@5&AE('%U:6-K(&)R;W=N(&9O>"!4:&4@<75I8VL@
 *8G)O=VX@9F]X(```
 `
 bool(true)
-[2] convert_uudecode(): Argument #1 ($data) is not a valid uuencoded string
+[2] convert_uudecode(): Argument #1 ($string) is not a valid uuencoded string
 string(2) "`
 "
 string(8) "!80``

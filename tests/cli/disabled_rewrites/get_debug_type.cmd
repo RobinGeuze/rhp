@@ -1,0 +1,1 @@
+ini disable_functions=get_debug_type

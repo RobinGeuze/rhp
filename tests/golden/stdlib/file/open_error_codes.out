@@ -1,0 +1,23 @@
+glob://*
+  NoOpener glob Failed to open stream: wrapper does not support stream open
+phar://nope.phar/x
+  OpenFailed phar Failed to open stream: phar error: invalid url or non-existent phar "phar://nope.phar/x"
+compress.zlib://nofile
+  OpenFailed ZLIB Failed to open stream: operation failed
+foo://x
+  OpenFailed plainfile Failed to open stream: No such file or directory
+nofile
+  OpenFailed plainfile Failed to open stream: No such file or directory
+php://nope
+  OpenFailed PHP Failed to open stream: operation failed
+data:bad
+  OpenFailed RFC2397 Failed to open stream: rfc2397: no comma in URL
+http://127.0.0.1:1/
+  OpenFailed http Failed to open stream: Connection refused
+ftp://127.0.0.1:1/x
+  ConnectFailed :na connect() failed: Connection refused
+  OpenFailed ftp Failed to open stream: operation failed
+zip://a#b
+  OpenFailed zip wrapper Failed to open stream: operation failed
+php://filter/read=x/resource=nofile
+  OpenFailed PHP Failed to open stream: operation failed

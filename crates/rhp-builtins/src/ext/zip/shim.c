@@ -64,6 +64,63 @@ int rhp_zip_file_is_seekable(zip_file_t *zf)
 /* ZIP_FL_OPEN_FILE_NOW, which php adds and strips before calling libzip. */
 unsigned int rhp_zip_fl_open_file_now(void) { return ZIP_FL_OPEN_FILE_NOW; }
 
+/* What zip_source.c's php_zip_string_cb answers to ZIP_SOURCE_SUPPORTS. */
+long long rhp_zip_string_source_supports(void)
+{
+    return zip_source_make_command_bitmap(
+        ZIP_SOURCE_FREE,
+#if LIBZIP_VERSION_MAJOR > 1 || LIBZIP_VERSION_MINOR >= 10
+        ZIP_SOURCE_SUPPORTS_REOPEN,
+#endif
+        ZIP_SOURCE_OPEN,
+        ZIP_SOURCE_READ,
+        ZIP_SOURCE_CLOSE,
+        ZIP_SOURCE_STAT,
+        ZIP_SOURCE_ERROR,
+        ZIP_SOURCE_SEEK,
+        ZIP_SOURCE_TELL,
+        ZIP_SOURCE_BEGIN_WRITE,
+        ZIP_SOURCE_WRITE,
+        ZIP_SOURCE_COMMIT_WRITE,
+        ZIP_SOURCE_ROLLBACK_WRITE,
+        ZIP_SOURCE_SEEK_WRITE,
+        ZIP_SOURCE_TELL_WRITE,
+        ZIP_SOURCE_REMOVE,
+        -1
+    );
+}
+
+/* The constants sys.rs repeats, in its test's order. */
+void rhp_zip_values(long long out[26])
+{
+    out[0] = ZIP_ER_MEMORY;
+    out[1] = ZIP_ER_INVAL;
+    out[2] = ZIP_ER_OPNOTSUPP;
+    out[3] = ZIP_ER_TELL;
+    out[4] = ZIP_CM_STORE;
+    out[5] = ZIP_STAT_SIZE;
+    out[6] = ZIP_STAT_COMP_SIZE;
+    out[7] = ZIP_STAT_MTIME;
+    out[8] = ZIP_STAT_COMP_METHOD;
+    out[9] = ZIP_STAT_ENCRYPTION_METHOD;
+    out[10] = ZIP_SOURCE_OPEN;
+    out[11] = ZIP_SOURCE_READ;
+    out[12] = ZIP_SOURCE_CLOSE;
+    out[13] = ZIP_SOURCE_STAT;
+    out[14] = ZIP_SOURCE_ERROR;
+    out[15] = ZIP_SOURCE_FREE;
+    out[16] = ZIP_SOURCE_SEEK;
+    out[17] = ZIP_SOURCE_TELL;
+    out[18] = ZIP_SOURCE_BEGIN_WRITE;
+    out[19] = ZIP_SOURCE_COMMIT_WRITE;
+    out[20] = ZIP_SOURCE_ROLLBACK_WRITE;
+    out[21] = ZIP_SOURCE_WRITE;
+    out[22] = ZIP_SOURCE_SEEK_WRITE;
+    out[23] = ZIP_SOURCE_TELL_WRITE;
+    out[24] = ZIP_SOURCE_SUPPORTS;
+    out[25] = ZIP_SOURCE_REMOVE;
+}
+
 /* Sizes and offsets of zip_stat_t and zip_error_t, for sys.rs's test. */
 void rhp_zip_layout(size_t out[14])
 {

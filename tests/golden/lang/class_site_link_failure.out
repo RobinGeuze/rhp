@@ -1,0 +1,13 @@
+One::pput![true,false,false]
+[load NoSuch]no NoSuch
+One One::p put! [true,false,false] One::K One::s
+Two Two::p put! [false,true,false] Two::K Two::s
+[load NoSuch]no NoSuch
+One One::p put! [true,false,false] One::K One::s
+Two Two::p put! [false,true,false] Two::K Two::s
+Three 3 put! [false,true,true] Three::K Two::s
+[load NoSuch]no NoSuch
+One One::p put! [true,false,false] One::K One::s
+Two Two::p put! [false,true,false] Two::K Two::s
+Three 3 put! [false,true,true] Three::K Two::s
+Two::KThree::KTwo::sTwo::sTwoThree

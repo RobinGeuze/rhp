@@ -1,0 +1,48 @@
+
+Deprecated: Calling a constant "let" is deprecated since 8.6 in deprecated_constant_names.php on line 4
+
+Deprecated: Calling a constant "is" is deprecated since 8.6 in deprecated_constant_names.php on line 8
+
+Deprecated: Calling a constant "let" is deprecated since 8.6 in deprecated_constant_names.php on line 9
+
+Deprecated: Calling a constant "let" is deprecated since 8.6 in deprecated_constant_names.php on line 10
+
+Warning: Constant let already defined, this will be an error in PHP 9 in deprecated_constant_names.php on line 10
+
+Deprecated: Calling a constant "let" is deprecated since 8.6 in deprecated_constant_names.php on line 10
+
+Deprecated: Calling a constant "_" is deprecated since 8.6 in deprecated_constant_names.php on line 10
+
+Deprecated: Calling a constant "_" is deprecated since 8.6 in deprecated_constant_names.php on line 10
+bool(false)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+
+Deprecated: define(): Argument #3 ($case_insensitive) is ignored and treated as false since declaration of case-insensitive constants is no longer supported, passing the argument explicitly is unnecessary in deprecated_constant_names.php on line 11
+
+Deprecated: define(): Argument #3 ($case_insensitive) is ignored and treated as false since declaration of case-insensitive constants is no longer supported, passing the argument explicitly is unnecessary in deprecated_constant_names.php on line 11
+
+Warning: define(): Argument #3 ($case_insensitive) is ignored since declaration of case-insensitive constants is no longer supported, this will be an error in PHP 9.0 in deprecated_constant_names.php on line 11
+bool(true)
+bool(true)
+
+Deprecated: Using "let" as a class alias is deprecated since 8.6 in deprecated_constant_names.php on line 13
+
+Deprecated: Using "is" as a class alias is deprecated since 8.6 in deprecated_constant_names.php on line 13
+
+Deprecated: Using "_" as a class alias is deprecated since 8.4 in deprecated_constant_names.php on line 13
+
+Deprecated: Using "is" as a class alias is deprecated since 8.6 in deprecated_constant_names.php on line 13
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+Calling a constant "is" is deprecated since 8.6
+int(2)
+define(): Argument #3 ($case_insensitive) is ignored and treated as false since declaration of case-insensitive constants is no longer supported, passing the argument explicitly is unnecessary
+bool(false)
+Using "let" as a class alias is deprecated since 8.6
+bool(true)

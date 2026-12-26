@@ -19,7 +19,7 @@ fn class(host: &dyn Host, h: &ObjectHandle) -> String {
     super::class_of(host, &Value::Object(h.clone()))
 }
 
-fn not_array(host: &dyn Host, h: &ObjectHandle) -> Thrown {
+pub(super) fn not_array(host: &dyn Host, h: &ObjectHandle) -> Thrown {
     Thrown::error(
         "Error",
         format!("Cannot use object of type {} as array", class(host, h)),
@@ -750,7 +750,9 @@ fn tl_offset(host: &mut dyn Host, v: &Value) -> Result<Option<i64>, Thrown> {
             let id = r.id as i64;
             host.emit_diagnostic(
                 crate::E_WARNING,
-                format!("Resource ID#{id} used as offset, casting to integer ({id})").as_bytes(),
+                &rhp_values::text::bytes(&format!(
+                    "Resource ID#{id} used as offset, casting to integer ({id})"
+                )),
             )?;
             Some(id)
         }

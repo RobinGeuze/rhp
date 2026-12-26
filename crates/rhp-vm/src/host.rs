@@ -2,8 +2,10 @@
 
 use std::rc::Rc;
 
+use rhp_builtins::main::streams::stream_errors::{Code, StreamError, NO_WRAPPER, OF_STREAM};
 use rhp_builtins::zend::object_handlers::CastTarget;
 use rhp_builtins::{self as builtins, Host};
+use rhp_values::text::lossless;
 use rhp_values::{
     ArrayKey, ClassId, ClassKind, ObjectHandle, PhpArray, PhpStr, Thrown, Value, Visibility,
 };
@@ -123,7 +125,7 @@ impl Host for Vm {
         if self.mem.attention() {
             return;
         }
-        let msg = self.docref_html(msg);
+        let msg = self.docref_message(msg);
         self.raise_error(level, &msg);
     }
 
@@ -131,15 +133,30 @@ impl Host for Vm {
         self.fatal_error_here(builtins::E_ERROR, msg)
     }
 
+    fn fatal_error_after(&mut self, pending: Thrown, msg: &[u8]) -> Thrown {
+        self.pending_throw = Some(pending);
+        self.fatal_error(msg)
+    }
+
     fn shadow_holders(&self, v: &Value) -> usize {
         match v {
-            Value::Ref(r) => self.globals.values().filter(|g| Rc::ptr_eq(g, r)).count(),
+            // The symbol table holds each global; a global-scope frame's slot
+            // is the same variable.
+            Value::Ref(r) => self
+                .stack
+                .iter()
+                .chain(&self.finished_main)
+                .filter(|f| f.global_scope)
+                .flat_map(|f| f.regs.iter().take(f.proto.num_cvs as usize))
+                .filter(|v| matches!(v, Value::Ref(c) if Rc::ptr_eq(c, r)))
+                .count(),
             Value::Object(h) => {
                 let cls = h.borrow().class;
                 self.classes[cls as usize]
                     .enum_cases
                     .iter()
                     .any(|c| Rc::ptr_eq(c, h)) as usize
+                    + usize::from(self.listed(h))
             }
             // A property default: the compiled class and the linked one.
             Value::Array(a) => self
@@ -176,7 +193,66 @@ impl Host for Vm {
     }
 
     fn result_unused(&self) -> bool {
+        // A prelude method that only returns what this builtin gives it.
+        let forwarded = || {
+            let top = self.stack.len() - 1;
+            let f = &self.stack[top];
+            matches!(
+                f.proto.code.get(f.pc()),
+                Some(rhp_bytecode::Instr::Ret { .. })
+            ) && self.frame_at_discarded_call(top - 1)
+                && !self.native_active_from(top - 1)
+        };
         self.unused_call_depth == self.stack.len()
+            || self.stack.len() > 1 && self.is_internal_frame(self.stack.len() - 1) && forwarded()
+    }
+
+    fn stream_error_context(&mut self) -> Option<Value> {
+        self.error_context()
+    }
+
+    fn stream_error_wrapper(&mut self) -> Option<&'static str> {
+        self.error_source(true).1
+    }
+
+    fn runs_stream_operation(&self, fname: &str) -> bool {
+        self.runs_operation(fname)
+    }
+
+    fn defers_stream_errors(&self, fname: &str) -> bool {
+        self.defers_errors(fname)
+    }
+
+    fn add_stream_error(&mut self, fname: &str, e: StreamError) -> Option<Result<(), Thrown>> {
+        Some(rhp_builtins::main::streams::stream_errors::add(
+            self, fname, e,
+        ))
+    }
+
+    fn release_object(&mut self, obj: Value) {
+        self.release_wrapper_object(obj);
+    }
+
+    fn docref_text(&mut self, msg: &[u8]) -> Vec<u8> {
+        self.docref_message(msg).into_owned()
+    }
+
+    fn undefined_operand(&self, name: &[u8], idx: usize) -> bool {
+        use rhp_bytecode::{CallFlags, Instr};
+        let Some(top) = self.stack.len().checked_sub(1) else {
+            return false;
+        };
+        let f = &self.stack[top];
+        let call = f.pc().checked_sub(1).and_then(|at| f.proto.code.get(at));
+        matches!(call, Some(Instr::Call { name: n, flags, .. })
+            if flags.contains(CallFlags::INLINE)
+                && f.proto.names[*n as usize].as_bytes().eq_ignore_ascii_case(name))
+            && !self.native_active_from(top)
+            && self.undefined_operand(top, idx)
+    }
+
+    fn is_stream_context(&self, v: &Value) -> bool {
+        res_id(v).is_some_and(|id| self.stream_contexts.contains_key(&id))
     }
 
     fn docref_diagnostic(&mut self, level: i64, msg: &[u8]) -> Result<(), Thrown> {
@@ -187,6 +263,10 @@ impl Host for Vm {
         }
     }
 
+    fn swap_include_docref(&mut self, name: Option<&'static str>) -> Option<&'static str> {
+        std::mem::replace(&mut self.include_docref, name)
+    }
+
     fn set_error_handler(&mut self, handler: Value, mask: i64) -> Value {
         let prev = match self.error_handlers.last() {
             Some((Value::Bool(false), _)) | None => Value::Null,
@@ -194,6 +274,19 @@ impl Host for Vm {
         };
         self.error_handlers.push((handler, mask));
         prev
+    }
+
+    fn release_value(&mut self, v: Value) -> Result<(), Thrown> {
+        if crate::dispatch::is_scalar(&v) || !self.release_pending() {
+            return Ok(());
+        }
+        self.note_drop(&v);
+        drop(v);
+        if self.releases.any {
+            self.collect_due()
+        } else {
+            Ok(())
+        }
     }
 
     fn values_released(&mut self) {
@@ -247,8 +340,9 @@ impl Host for Vm {
     fn chain_thrown(&mut self, thrown: Thrown, previous: Thrown) -> Thrown {
         match previous {
             Thrown::Error { .. } | Thrown::Object(_) => {
-                let thrown = self.materialize(thrown, None);
+                // (php made the object of the one pending first)
                 let previous = self.materialize(previous, None);
+                let thrown = self.materialize(thrown, None);
                 self.chain_previous(&thrown, previous);
                 thrown
             }
@@ -318,17 +412,19 @@ impl Host for Vm {
             return false;
         };
         let strict = |i: usize| !self.is_internal_frame(i) && self.stack[i].proto.strict_types;
-        // The builtin frame `i` is running, if php gives it one.
-        let builtin_from = |i: usize| {
+        // The builtins frame `i` is running that php gives a frame.
+        let builtins_from = |i: usize| {
             self.native_calls
                 .iter()
                 .rev()
-                .find(|n| n.caller == i)
-                .is_some_and(|n| !n.frameless_icall)
+                .filter(move |n| n.caller == i)
+                .take_while(|n| !n.frameless_icall)
         };
-        // A running builtin is php's current frame: its caller is `top`.
+        let builtin_from = |i: usize| builtins_from(i).next().is_some();
+        // A running builtin is php's current frame: its caller is `top`, or
+        // the builtin it is a callback of.
         if builtin_from(top) {
-            return strict(top);
+            return builtins_from(top).nth(1).is_none() && strict(top);
         }
         // Else `top` runs the handler and php asks its caller, which is weak
         // when it is a builtin (a callback) or there is none.
@@ -430,7 +526,7 @@ impl Host for Vm {
             return false;
         }
         self.constants.insert(key.into_owned(), value);
-        self.user_const_order.push(name.to_vec());
+        self.note_user_const(name);
         true
     }
 
@@ -547,6 +643,10 @@ impl Host for Vm {
         self.wrapper_for(url)
             .map(|w| w.exists(url))
             .unwrap_or(false)
+    }
+
+    fn stream_include_contents(&self, url: &[u8]) -> Option<Vec<u8>> {
+        Some(self.wrapper_for(url)?.include_contents(url)?.1)
     }
 
     fn stream_stat(&self, url: &[u8]) -> Option<builtins::StatInfo> {
@@ -769,15 +869,14 @@ impl Host for Vm {
     }
     fn current_args(&self) -> Option<Vec<Value>> {
         let f = self.caller_function_frame()?;
-        let mut out = Vec::with_capacity(f.argc);
+        let mut out = Vec::with_capacity(f.argc as usize);
         for p in &f.proto.params {
-            if out.len() == f.argc {
+            if out.len() == f.argc as usize {
                 break;
             }
-            let v = deref(&f.regs[p.cv as usize]);
             if !p.variadic {
-                out.push(v);
-            } else if let Value::Array(a) = &v {
+                out.push(deref(&f.regs[p.cv as usize]));
+            } else if let Some(a) = f.collected(p.cv) {
                 // The variadic array's positional entries (named extras
                 // are not counted).
                 for (k, v) in a.iter() {
@@ -787,7 +886,7 @@ impl Host for Vm {
                 }
             }
         }
-        out.extend(f.extra_args.iter().cloned());
+        out.extend(f.extra_args().iter().cloned());
         Some(out)
     }
 
@@ -828,13 +927,13 @@ impl Host for Vm {
         (!matches!(v, Value::Null)).then_some(v)
     }
 
-    fn exception_error(&mut self, thrown: Thrown, level: i64) {
+    fn exception_error(&mut self, thrown: Thrown, level: i64) -> Option<Thrown> {
         let label = if level == builtins::E_WARNING {
             "Warning"
         } else {
             "Fatal error"
         };
-        self.report_uncaught_as(thrown, level, label);
+        self.report_uncaught_as(thrown, level, label)
     }
 
     fn executing_line(&self) -> u32 {
@@ -852,40 +951,58 @@ impl Host for Vm {
         self.open_tmpfile_stream()
     }
 
-    fn stream_open_ctx(&mut self, path: &[u8], mode: &[u8], ctx: &Value) -> Option<Value> {
+    fn stream_attach_context(&mut self, stream: &Value, ctx: &Value) {
+        self.attach_context(stream, ctx);
+    }
+
+    fn stream_set_open_options(&mut self, options: i64) -> i64 {
+        std::mem::replace(&mut self.open_options, options)
+    }
+
+    fn stream_open_wrapper(&mut self, path: &[u8], mode: &[u8], ctx: &Value) -> Option<Value> {
+        let options = std::mem::take(&mut self.open_options);
         if !self.user_wrappers.is_empty() {
             if let Some((w, p)) = builtins::main::streams::userspace::locate(self, path) {
-                return self.open_user_stream(&w, path, &p, mode, 0, ctx);
+                return self.open_user_stream(&w, path, &p, mode, options, ctx);
             }
         }
         let writable = mode
             .iter()
             .any(|&b| matches!(b, b'w' | b'a' | b'x' | b'c' | b'+'));
         let append = mode.first() == Some(&b'a');
-        if path == b"php://output" {
-            let v = self.make_stream(StreamState::Stdout, "stream");
+        if path.eq_ignore_ascii_case(b"php://output") {
+            let s = builtins::output_stream(path);
+            let v = self.make_stream(StreamState::Ops(Box::new(s)), "stream");
             if let Some(s) = res_id(&v).and_then(|id| self.streams.record_mut(id)) {
                 s.output = true;
             }
             return Some(v);
         }
-        let state = if path == b"php://stdout" {
+        // (php_stream_url_wrap_php compares without case)
+        let php = if builtins::main::streams::is_php_url(path) {
+            path.to_ascii_lowercase()
+        } else {
+            Vec::new()
+        };
+        let std_fd = match &php[..] {
+            b"php://stdin" => Some(0),
+            // Where descriptors 1 and 2 belong to a host, writes to them
+            // go through its SAPI.
+            b"php://stdout" if self.sapi.sapi.owns_std_fds() => Some(1),
+            b"php://stderr" if self.sapi.sapi.owns_std_fds() => Some(2),
+            _ => None,
+        };
+        if let Some(fd) = std_fd {
+            // php opens it on a dup(): its own buffer, and open for as long
+            // as the stream is, whatever becomes of the descriptor.
+            let fd = builtins::main::streams::plain_wrapper::dup_raw(fd)?;
+            return Some(self.php_fd_stream(fd, path, mode));
+        }
+        let state = if php == b"php://stdout" {
             StreamState::Stdout
-        } else if path == b"php://stderr" {
+        } else if php == b"php://stderr" {
             StreamState::Stderr
-        } else if path == b"php://stdin" {
-            // php opens php://stdin on a dup() of fd 0: its own buffer.
-            let v = self.make_stream(
-                StreamState::Fd(builtins::main::streams::plain_wrapper::FdStream::new(
-                    builtins::main::streams::plain_wrapper::dup_raw(0)?,
-                )),
-                "stream",
-            );
-            if let Some(s) = res_id(&v).and_then(|id| self.streams.record_mut(id)) {
-                s.fd_name = Some((path.to_vec(), mode.to_vec()));
-            }
-            return Some(v);
-        } else if path.eq_ignore_ascii_case(b"php://input") {
+        } else if php == b"php://input" {
             // php-cli has no request body stream until the first open
             // creates an empty php://temp (a temp and a memory stream).
             if !std::mem::replace(&mut self.input_body, true)
@@ -909,12 +1026,15 @@ impl Host for Vm {
                 s.input = Some(path.to_vec());
             }
             return Some(v);
-        } else if path == b"php://memory" || path.starts_with(b"php://temp") {
-            let temp = path.starts_with(b"php://temp").then(|| path.to_vec());
+        } else if php == b"php://memory" || php.starts_with(b"php://temp") {
+            let temp = php.starts_with(b"php://temp").then(|| path.to_vec());
             let is_temp = temp.is_some();
             if is_temp && crate::streams::temp_max_memory(path) < 0 {
                 // zend_argument_value_error(2)
-                let func = self.native_calls.last().map_or("fopen", |n| n.name);
+                let func = match self.include_docref {
+                    Some(_) => "main",
+                    None => self.native_calls.last().map_or("fopen", |n| n.name),
+                };
                 let param = rhp_bytecode::signatures::function(func.as_bytes())
                     .and_then(|s| s.params.get(1))
                     .map_or(String::new(), |p| format!(" (${})", p.name));
@@ -950,20 +1070,13 @@ impl Host for Vm {
                 self.next_resource_id += 1;
             }
             return Some(v);
-        } else if path.len() >= 9 && path[..9].eq_ignore_ascii_case(b"php://fd/") {
+        } else if php.starts_with(b"php://fd/") {
             // php_stream_url_wrap_php's fd/: a dup() of the descriptor
             let fd = builtins::main::streams::plain_wrapper::open_php_fd(&path[9..])?;
-            let v = self.make_stream(
-                StreamState::Fd(builtins::main::streams::plain_wrapper::FdStream::new(fd)),
-                "stream",
-            );
-            if let Some(s) = res_id(&v).and_then(|id| self.streams.record_mut(id)) {
-                s.fd_name = Some((path.to_vec(), mode.to_vec()));
-            }
-            return Some(v);
-        } else if path.len() >= 13 && path[..13].eq_ignore_ascii_case(b"php://filter/") {
-            return self.open_php_filter(&path[6..], mode, ctx);
-        } else if path.starts_with(b"php://") {
+            return Some(self.php_fd_stream(fd, path, mode));
+        } else if php.starts_with(b"php://filter/") {
+            return self.open_php_filter(&path[6..], mode, options, ctx);
+        } else if !php.is_empty() {
             return None; // other php:// streams unsupported
         } else if builtins::main::streams::is_data_url(path) {
             // php_stream_url_wrap_rfc2397: a TEMP stream over a MEMORY one
@@ -1002,25 +1115,15 @@ impl Host for Vm {
             StreamState::File(Box::new(builtins::main::streams::LocalFile::open(
                 path, mode,
             )?))
-        } else if let Some(opened) = self.open_wrapper_stream(path, mode, ctx) {
+        } else if let Some(opened) = {
+            self.open_options = options;
+            let opened = self.open_wrapper_stream(path, mode, ctx);
+            self.open_options = 0;
+            opened
+        } {
             return opened;
         } else if writable {
             let origin = (path.to_vec(), mode.to_vec());
-            let zlib = builtins::main::streams::split_scheme(path).0 == b"compress.zlib";
-            if zlib {
-                // The zlib wrapper opens (creating / truncating) the inner
-                // plain file right away: a resource of its own.
-                let inner = &path[b"compress.zlib://".len()..];
-                if !inner.windows(3).any(|w| w == b"://") {
-                    if !builtins::main::fopen_wrappers::check_queued(inner, true) {
-                        return None;
-                    }
-                    let fmode: &[u8] = if append { b"ab" } else { b"wb" };
-                    let (flags, _, _) = builtins::main::streams::parse_fopen_mode(fmode)?;
-                    builtins::zend::virtual_cwd::open(inner, flags, 0o666).ok()?;
-                }
-                self.next_resource_id += 1;
-            }
             let buf = if append {
                 self.wrapper_for(path)
                     .and_then(|w| w.get_contents(path))
@@ -1041,9 +1144,6 @@ impl Host for Vm {
             return Some(v);
         } else {
             let data = self.wrapper_for(path).and_then(|w| w.get_contents(path))?;
-            if builtins::main::streams::split_scheme(path).0 == b"compress.zlib" {
-                self.next_resource_id += 1; // the inner plain-file stream
-            }
             let v = self.make_stream(
                 StreamState::Mem {
                     buf: data,
@@ -1073,6 +1173,31 @@ impl Host for Vm {
 
     fn stream_from_ops(&mut self, s: builtins::main::streams::ops::OpsStream) -> Option<Value> {
         Some(self.make_stream(StreamState::Ops(Box::new(s)), "stream"))
+    }
+
+    fn stream_ops_error(&self, res: &Value) -> Option<i64> {
+        match self.streams.get(&res_id(res)?)? {
+            StreamState::Ops(s) => s.error(),
+            _ => None,
+        }
+    }
+
+    fn stream_filtered(&self, res: &Value, write: bool) -> bool {
+        res_id(res).is_some_and(|id| self.has_filters_on(id, write))
+    }
+
+    fn stream_seek_refused(&self) -> bool {
+        self.streams.seek_refused
+    }
+
+    fn stream_locked(&self, res: &Value) -> Value {
+        match res_id(res).and_then(|id| self.streams.get(&id)) {
+            Some(StreamState::Ops(s)) => match s.inner() {
+                Some(inner) => self.stream_locked(inner),
+                None => res.clone(),
+            },
+            _ => res.clone(),
+        }
     }
 
     fn stream_filter_add(
@@ -1120,6 +1245,15 @@ impl Host for Vm {
         Some(self.get_record_layered(id, maxlen, delim))
     }
 
+    fn global_slots(&self, cell: &Rc<std::cell::RefCell<Value>>) -> usize {
+        self.stack
+            .iter()
+            .filter(|f| f.global_scope)
+            .flat_map(|f| &f.regs[..f.proto.num_cvs as usize])
+            .filter(|v| matches!(v, Value::Ref(c) if Rc::ptr_eq(c, cell)))
+            .count()
+    }
+
     fn active_function_name(&self) -> String {
         self.docref_function()
     }
@@ -1137,6 +1271,10 @@ impl Host for Vm {
             }
             None => self.pending_throw = Some(t),
         }
+    }
+
+    fn unclean_shutdown(&self) -> bool {
+        self.unclean_shutdown
     }
 
     fn has_pending_throw(&self) -> bool {
@@ -1231,7 +1369,12 @@ impl Host for Vm {
         self.stream_eof_filtered(res)
     }
 
-    fn backtrace(&mut self, provide_object: bool, ignore_args: bool) -> Option<Value> {
+    fn backtrace(
+        &mut self,
+        provide_object: bool,
+        ignore_args: bool,
+        limit: usize,
+    ) -> Option<Value> {
         // Leave out the running debug_backtrace()/debug_print_backtrace().
         let skip = self
             .native_calls
@@ -1241,6 +1384,7 @@ impl Host for Vm {
             provide_object,
             ignore_args,
             skip,
+            limit,
         )))
     }
 
@@ -1407,12 +1551,22 @@ impl Host for Vm {
 
     fn stream_insert_fd(
         &mut self,
-        stream: builtins::main::streams::plain_wrapper::FdStream,
+        mut stream: builtins::main::streams::plain_wrapper::FdStream,
         ctx: Option<Value>,
     ) -> Option<Value> {
         let (blocked, persistent) = stream
             .sock()
             .map_or((true, false), |s| (s.blocked, s.persistent));
+        // A callback of its TLS handshake was given this stream's resource.
+        if let Some(res) = stream.take_tls_resource() {
+            if let Some(slot) = self.stream_fd_mut(&res) {
+                *slot = stream;
+                if let Some(s) = res_id(&res).and_then(|id| self.streams.record_mut(id)) {
+                    s.nonblocking = !blocked;
+                }
+                return Some(res);
+            }
+        }
         let ty = if persistent {
             "persistent stream"
         } else {
@@ -1506,6 +1660,10 @@ impl Host for Vm {
         self.builtin_dynamic
     }
 
+    fn call_is_frameless(&self) -> bool {
+        self.builtin_frameless
+    }
+
     fn called_back_by_builtin(&self) -> bool {
         let n = self.native_calls.len();
         if n >= 2 && self.native_calls[n - 2].caller == self.native_calls[n - 1].caller {
@@ -1557,9 +1715,8 @@ impl Host for Vm {
         let has_origin = self.streams.record(id).is_some_and(|s| s.origin.is_some());
         // _php_stream_cast: a filtered stream fails before its cast op runs
         if self.has_filters(id) {
-            let func = self.native_calls.last().map_or("proc_open", |n| n.name);
-            let msg = format!("{func}(): Cannot cast a filtered stream on this system");
-            self.raise_error(builtins::E_WARNING, &msg);
+            let msg = "Cannot cast a filtered stream on this system";
+            self.stream_error(StreamError::warning(Code::CastNotSupported, OF_STREAM, msg));
             return Err("FILTERED");
         }
         if matches!(
@@ -1568,12 +1725,16 @@ impl Host for Vm {
         ) && !has_origin
             && !self.temp_stream_to_file(id)
         {
-            let func = self.native_calls.last().map_or("proc_open", |n| n.name);
-            let msg = format!("{func}(): Unable to create temporary file.");
-            self.raise_error(builtins::E_WARNING, &msg);
+            let msg = "Unable to create temporary file.";
+            self.stream_error(StreamError::warning(
+                Code::PermissionDenied,
+                NO_WRAPPER,
+                msg,
+            ));
             return Err("TEMP");
         }
         match self.streams.get_mut(&id).ok_or("Unknown")? {
+            StreamState::Ops(s) => Err(s.label()),
             StreamState::Stdin => fail(dup_raw(0)),
             StreamState::Stdout => fail(dup_raw(1)),
             StreamState::Stderr => fail(dup_raw(2)),
@@ -1626,6 +1787,9 @@ impl Host for Vm {
             Some(StreamState::Stderr) => {
                 builtins::main::streams::plain_wrapper::set_fd_blocking(2, blocking)
             }
+            Some(StreamState::File(f)) => {
+                builtins::main::streams::plain_wrapper::set_fd_blocking(f.fd(), blocking)
+            }
             Some(_) => true,
             None => false,
         }
@@ -1669,20 +1833,34 @@ impl Host for Vm {
             let msg = format!(
                 "{func}(): cannot close the provided stream, as it must not be manually closed"
             );
-            self.raise_error(builtins::E_WARNING, &msg);
+            self.raise_diagnostic(builtins::E_WARNING, &rhp_values::text::bytes(&msg));
             return false;
         }
         if self.last_dir.as_ref().and_then(res_id) == Some(id) {
             self.last_dir = None;
         }
-        match self.free_stream(id) {
+        let std_fd = match self.streams.get(&id) {
+            Some(StreamState::Stdin) => Some(0),
+            Some(StreamState::Stdout) => Some(1),
+            Some(StreamState::Stderr) => Some(2),
+            // (Vm::std_stream's sockets: the request's first resources)
+            Some(StreamState::Fd(_)) if id <= 3 && self.sapi.sapi.owns_std_fds() => {
+                Some(id as i32 - 1)
+            }
+            _ => None,
+        };
+        let closed = match self.free_stream(id) {
             Ok(closed) => closed,
             // php's EG(exception): thrown once the builtin returns.
             Err(t) => {
                 self.pending_throw.get_or_insert(t);
                 true
             }
+        };
+        if let Some(fd) = std_fd {
+            self.close_std_fd(fd);
         }
+        closed
     }
 
     fn stream_flush(&mut self, res: &Value) -> bool {
@@ -1747,13 +1925,16 @@ impl Host for Vm {
         }) {
             return r;
         }
-        match self.streams.get_mut(&res_id(res)?)? {
+        let id = res_id(res)?;
+        // (the memory stream of a data: URL is not read-only)
+        let is_data = self.streams.record(id)?.data_url.is_some();
+        match self.streams.get_mut(&id)? {
             StreamState::File(f) => Some(f.truncate(size)),
             // A read-only memory stream refuses (TEMP_STREAM_READONLY).
             StreamState::Mem {
                 mode: MemMode::ReadOnly,
                 ..
-            } => Some(false),
+            } if !is_data => Some(false),
             StreamState::Mem { buf, pos, skew, .. } => {
                 // php_stream_memory_set_option(TRUNCATE_SET_SIZE): shrinking
                 // pulls the buffer offset back to the new end; php's stream
@@ -1795,6 +1976,7 @@ impl Host for Vm {
         if let Some(StreamState::Ops(s)) = self.streams.get_mut(&id) {
             return s.stat();
         }
+        let is_data = self.streams.record(id)?.data_url.is_some();
         match self.streams.get(&id)? {
             StreamState::File(f) => f.stat(),
             // php_stream_http_stream_stat fails rather than stat the socket
@@ -1808,7 +1990,7 @@ impl Host for Vm {
                 is_regular: true,
                 size: buf.len() as u64,
                 mode: match mode {
-                    MemMode::ReadOnly => 0o100444,
+                    MemMode::ReadOnly if !is_data => 0o100444,
                     _ => 0o100666,
                 },
                 nlink: 1,
@@ -1860,7 +2042,6 @@ impl Host for Vm {
                 let (scheme, _) = builtins::main::streams::split_scheme(uri);
                 let (wrapper_type, stream_type) = match scheme {
                     b"phar" => ("phar", "phar stream"),
-                    b"compress.zlib" => ("ZLIB", "ZLIB"),
                     _ => ("user-space", "user-space"),
                 };
                 let (unread, eof) = match self.streams.get(&id)? {
@@ -1894,7 +2075,7 @@ impl Host for Vm {
                     uri: s.uri.clone(),
                     unread_bytes: s.unread() as i64,
                     seekable: s.seekable(),
-                    eof: s.eof_flag(),
+                    eof: s.eof(),
                     blocked: true,
                     timed_out: false,
                     crypto: None,
@@ -1930,7 +2111,7 @@ impl Host for Vm {
                     mode: f.mode.clone(),
                     uri: f.uri.clone(),
                     unread_bytes: f.unread() as i64,
-                    seekable: true,
+                    seekable: f.is_seekable(),
                     eof: f.eof(),
                     blocked: true,
                     timed_out: false,
@@ -2063,14 +2244,16 @@ impl Host for Vm {
                         StreamState::Stdout => (1, b"wb", b"php://stdout"),
                         _ => (2, b"wb", b"php://stderr"),
                     };
-                    // php: seekable unless a fifo or character device.
-                    let seekable = builtins::main::streams::sys_fstat(fd).is_some_and(|s| {
-                        let fmt = s.mode & 0o170000;
-                        fmt != 0o010000 && fmt != 0o020000
-                    });
+                    // php: seekable unless a fifo or character device. A
+                    // socket is a socket stream.
+                    let fmt =
+                        builtins::main::streams::sys_fstat(fd).map_or(0, |s| s.mode & 0o170000);
+                    let socket = fmt == 0o140000;
+                    let seekable = !matches!(fmt, 0 | 0o010000 | 0o020000 | 0o140000);
+                    let mode = if socket { b"r+" } else { mode };
                     M {
                         wrapper_type: "PHP",
-                        stream_type: "STDIO",
+                        stream_type: if socket { "tcp_socket" } else { "STDIO" },
                         mode: mode.to_vec(),
                         uri: uri.to_vec(),
                         unread_bytes: 0,
@@ -2095,6 +2278,10 @@ impl Host for Vm {
         }
         if let Some(n) = self.layer_unread(id) {
             m.unread_bytes = n;
+        }
+        if let Some(url) = self.streams.record(id).and_then(|s| s.filter_url.as_ref()) {
+            m.wrapper_type = "PHP";
+            m.uri = url.clone();
         }
         Some(m)
     }
@@ -2201,7 +2388,7 @@ impl Host for Vm {
                 Err(Thrown::error("Error", msg))
             }
         };
-        let s = String::from_utf8_lossy;
+        let s = lossless;
         // A builtin runs on its caller's frame.
         let (scope, called) = self
             .stack
@@ -2234,7 +2421,11 @@ impl Host for Vm {
         } else {
             match Host::resolve_class_autoload(self, class)? {
                 Some(c) => c,
-                None => return fail(format!("Class \"{}\" not found", s(class))),
+                None => {
+                    // (A C string: a NUL ends the message.)
+                    let msg = [b"Class \"", class, b"\" not found"].concat();
+                    return fail(s(crate::errors::c_name(&msg)).into_owned());
+                }
             }
         };
         let Some(c) = self.classes[cid as usize].constants.get(name) else {
@@ -2306,7 +2497,7 @@ impl Host for Vm {
                 format!(
                     "Cannot instantiate {} {}",
                     kind_word(entry.kind),
-                    String::from_utf8_lossy(entry.name.as_bytes())
+                    lossless(entry.name.as_bytes())
                 ),
             ));
         }
@@ -2333,9 +2524,28 @@ impl Host for Vm {
         // EG(fake_scope) = the reflected class; an internal call, so
         // coercive typing.
         let scope = self.resolve_class_by_name(class).ok();
-        let top = self.stack.len() - 1;
+        let top = self.reflecting_frame();
         let pname = PhpStr::from_bytes(name);
-        self.prop_store_as(top, deref(obj), pname, val, scope, scope, false)
+        let o = deref(obj);
+        // A set hook is called from setValue(), an internal function: its
+        // parameter coerces whatever mode the script is in.
+        if let Value::Object(h) = &o {
+            let cls = h.borrow().class;
+            if self.classes[cls as usize].hooked {
+                if let PropRes::Slot(k) = classes::resolve_prop(&self.classes, cls, scope, &pname) {
+                    if self.hooked_entry(cls, &k).is_some() {
+                        if let crate::hooks::HookRoute::Call(set) =
+                            self.hook_write_route(h, cls, &k, scope, scope)
+                        {
+                            return self
+                                .call_sync_mode(&set, Some(h.clone()), cls, vec![val], Some(false))
+                                .map(|_| ());
+                        }
+                    }
+                }
+            }
+        }
+        self.prop_store_as(top, o, pname, val, scope, scope, false)
     }
 
     fn reflect_get_prop(
@@ -2373,7 +2583,7 @@ impl Host for Vm {
             } else if let Some(ty) = &pe.ty {
                 out.push((
                     classes::mangled_prop_key(entry, key),
-                    self.type_string_resolved(ty, Some(pe.declaring_class), Some(o.class)),
+                    self.prop_type_string(ty, pe.declaring_class, Some(o.class)),
                     before,
                 ));
             }
@@ -2506,9 +2716,20 @@ impl Host for Vm {
     ) -> Result<Value, Thrown> {
         let cls = obj.borrow().class;
         match self.lookup_method(cls, name) {
-            Some(m) => self.call_sync(&m, Some(obj.clone()), cls, args),
+            Some(m) => {
+                // var_destroy: a readonly property with a default may be
+                // written once by `__unserialize()`.
+                if name == b"__unserialize" {
+                    self.open_reinit(obj, self.stack.len());
+                }
+                self.call_sync(&m, Some(obj.clone()), cls, args)
+            }
             None => Ok(Value::Null),
         }
+    }
+
+    fn track_object(&mut self, obj: &ObjectHandle) {
+        self.track(obj);
     }
 
     fn run_released_destructors(&mut self) -> Result<(), Thrown> {
@@ -2529,9 +2750,22 @@ impl Host for Vm {
         // `call_user_func[_array]` compiled as a user call (see `cuf_caller`).
         let caller = self.cuf_caller.take();
         self.call_direct = std::mem::take(&mut self.cuf_direct);
-        let r = self.call_callable_value_mode(callable, args.to_vec(), caller);
+        let own = caller.and_then(|_| self.cuf_args.take());
+        // (A builtin's own arguments go unseen.)
+        self.dtor_check |= own.is_some() && self.release_pending();
+        let r = match own {
+            Some((args, named)) if !named.is_empty() => {
+                self.call_named(callable, args, named, caller)
+            }
+            Some((args, _)) => self.call_callable_value_mode(callable, args, caller),
+            None => self.call_callable_value_mode(callable, args.to_vec(), caller),
+        };
         self.call_direct = false;
         r
+    }
+
+    fn call_callable_owned(&mut self, callable: &Value, args: Vec<Value>) -> Result<Value, Thrown> {
+        self.call_callable_value_mode(callable, args, None)
     }
 
     fn call_callable_forward(&mut self, callable: &Value, args: &[Value]) -> Result<Value, Thrown> {
@@ -2608,27 +2842,26 @@ impl Host for Vm {
         if crate::link_checks::is_reserved_class_name(tail) {
             let msg = format!(
                 "Cannot use \"{}\" as a class alias as it is reserved",
-                String::from_utf8_lossy(&key)
+                lossless(&key)
             );
-            return Err(self.fatal_compile_error(msg.as_bytes()));
+            return Err(self.fatal_compile_error(&rhp_values::text::bytes(&msg)));
         }
-        if key == b"_" {
-            self.raise_error(
-                rhp_values::E_DEPRECATED,
-                "Using \"_\" as a class alias is deprecated since 8.4",
-            );
+        if let Some((name, since)) = builtins::zend::builtin_functions::deprecated_identifier(&key)
+        {
+            let msg = format!("Using \"{name}\" as a class alias is deprecated since {since}");
+            self.raise_error(rhp_values::E_DEPRECATED, &msg);
         }
         if self.class_ids.contains_key(&key) {
             // zend_class_redeclaration_error_ex(E_WARNING, alias, ce)
             let ce = &self.classes[class_id as usize];
             let kind = crate::link_checks::kind_uc(ce.kind).to_ascii_lowercase();
-            let alias = String::from_utf8_lossy(alias);
+            let alias = lossless(alias);
             let msg = if ce.decl_file.is_empty() {
                 format!("Cannot redeclare {kind} {alias}")
             } else {
                 format!(
                     "Cannot redeclare {kind} {alias} (previously declared in {}:{})",
-                    String::from_utf8_lossy(ce.decl_file.as_bytes()),
+                    lossless(ce.decl_file.as_bytes()),
                     ce.decl_line
                 )
             };
@@ -2815,7 +3048,9 @@ impl Host for Vm {
             }
         }
         // is_property_visibility_changed
-        if !entry.props.is_empty() {
+        let mut k = k;
+        let mut is_static = false;
+        if !entry.props.is_empty() || !entry.static_props.is_empty() {
             let name: &[u8] = if key.first() == Some(&0) {
                 let bad = if key.len() < 3 || key[1] == 0 {
                     Some("Illegal member variable name")
@@ -2852,12 +3087,38 @@ impl Host for Vm {
                     b"unserialize(): Cannot unserialize value for virtual property ".to_vec();
                 msg.extend_from_slice(self.classes[pe.declaring_class as usize].name.as_bytes());
                 msg.extend_from_slice(b"::$");
-                msg.extend_from_slice(key.split(|&b| b == 0).next().unwrap_or_default());
+                msg.extend_from_slice(key);
+                // object_properties_load (an internal class's __unserialize)
+                // throws.
+                let loading = self.stack.last().is_some_and(|f| {
+                    let name = f.proto.name.as_bytes();
+                    f.proto.is_internal() && matches!(name, b"__unserialize" | b"__loadMembers")
+                });
+                if loading {
+                    let msg = lossless(&msg["unserialize(): ".len()..]).into_owned();
+                    return Err(Thrown::error("Error", msg));
+                }
                 self.emit_diagnostic(builtins::E_WARNING, &msg)?;
                 return Ok(UnserProp::Fail);
             }
+            // properties_info has the static properties too: the value is
+            // added under the property's mangled name, with no check.
+            if let Some(sp) = (!name.is_empty())
+                .then(|| entry.static_props.get(name))
+                .flatten()
+            {
+                is_static = true;
+                k = match sp.visibility {
+                    Visibility::Public => PhpStr::from_bytes(name),
+                    Visibility::Protected => PhpStr::from_bytes([b"\0*\0", name].concat()),
+                    Visibility::Private => {
+                        let owner = self.classes[sp.declaring_class as usize].name.as_bytes();
+                        PhpStr::from_bytes([b"\0", owner, b"\0", name].concat())
+                    }
+                };
+            }
         }
-        if obj.borrow().props().contains_key(&k) {
+        if is_static || obj.borrow().props().contains_key(&k) {
             return Ok(UnserProp::Dynamic(k));
         }
         // A new dynamic property.
@@ -2870,8 +3131,8 @@ impl Host for Vm {
         } else {
             key
         };
-        let cname = String::from_utf8_lossy(entry.name.as_bytes()).into_owned();
-        let p = String::from_utf8_lossy(shown).into_owned();
+        let cname = lossless(entry.name.as_bytes()).into_owned();
+        let p = lossless(shown).into_owned();
         if entry.kind == ClassKind::Enum || entry.flags.is_readonly || entry.flags.no_dynamic {
             return Err(Thrown::error(
                 "Error",
@@ -2913,9 +3174,8 @@ impl Host for Vm {
                 .map(|t| vm.type_string_resolved(t, Some(pe.declaring_class), Some(c)))
                 .unwrap_or_default();
             (
-                String::from_utf8_lossy(vm.classes[pe.declaring_class as usize].name.as_bytes())
-                    .into_owned(),
-                String::from_utf8_lossy(pe.name.as_bytes()).into_owned(),
+                lossless(vm.classes[pe.declaring_class as usize].name.as_bytes()).into_owned(),
+                lossless(pe.name.as_bytes()).into_owned(),
                 ty,
             )
         };
@@ -2961,6 +3221,13 @@ impl Host for Vm {
         }
     }
 
+    fn object_props_dup(&self, obj: &ObjectHandle) -> PhpArray {
+        match self.object_cast_array(obj) {
+            Value::Array(a) => a,
+            _ => PhpArray::new(),
+        }
+    }
+
     fn reflect_invoke(
         &mut self,
         obj: &Value,
@@ -2969,14 +3236,15 @@ impl Host for Vm {
         args: Value,
     ) -> Result<Value, Thrown> {
         let cls = self.resolve_class_by_name(class)?;
-        let shown = || {
-            format!(
-                "{}::{}",
-                String::from_utf8_lossy(class),
-                String::from_utf8_lossy(method)
-            )
-        };
-        let Some(m) = self.lookup_method(cls, method) else {
+        let shown = || format!("{}::{}", lossless(class), lossless(method));
+        let found = self.lookup_method(cls, method);
+        let Some(m) = found.or_else(|| self.hook_method(cls, method)) else {
+            if let Some(callee) = self.enum_static(cls, method) {
+                let (argv, named) = self.split_call_args(args.clone())?;
+                let lc = method.to_ascii_lowercase();
+                let argv = self.enum_builtin_args(cls, &lc, argv, named)?;
+                return self.run_callee(callee, argv, None, false);
+            }
             return Err(Thrown::error(
                 "ReflectionException",
                 format!("Method {}() does not exist", shown()),
@@ -2984,18 +3252,23 @@ impl Host for Vm {
         };
         let place = |vm: &mut Self| -> Result<Vec<Value>, Thrown> {
             // zend_call_function's own wording (no unpacking here).
-            let (argv, named) = vm.split_call_args(&args).map_err(|_| {
+            let (argv, named) = vm.split_call_args(args.clone()).map_err(|_| {
                 Thrown::error(
                     "Error",
                     "Cannot use positional argument after named argument",
                 )
             })?;
-            let argv = vm.place_named_args(&m.proto, Some(m.defining_class), argv, named)?;
+            let this = match deref(obj) {
+                Value::Object(h) if !m.is_static => Some(h),
+                _ => None,
+            };
+            let of = (Some(m.defining_class), this.as_ref());
+            let argv = vm.place_named_args(&m.proto, of, argv, named)?;
             // zend_call_function: a value for a by-reference parameter.
             let name = format!(
                 "{}::{}",
-                String::from_utf8_lossy(vm.class(m.defining_class).name.as_bytes()),
-                String::from_utf8_lossy(m.proto.name.as_bytes())
+                lossless(vm.class(m.defining_class).name.as_bytes()),
+                lossless(m.proto.name.as_bytes())
             );
             vm.wrap_by_ref_args(&m.proto, &name, argv)
         };
@@ -3027,7 +3300,7 @@ impl Host for Vm {
             }
             // A closure is a Closure object: bindTo()/call() run on it.
             Value::Closure(cd) if Some(cls) == self.closure_class() => {
-                let (argv, named) = self.split_call_args(&args)?;
+                let (argv, named) = self.split_call_args(args.clone())?;
                 self.closure_method_named(&Value::Closure(cd), method, argv, named)
             }
             _ => Err(Thrown::error(
@@ -3056,16 +3329,43 @@ impl Host for Vm {
         self.resolve_callable(callable).is_ok()
     }
 
-    fn callable_error(&self, callable: &Value) -> Option<String> {
+    fn callable_error(&self, callable: &Value) -> Option<builtins::NotCallable> {
         let e = self.resolve_callable(callable).err()?;
-        Some(String::from_utf8_lossy(&e).into_owned())
+        Some(builtins::NotCallable(e))
     }
 
-    fn check_callable(&mut self, callable: &Value) -> Result<Option<String>, Thrown> {
+    fn check_callable(
+        &mut self,
+        callable: &Value,
+    ) -> Result<Option<builtins::NotCallable>, Thrown> {
         Ok(self.check_callable_ex(callable, false)?.err())
     }
 
+    fn check_callable_noted(
+        &mut self,
+        callable: &Value,
+    ) -> (
+        Result<Option<builtins::NotCallable>, Thrown>,
+        Option<Option<builtins::NotCallable>>,
+    ) {
+        self.callable_refused = None;
+        let r = rhp_builtins::Host::check_callable(self, callable);
+        (r, self.callable_refused.take())
+    }
+
     fn wrap_callable(&self, callable: Value) -> Value {
+        self.closure_over(callable, rhp_values::alloc_object_id())
+    }
+
+    fn keep_callable(&self, callable: Value) -> Value {
+        self.closure_over(callable, 0)
+    }
+}
+
+impl Vm {
+    /// A Closure with handle `id` (0: none) that calls `callable` in the
+    /// calling scope.
+    fn closure_over(&self, callable: Value, id: u32) -> Value {
         let (scope, called, _) = self.callable_scope();
         // zend_create_closure_from_callable binds the fcc's object.
         let this = match self.resolve_callable(&callable) {
@@ -3081,7 +3381,7 @@ impl Host for Vm {
             bound_class: scope,
             bound_static: called,
             wrapped: Some(Box::new(callable)),
-            id: rhp_values::alloc_object_id(),
+            id,
             statics: Default::default(),
             weakly_referenced: Default::default(),
             gc_buffered: Default::default(),
@@ -3124,13 +3424,16 @@ impl Vm {
             if data.is_empty() {
                 return Some(0);
             }
-            let func = self.native_calls.last().map_or("fwrite", |n| n.name);
-            let msg = format!("{func}(): Stream is not writable");
-            self.raise_error(builtins::E_NOTICE, &msg);
+            let msg = "Stream is not writable";
+            self.stream_error(StreamError::notice(Code::NotWritable, OF_STREAM, msg));
             return None;
         }
         if !self.spill_temp_stream(id, data.len()) {
             return Some(0);
+        }
+        if self.streams.record(id).is_some_and(|s| s.output) {
+            // php_stream_output_write
+            self.write_out(data);
         }
         enum Act {
             Out,
@@ -3149,22 +3452,27 @@ impl Vm {
                 let send_error = f.take_send_error();
                 self.deliver_stream_events(res);
                 if let Some(e) = send_error {
-                    // php_sockop_write's notice, under the calling builtin.
-                    let func = self.native_calls.last().map_or("fwrite", |n| n.name);
                     let msg = format!(
-                        "{func}(): Send of {} bytes failed with errno={} {}",
+                        "Send of {} bytes failed with errno={} {}",
                         e.count,
                         e.errno,
                         builtins::main::streams::strerror(e.errno)
                     );
-                    self.raise_error(builtins::E_NOTICE, &msg);
+                    let e = StreamError::warning(Code::NetworkSendFailed, OF_STREAM, msg);
+                    self.stream_error(e);
                 }
                 return r;
             }
-            StreamState::Stdin | StreamState::Dir { .. } | StreamState::User(_) => Act::No,
+            StreamState::Stdin => {
+                // (opened for reading: php_stdiop_write's error)
+                if !data.is_empty() {
+                    builtins::main::streams::plain_wrapper::write_refused(data.len());
+                }
+                return data.is_empty().then_some(0);
+            }
+            StreamState::Dir { .. } | StreamState::User(_) => Act::No,
         };
         match act {
-            Act::Out if self.streams.record(id).is_some_and(|s| s.output) => self.write_out(data),
             Act::Out => return Some(self.emit_raw_stdout(data)),
             Act::Err => return Some(self.sapi.sapi.write_stderr_stream(data)),
             Act::Buf => match self.streams.get_mut(&id)? {
@@ -3188,8 +3496,15 @@ impl Vm {
                 }
                 StreamState::Mem { buf, pos, .. } => {
                     // php://memory writes at the current position.
-                    let end = *pos + data.len();
+                    let end = pos.saturating_add(data.len());
                     if end > buf.len() {
+                        // zend_string_frealloc(…, fallible)
+                        if !rhp_values::mem::reserve_realloc(
+                            rhp_values::mem::zstr_size(buf.len()),
+                            rhp_values::mem::zstr_size(end),
+                        ) {
+                            return None;
+                        }
                         buf.resize(end, 0);
                     }
                     buf[*pos..end].copy_from_slice(data);
@@ -3223,6 +3538,7 @@ impl Vm {
             self.raise_ops_stream_diags(id);
             return r;
         }
+        let filled = self.streams.record(id).and_then(|r| r.mem_buffered);
         match self.streams.get_mut(&id)? {
             StreamState::Mem {
                 buf,
@@ -3245,10 +3561,9 @@ impl Vm {
                 // A position past the end (fseek beyond EOF) reads nothing.
                 let out = buf.get(*pos..*pos + take).unwrap_or_default().to_vec();
                 *pos += take;
-                // php://temp is a buffered stream over a memory stream: the
-                // buffer fill drains the inner stream, so consuming the last
-                // byte already leaves the stream at eof.
-                if temp.is_some() && *pos >= buf.len() {
+                // php://temp reads on from its inner stream when a line read
+                // fills the buffer: that one met the end already.
+                if temp.is_some() && *pos >= buf.len() && filled >= Some(buf.len()) {
                     *eof = true;
                 }
                 Some(out)
@@ -3277,14 +3592,17 @@ impl Vm {
                     f.read(len as usize)
                 }
             }
+            StreamState::Stdout | StreamState::Stderr => {
+                builtins::main::streams::plain_wrapper::read_refused(8192);
+                None
+            }
             _ => Some(Vec::new()),
         }
     }
 
     pub(crate) fn stream_eof_unfiltered(&self, res: &Value) -> bool {
         match res_id(res).and_then(|id| self.streams.get(&id)) {
-            // Wrapper-backed buffers (phar://, compress.zlib://, …) are
-            // buffered streams in php: eof once everything has been consumed.
+            // Wrapper-backed buffers (phar://) are buffered streams in php: eof once everything has been consumed.
             Some(StreamState::Mem { buf, pos, .. })
                 if res_id(res)
                     .and_then(|id| self.streams.record(id))
@@ -3355,6 +3673,13 @@ impl Vm {
                         }
                         t
                     }
+                    // (past PTRDIFF_MAX the position is negative)
+                    2 if offset > 0 => {
+                        *pos = (buf.len() as i64).wrapping_add(offset) as usize;
+                        *skew = 0;
+                        *eof = false;
+                        return true;
+                    }
                     2 => (buf.len() as i64).saturating_add(offset),
                     _ => {
                         *skew = 0;
@@ -3380,7 +3705,7 @@ impl Vm {
             return Some(r);
         }
         match self.streams.get(&res_id(res)?)? {
-            StreamState::File(f) => Some(f.tell()),
+            StreamState::File(f) => Some(f.tell()).filter(|&p| p != -1),
             // php's ftell(): false while the stream position is -1.
             StreamState::Fd(f) => Some(f.tell()).filter(|&p| p != -1),
             StreamState::Ops(s) => Some(s.tell()).filter(|&p| p != -1),
@@ -3402,7 +3727,7 @@ impl Vm {
             StreamState::Mem { pos, skew, .. } => {
                 // ftell() is false while php's position is -1 (failed seek).
                 let t = *pos as i64 + *skew;
-                (t >= 0).then_some(t)
+                (t != -1).then_some(t)
             }
             StreamState::FileWrite { buf, .. } => Some(buf.len() as i64),
             // php reads a `php_stream_dirent` (char[MAXPATHLEN] + d_type) per
@@ -3444,8 +3769,11 @@ impl Vm {
             let (buf, url) = (buf.clone(), url.clone());
             return self
                 .wrapper_for(&url)
-                .map(|w| w.put_contents(&url, &buf))
+                .and_then(|w| w.put_contents(&url, &buf))
                 .is_some();
+        }
+        if let Some(StreamState::Ops(s)) = self.streams.get_mut(&id) {
+            return s.flush();
         }
         true
     }

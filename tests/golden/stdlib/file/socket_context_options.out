@@ -1,0 +1,138 @@
+so_rcvbuf 0
+
+Warning: stream_socket_server(): Unable to connect to tcp://127.0.0.1:0 (so_rcvbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 6
+bool(false)
+int(0)
+string(57) "so_rcvbuf context option must be between 1 and 2147483647"
+
+Warning: stream_socket_client(): Unable to connect to udp://127.0.0.1:9 (so_rcvbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 7
+bool(false)
+int(0)
+string(57) "so_rcvbuf context option must be between 1 and 2147483647"
+so_sndbuf 0
+
+Warning: stream_socket_server(): Unable to connect to tcp://127.0.0.1:0 (so_sndbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 6
+bool(false)
+int(0)
+string(57) "so_sndbuf context option must be between 1 and 2147483647"
+
+Warning: stream_socket_client(): Unable to connect to udp://127.0.0.1:9 (so_sndbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 7
+bool(false)
+int(0)
+string(57) "so_sndbuf context option must be between 1 and 2147483647"
+so_rcvbuf -3
+
+Warning: stream_socket_server(): Unable to connect to tcp://127.0.0.1:0 (so_rcvbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 6
+bool(false)
+int(0)
+string(57) "so_rcvbuf context option must be between 1 and 2147483647"
+
+Warning: stream_socket_client(): Unable to connect to udp://127.0.0.1:9 (so_rcvbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 7
+bool(false)
+int(0)
+string(57) "so_rcvbuf context option must be between 1 and 2147483647"
+so_sndbuf -3
+
+Warning: stream_socket_server(): Unable to connect to tcp://127.0.0.1:0 (so_sndbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 6
+bool(false)
+int(0)
+string(57) "so_sndbuf context option must be between 1 and 2147483647"
+
+Warning: stream_socket_client(): Unable to connect to udp://127.0.0.1:9 (so_sndbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 7
+bool(false)
+int(0)
+string(57) "so_sndbuf context option must be between 1 and 2147483647"
+so_rcvbuf "x"
+
+Warning: stream_socket_server(): Unable to connect to tcp://127.0.0.1:0 (so_rcvbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 6
+bool(false)
+int(0)
+string(57) "so_rcvbuf context option must be between 1 and 2147483647"
+
+Warning: stream_socket_client(): Unable to connect to udp://127.0.0.1:9 (so_rcvbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 7
+bool(false)
+int(0)
+string(57) "so_rcvbuf context option must be between 1 and 2147483647"
+so_sndbuf "x"
+
+Warning: stream_socket_server(): Unable to connect to tcp://127.0.0.1:0 (so_sndbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 6
+bool(false)
+int(0)
+string(57) "so_sndbuf context option must be between 1 and 2147483647"
+
+Warning: stream_socket_client(): Unable to connect to udp://127.0.0.1:9 (so_sndbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 7
+bool(false)
+int(0)
+string(57) "so_sndbuf context option must be between 1 and 2147483647"
+so_rcvbuf null
+
+Warning: stream_socket_server(): Unable to connect to tcp://127.0.0.1:0 (so_rcvbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 6
+bool(false)
+int(0)
+string(57) "so_rcvbuf context option must be between 1 and 2147483647"
+
+Warning: stream_socket_client(): Unable to connect to udp://127.0.0.1:9 (so_rcvbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 7
+bool(false)
+int(0)
+string(57) "so_rcvbuf context option must be between 1 and 2147483647"
+so_sndbuf null
+
+Warning: stream_socket_server(): Unable to connect to tcp://127.0.0.1:0 (so_sndbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 6
+bool(false)
+int(0)
+string(57) "so_sndbuf context option must be between 1 and 2147483647"
+
+Warning: stream_socket_client(): Unable to connect to udp://127.0.0.1:9 (so_sndbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 7
+bool(false)
+int(0)
+string(57) "so_sndbuf context option must be between 1 and 2147483647"
+so_rcvbuf 2147483648
+
+Warning: stream_socket_server(): Unable to connect to tcp://127.0.0.1:0 (so_rcvbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 6
+bool(false)
+int(0)
+string(57) "so_rcvbuf context option must be between 1 and 2147483647"
+
+Warning: stream_socket_client(): Unable to connect to udp://127.0.0.1:9 (so_rcvbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 7
+bool(false)
+int(0)
+string(57) "so_rcvbuf context option must be between 1 and 2147483647"
+so_sndbuf 2147483648
+
+Warning: stream_socket_server(): Unable to connect to tcp://127.0.0.1:0 (so_sndbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 6
+bool(false)
+int(0)
+string(57) "so_sndbuf context option must be between 1 and 2147483647"
+
+Warning: stream_socket_client(): Unable to connect to udp://127.0.0.1:9 (so_sndbuf context option must be between 1 and 2147483647) in socket_context_options.php on line 7
+bool(false)
+int(0)
+string(57) "so_sndbuf context option must be between 1 and 2147483647"
+so_rcvbuf 1.5
+bool(true)
+int(0)
+string(0) ""
+bool(true)
+int(0)
+string(0) ""
+so_sndbuf 1.5
+bool(true)
+int(0)
+string(0) ""
+bool(true)
+int(0)
+string(0) ""
+string(3) "hi
+"
+
+Warning: stream_socket_sendto(): Broken pipe in socket_context_options.php on line 12
+int(-1)
+int(2)
+int(1)
+int(1)
+int(2)
+int(1)
+int(1)
+
+Warning: stream_select(): Cannot represent a stream of type MEMORY as a select()able descriptor in socket_context_options.php on line 15
+No stream arrays were passed

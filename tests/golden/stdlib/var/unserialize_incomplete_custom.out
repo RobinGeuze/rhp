@@ -1,0 +1,107 @@
+C:22:"__PHP_Incomplete_Class":2:{ab}
+[2] Class __PHP_Incomplete_Class has no unserializer
+object(__PHP_Incomplete_Class)#2 (0) {
+}
+-
+a:2:{i:0;C:22:"__php_incomplete_class":0:{}i:1;i:5;}
+[2] Class __PHP_Incomplete_Class has no unserializer
+array(2) {
+  [0]=>
+  object(__PHP_Incomplete_Class)#2 (0) {
+  }
+  [1]=>
+  int(5)
+}
+2
+C:7:"Unknown":2:{ab}
+[2] Class __PHP_Incomplete_Class has no unserializer
+object(__PHP_Incomplete_Class)#2 (1) {
+  ["__PHP_Incomplete_Class_Name"]=>
+  string(7) "Unknown"
+}
+-
+C:1:"W":2:{ab}
+[2] Class W has no unserializer
+[2] unserialize(): Error at offset 11 of 14 bytes
+bool(false)
+-
+a:1:{i:0;O:1:"W":1:{s:1:"x";R:1;}}
+TypeError: Cannot assign array to property W::$x of type int
+a:1:{i:0;O:1:"W":1:{s:1:"w";R:1;}}
+TypeError: Cannot assign array to property W::$w of type ?W
+a:1:{i:0;O:1:"W":1:{s:1:"y";R:1;}}
+array(1) {
+  [0]=>
+  object(W)#2 (5) {
+    ["x"]=>
+    int(1)
+    ["y"]=>
+    *RECURSION*
+    ["w"]=>
+    NULL
+    ["a"]=>
+    NULL
+    ["i"]=>
+    array(0) {
+    }
+  }
+}
+1
+a:1:{i:0;O:1:"W":1:{s:1:"a";R:1;}}
+array(1) {
+  [0]=>
+  object(W)#3 (5) {
+    ["x"]=>
+    int(1)
+    ["y"]=>
+    NULL
+    ["w"]=>
+    NULL
+    ["a"]=>
+    *RECURSION*
+    ["i"]=>
+    array(0) {
+    }
+  }
+}
+1
+a:1:{i:0;O:1:"W":1:{s:1:"i";R:1;}}
+array(1) {
+  [0]=>
+  object(W)#4 (5) {
+    ["x"]=>
+    int(1)
+    ["y"]=>
+    NULL
+    ["w"]=>
+    NULL
+    ["a"]=>
+    NULL
+    ["i"]=>
+    *RECURSION*
+  }
+}
+1
+a:2:{i:0;R:1;i:1;i:2;}
+array(2) {
+  [0]=>
+  *RECURSION*
+  [1]=>
+  int(2)
+}
+2
+a:1:{i:0;r:1;}
+[2] unserialize(): Error at offset 13 of 14 bytes
+bool(false)
+-
+a:1:{i:0;a:2:{i:0;R:2;i:1;R:1;}}
+array(1) {
+  [0]=>
+  &array(2) {
+    [0]=>
+    *RECURSION*
+    [1]=>
+    *RECURSION*
+  }
+}
+1

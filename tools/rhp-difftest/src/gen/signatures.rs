@@ -53,10 +53,12 @@ const SOURCES: &[(&str, &str)] = &[
     ("ext/libxml", "libxml"),
     ("ext/mbstring", "mbstring"),
     ("ext/opcache", "Zend OPcache"),
+    ("ext/mysqli", "mysqli"),
     ("ext/openssl", "openssl"),
     ("ext/pcntl", "pcntl"),
     ("ext/pcre", "pcre"),
     ("ext/pdo", "PDO"),
+    ("ext/pdo_mysql/pdo_mysql.stub.php", "pdo_mysql"),
     // Not sqlite_driver.stub.php: PDO_SQLite_Ext only carries the arginfo of
     // the deprecated driver methods php adds to PDO objects.
     ("ext/pdo_sqlite/pdo_sqlite.stub.php", "pdo_sqlite"),
@@ -73,11 +75,14 @@ const SOURCES: &[(&str, &str)] = &[
     ("ext/sqlite3", "sqlite3"),
     ("ext/standard", "standard"),
     ("ext/tokenizer", "tokenizer"),
+    ("ext/uri", "uri"),
     ("ext/xml", "xml"),
     ("ext/xmlreader", "xmlreader"),
     ("ext/xmlwriter", "xmlwriter"),
     ("ext/zip", "zip"),
     ("ext/zlib", "zlib"),
+    // userspace.stub.php there has constants only.
+    ("main/streams", "standard"),
     ("sapi/cgi/cgi_main.stub.php", "standard"),
     ("sapi/cli/php_cli_process_title.stub.php", "standard"),
     // fastcgi_finish_request, for an embedding server's SAPI.
@@ -907,6 +912,17 @@ fn resolve_class(i: &Identifier, ns: &str) -> String {
     }
 }
 
+/// The parent as registered. A stub in a namespace may name a global class
+/// without the backslash (Openssl\OpensslException extends Exception): the
+/// parent is an argument of the C registration call, so nothing there notices.
+fn parent_name<'a>(parent: &'a str, classes: &BTreeMap<String, ClassRow>) -> &'a str {
+    let known = |n: &str| classes.contains_key(&n.to_ascii_lowercase());
+    match parent.rsplit_once('\\') {
+        Some((_, short)) if !known(parent) && known(short) => short,
+        _ => parent,
+    }
+}
+
 /// php-parser's NameResolver for a constant name: unqualified names stay as
 /// written (php falls back to the global constant at run time).
 fn resolve_const(i: &Identifier, ns: &str) -> String {
@@ -1366,7 +1382,7 @@ fn render(out: &Out) -> String {
             lit(c.ext),
             c.kind,
             c.flags,
-            lit(&c.parent),
+            lit(parent_name(&c.parent, &out.classes)),
             ifaces.join(", ")
         ));
     }

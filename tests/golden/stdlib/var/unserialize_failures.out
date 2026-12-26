@@ -1,0 +1,367 @@
+
+Warning: serialize(): "p" is returned from __sleep() multiple times in unserialize_failures.php on line 12
+
+Warning: serialize(): "n<NUL>x" returned as member variable from __sleep() but does not exist in unserialize_failures.php on line 12
+
+Warning: serialize(): SL::__sleep() should return an array only containing the names of instance-variables to serialize in unserialize_failures.php on line 12
+
+Warning: serialize(): "3" returned as member variable from __sleep() but does not exist in unserialize_failures.php on line 12
+string(41) "O:2:"SL":2:{s:1:"p";i:1;s:5:"<NUL>SL<NUL>q";i:2;}"
+
+Warning: serialize(): SL2::__sleep() should return an array only containing the names of instance-variables to serialize in unserialize_failures.php on line 12
+string(2) "N;"
+TypeError: SS::__serialize() must return an array
+
+
+
+Warning: unserialize(): Error at offset 0 of 0 bytes in unserialize_failures.php on line 15
+bool(false)
+a
+
+Warning: unserialize(): Error at offset 0 of 1 bytes in unserialize_failures.php on line 15
+bool(false)
+i:5;x
+
+Warning: unserialize(): Extra data starting at offset 4 of 5 bytes in unserialize_failures.php on line 15
+int(5)
+E:4:"En:A";
+enum(En::A)
+E:4:"En:B";
+
+Warning: unserialize(): En::B is not an enum case in unserialize_failures.php on line 15
+
+Warning: unserialize(): Error at offset 11 of 11 bytes in unserialize_failures.php on line 15
+bool(false)
+E:4:"En:C";
+
+Warning: unserialize(): En::C is not an enum case in unserialize_failures.php on line 15
+
+Warning: unserialize(): Error at offset 11 of 11 bytes in unserialize_failures.php on line 15
+bool(false)
+E:5:"En:A<NUL>";
+
+Warning: unserialize(): Undefined constant En::A<NUL> in unserialize_failures.php on line 15
+
+Warning: unserialize(): Error at offset 12 of 12 bytes in unserialize_failures.php on line 15
+bool(false)
+E:4:"En:D";
+
+Warning: unserialize(): Undefined constant En::D in unserialize_failures.php on line 15
+
+Warning: unserialize(): Error at offset 11 of 11 bytes in unserialize_failures.php on line 15
+bool(false)
+E:7:"NoSuc:A";
+
+Warning: unserialize(): Class 'NoSuc' not found in unserialize_failures.php on line 15
+
+Warning: unserialize(): Error at offset 0 of 14 bytes in unserialize_failures.php on line 15
+bool(false)
+E:3:"T:A";
+
+Warning: unserialize(): Class 'T' is not an enum in unserialize_failures.php on line 15
+
+Warning: unserialize(): Error at offset 0 of 10 bytes in unserialize_failures.php on line 15
+bool(false)
+E:2:"EN";
+
+Warning: unserialize(): Invalid enum name 'EN' (missing colon) in unserialize_failures.php on line 15
+
+Warning: unserialize(): Error at offset 0 of 9 bytes in unserialize_failures.php on line 15
+bool(false)
+C:1:"T":0:{}
+
+Warning: Class T has no unserializer in unserialize_failures.php on line 15
+
+Warning: unserialize(): Error at offset 11 of 12 bytes in unserialize_failures.php on line 15
+bool(false)
+C:1:"T":1:{a}
+
+Warning: Class T has no unserializer in unserialize_failures.php on line 15
+
+Warning: unserialize(): Error at offset 11 of 13 bytes in unserialize_failures.php on line 15
+bool(false)
+C:3:"Nop":3:{abc}
+
+Warning: Class __PHP_Incomplete_Class has no unserializer in unserialize_failures.php on line 15
+object(__PHP_Incomplete_Class)#2 (1) {
+  ["__PHP_Incomplete_Class_Name"]=>
+  string(3) "Nop"
+}
+a:1:{i:0;C:1:"T":0:{}}
+
+Warning: Class T has no unserializer in unserialize_failures.php on line 15
+
+Warning: unserialize(): Error at offset 20 of 22 bytes in unserialize_failures.php on line 15
+bool(false)
+O:1:"T":1:{s:1:"i";s:1:"x";}
+~T
+TypeError: Cannot assign string to property T::$i of type int
+O:1:"T":1:{s:1:"i";i:7
+
+Warning: unserialize(): Error at offset 19 of 22 bytes in unserialize_failures.php on line 15
+~T
+bool(false)
+O:1:"T":1:{s:1:"i";a:1:{i:0;i:1;
+
+Warning: unserialize(): Error at offset 32 of 32 bytes in unserialize_failures.php on line 15
+~T
+bool(false)
+O:1:"T":2:{s:1:"i";i:7;s:1:"i";s:1:"q";}
+~T
+TypeError: Cannot assign string to property T::$i of type int
+O:1:"T":1:{s:1:"n";O:1:"T":1:{s:1:"i";N;}}
+~T
+~T
+TypeError: Cannot assign null to property T::$i of type int
+O:1:"W":1:{s:1:"i";i:3;
+
+Warning: unserialize(): Error at offset 23 of 23 bytes in unserialize_failures.php on line 15
+bool(false)
+O:1:"W":1:{s:1:"i";i:3;}
+wake object(W)#2 (3) {
+  ["i"]=>
+  int(3)
+  ["n"]=>
+  uninitialized(?T)
+  ["s"]=>
+  string(1) "d"
+  ["u"]=>
+  int(9)
+  ["ro"]=>
+  uninitialized(int)
+}
+object(W)#2 (3) {
+  ["i"]=>
+  int(3)
+  ["n"]=>
+  uninitialized(?T)
+  ["s"]=>
+  string(1) "d"
+  ["u"]=>
+  int(9)
+  ["ro"]=>
+  uninitialized(int)
+}
+~T
+O:1:"U":1:{i:0;i:3;
+
+Warning: unserialize(): Error at offset 19 of 19 bytes in unserialize_failures.php on line 15
+bool(false)
+O:1:"U":1:{i:0;i:3;}
+uns
+object(U)#2 (1) {
+  ["d"]=>
+  array(1) {
+    [0]=>
+    int(3)
+  }
+}
+O:1:"R":0:{}
+Cannot modify readonly property R::$x
+object(R)#2 (1) {
+  ["x"]=>
+  int(1)
+}
+a:2:{i:0;O:1:"T":1:{s:1:"i";s:1:"x";}i:1;R:3;}
+~T
+TypeError: Cannot assign string to property T::$i of type int
+O:1:"T":2:{s:1:"u";i:1;s:1:"i";R:2;}
+object(T)#5 (3) {
+  ["i"]=>
+  &int(1)
+  ["n"]=>
+  uninitialized(?T)
+  ["s"]=>
+  string(1) "d"
+  ["u"]=>
+  &int(1)
+  ["ro"]=>
+  uninitialized(int)
+}
+~T
+O:1:"T":2:{s:1:"i";i:1;s:1:"u";R:2;}
+object(T)#5 (3) {
+  ["i"]=>
+  &int(1)
+  ["n"]=>
+  uninitialized(?T)
+  ["s"]=>
+  string(1) "d"
+  ["u"]=>
+  &int(1)
+  ["ro"]=>
+  uninitialized(int)
+}
+~T
+O:9:"Exception":1:{s:16:"<NUL>Exception<NUL>trace";i:1;}
+TypeError: Cannot assign int to property Exception::$trace of type array
+O:3:"Nop":1:{s:1:"a";i:1;}
+object(__PHP_Incomplete_Class)#3 (2) {
+  ["__PHP_Incomplete_Class_Name"]=>
+  string(3) "Nop"
+  ["a"]=>
+  int(1)
+}
+O:7:"Closure":0:{}
+Exception: Unserialization of 'Closure' is not allowed
+a:2:{i:0;O:1:"U":1:{i:0;O:1:"U":0:{}}i:1;O:1:"W":0:{}
+
+Warning: unserialize(): Error at offset 53 of 53 bytes in unserialize_failures.php on line 15
+uns
+uns
+wake object(W)#4 (3) {
+  ["i"]=>
+  int(5)
+  ["n"]=>
+  uninitialized(?T)
+  ["s"]=>
+  string(1) "d"
+  ["u"]=>
+  int(9)
+  ["ro"]=>
+  uninitialized(int)
+}
+~T
+bool(false)
+ValueError: unserialize(): Option "allowed_classes" must be an array of class names, "a<NUL>b" given
+TypeError: unserialize(): Option "allowed_classes" must be an array of class names, int given
+ValueError: unserialize(): Option "allowed_classes" must be an array of class names, "x y" given
+Error: Object of class stdClass could not be converted to string
+TypeError: unserialize(): Option "allowed_classes" must be an array of class names, array given
+ValueError: unserialize(): Option "max_depth" must be greater than or equal to 0
+ValueError: unserialize(): Option "max_depth" must be greater than or equal to 0
+
+Warning: unserialize(): Error at offset 0 of 0 bytes in unserialize_failures.php on line 17
+bool(false)
+== cb nofn
+bool(true)
+Error: Invalid callback nofn, function "nofn" not found or invalid function name
+Error: Invalid callback nofn, function "nofn" not found or invalid function name
+== cb T::x
+bool(true)
+Error: Invalid callback T::x, class T does not have a method "x"
+Error: Invalid callback T::x, class T does not have a method "x"
+== cb strlen
+bool(true)
+
+Warning: unserialize(): Function strlen() hasn't defined the class it was called for in unserialize_failures.php on line 18
+object(__PHP_Incomplete_Class)#5 (1) {
+  ["__PHP_Incomplete_Class_Name"]=>
+  string(4) "Mis1"
+}
+
+Warning: unserialize(): Function strlen() hasn't defined the class it was called for in unserialize_failures.php on line 18
+
+Warning: unserialize(): Function strlen() hasn't defined the class it was called for in unserialize_failures.php on line 18
+
+Warning: Class __PHP_Incomplete_Class has no unserializer in unserialize_failures.php on line 18
+array(2) {
+  [0]=>
+  object(__PHP_Incomplete_Class)#5 (1) {
+    ["__PHP_Incomplete_Class_Name"]=>
+    string(4) "Mis2"
+  }
+  [1]=>
+  object(__PHP_Incomplete_Class)#4 (1) {
+    ["__PHP_Incomplete_Class_Name"]=>
+    string(4) "Mis2"
+  }
+}
+== cb cb1
+bool(true)
+cb1 Mis1
+
+Warning: unserialize(): Function cb1() hasn't defined the class it was called for in unserialize_failures.php on line 18
+object(__PHP_Incomplete_Class)#4 (1) {
+  ["__PHP_Incomplete_Class_Name"]=>
+  string(4) "Mis1"
+}
+cb1 Mis2
+
+Warning: unserialize(): Function cb1() hasn't defined the class it was called for in unserialize_failures.php on line 18
+cb1 Mis2
+
+Warning: unserialize(): Function cb1() hasn't defined the class it was called for in unserialize_failures.php on line 18
+
+Warning: Class __PHP_Incomplete_Class has no unserializer in unserialize_failures.php on line 18
+array(2) {
+  [0]=>
+  object(__PHP_Incomplete_Class)#4 (1) {
+    ["__PHP_Incomplete_Class_Name"]=>
+    string(4) "Mis2"
+  }
+  [1]=>
+  object(__PHP_Incomplete_Class)#5 (1) {
+    ["__PHP_Incomplete_Class_Name"]=>
+    string(4) "Mis2"
+  }
+}
+== cb cb2
+bool(true)
+Exception: cb2 Mis1
+Exception: cb2 Mis2
+== cb cb3
+bool(true)
+cb3
+object(Mis1)#5 (0) {
+}
+cb3
+
+Warning: Class Mis2 has no unserializer in unserialize_failures.php on line 18
+
+Warning: unserialize(): Error at offset 42 of 45 bytes in unserialize_failures.php on line 18
+bool(false)
+== cb cb1 z
+bool(true)
+object(Mis1)#5 (0) {
+}
+
+Warning: Class Mis2 has no unserializer in unserialize_failures.php on line 18
+
+Warning: unserialize(): Error at offset 42 of 45 bytes in unserialize_failures.php on line 18
+bool(false)
+== cb CB::st
+bool(true)
+object(Mis1)#5 (0) {
+}
+
+Warning: Class Mis2 has no unserializer in unserialize_failures.php on line 18
+
+Warning: unserialize(): Error at offset 42 of 45 bytes in unserialize_failures.php on line 18
+bool(false)
+== cb CB::ns
+bool(true)
+object(Mis1)#5 (0) {
+}
+
+Warning: Class Mis2 has no unserializer in unserialize_failures.php on line 18
+
+Warning: unserialize(): Error at offset 42 of 45 bytes in unserialize_failures.php on line 18
+bool(false)
+== cb CB::pr
+bool(true)
+object(Mis1)#5 (0) {
+}
+
+Warning: Class Mis2 has no unserializer in unserialize_failures.php on line 18
+
+Warning: unserialize(): Error at offset 42 of 45 bytes in unserialize_failures.php on line 18
+bool(false)
+== cb a::b::c
+bool(true)
+object(Mis1)#5 (0) {
+}
+
+Warning: Class Mis2 has no unserializer in unserialize_failures.php on line 18
+
+Warning: unserialize(): Error at offset 42 of 45 bytes in unserialize_failures.php on line 18
+bool(false)
+== cb 
+bool(true)
+object(Mis1)#5 (0) {
+}
+
+Warning: Class Mis2 has no unserializer in unserialize_failures.php on line 18
+
+Warning: unserialize(): Error at offset 42 of 45 bytes in unserialize_failures.php on line 18
+bool(false)

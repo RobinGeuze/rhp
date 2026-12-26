@@ -1,0 +1,425 @@
+== fstat data:,x r
+"100666"
+== fstat data:,x r+
+"100666"
+== fstat data:,x w
+"100666"
+== fstat php://memory r
+"100444"
+== fstat php://memory r+
+"100666"
+== fstat php://memory w
+"100666"
+== fstat php://temp r
+"100444"
+== fstat php://temp r+
+"100666"
+== fstat php://temp w
+"100666"
+== link one
+[3,false,true,"file",3,"100644"]
+== content one
+"abc"
+== url one
+["abc",3,"file"]
+== link ln
+[7,false,true,"file",7,"100644"]
+== content ln
+"abc"
+== url ln
+["abc",7,"file"]
+== link hl
+[9,false,true,"file",9,"100644"]
+== content hl
+"abc"
+== url hl
+["abc",9,"file"]
+== link bad
+[4,false,true,"file",4,"100644"]
+== content bad
+"dir\u0000"
+== url bad
+   [2] file_get_contents(): Failed to open stream: phar error: "bad" is not a file in phar "l.tar"
+[false,4,"file"]
+== link dir
+[0,false,false,"dir",0,"40755"]
+== content dir
+BadMethodCallException: phar error: Cannot retrieve contents, "dir" in phar "DIR/l.tar" is a directory
+== url dir
+   [2] file_get_contents(): Failed to open stream: phar error: path "dir" is a directory
+[false,0,"dir"]
+== extract links
+{"out/bad":"dir\u0000","out/hl":"bad\u0000\u0000\u0000\u0000\u0000\u0000","out/ln":"hl\u0000\u0000\u0000\u0000\u0000","out/one":"abc"}
+== after flush
+[6656,7]
+== bad t1.tar.gz
+UnexpectedValueException: internal corruption of phar "DIR/t1.tar.gz" (__HALT_COMPILER(); not found)
+== badurl t1.tar.gz
+   [2] file_get_contents(): Failed to open stream: internal corruption of phar "DIR/t1.tar.gz" (__HALT_COMPILER(); not found)
+false
+== badinfo t1.tar.gz
+RuntimeException: Cannot open phar file 'phar://t1.tar.gz/one': internal corruption of phar "DIR/t1.tar.gz" (__HALT_COMPILER(); not found)
+== bad t2.tar.gz
+   [8] PharData::__construct(): zlib: data error
+UnexpectedValueException: unable to decompress gzipped phar archive "DIR/t2.tar.gz" to temporary file
+== badurl t2.tar.gz
+   [8] file_get_contents(): zlib: data error
+   [2] file_get_contents(): Failed to open stream: unable to decompress gzipped phar archive "DIR/t2.tar.gz" to temporary file
+false
+== badinfo t2.tar.gz
+   [8] PharFileInfo::__construct(): zlib: data error
+RuntimeException: Cannot open phar file 'phar://t2.tar.gz/one': unable to decompress gzipped phar archive "DIR/t2.tar.gz" to temporary file
+== bad t3.tar.bz2
+UnexpectedValueException: internal corruption of phar "DIR/t3.tar.bz2" (truncated entry)
+== badurl t3.tar.bz2
+   [2] file_get_contents(): Failed to open stream: internal corruption of phar "DIR/t3.tar.bz2" (truncated entry)
+false
+== badinfo t3.tar.bz2
+RuntimeException: Cannot open phar file 'phar://t3.tar.bz2/one': internal corruption of phar "DIR/t3.tar.bz2" (truncated entry)
+== bad t4.tar.bz2
+   [8] PharData::__construct(): bzip2 decompression failed
+UnexpectedValueException: unable to decompress bzipped phar archive "DIR/t4.tar.bz2" to temporary file
+== badurl t4.tar.bz2
+   [8] file_get_contents(): bzip2 decompression failed
+   [2] file_get_contents(): Failed to open stream: unable to decompress bzipped phar archive "DIR/t4.tar.bz2" to temporary file
+false
+== badinfo t4.tar.bz2
+   [8] PharFileInfo::__construct(): bzip2 decompression failed
+RuntimeException: Cannot open phar file 'phar://t4.tar.bz2/one': unable to decompress bzipped phar archive "DIR/t4.tar.bz2" to temporary file
+== bad t5.tar.gz
+UnexpectedValueException: internal corruption of phar "DIR/t5.tar.gz" (truncated entry)
+== badurl t5.tar.gz
+   [2] file_get_contents(): Failed to open stream: internal corruption of phar "DIR/t5.tar.gz" (truncated entry)
+false
+== badinfo t5.tar.gz
+RuntimeException: Cannot open phar file 'phar://t5.tar.gz/one': internal corruption of phar "DIR/t5.tar.gz" (truncated entry)
+== bad t6.tar.bz2
+UnexpectedValueException: internal corruption of phar "DIR/t6.tar.bz2" (truncated entry)
+== badurl t6.tar.bz2
+   [2] file_get_contents(): Failed to open stream: internal corruption of phar "DIR/t6.tar.bz2" (truncated entry)
+false
+== badinfo t6.tar.bz2
+RuntimeException: Cannot open phar file 'phar://t6.tar.bz2/one': internal corruption of phar "DIR/t6.tar.bz2" (truncated entry)
+== bad t7.tar.gz
+UnexpectedValueException: phar error: "DIR/t7.tar.gz" is a corrupted tar file (checksum mismatch of file "hl")
+== badurl t7.tar.gz
+   [2] file_get_contents(): Failed to open stream: phar error: "DIR/t7.tar.gz" is a corrupted tar file (checksum mismatch of file "hl")
+false
+== badinfo t7.tar.gz
+RuntimeException: Cannot open phar file 'phar://t7.tar.gz/one': phar error: "DIR/t7.tar.gz" is a corrupted tar file (checksum mismatch of file "hl")
+== extract ro false
+PharException: Extraction from phar "DIR/e.tar" failed: Cannot extract "a/b", could not create directory "ro/a"
+== extract ro true
+PharException: Extraction from phar "DIR/e.tar" failed: Cannot extract "a/b", could not create directory "ro/a"
+== extract ro2 false
+   [2] PharData::extractTo(): Failed to open stream: Permission denied
+PharException: Extraction from phar "DIR/e.tar" failed: Cannot extract "a/b", could not open for writing "ro2/a/b"
+== extract ro2 true
+   [2] PharData::extractTo(): Failed to open stream: Permission denied
+PharException: Extraction from phar "DIR/e.tar" failed: Cannot extract "a/b", could not open for writing "ro2/a/b"
+== extract ro3 false
+PharException: Extraction from phar "DIR/e.tar" failed: Cannot extract "c" to "ro3/c", path already exists
+== extract ro3 true
+   [2] PharData::extractTo(): Failed to open stream: Permission denied
+PharException: Extraction from phar "DIR/e.tar" failed: Cannot extract "c", could not open for writing "ro3/c"
+== extract ro4 false
+PharException: Extraction from phar "DIR/e.tar" failed: Cannot extract "c" to "ro4/c", path already exists
+== extract ro4 true
+   [2] PharData::extractTo(): Failed to open stream: Is a directory
+PharException: Extraction from phar "DIR/e.tar" failed: Cannot extract "c", could not open for writing "ro4/c"
+== extract ro5 false
+RuntimeException: Unable to use path "ro5" for extraction, it is a file, must be a directory
+== extract ro5 true
+RuntimeException: Unable to use path "ro5" for extraction, it is a file, must be a directory
+== extract ro6 false
+   [2] PharData::extractTo(): Failed to open stream: No such file or directory
+PharException: Extraction from phar "DIR/e.tar" failed: Cannot extract "a/b", could not open for writing "ro6/a/b"
+== extract ro6 true
+   [2] PharData::extractTo(): Failed to open stream: No such file or directory
+PharException: Extraction from phar "DIR/e.tar" failed: Cannot extract "a/b", could not open for writing "ro6/a/b"
+== extract ro/sub false
+RuntimeException: Unable to create path "ro/sub" for extraction
+== extract ro/sub true
+RuntimeException: Unable to create path "ro/sub" for extraction
+== extract n1/n2/ false
+true
+== extract n1/n2/ true
+true
+== extract out2 false
+true
+== extract out2 true
+true
+== extract files ["c"]
+["f0/c"]
+== extract files "c"
+["f1/c"]
+== extract files "a\/"
+["f2/a","f2/a/b"]
+== extract files "a"
+PharException: phar error: attempted to extract non-existent file or directory "a" from phar "DIR/e.tar"
+== extract files "zz"
+PharException: phar error: attempted to extract non-existent file or directory "zz" from phar "DIR/e.tar"
+== extract files ["c","zz"]
+PharException: phar error: attempted to extract non-existent file or directory "zz" from phar "DIR/e.tar"
+== extract files []
+[]
+== extract files [1]
+InvalidArgumentException: Invalid argument, array of filenames to extract contains non-string value
+== extract files ["c",[]]
+InvalidArgumentException: Invalid argument, array of filenames to extract contains non-string value
+== extract files "dd"
+PharException: phar error: attempted to extract non-existent file or directory "dd" from phar "DIR/e.tar"
+== extract files "dd\/ee"
+["f10/dd"]
+== extract files "a\/b"
+["f11/a","f11/a/b"]
+== extract empty
+InvalidArgumentException: Invalid argument, extraction path must be non-zero length
+== iter
+{"it1":"[stream]","it2":"DIR/l.tar","it3":"[stream]"}
+== iter perms
+["100666","100644","100644","it"]
+== iter key
+UnexpectedValueException: Iterator ArrayIterator returned an invalid key (must return a string)
+== iter base
+UnexpectedValueException: Iterator ArrayIterator returned an invalid key (must return a string)
+== empty
+[0,false]
+== emptied
+[0,true,1024]
+== empty shared
+1
+== sig shared
+"SHA-1"
+== sig empty
+[false,false]
+== sign 16
+["OpenSSL",256,true,6]
+== sign 17
+["OpenSSL_SHA256",256,true,6]
+== sign 18
+["OpenSSL_SHA512",256,true,6]
+== meta
+[true,{"a":1},7,{"a":1},7,true,false]
+== stat
+["100644",false,"40755","40777"]
+== dir
+   [2] mkdir(): phar error: write operations disabled by the php.ini setting phar.readonly
+false
+== dir2
+   [2] rmdir(): phar error: write operations disabled by the php.ini setting phar.readonly
+false
+== ren
+   [2] rename(): phar error: cannot rename "phar://l.tar/one" to "phar://l.tar/two": invalid or non-writable url "phar://l.tar/one"
+false
+== unl
+   [2] unlink(): phar error: write operations disabled by the php.ini setting phar.readonly
+false
+== file_get_contents phar://l.tar
+   [2] file_get_contents(): Failed to open stream: phar error: file "" in phar "l.tar" must not be empty
+0
+== file_exists phar://l.tar
+true
+== parse_ini_file phar://l.tar
+   [2] parse_ini_file(): Failed to open stream: phar error: "" is not a file in phar "l.tar"
+0
+== highlight_file phar://l.tar
+   [2] highlight_file(): Failed to open stream: phar error: "" is not a file in phar "l.tar"
+   [2] highlight_file(): Failed opening 'phar://l.tar' for highlighting
+0
+== is_dir phar://l.tar
+true
+== filesize phar://l.tar
+0
+== fileperms phar://l.tar
+16895
+== scandir phar://l.tar
+["bad","dir","hl","ln","new","one"]
+== file_get_contents phar://l.tar/
+   [2] file_get_contents(): Failed to open stream: phar error: file "" in phar "l.tar" must not be empty
+0
+== file_exists phar://l.tar/
+true
+== parse_ini_file phar://l.tar/
+   [2] parse_ini_file(): Failed to open stream: phar error: "" is not a file in phar "l.tar"
+0
+== highlight_file phar://l.tar/
+   [2] highlight_file(): Failed to open stream: phar error: "" is not a file in phar "l.tar"
+   [2] highlight_file(): Failed opening 'phar://l.tar/' for highlighting
+0
+== is_dir phar://l.tar/
+true
+== filesize phar://l.tar/
+0
+== fileperms phar://l.tar/
+16895
+== scandir phar://l.tar/
+["bad","dir","hl","ln","new","one"]
+== file_get_contents phar://l.tar/dir
+   [2] file_get_contents(): Failed to open stream: phar error: path "dir" is a directory
+0
+== file_exists phar://l.tar/dir
+true
+== parse_ini_file phar://l.tar/dir
+   [2] parse_ini_file(): Failed to open stream: phar error: path "dir" is a directory
+0
+== highlight_file phar://l.tar/dir
+   [2] highlight_file(): Failed to open stream: phar error: path "dir" is a directory
+   [2] highlight_file(): Failed opening 'phar://l.tar/dir' for highlighting
+0
+== is_dir phar://l.tar/dir
+true
+== filesize phar://l.tar/dir
+0
+== fileperms phar://l.tar/dir
+16877
+== scandir phar://l.tar/dir
+[]
+== file_get_contents phar://l.tar/zz
+   [2] file_get_contents(): Failed to open stream: phar error: "zz" is not a file in phar "l.tar"
+0
+== file_exists phar://l.tar/zz
+0
+== parse_ini_file phar://l.tar/zz
+   [2] parse_ini_file(): Failed to open stream: phar error: "zz" is not a file in phar "l.tar"
+0
+== highlight_file phar://l.tar/zz
+   [2] highlight_file(): Failed to open stream: phar error: "zz" is not a file in phar "l.tar"
+   [2] highlight_file(): Failed opening 'phar://l.tar/zz' for highlighting
+0
+== is_dir phar://l.tar/zz
+0
+== filesize phar://l.tar/zz
+   [2] filesize(): stat failed for phar://l.tar/zz
+0
+== fileperms phar://l.tar/zz
+   [2] fileperms(): stat failed for phar://l.tar/zz
+0
+== scandir phar://l.tar/zz
+   [2] scandir(): Failed to open directory: operation failed
+   [2] scandir(): (errno N)
+0
+== file_get_contents phar://l.tar//one
+"abc"
+== file_exists phar://l.tar//one
+0
+== parse_ini_file phar://l.tar//one
+[]
+== highlight_file phar://l.tar//one
+<pre><code style="color: #000000">abc</code></pre><pre><code style="color: #000000">abc</code></pre>true
+== is_dir phar://l.tar//one
+0
+== filesize phar://l.tar//one
+   [2] filesize(): stat failed for phar://l.tar//one
+0
+== fileperms phar://l.tar//one
+   [2] fileperms(): stat failed for phar://l.tar//one
+0
+== scandir phar://l.tar//one
+   [2] scandir(): Failed to open directory: operation failed
+   [2] scandir(): (errno N)
+0
+== file_get_contents phar://l.tar///one
+   [2] file_get_contents(): Failed to open stream: phar error: invalid path "//one" contains double slash
+0
+== file_exists phar://l.tar///one
+0
+== parse_ini_file phar://l.tar///one
+   [2] parse_ini_file(): Failed to open stream: phar error: invalid path "//one" contains double slash
+0
+== highlight_file phar://l.tar///one
+   [2] highlight_file(): Failed to open stream: phar error: invalid path "//one" contains double slash
+   [2] highlight_file(): Failed opening 'phar://l.tar///one' for highlighting
+0
+== is_dir phar://l.tar///one
+0
+== filesize phar://l.tar///one
+   [2] filesize(): stat failed for phar://l.tar///one
+0
+== fileperms phar://l.tar///one
+   [2] fileperms(): stat failed for phar://l.tar///one
+0
+== scandir phar://l.tar///one
+   [2] scandir(): Failed to open directory: operation failed
+   [2] scandir(): (errno N)
+0
+== file_get_contents phar://l.tar/one?q
+"abc"
+== file_exists phar://l.tar/one?q
+0
+== parse_ini_file phar://l.tar/one?q
+[]
+== highlight_file phar://l.tar/one?q
+<pre><code style="color: #000000">abc</code></pre><pre><code style="color: #000000">abc</code></pre>true
+== is_dir phar://l.tar/one?q
+0
+== filesize phar://l.tar/one?q
+   [2] filesize(): stat failed for phar://l.tar/one?q
+0
+== fileperms phar://l.tar/one?q
+   [2] fileperms(): stat failed for phar://l.tar/one?q
+0
+== scandir phar://l.tar/one?q
+   [2] scandir(): Failed to open directory: operation failed
+   [2] scandir(): (errno N)
+0
+== file_get_contents phar://l.tar/./one
+"abc"
+== file_exists phar://l.tar/./one
+true
+== parse_ini_file phar://l.tar/./one
+[]
+== highlight_file phar://l.tar/./one
+<pre><code style="color: #000000">abc</code></pre><pre><code style="color: #000000">abc</code></pre>true
+== is_dir phar://l.tar/./one
+0
+== filesize phar://l.tar/./one
+3
+== fileperms phar://l.tar/./one
+33188
+== scandir phar://l.tar/./one
+   [2] scandir(): Failed to open directory: operation failed
+   [2] scandir(): (errno N)
+0
+== file_get_contents phar://l.tar/dir/../one
+"abc"
+== file_exists phar://l.tar/dir/../one
+true
+== parse_ini_file phar://l.tar/dir/../one
+[]
+== highlight_file phar://l.tar/dir/../one
+<pre><code style="color: #000000">abc</code></pre><pre><code style="color: #000000">abc</code></pre>true
+== is_dir phar://l.tar/dir/../one
+0
+== filesize phar://l.tar/dir/../one
+3
+== fileperms phar://l.tar/dir/../one
+33188
+== scandir phar://l.tar/dir/../one
+   [2] scandir(): Failed to open directory: operation failed
+   [2] scandir(): (errno N)
+0
+== file_get_contents phar://l.tar/a//b
+   [2] file_get_contents(): Failed to open stream: phar error: "a/b" is not a file in phar "l.tar"
+0
+== file_exists phar://l.tar/a//b
+0
+== parse_ini_file phar://l.tar/a//b
+   [2] parse_ini_file(): Failed to open stream: phar error: "a/b" is not a file in phar "l.tar"
+0
+== highlight_file phar://l.tar/a//b
+   [2] highlight_file(): Failed to open stream: phar error: "a/b" is not a file in phar "l.tar"
+   [2] highlight_file(): Failed opening 'phar://l.tar/a//b' for highlighting
+0
+== is_dir phar://l.tar/a//b
+0
+== filesize phar://l.tar/a//b
+   [2] filesize(): stat failed for phar://l.tar/a//b
+0
+== fileperms phar://l.tar/a//b
+   [2] fileperms(): stat failed for phar://l.tar/a//b
+0
+== scandir phar://l.tar/a//b
+   [2] scandir(): Failed to open directory: operation failed
+   [2] scandir(): (errno N)
+0

@@ -1,0 +1,79 @@
+Error: Cannot modify private(set) property DOMElement::$tagName from global scope
+Error: Cannot modify private(set) property DOMElement::$tagName from scope El
+Error: Cannot modify private(set) property DOMElement::$tagName from scope El
+Error: Cannot modify private(set) property DOMElement::$tagName from scope Other
+Error: Cannot unset El::$tagName
+Error: Cannot modify private(set) property DOMNode::$nodeType from scope El
+int(1)
+string(1) "r"
+Error: Cannot use object of type DOMNodeList as array
+Error: Cannot use object of type DOMNodeList as array
+Error: Cannot use object of type DOMNodeList as array
+
+Deprecated: Creation of dynamic property El::$foo is deprecated in private_set_properties.php on line 23
+NULL
+string(2) "1x"
+Error: Cannot modify private(set) property DOMNode::$nodeType from global scope
+int(1)
+Error: Cannot modify private(set) property DOMNode::$nextSibling from global scope
+Error: Cannot modify private(set) property DOMNode::$nodeType from global scope
+Error: Cannot modify private(set) property DOMNode::$nodeType from global scope
+Error: An iterator cannot be used with foreach by reference
+bool(false)
+array(6) {
+  [0]=>
+  bool(false)
+  [1]=>
+  bool(true)
+  [2]=>
+  string(3) "def"
+  [3]=>
+  string(1) "t"
+  [4]=>
+  string(1) "b"
+  [5]=>
+  string(5) "#text"
+}
+array(6) {
+  [0]=>
+  bool(true)
+  [1]=>
+  bool(false)
+  [2]=>
+  NULL
+  [3]=>
+  int(5)
+  [4]=>
+  bool(true)
+  [5]=>
+  bool(false)
+}
+ValueError: must be between 0 and 2147483647
+ValueError: must be between 0 and 2147483647
+ValueError: must be between 0 and 2147483647
+ValueError: DOMNamedNodeMap::item(): Argument #1 ($index) must be between 0 and 2147483647
+Error: Cannot access DOMNamedNodeMap without offset
+Error: Cannot use object of type DOMNamedNodeMap as array
+bool(false)
+Error: Call to undefined method DOMNodeList::offsetGet()
+Error: Cannot modify private(set) property DOMElement::$tagName from global scope
+Error: Cannot modify readonly property El::$tagName
+string(63) "Property [ final public private(set) virtual string $tagName ]
+"
+bool(false)
+int(4641)
+Error: Cannot modify private(set) property DOMDocument::$xmlEncoding from global scope
+Error: Cannot modify private(set) property Dom\Node::$childNodes from global scope
+Error: Cannot modify private(set) property Dom\Document::$doctype from global scope
+Error: Cannot unset Dom\HTMLDocument::$doctype
+Error: Cannot modify private(set) property Dom\Document::$implementation from global scope
+Error: Cannot modify private(set) property Dom\Element::$classList from global scope
+Error: Cannot use object of type Dom\TokenList as array
+Error: Cannot unset Dom\HTMLElement::$classList
+Error: Cannot modify private(set) property Dom\Element::$children from global scope
+Error: Cannot modify private(set) property DOMXPath::$document from global scope
+ValueError: Dom\XMLDocument::createFromString(): Argument #2 ($options) contains invalid flags (allowed flags: LIBXML_RECOVER, LIBXML_NOENT, LIBXML_DTDLOAD, LIBXML_DTDATTR, LIBXML_DTDVALID, LIBXML_NOERROR, LIBXML_NOWARNING, LIBXML_NOBLANKS, LIBXML_NSCLEAN, LIBXML_NOCDATA, LIBXML_NONET, LIBXML_PEDANTIC, LIBXML_COMPACT, LIBXML_PARSEHUGE, LIBXML_BIGLINES)
+bool(true)
+Error: Cannot modify private(set) property DOMCharacterData::$length from global scope
+set zork
+NULL

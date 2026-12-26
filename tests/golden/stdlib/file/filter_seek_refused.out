@@ -1,0 +1,31 @@
+  [2 fseek(): Stream does not support seeking]
+  [2 rewind(): Stream does not support seeking]
+int(-1)
+bool(false)
+int(0)
+  [2 fseek(): Stream filter zlib.deflate is seekable only to start position]
+  [2 rewind(): Stream does not support seeking]
+int(-1)
+bool(false)
+  [2 fseek(): Stream filter seeking for user-filter failed]
+  [2 rewind(): Stream filter seeking for user-filter failed]
+  [2 fseek(): Stream filter seeking for user-filter failed]
+string(2) "01"
+int(-1)
+bool(false)
+int(0)
+int(-1)
+string(0) ""
+string(2) "01"
+int(0)
+bool(true)
+int(0)
+string(3) "012"
+  [2 fseek(): Stream filter convert.* is seekable only to start position]
+string(2) "MD"
+int(-1)
+bool(true)
+int(0)
+string(3) "MDE"
+  [2 fseek(): Stream does not support seeking]
+int(-1)

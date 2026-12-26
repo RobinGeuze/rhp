@@ -29,10 +29,31 @@ pub enum UnserProp {
     Fail,
 }
 
-use crate::main::streams::{ops, plain_wrapper, userspace};
+use crate::main::streams::{ops, plain_wrapper, stream_errors, userspace};
 use crate::main::{ini, rfc1867, sapi};
 use crate::zend::object_handlers;
 use crate::{StatInfo, StreamWrapper, Thrown};
+
+/// Why a value is no callback, in zend_is_callable_error's words. They quote
+/// the script's names, which may be any bytes: an exception gets them as
+/// they are through [`crate::zend::zpp::error_bytes`], text formatted with
+/// `{}` with what is not UTF-8 replaced.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotCallable(pub Vec<u8>);
+
+impl NotCallable {
+    /// The TypeError with `head` before the reason.
+    pub fn type_error(self, host: &mut dyn Host, head: &str) -> Thrown {
+        let _ = host;
+        Thrown::type_error(format!("{head}{self}"))
+    }
+}
+
+impl std::fmt::Display for NotCallable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&rhp_values::text::lossless(&self.0))
+    }
+}
 
 /// The kind of an open stream resource (see [`Host::stream_kind`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -145,6 +166,10 @@ pub enum MagicFetch {
     Empty,
 }
 
+/// The context argument of an open that gets none, not even the default one:
+/// C code that passes NULL ([`Host::stream_open_ctx`]).
+pub const NO_CONTEXT: Value = Value::Bool(false);
+
 /// The interpreter surface a builtin may use. Implemented by the VM, and
 /// for the unit tests by `test_support::TestHost`. Every method is required
 /// except the three whose bodies are shared: [`Host::emit_diagnostic`],
@@ -203,8 +228,10 @@ pub trait Host {
     fn class_parent_name(&self, class_id: u32) -> Option<Vec<u8>>;
 
     /// php's `zend_fetch_debug_backtrace` for `debug_backtrace()` (innermost
-    /// first, the calling builtin's own frame skipped).
-    fn backtrace(&mut self, provide_object: bool, ignore_args: bool) -> Option<Value>;
+    /// first, the calling builtin's own frame skipped); `limit` as its
+    /// `$limit`.
+    fn backtrace(&mut self, provide_object: bool, ignore_args: bool, limit: usize)
+        -> Option<Value>;
 
     /// Push a user exception handler (`set_exception_handler`; null clears),
     /// returning the previous one (or null).
@@ -221,6 +248,11 @@ pub trait Host {
     /// callback or option): the destructors of what that released run when
     /// it returns.
     fn values_released(&mut self) {}
+    /// zval_ptr_dtor in the middle of a builtin: let go of `v`, and run the
+    /// destructors that makes due.
+    fn release_value(&mut self, _v: Value) -> Result<(), Thrown> {
+        Ok(())
+    }
     /// `EG(user_error_handler_error_reporting)`: the error types the
     /// current `set_error_handler` callback handles (0 without one).
     fn user_error_handler_mask(&self) -> i64 {
@@ -418,6 +450,10 @@ pub trait Host {
         Ok(())
     }
 
+    /// The new object `obj` has a `free_obj_host` to run when it goes
+    /// (`ObjectHandlers::free_on_request`).
+    fn track_object(&mut self, _obj: &ObjectHandle) {}
+
     /// Run the destructors of objects nothing references any more, now: php
     /// destructs when the refcount reaches zero, rhp before the next statement.
     fn run_released_destructors(&mut self) -> Result<(), Thrown>;
@@ -430,6 +466,12 @@ pub trait Host {
 
     /// Invoke a PHP callable (for `array_map`/`array_filter`/…).
     fn call_callable(&mut self, callable: &Value, args: &[Value]) -> Result<Value, Thrown>;
+
+    /// [`Host::call_callable`] giving the arguments away
+    /// (`zend_fci_consumed_arg`): the callee holds the only reference.
+    fn call_callable_owned(&mut self, callable: &Value, args: Vec<Value>) -> Result<Value, Thrown> {
+        self.call_callable(callable, &args)
+    }
 
     /// Invoke a PHP callable with named arguments too (`call_user_func_array`
     /// with string keys).
@@ -463,17 +505,35 @@ pub trait Host {
 
     /// Why a value is not a valid callback (zend_is_callable_error's message,
     /// e.g. `function "f" not found or invalid function name`), or None when it
-    /// is callable. A String: every caller puts it in an exception message.
-    fn callable_error(&self, callable: &Value) -> Option<String>;
+    /// is callable.
+    fn callable_error(&self, callable: &Value) -> Option<NotCallable>;
 
     /// Wrap a callable as a Closure (`Closure::fromCallable`) that resolves it
     /// in the calling scope.
     fn wrap_callable(&self, callable: Value) -> Value;
 
+    /// The same for a callable php keeps as a `zend_fcall_info_cache`: no
+    /// object php makes, so it takes no object handle. Never shown to PHP
+    /// code.
+    fn keep_callable(&self, callable: Value) -> Value;
+
     /// [`Host::callable_error`] after autoloading a class the callable names
     /// (zend_is_callable looks classes up with autoloading; a loader's
     /// exception propagates).
-    fn check_callable(&mut self, callable: &Value) -> Result<Option<String>, Thrown>;
+    fn check_callable(&mut self, callable: &Value) -> Result<Option<NotCallable>, Thrown>;
+
+    /// [`Host::check_callable`], and whether the value is no callable when
+    /// the handler of one of its deprecations threw: php's reason, null when
+    /// the check stopped at the exception.
+    fn check_callable_noted(
+        &mut self,
+        callable: &Value,
+    ) -> (
+        Result<Option<NotCallable>, Thrown>,
+        Option<Option<NotCallable>>,
+    ) {
+        (self.check_callable(callable), None)
+    }
 
     /// Resolve a class-like name to its opaque class id (for `class_exists`,
     /// `method_exists`/`property_exists` on a class-name string).
@@ -727,6 +787,12 @@ pub trait Host {
     /// see.
     fn object_props_mangled(&self, obj: &rhp_values::ObjectHandle) -> PhpArray;
 
+    /// [`Host::object_props_mangled`] copied as zend_array_dup and
+    /// zval_add_ref do: a reference that something else holds stays one.
+    fn object_props_dup(&self, obj: &ObjectHandle) -> PhpArray {
+        self.object_props_mangled(obj)
+    }
+
     /// Build a `stdClass` object from named properties (for `json_decode`
     /// without `$associative`, `(object)` cast helpers, etc.).
     fn make_object(&mut self, props: Vec<(Vec<u8>, Value)>) -> Value;
@@ -736,6 +802,11 @@ pub trait Host {
 
     /// Whole-file read through the stream layer (`file_get_contents`, include).
     fn stream_get_contents(&self, url: &[u8]) -> Option<Vec<u8>>;
+
+    /// [`crate::main::streams::StreamWrapper::include_contents`].
+    fn stream_include_contents(&self, _url: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
 
     /// Existence through the stream layer (`file_exists`).
     fn stream_exists(&self, url: &[u8]) -> bool;
@@ -905,8 +976,11 @@ pub trait Host {
     fn remove_named_shutdown(&mut self, _name: &[u8]) {}
     /// zend_exception_error(thrown, level): report a throwable as uncaught
     /// ("Fatal error: Uncaught ..." for E_ERROR, "Warning: ..." for
-    /// E_WARNING).
-    fn exception_error(&mut self, _thrown: Thrown, _level: i64) {}
+    /// E_WARNING). The result is what its `__toString()` threw, still
+    /// pending in php.
+    fn exception_error(&mut self, _thrown: Thrown, _level: i64) -> Option<Thrown> {
+        None
+    }
     /// The line of the innermost user-code frame (php's
     /// `zend_get_executed_lineno`), 0 outside one.
     fn executing_line(&self) -> u32 {
@@ -920,10 +994,35 @@ pub trait Host {
     /// `fopen($path, $mode)` → a resource, or None on failure.
     fn stream_open(&mut self, path: &[u8], mode: &[u8]) -> Option<Value>;
     /// [`Host::stream_open`] with the call's stream context (null: the
-    /// default one), which a wrapper's own opener reads.
-    fn stream_open_ctx(&mut self, path: &[u8], mode: &[u8], ctx: &Value) -> Option<Value>;
+    /// default one, [`NO_CONTEXT`]: none), which a wrapper's own opener reads.
+    fn stream_open_ctx(&mut self, path: &[u8], mode: &[u8], ctx: &Value) -> Option<Value> {
+        let stream = self.stream_open_wrapper(path, mode, ctx)?;
+        self.stream_attach_context(&stream, ctx);
+        Some(stream)
+    }
+    /// How many handles to `cell` are variables of the global scope: php has
+    /// one with the symbol table's, where rhp counts both.
+    fn global_slots(&self, _cell: &std::rc::Rc<std::cell::RefCell<Value>>) -> usize {
+        0
+    }
+    /// The `$options` the next stream open gives its wrapper's opener (a
+    /// user wrapper's `stream_open` sees them), instead of those set
+    /// before, which are returned. An open takes them.
+    fn stream_set_open_options(&mut self, _options: i64) -> i64 {
+        0
+    }
+
+    /// The wrapper's part of [`Host::stream_open_ctx`].
+    fn stream_open_wrapper(&mut self, path: &[u8], mode: &[u8], ctx: &Value) -> Option<Value>;
+    /// php_stream_open_wrapper_ex's last step: a stream without a context
+    /// gets the one it was opened with, unless that is the default one.
+    fn stream_attach_context(&mut self, _stream: &Value, _ctx: &Value) {}
     /// A `stream` resource over an extension's stream ops.
     fn stream_from_ops(&mut self, s: ops::OpsStream) -> Option<Value>;
+    /// [`ops::StreamOps::error`] of such a stream; none for any other.
+    fn stream_ops_error(&self, _stream: &Value) -> Option<i64> {
+        None
+    }
     /// `fwrite`/`fputs` → bytes written.
     fn stream_write(&mut self, res: &Value, data: &[u8]) -> Option<usize>;
     /// `fread($res, $len)` (len < 0 = read all remaining).
@@ -1019,8 +1118,70 @@ pub trait Host {
         stream: plain_wrapper::FdStream,
         ctx: Option<Value>,
     ) -> Option<Value>;
+    /// Whether the stream has a filter on its write (or read) side.
+    fn stream_filtered(&self, _res: &Value, _write: bool) -> bool {
+        false
+    }
+    /// Whether a filter refused the last failed seek (and said so).
+    fn stream_seek_refused(&self) -> bool {
+        false
+    }
+    /// The stream that answers for `res`'s locks: the file under a gz
+    /// stream, `res` itself for others.
+    fn stream_locked(&self, res: &Value) -> Value {
+        res.clone()
+    }
     /// The context a stream was opened with (`PHP_STREAM_CONTEXT`).
     fn stream_context_of(&self, res: &Value) -> Option<Value>;
+    /// Whether `v` is a `stream-context` resource (not a stream with one).
+    fn is_stream_context(&self, _v: &Value) -> bool {
+        true
+    }
+    /// The context a report of stream errors uses, read off the running
+    /// builtin: the one php passes to `php_stream_error_operation_end()`
+    /// (the `$context` argument, else that of the stream argument), else
+    /// that of the stream worked on, else the default context if there is
+    /// one; it is never created for this.
+    fn stream_error_context(&mut self) -> Option<Value> {
+        None
+    }
+    /// The label of the wrapper that opened the stream argument or the
+    /// stream worked on, or that serves the path argument.
+    fn stream_error_wrapper(&mut self) -> Option<&'static str> {
+        None
+    }
+    /// Whether `fname` is running as an operation of its own: called from
+    /// PHP code, not by an extension's method written in terms of it.
+    fn runs_stream_operation(&self, fname: &str) -> bool {
+        stream_errors::is_operation(fname)
+    }
+    /// Whether the stream errors `fname` collects are reported when it
+    /// returns.
+    fn defers_stream_errors(&self, fname: &str) -> bool {
+        stream_errors::is_operation(fname)
+    }
+    /// [`stream_errors::add`], for this trait's own bodies (`None`: a host
+    /// without stream errors).
+    fn add_stream_error(
+        &mut self,
+        _fname: &str,
+        _e: stream_errors::StreamError,
+    ) -> Option<Result<(), Thrown>> {
+        None
+    }
+    /// Let go of a stream wrapper's object: its destructor runs now if
+    /// nothing else holds it. What that throws is left pending.
+    fn release_object(&mut self, _obj: Value) {}
+    /// A docref message (`name(): text`) as it is shown, for one that
+    /// becomes an exception instead.
+    fn docref_text(&mut self, msg: &[u8]) -> Vec<u8> {
+        msg.to_vec()
+    }
+    /// Whether the running code calls the builtin `name` as an opcode of its
+    /// own, with a variable that is not set as argument `idx`.
+    fn undefined_operand(&self, _name: &[u8], _idx: usize) -> bool {
+        false
+    }
     /// `zend_set_local_var_str`: assign a variable of the running user
     /// code's scope (a compiled variable, or the symbol table where there
     /// is one). False when the scope has no such variable.
@@ -1028,6 +1189,11 @@ pub trait Host {
     /// The running builtin was called dynamically (a callback, `$f()`,
     /// call_user_func): php's ZEND_CALL_DYNAMIC.
     fn call_is_dynamic(&self) -> bool {
+        false
+    }
+    /// The running builtin's call is compiled as a ZEND_FRAMELESS_ICALL,
+    /// which runs its ZEND_FRAMELESS_FUNCTION.
+    fn call_is_frameless(&self) -> bool {
         false
     }
     /// The running builtin is a callback another builtin (or the engine,
@@ -1129,6 +1295,10 @@ pub trait Host {
     }
     /// Hold `t` as php's EG(exception), thrown once the builtin returns.
     fn set_pending_throw(&mut self, _t: Thrown) {}
+    /// `CG(unclean_shutdown)`: a fatal error ended the script.
+    fn unclean_shutdown(&self) -> bool {
+        false
+    }
     /// Whether an exception is held (EG(exception)).
     fn has_pending_throw(&self) -> bool {
         false
@@ -1186,8 +1356,13 @@ pub trait Host {
     /// handler threw (e.g. composer's `ErrorException`) so the builtin can
     /// stop right there with `?`.
     fn emit_diagnostic(&mut self, level: i64, message: &[u8]) -> Result<(), Thrown> {
-        if let Some(r) = crate::diag::eh_throw(level, message) {
+        if let Some(r) = crate::diag::eh_throw(self, level, message) {
             return r;
+        }
+        if let Some((fname, e)) = crate::diag::stream_notice(level, message) {
+            if let Some(r) = self.add_stream_error(&fname, e) {
+                return r;
+            }
         }
         self.raise_diagnostic(level, message);
         match self.take_pending_throw() {
@@ -1199,7 +1374,13 @@ pub trait Host {
     /// innermost user frame with the backtrace, then the request bails out
     /// with the returned value.
     fn fatal_error(&mut self, msg: &[u8]) -> Thrown {
-        Thrown::error("Error", String::from_utf8_lossy(msg).into_owned())
+        Thrown::error("Error", rhp_values::text::lossless(msg).into_owned())
+    }
+    /// [`Host::fatal_error`] raised while the exception `pending` is thrown:
+    /// php reports that one first, as a warning.
+    fn fatal_error_after(&mut self, pending: Thrown, msg: &[u8]) -> Thrown {
+        let _ = pending;
+        self.fatal_error(msg)
     }
     /// Whether php holds `s` as an interned string: a string literal of
     /// the compiled code (debug_zval_dump prints `interned`).
@@ -1209,7 +1390,8 @@ pub trait Host {
     /// Holders of `v` rhp keeps where php has one slot, left out of the
     /// refcounts var_dump and debug_zval_dump show: a global variable's
     /// cell (held by the globals table and by main's CV), an enum case
-    /// (held by its class constant and the case list).
+    /// (held by its class constant and the case list), an object on the
+    /// list of those with a destructor.
     fn shadow_holders(&self, _v: &Value) -> usize {
         0
     }
@@ -1218,6 +1400,11 @@ pub trait Host {
     /// function (the running builtin, else the innermost user function,
     /// `main` at top level, else `PHP Request Shutdown` in Unknown on line 0).
     fn docref_diagnostic(&mut self, level: i64, msg: &[u8]) -> Result<(), Thrown>;
+    /// The include that opens or reads its file now, whose name the messages
+    /// get: put `name` there and return the one before.
+    fn swap_include_docref(&mut self, _name: Option<&'static str>) -> Option<&'static str> {
+        None
+    }
     /// `pow_function` (the `**` operator) with the engine's diagnostics and
     /// object handlers.
     fn pow_op(&mut self, a: &Value, b: &Value) -> Result<Value, Thrown> {

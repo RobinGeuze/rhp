@@ -146,3 +146,27 @@ fn spl_heaps_match_php() {
     }
     expect_match("heaps", &src);
 }
+
+/// `parse_url()` with each byte in each component: which ones it takes for
+/// letters and control characters is up to the C library.
+#[test]
+fn parse_url_bytes_match_php() {
+    if !php_available() {
+        eprintln!("[stdext] no php — skipping");
+        return;
+    }
+    expect_match(
+        "parse_url",
+        r#"<?php
+foreach (['C.UTF-8', 'C'] as $i => $locale) {
+    $i && setlocale(LC_CTYPE, $locale);
+    for ($i = 0; $i < 256; $i++) {
+        $c = chr($i);
+        foreach (["h{$c}t://x/y", "http://a{$c}b/", "http://h/a$c?b$c#d$c", "//u$c:p$c@h", "x$c:80", $c, "a:$c"] as $url) {
+            echo bin2hex(serialize(parse_url($url))), "\n";
+        }
+    }
+}
+"#,
+    );
+}

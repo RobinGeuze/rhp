@@ -15,6 +15,7 @@ pub mod filter;
 pub mod glob_wrapper;
 pub mod ops;
 pub mod plain_wrapper;
+pub mod stream_errors;
 pub mod userspace;
 pub mod xp_socket;
 
@@ -342,6 +343,12 @@ pub trait StreamWrapper: Any {
     fn canonical(&self, _url: &[u8]) -> Option<Vec<u8>> {
         None
     }
+    /// What an include (or `highlight_file()` and its like) of `url` reads
+    /// when that is not [`StreamWrapper::get_contents`], and the name the
+    /// file goes by: `phar://x.phar` is the archive's stub.
+    fn include_contents(&self, _url: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+        None
+    }
     /// Whether [`StreamWrapper::open_stream`] is the wrapper's opener, so
     /// whole-file readers open a stream (with the call's context) instead
     /// of [`StreamWrapper::get_contents`].
@@ -350,16 +357,17 @@ pub trait StreamWrapper: Any {
     }
     /// php's `wops->stream_opener` for a wrapper whose streams run on their
     /// own ops (zip entries) instead of a whole-file buffer: `None` when the
-    /// wrapper has none, else the stream or the failure. `options` are the
-    /// stream context's options; diagnostics go to `diags`.
+    /// wrapper has none, else the stream or the failure. `ctx` is the
+    /// stream context; php_error_docref()'s go to `diags`.
     fn open_stream(
         &self,
+        _host: &mut dyn crate::Host,
         _url: &[u8],
         _mode: &[u8],
-        _options: &rhp_values::Value,
+        _ctx: &rhp_values::Value,
         _diags: &mut Vec<(i64, String)>,
-    ) -> Option<Option<ops::OpsStream>> {
-        None
+    ) -> Result<Option<Option<ops::OpsStream>>, crate::Thrown> {
+        Ok(None)
     }
     /// For wrapper-specific control ops (e.g. `Phar::mapPhar` reaching its own
     /// archive table). Implementors return `self`.
@@ -379,7 +387,7 @@ pub fn split_scheme(path: &[u8]) -> (&[u8], &[u8]) {
     // find "://"
     if let Some(pos) = find(path, b"://") {
         let scheme = &path[..pos];
-        if !scheme.is_empty()
+        if scheme.len() > 1
             && scheme[0].is_ascii_alphabetic()
             && scheme
                 .iter()
@@ -479,6 +487,55 @@ pub fn file_path(url: &[u8]) -> &[u8] {
         }
     }
     &url[p - 1..]
+}
+
+/// The local file that the `php://filter` or `compress.*` URL `url` opens,
+/// if it ends in one.
+pub fn plain_under(url: &[u8]) -> Option<&[u8]> {
+    let mut path = url;
+    loop {
+        let inner = if is_filter_url(path) {
+            path.get(find(path, b"/resource=")? + 10..)
+        } else {
+            compressed_url(path)
+        };
+        match inner {
+            Some(p) => path = p,
+            None => break,
+        }
+    }
+    (path != url && !is_data_url(path) && split_scheme(path).0 == b"file").then_some(path)
+}
+
+/// The `opened_path` the opener of `url` hands out: the file under a
+/// `php://filter` or `compress.*` URL, and what follows `zip://`.
+pub fn opened_path(url: &[u8]) -> Option<Vec<u8>> {
+    if url
+        .get(..6)
+        .is_some_and(|p| p.eq_ignore_ascii_case(b"zip://"))
+    {
+        return Some(url[6..].to_vec());
+    }
+    let Some(path) = plain_under(url) else {
+        // (a compressing stream over it reports the inner one)
+        return compressed_url(url).and_then(opened_path);
+    };
+    if find(&url.to_ascii_lowercase(), b"compress.bzip2://").is_some() {
+        // (fopen()ed under the name it was given)
+        return Some(path.to_vec());
+    }
+    crate::zend::virtual_cwd::realpath(file_path(path))
+}
+
+/// What the `compress.zlib://` or `compress.bzip2://` URL `url` compresses.
+pub fn compressed_url(url: &[u8]) -> Option<&[u8]> {
+    [&b"compress.zlib://"[..], b"compress.bzip2://"]
+        .into_iter()
+        .find(|p| {
+            url.get(..p.len())
+                .is_some_and(|u| u.eq_ignore_ascii_case(p))
+        })
+        .map(|p| &url[p.len()..])
 }
 
 /// The default local-filesystem wrapper.
@@ -633,6 +690,9 @@ pub struct LocalFile {
     /// The last read failed (php's read op returned -1).
     failed: bool,
     writable: bool,
+    /// php's `is_seekable`: not a FIFO nor a device. The position of one
+    /// that isn't starts at -1.
+    seekable: bool,
     /// The mode string as passed to `fopen` (for `stream_get_meta_data`).
     pub mode: Vec<u8>,
     /// The URI as passed to `fopen`.
@@ -699,15 +759,17 @@ impl LocalFile {
                 return None;
             }
         };
+        let seekable = plain_wrapper::fd_is_seekable(&fd);
         Some(LocalFile {
             file: std::fs::File::from(fd),
             eol: Eol::for_new_stream(),
             rbuf: Vec::new(),
             rpos: 0,
-            pos: 0,
+            pos: if seekable { 0 } else { -1 },
             eof: false,
             failed: false,
             writable,
+            seekable,
             mode: mode.to_vec(),
             uri: path.to_vec(),
         })
@@ -821,7 +883,8 @@ impl LocalFile {
                     break;
                 }
             }
-            if self.rpos >= self.rbuf.len() && self.fill() == 0 {
+            // (_php_stream_get_line asks no more once at the end)
+            if self.rpos >= self.rbuf.len() && (self.eof || self.fill() == 0) {
                 break;
             }
             let avail = &self.rbuf[self.rpos..];
@@ -855,6 +918,9 @@ impl LocalFile {
 
     /// Drop any read-ahead, re-syncing the descriptor to the logical position.
     fn sync(&mut self) {
+        if !self.seekable {
+            return;
+        }
         if self.rpos < self.rbuf.len() {
             unsafe {
                 libc::lseek(self.fd(), self.pos as libc::off_t, libc::SEEK_SET);
@@ -864,37 +930,27 @@ impl LocalFile {
         self.rpos = 0;
     }
 
-    /// `fwrite`: `None` when not writable / the write fails.
+    /// `fwrite`: the bytes written, `None` when the first write failed.
     pub fn write(&mut self, data: &[u8]) -> Option<usize> {
-        use std::io::Write;
         self.sync();
-        if data.is_empty() {
-            return Some(0);
-        }
-        match self.file.write_all(data) {
-            Ok(()) => {
-                self.pos += data.len() as i64;
-                Some(data.len())
-            }
-            Err(e) => {
-                // php_stdiop_write's notice
-                let err = e.raw_os_error().unwrap_or(0);
-                if err != libc::EAGAIN && err != libc::EWOULDBLOCK {
-                    plain_wrapper::write_failed(data.len(), err);
-                }
-                None
-            }
-        }
+        let (n, ok) = plain_wrapper::write_all(self.fd(), data);
+        self.pos += n as i64;
+        (ok || n > 0).then_some(n)
     }
 
-    /// `fseek`: true on success (php returns 0 / -1). Bug-compatible with
-    /// php: the read buffer is discarded even when the seek fails, without
+    /// `fseek`: true on success (php returns 0 / -1). A negative SEEK_SET
+    /// is refused before anything changes. Else bug-compatible with php: the
+    /// read buffer is discarded even when the seek fails, without
     /// re-syncing the descriptor, so a later read continues from wherever the
     /// descriptor was (the end of the buffered data) while `ftell` keeps the
     /// old position.
     pub fn seek(&mut self, offset: i64, whence: i32) -> bool {
+        if !self.seekable {
+            return self.skip(offset, whence);
+        }
         let (off, wh) = match whence {
-            libc::SEEK_CUR => (self.pos + offset, libc::SEEK_SET),
+            libc::SEEK_CUR => (self.pos.saturating_add(offset), libc::SEEK_SET),
+            libc::SEEK_SET if offset < 0 => return false,
             w => (offset, w),
         };
         self.rbuf.clear();
@@ -908,12 +964,50 @@ impl LocalFile {
         true
     }
 
+    /// `_php_stream_seek` where the descriptor can't: within the read
+    /// buffer, or forward by reading.
+    fn skip(&mut self, offset: i64, whence: i32) -> bool {
+        let left = match whence {
+            libc::SEEK_CUR if offset >= 0 => offset,
+            libc::SEEK_SET if offset > self.pos => {
+                let n = offset - self.pos;
+                if n > self.unread() as i64 {
+                    return false;
+                }
+                n
+            }
+            _ => return false,
+        };
+        let mut left = left as usize;
+        while left > 0 {
+            match self.read_once(left.min(1024)) {
+                Some(v) if !v.is_empty() => left -= v.len(),
+                _ => return false,
+            }
+        }
+        self.eof = false;
+        true
+    }
+
+    pub fn is_seekable(&self) -> bool {
+        self.seekable
+    }
+
+    /// A line read filled its buffer through another stream (php://temp),
+    /// which read on to the end of the file.
+    pub fn fill_met_end(&mut self) {
+        let end = self.pos + self.unread() as i64;
+        if self.file.metadata().is_ok_and(|m| end >= m.len() as i64) {
+            self.eof = true;
+        }
+    }
+
     pub fn tell(&self) -> i64 {
         self.pos
     }
 
     pub fn eof(&self) -> bool {
-        self.eof
+        self.eof && self.unread() == 0
     }
 
     pub fn rewind(&mut self) -> bool {
@@ -949,6 +1043,11 @@ impl LocalFile {
         self.rbuf.clear();
         self.rpos = 0;
     }
+}
+
+/// A URL of the php:// wrapper.
+pub fn is_php_url(url: &[u8]) -> bool {
+    url.len() >= 6 && url[..6].eq_ignore_ascii_case(b"php://")
 }
 
 /// A `php://filter/` URL (read through a stream, not whole by path).

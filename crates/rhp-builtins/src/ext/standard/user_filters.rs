@@ -6,12 +6,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use rhp_values::ops::deref;
-use rhp_values::{conv, PhpArray, Thrown, Value};
+use rhp_values::{conv, ArrayKey, PhpArray, Thrown, Value};
 
 use crate::main::streams::filter::{
-    self, bucket_linked, bucket_new, bucket_unlink, Brigade, BucketRef, FilterOps, Status,
-    PSFS_FLAG_FLUSH_CLOSE,
+    self, bucket_linked, bucket_new, bucket_unlink, Brigade, BucketRef, Filter, FilterOps,
+    Seekable, Status, PSFS_FLAG_FLUSH_CLOSE,
 };
+use crate::zend::zpp;
 use crate::Host;
 
 const BRIGADE_RES: &str = "userfilter.bucket brigade";
@@ -27,6 +28,10 @@ class php_user_filter {
         __zpp_arg("php_user_filter::filter", 1, "in", "resource", $in);
         __zpp_arg("php_user_filter::filter", 2, "out", "resource", $out);
         return PSFS_ERR_FATAL;
+    }
+    public function seek(int $offset, int $whence, int $chain): bool {
+        if (func_num_args() > 3) throw new ArgumentCountError('php_user_filter::seek() expects exactly 3 arguments, ' . func_num_args() . ' given');
+        return true;
     }
     public function onCreate(): bool {
         if (func_num_args()) throw new ArgumentCountError('php_user_filter::onCreate() expects exactly 0 arguments, ' . func_num_args() . ' given');
@@ -45,7 +50,7 @@ final class StreamBucket {
 "#;
 
 thread_local! {
-    /// BG(user_filter_map): filter pattern -> class name, in order.
+    /// BG(user_filter_map): filter pattern -> class, in order.
     static USER_FILTERS: RefCell<Vec<(Vec<u8>, Vec<u8>)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -55,6 +60,7 @@ pub(crate) fn reset_state() {
 }
 
 /// A user filter: the object of the registered class.
+#[derive(Clone)]
 struct UserFilter {
     obj: Value,
     /// `thisfilter->buffer`: input a PSFS_FEED_ME call left, for the next.
@@ -91,6 +97,63 @@ impl FilterOps for UserFilter {
         status
     }
 
+    fn label(&self) -> &'static str {
+        "user-filter"
+    }
+
+    /// userfilter_seek.
+    fn seek(
+        &mut self,
+        host: &mut dyn Host,
+        stream: &Value,
+        offset: i64,
+        whence: i32,
+        chain: i64,
+    ) -> bool {
+        let Value::Object(h) = self.obj.clone() else {
+            return false;
+        };
+        // A class without the method (it need not extend php_user_filter)
+        // follows anywhere.
+        let cid = h.borrow().class;
+        if !host.class_has_method(cid, b"seek") {
+            return true;
+        }
+        let was = host.stream_no_fclose(stream, true);
+        let ok = match self.assign_stream(host, stream) {
+            Err(t) => {
+                host.set_pending_throw(t);
+                false
+            }
+            Ok(assigned) => {
+                let args = vec![
+                    Value::Int(offset),
+                    Value::Int(whence.into()),
+                    Value::Int(chain),
+                ];
+                // zend_call_function does nothing while an exception is pending.
+                let ok = !host.has_pending_throw()
+                    && match host.call_method(&h, b"seek", args) {
+                        Ok(v) => conv::to_bool(&deref(&v)),
+                        Err(t) => {
+                            host.set_pending_throw(t);
+                            false
+                        }
+                    };
+                if assigned {
+                    self.unassign_stream(host);
+                }
+                ok
+            }
+        };
+        host.stream_no_fclose(stream, was);
+        ok
+    }
+
+    fn shared(&self) -> Option<Box<dyn FilterOps>> {
+        Some(Box::new(self.clone()))
+    }
+
     fn dtor(&mut self, host: &mut dyn Host) {
         self.kept.clear();
         let obj = std::mem::replace(&mut self.obj, Value::Null);
@@ -103,7 +166,61 @@ impl FilterOps for UserFilter {
     }
 }
 
+/// `zval_get_long`, an exception staying pending.
+fn get_long(host: &mut dyn Host, v: &Value) -> i64 {
+    zpp::zval_get_long(host, v).unwrap_or_else(|t| {
+        host.set_pending_throw(t);
+        0
+    })
+}
+
+/// `call_user_function(NULL, obj, "filter", ...)`: a class need not have the
+/// method, nor let everybody call it. With no code running (the stream closes
+/// at the end of the request) the error is a fatal one.
+fn call_filter(host: &mut dyn Host, callable: &Value, args: &[Value]) -> Result<Value, Thrown> {
+    if let Some(why) = host.check_callable(callable)? {
+        let class = match callable {
+            Value::Array(a) => a
+                .get(&rhp_values::ArrayKey::Int(0))
+                .and_then(|o| host.object_class_name(o))
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        let msg = format!(
+            "Invalid callback {}::filter, {why}",
+            String::from_utf8_lossy(&class)
+        );
+        return Err(match host.executing_line() {
+            0 => host.fatal_error(msg.as_bytes()),
+            _ => Thrown::error("Error", msg),
+        });
+    }
+    host.call_callable(callable, args)
+}
+
 impl UserFilter {
+    /// userfilter_assign_stream: give the object a hook back to the stream.
+    /// Whether it has the property to unset again afterwards.
+    fn assign_stream(&self, host: &mut dyn Host, stream: &Value) -> Result<bool, Thrown> {
+        if !host.object_prop_exists_as(&self.obj, b"stream") {
+            return Ok(false);
+        }
+        let class = host.object_class_name(&self.obj).unwrap_or_default();
+        host.reflect_set_prop(&self.obj, &class, b"stream", stream.clone())?;
+        Ok(true)
+    }
+
+    /// Don't keep the stream alive through the object.
+    fn unassign_stream(&self, host: &mut dyn Host) {
+        let class = host.object_class_name(&self.obj).unwrap_or_default();
+        let pending = host.has_pending_throw();
+        if let Err(t) = host.reflect_set_prop(&self.obj, &class, b"stream", Value::Null) {
+            if !pending {
+                host.set_pending_throw(t);
+            }
+        }
+    }
+
     fn run(
         &mut self,
         host: &mut dyn Host,
@@ -117,17 +234,15 @@ impl UserFilter {
             filter::filter_warning(host, crate::E_WARNING, msg);
         };
         // zend_call_function does nothing while an exception is pending.
-        if host.has_pending_throw() {
+        if host.unclean_shutdown() || host.has_pending_throw() {
             return Status::ErrFatal;
         }
-        let Value::Object(h) = &self.obj else {
+        if !matches!(self.obj, Value::Object(_)) {
             return Status::ErrFatal;
-        };
-        let class = host.class_name(h.borrow().class).unwrap_or_default();
-        // Give the object a hook back to the stream.
-        let has_stream = host.object_prop_exists_as(&self.obj, b"stream");
-        if has_stream {
-            if let Err(t) = host.reflect_set_prop(&self.obj, &class, b"stream", stream.clone()) {
+        }
+        let has_stream = match self.assign_stream(host, stream) {
+            Ok(b) => b,
+            Err(t) => {
                 host.set_pending_throw(t);
                 if !inb.is_empty() {
                     fname_warn(
@@ -138,7 +253,7 @@ impl UserFilter {
                 }
                 return Status::ErrFatal;
             }
-        }
+        };
         // Re-present input kept back by a previous PSFS_FEED_ME.
         for b in self.kept.take_all().iter().rev() {
             inb.prepend(b);
@@ -159,12 +274,21 @@ impl UserFilter {
             Value::Bool(flags & PSFS_FLAG_FLUSH_CLOSE != 0),
         ];
         let mut ret = Status::ErrFatal;
-        match host.call_callable(&Value::Array(pair), &args) {
-            Ok(v) => ret = Status::from_long(conv::to_int(&deref(&v))),
+        match call_filter(host, &Value::Array(pair), &args) {
+            Ok(v) => {
+                ret = Status::from_long(get_long(host, &v));
+            }
+            Err(t) if !t.is_catchable() => {
+                // zend_error_noreturn: nothing more runs.
+                host.set_pending_throw(t);
+                inb.clear();
+                return ret;
+            }
             Err(t) => host.set_pending_throw(t),
         }
         if let Some(c) = consumed {
-            *c = conv::to_int(&consumed_ref.borrow()) as usize;
+            let v = consumed_ref.borrow().clone();
+            *c = get_long(host, &v) as usize;
         }
         if !inb.is_empty() {
             if ret == Status::FeedMe && flags & PSFS_FLAG_FLUSH_CLOSE == 0 {
@@ -184,14 +308,8 @@ impl UserFilter {
         if ret != Status::PassOn {
             outb.clear();
         }
-        // Don't keep the stream alive through the object.
         if has_stream {
-            let pending = host.has_pending_throw();
-            if let Err(t) = host.reflect_set_prop(&self.obj, &class, b"stream", Value::Null) {
-                if !pending {
-                    host.set_pending_throw(t);
-                }
-            }
+            self.unassign_stream(host);
         }
         host.resource_remove(&in_res);
         host.resource_remove(&out_res);
@@ -200,32 +318,12 @@ impl UserFilter {
 }
 
 /// `user_filter_factory_create`.
-pub(crate) fn create(
-    host: &mut dyn Host,
-    name: &[u8],
-    params: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
+pub(crate) fn create(host: &mut dyn Host, name: &[u8], params: Option<&Value>) -> Option<Filter> {
     let class = USER_FILTERS.with(|m| {
         let m = m.borrow();
         let find = |p: &[u8]| m.iter().find(|(n, _)| n == p).map(|(_, c)| c.clone());
         find(name).or_else(|| filter::wildcards(name).iter().find_map(|w| find(w)))
     })?;
-    match host.resolve_class_autoload(&class) {
-        Ok(Some(_)) => {}
-        Ok(None) => {
-            let mut msg = format!("{}(): User-filter \"", host.active_function_name()).into_bytes();
-            msg.extend_from_slice(name);
-            msg.extend_from_slice(b"\" requires class \"");
-            msg.extend_from_slice(&class);
-            msg.extend_from_slice(b"\", but that class is not defined");
-            filter::raise(host, crate::E_WARNING, &msg);
-            return None;
-        }
-        Err(t) => {
-            host.set_pending_throw(t);
-            return None;
-        }
-    }
     let obj = match host.reflect_new_instance(&class, Vec::new(), false) {
         Ok(o) => o,
         Err(t) => {
@@ -233,10 +331,20 @@ pub(crate) fn create(
             return None;
         }
     };
-    let class = host.object_class_name(&obj).unwrap_or(class);
+    let scope = host
+        .caller_scope()
+        .and_then(|c| host.class_name(c))
+        .unwrap_or_default();
     let params = params.map(deref).unwrap_or(Value::Null);
     for (prop, val) in [(&b"filtername"[..], Value::str(name)), (b"params", params)] {
-        if let Err(t) = host.reflect_set_prop(&obj, &class, prop, val) {
+        // add_property_*: written from the calling scope.
+        // An exception of the first must not stop the second.
+        let held = host.take_pending_throw();
+        let written = host.reflect_set_prop(&obj, &scope, prop, val);
+        if let Some(t) = held {
+            host.set_pending_throw(t);
+        }
+        if let Err(t) = written {
             host.set_pending_throw(t);
         }
     }
@@ -245,10 +353,11 @@ pub(crate) fn create(
         Some(Err(t)) => host.set_pending_throw(t),
         _ => {}
     }
-    Some(Box::new(UserFilter {
+    let ops = UserFilter {
         obj,
         kept: Brigade::new(),
-    }))
+    };
+    Some(Filter::new(ops, Seekable::Check, Seekable::Check))
 }
 
 fn brigade_arg(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Brigade, Thrown> {
@@ -369,29 +478,49 @@ fn fn_stream_get_filters(_host: &mut dyn Host, _args: &[Value]) -> Result<Value,
 }
 
 /// `stream_filter_register(string $filter_name, string $class): bool`.
-fn fn_stream_filter_register(_host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let name = conv::to_string_bytes(&args.first().map(deref).unwrap_or(Value::Null));
-    let class = conv::to_string_bytes(&args.get(1).map(deref).unwrap_or(Value::Null));
-    for (i, (v, p)) in [(&name, "filter_name"), (&class, "class")]
-        .iter()
-        .enumerate()
-    {
-        if v.is_empty() {
-            return Err(Thrown::error(
-                "ValueError",
-                format!(
-                    "stream_filter_register(): Argument #{} (${p}) must be a non-empty string",
-                    i + 1
-                ),
-            ));
-        }
+fn fn_stream_filter_register(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    const FNAME: &str = "stream_filter_register";
+    let name = zpp::str_arg(host, args, 0, FNAME, "filter_name")?;
+    let class = args.get(1).unwrap_or(&Value::Null);
+    let class =
+        zpp::class_param(host, class, (FNAME, 2, "class"), None, false)?.unwrap_or_default();
+    if name.is_empty() {
+        return Err(zpp::value_error(
+            FNAME,
+            1,
+            "filter_name",
+            "must be a non-empty string",
+        ));
     }
-    let taken = USER_FILTERS.with(|m| m.borrow().iter().any(|(n, _)| *n == name));
-    if taken || !filter::register_volatile(&name) {
+    if uninstantiable(host, &class)? {
+        return Err(zpp::value_error(
+            FNAME,
+            2,
+            "class",
+            "must be a concrete class",
+        ));
+    }
+    if !filter::register_volatile(&name) {
         return Ok(Value::Bool(false));
     }
     USER_FILTERS.with(|m| m.borrow_mut().push((name, class)));
     Ok(Value::Bool(true))
+}
+
+/// ZEND_ACC_UNINSTANTIABLE: an interface, trait, enum or abstract class.
+fn uninstantiable(host: &mut dyn Host, class: &[u8]) -> Result<bool, Thrown> {
+    let kind = host
+        .resolve_class_autoload(class)?
+        .and_then(|id| host.class_kind(id));
+    if kind != Some(rhp_values::ClassKind::Class) {
+        return Ok(true);
+    }
+    Ok(match host.reflect_op(b"class", &[Value::str(class)])? {
+        Value::Array(info) => info
+            .get(&ArrayKey::from_bytes(b"abstract"))
+            .is_some_and(conv::to_bool),
+        _ => false,
+    })
 }
 
 pub fn constants() -> Vec<(&'static str, Value)> {

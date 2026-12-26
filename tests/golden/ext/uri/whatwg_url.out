@@ -1,0 +1,426 @@
+object(Uri\WhatWg\Url)#1 (8) {
+  ["scheme"]=>
+  string(5) "https"
+  ["username"]=>
+  string(7) "us%20er"
+  ["password"]=>
+  string(6) "p%41ss"
+  ["host"]=>
+  string(21) "xn--bcher-kva.example"
+  ["port"]=>
+  NULL
+  ["path"]=>
+  string(8) "/a/c%20d"
+  ["query"]=>
+  string(8) "q=%27%22"
+  ["fragment"]=>
+  string(5) "f%20f"
+}
+string(67) "https://us%20er:p%41ss@xn--bcher-kva.example/a/c%20d?q=%27%22#f%20f"
+string(61) "https://us%20er:p%41ss@bücher.example/a/c%20d?q=%27%22#f%20f"
+string(15) "bücher.example"
+enum(Uri\WhatWg\UrlHostType::Domain)
+bool(true)
+object(Uri\WhatWg\Url)#3 (8) {
+  ["scheme"]=>
+  string(5) "https"
+  ["username"]=>
+  NULL
+  ["password"]=>
+  NULL
+  ["host"]=>
+  string(1) "h"
+  ["port"]=>
+  NULL
+  ["path"]=>
+  string(1) "/"
+  ["query"]=>
+  NULL
+  ["fragment"]=>
+  NULL
+}
+string(10) "https://h/"
+string(10) "https://h/"
+string(1) "h"
+enum(Uri\WhatWg\UrlHostType::Domain)
+bool(true)
+object(Uri\WhatWg\Url)#1 (8) {
+  ["scheme"]=>
+  string(5) "https"
+  ["username"]=>
+  NULL
+  ["password"]=>
+  NULL
+  ["host"]=>
+  string(1) "h"
+  ["port"]=>
+  NULL
+  ["path"]=>
+  string(1) "/"
+  ["query"]=>
+  NULL
+  ["fragment"]=>
+  NULL
+}
+string(10) "https://h/"
+string(10) "https://h/"
+string(1) "h"
+enum(Uri\WhatWg\UrlHostType::Domain)
+bool(true)
+object(Uri\WhatWg\Url)#3 (8) {
+  ["scheme"]=>
+  string(5) "https"
+  ["username"]=>
+  string(0) ""
+  ["password"]=>
+  string(1) "p"
+  ["host"]=>
+  string(1) "h"
+  ["port"]=>
+  NULL
+  ["path"]=>
+  string(1) "/"
+  ["query"]=>
+  NULL
+  ["fragment"]=>
+  NULL
+}
+string(13) "https://:p@h/"
+string(13) "https://:p@h/"
+string(1) "h"
+enum(Uri\WhatWg\UrlHostType::Domain)
+bool(true)
+object(Uri\WhatWg\Url)#1 (8) {
+  ["scheme"]=>
+  string(4) "http"
+  ["username"]=>
+  NULL
+  ["password"]=>
+  NULL
+  ["host"]=>
+  string(9) "127.0.0.1"
+  ["port"]=>
+  NULL
+  ["path"]=>
+  string(1) "/"
+  ["query"]=>
+  NULL
+  ["fragment"]=>
+  NULL
+}
+string(17) "http://127.0.0.1/"
+string(17) "http://127.0.0.1/"
+string(9) "127.0.0.1"
+enum(Uri\WhatWg\UrlHostType::IpV4)
+bool(true)
+object(Uri\WhatWg\Url)#4 (8) {
+  ["scheme"]=>
+  string(4) "http"
+  ["username"]=>
+  NULL
+  ["password"]=>
+  NULL
+  ["host"]=>
+  string(13) "[2001:db8::1]"
+  ["port"]=>
+  int(81)
+  ["path"]=>
+  string(1) "/"
+  ["query"]=>
+  NULL
+  ["fragment"]=>
+  NULL
+}
+string(24) "http://[2001:db8::1]:81/"
+string(24) "http://[2001:db8::1]:81/"
+string(13) "[2001:db8::1]"
+enum(Uri\WhatWg\UrlHostType::IpV6)
+bool(true)
+object(Uri\WhatWg\Url)#5 (8) {
+  ["scheme"]=>
+  string(4) "file"
+  ["username"]=>
+  NULL
+  ["password"]=>
+  NULL
+  ["host"]=>
+  string(0) ""
+  ["port"]=>
+  NULL
+  ["path"]=>
+  string(5) "/C:/x"
+  ["query"]=>
+  NULL
+  ["fragment"]=>
+  NULL
+}
+string(12) "file:///C:/x"
+string(12) "file:///C:/x"
+string(0) ""
+enum(Uri\WhatWg\UrlHostType::Empty)
+bool(true)
+object(Uri\WhatWg\Url)#6 (8) {
+  ["scheme"]=>
+  string(4) "file"
+  ["username"]=>
+  NULL
+  ["password"]=>
+  NULL
+  ["host"]=>
+  string(4) "host"
+  ["port"]=>
+  NULL
+  ["path"]=>
+  string(2) "/x"
+  ["query"]=>
+  NULL
+  ["fragment"]=>
+  NULL
+}
+string(13) "file://host/x"
+string(13) "file://host/x"
+string(4) "host"
+enum(Uri\WhatWg\UrlHostType::Domain)
+bool(true)
+object(Uri\WhatWg\Url)#5 (8) {
+  ["scheme"]=>
+  string(6) "mailto"
+  ["username"]=>
+  NULL
+  ["password"]=>
+  NULL
+  ["host"]=>
+  NULL
+  ["port"]=>
+  NULL
+  ["path"]=>
+  string(3) "a@b"
+  ["query"]=>
+  NULL
+  ["fragment"]=>
+  NULL
+}
+string(10) "mailto:a@b"
+string(10) "mailto:a@b"
+NULL
+NULL
+bool(false)
+object(Uri\WhatWg\Url)#6 (8) {
+  ["scheme"]=>
+  string(3) "foo"
+  ["username"]=>
+  NULL
+  ["password"]=>
+  NULL
+  ["host"]=>
+  string(0) ""
+  ["port"]=>
+  NULL
+  ["path"]=>
+  string(0) ""
+  ["query"]=>
+  NULL
+  ["fragment"]=>
+  NULL
+}
+string(6) "foo://"
+string(6) "foo://"
+string(0) ""
+enum(Uri\WhatWg\UrlHostType::Empty)
+bool(false)
+object(Uri\WhatWg\Url)#5 (8) {
+  ["scheme"]=>
+  string(3) "foo"
+  ["username"]=>
+  NULL
+  ["password"]=>
+  NULL
+  ["host"]=>
+  NULL
+  ["port"]=>
+  NULL
+  ["path"]=>
+  string(2) "/a"
+  ["query"]=>
+  NULL
+  ["fragment"]=>
+  NULL
+}
+string(6) "foo:/a"
+string(6) "foo:/a"
+NULL
+NULL
+bool(false)
+object(Uri\WhatWg\Url)#6 (8) {
+  ["scheme"]=>
+  string(3) "foo"
+  ["username"]=>
+  NULL
+  ["password"]=>
+  NULL
+  ["host"]=>
+  string(0) ""
+  ["port"]=>
+  NULL
+  ["path"]=>
+  string(1) "/"
+  ["query"]=>
+  NULL
+  ["fragment"]=>
+  NULL
+}
+string(7) "foo:///"
+string(7) "foo:///"
+string(0) ""
+enum(Uri\WhatWg\UrlHostType::Empty)
+bool(false)
+object(Uri\WhatWg\Url)#5 (8) {
+  ["scheme"]=>
+  string(3) "foo"
+  ["username"]=>
+  NULL
+  ["password"]=>
+  NULL
+  ["host"]=>
+  string(4) "h%41"
+  ["port"]=>
+  NULL
+  ["path"]=>
+  string(0) ""
+  ["query"]=>
+  NULL
+  ["fragment"]=>
+  NULL
+}
+string(10) "foo://h%41"
+string(10) "foo://h%41"
+string(4) "h%41"
+enum(Uri\WhatWg\UrlHostType::Opaque)
+bool(false)
+object(Uri\WhatWg\Url)#7 (8) {
+  ["scheme"]=>
+  string(3) "foo"
+  ["username"]=>
+  NULL
+  ["password"]=>
+  NULL
+  ["host"]=>
+  NULL
+  ["port"]=>
+  NULL
+  ["path"]=>
+  string(6) "a b%20"
+  ["query"]=>
+  string(1) "q"
+  ["fragment"]=>
+  NULL
+}
+string(12) "foo:a b%20?q"
+string(12) "foo:a b%20?q"
+NULL
+NULL
+bool(false)
+object(Uri\WhatWg\Url)#5 (8) {
+  ["scheme"]=>
+  string(4) "data"
+  ["username"]=>
+  NULL
+  ["password"]=>
+  NULL
+  ["host"]=>
+  NULL
+  ["port"]=>
+  NULL
+  ["path"]=>
+  string(12) "text/plain,x"
+  ["query"]=>
+  NULL
+  ["fragment"]=>
+  string(0) ""
+}
+string(18) "data:text/plain,x#"
+string(18) "data:text/plain,x#"
+NULL
+NULL
+bool(false)
+object(Uri\WhatWg\Url)#7 (8) {
+  ["scheme"]=>
+  string(5) "https"
+  ["username"]=>
+  NULL
+  ["password"]=>
+  NULL
+  ["host"]=>
+  string(23) "xn--bcher-kva.xn--zzzzz"
+  ["port"]=>
+  NULL
+  ["path"]=>
+  string(1) "/"
+  ["query"]=>
+  NULL
+  ["fragment"]=>
+  NULL
+}
+string(32) "https://xn--bcher-kva.xn--zzzzz/"
+string(23) "https://bücher.箥糪/"
+string(14) "bücher.箥糪"
+enum(Uri\WhatWg\UrlHostType::Domain)
+bool(true)
+-- resolve
+ => https://u:p@example.com:81/a/b/c?q
+#g => https://u:p@example.com:81/a/b/c?q#g
+?r => https://u:p@example.com:81/a/b/c?r
+d => https://u:p@example.com:81/a/b/d
+./../d => https://u:p@example.com:81/a/d
+/d => https://u:p@example.com:81/d
+//h => https://h/
+//h:443/x => https://h/x
+https:e => https://u:p@example.com:81/a/b/e
+http:e => http://e/
+foo:e => foo:e
+\\h\x => https://h/x
+-- with
+string(54) "https://a%3Ab:c%40d@xn--exmple-cua.org/y%3Fz?a=b%23c#d"
+string(48) "https://a%3Ab:c%40d@exämple.org/y%3Fz?a=b%23c#d"
+string(20) "https://example.com/"
+string(36) "http://xn--exmple-cua.org:8080/y%3Fz"
+string(46) "https://a%3Ab:c%40d@xn--exmple-cua.org/y%3Fz#d"
+string(52) "https://a%3Ab:c%40d@xn--exmple-cua.org/y%3Fz?a=b%23c"
+-- equals
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+-- serialize
+string(118) "O:14:"Uri\WhatWg\Url":2:{i:0;a:1:{s:3:"uri";s:54:"https://a%3Ab:c%40d@xn--exmple-cua.org/y%3Fz?a=b%23c#d";}i:1;a:0:{}}"
+bool(true)
+\Uri\WhatWg\Url::__set_state(array(
+))
+Exception: Invalid serialization data for Uri\WhatWg\Url object
+Exception: Invalid serialization data for Uri\WhatWg\Url object
+Exception: Invalid serialization data for Uri\WhatWg\Url object
+-- url_percent_encode
+Username %20!%22%23$%25&'()*+,-.%2F09%3A%3B%3C%3D%3E%3F%40AZ%5B%5C%5D%5E_%60az%7B%7C%7D~%00%7F%C3%A9%FF
+Password %20!%22%23$%25&'()*+,-.%2F09%3A%3B%3C%3D%3E%3F%40AZ%5B%5C%5D%5E_%60az%7B%7C%7D~%00%7F%C3%A9%FF
+OpaqueHost  !"#$%25&'()*+,-./09:;<=>?@AZ[\]^_`az{|}~%00%7F%C3%A9%FF
+Path %20!%22%23$%25&'()*+,-./09:;%3C=%3E%3F@AZ[\]%5E_%60az%7B|%7D~%00%7F%C3%A9%FF
+OpaquePath  !"#$%25&'()*+,-./09:;<=>?@AZ[\]^_`az{|}~%00%7F%C3%A9%FF
+PathSegment %20!%22%23$%25&'()*+,-.%2F09:;%3C=%3E%3F@AZ[\]%5E_%60az%7B|%7D~%00%7F%C3%A9%FF
+Query %20!%22%23$%25&'()*+,-./09:;%3C=%3E?@AZ[\]^_`az{|}~%00%7F%C3%A9%FF
+SpecialQuery %20!%22%23$%25&%27()*+,-./09:;%3C=%3E?@AZ[\]^_`az{|}~%00%7F%C3%A9%FF
+FormQuery +%21%22%23%24%25%26%27%28%29*%2B%2C-.%2F09%3A%3B%3C%3D%3E%3F%40AZ%5B%5C%5D%5E_%60az%7B%7C%7D%7E%00%7F%C3%A9%FF
+Fragment %20!%22#$%25&'()*+,-./09:;%3C=%3E?@AZ[\]^_%60az{|}~%00%7F%C3%A9%FF
+string(0) ""
+Uri\WhatWg\url_percent_encode(): Argument #2 ($mode) must be of type Uri\WhatWg\UrlPercentEncodingMode, int given
+Function [ <internal:uri> function Uri\WhatWg\url_percent_encode ] {
+
+  - Parameters [2] {
+    Parameter #0 [ <required> string $input ]
+    Parameter #1 [ <required> Uri\WhatWg\UrlPercentEncodingMode $mode ]
+  }
+  - Return [ string ]
+}
+-- traces
+Uri\WhatWg\Url::withPassword(): Argument #1 ($password) must be of type ?string, array given
+ext/uri/whatwg_url.php(59): Uri\WhatWg\Url->withPassword(Object(SensitiveParameterValue))
+#1 {main}

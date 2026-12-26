@@ -12,8 +12,9 @@ use std::rc::Rc;
 
 use rhp_values::{conv, ArrayKey, PhpArray, Thrown, Value};
 
+use super::stream_errors::{self, Code, StreamError, NO_WRAPPER};
 use super::{StatInfo, StreamWrapper};
-use crate::{diag, zend::zpp, Host, WrapperRestore};
+use crate::{zend::zpp, Host, WrapperRestore};
 
 // main/php_streams.h
 pub const OPTION_BLOCKING: i64 = 1;
@@ -38,6 +39,8 @@ pub const IS_URL: i64 = 1;
 // stream open options (main/php_streams.h)
 pub const USE_PATH: i64 = 1;
 pub const REPORT_ERRORS: i64 = 8;
+pub const MUST_SEEK: i64 = 16;
+pub const WILL_CAST: i64 = 32;
 pub const STREAM_OPEN_FOR_INCLUDE: i64 = 0x80;
 // url_stat flags
 pub const URL_STAT_LINK: i64 = 1;
@@ -149,7 +152,7 @@ pub(crate) fn reset_state() {
 }
 
 /// An ini flag's boolean value.
-fn ini_on(host: &dyn Host, name: &[u8]) -> bool {
+pub(crate) fn ini_on(host: &dyn Host, name: &[u8]) -> bool {
     host.ini_get(name).is_some_and(|v| {
         let v = v.to_ascii_lowercase();
         matches!(&v[..], b"1" | b"on" | b"yes" | b"true")
@@ -160,6 +163,57 @@ fn ini_on(host: &dyn Host, name: &[u8]) -> bool {
 /// PG(in_user_include).
 pub fn in_user_include() -> bool {
     IN_USER_INCLUDE.with(|c| c.get())
+}
+
+/// Whether the php:// wrapper refuses to open `path` for an include
+/// (STREAM_OPEN_FOR_INCLUDE): the request body, standard input and other
+/// descriptors need allow_url_include, and so does a URL that
+/// `php://filter/.../resource=` or a `compress.*` URL names.
+pub fn include_refused(host: &dyn Host, path: &[u8]) -> bool {
+    // (every include of a plain file comes by here)
+    if protocol_len(path).is_none() {
+        return false;
+    }
+    let is_php = |p: &[u8]| p.len() >= 6 && p[..6].eq_ignore_ascii_case(b"php://");
+    let url_include = ini_on(host, b"allow_url_include");
+    let mut path = path;
+    let mut inner = false;
+    loop {
+        let is_url = match locate(host, path) {
+            Some((w, _)) => return inner && w.is_url && !(url_include && fopen_url_on(host)),
+            None => {
+                crate::ext::standard::file::builtin_http(host, path) || super::is_data_url(path)
+            }
+        };
+        if is_url {
+            return inner && !(url_include && fopen_url_on(host));
+        }
+        if let Some(rest) = super::compressed_url(path) {
+            path = rest;
+            inner = true;
+            continue;
+        }
+        if !is_php(path) {
+            return false;
+        }
+        let rest = &path[6..];
+        if !super::is_filter_url(path) {
+            let fd = rest.len() >= 3 && rest[..3].eq_ignore_ascii_case(b"fd/");
+            return !url_include
+                && (fd
+                    || rest.eq_ignore_ascii_case(b"stdin")
+                    || rest.eq_ignore_ascii_case(b"input"));
+        }
+        let Some(at) = super::find(rest, b"/resource=") else {
+            return false;
+        };
+        path = &rest[at + 10..];
+        inner = true;
+    }
+}
+
+fn fopen_url_on(host: &dyn Host) -> bool {
+    ini_on(host, b"allow_url_fopen")
 }
 
 /// The length of the `scheme` of a `scheme://` path (php's protocol
@@ -251,20 +305,35 @@ fn call(host: &mut dyn Host, obj: &Value, name: &str, args: &[Value]) -> Call {
     }
 }
 
-/// `php_error_docref(NULL, level, msg)`; an error handler's exception
-/// becomes the pending one.
-fn docref(host: &mut dyn Host, level: i64, msg: &[u8]) {
-    if let Err(t) = host.docref_diagnostic(level, msg) {
+/// What `%s` prints of a string: the bytes before a NUL (an anonymous
+/// class's name has one).
+fn c_str(b: &[u8]) -> &[u8] {
+    &b[..b.iter().position(|&c| c == 0).unwrap_or(b.len())]
+}
+
+/// `wops->label` of the user wrappers.
+const LABEL: &str = "user-space";
+
+/// Raise a stream error; an exception its report throws becomes the
+/// pending one.
+fn error(host: &mut dyn Host, e: StreamError) {
+    let fname = host.active_function_name();
+    if let Err(t) = stream_errors::add(host, &fname, e) {
         host.set_pending_throw(t);
     }
 }
 
-fn not_implemented(host: &mut dyn Host, class: &[u8], method: &str, tail: &str) {
-    let mut m = class.to_vec();
+/// A terminating warning about method `method` of the wrapper class.
+fn method_warning(host: &mut dyn Host, code: Code, class: &[u8], method: &str, tail: &str) {
+    let mut m = c_str(class).to_vec();
     m.extend_from_slice(b"::");
     m.extend_from_slice(method.as_bytes());
     m.extend_from_slice(tail.as_bytes());
-    docref(host, E_WARNING, &m);
+    error(host, StreamError::warning(code, LABEL, m));
+}
+
+fn not_implemented(host: &mut dyn Host, class: &[u8], method: &str, tail: &str) {
+    method_warning(host, Code::NotImplemented, class, method, tail);
 }
 
 /// zval_is_true, with an object's bool cast.
@@ -320,7 +389,7 @@ fn try_to_string(host: &mut dyn Host, v: &Value) -> Option<Vec<u8>> {
                     m.extend_from_slice(b" could not be converted to string");
                     host.set_pending_throw(Thrown::error(
                         "Error",
-                        String::from_utf8_lossy(&m).into_owned(),
+                        rhp_values::text::lossless(&m).into_owned(),
                     ));
                     None
                 }
@@ -395,21 +464,13 @@ fn statbuf_from_array(host: &mut dyn Host, a: &PhpArray) -> StatInfo {
 }
 
 /// `user_stream_create_object`: an instance of the wrapper class with
-/// `context` set before its constructor runs. `None` for a class that
-/// cannot be instantiated, or after an exception.
+/// `context` set before its constructor runs. `None` after an exception.
 fn create_object(host: &mut dyn Host, w: &UserWrapper, ctx: Option<&Value>) -> Option<Value> {
     if host.has_pending_throw() {
         return None;
     }
     let obj = match host.reflect_new_instance(&w.class, Vec::new(), false) {
         Ok(o) => o,
-        Err(Thrown::Error { message, .. })
-            if message.starts_with("Cannot instantiate abstract class")
-                || message.starts_with("Cannot instantiate interface")
-                || message.starts_with("Cannot instantiate trait") =>
-        {
-            return None
-        }
         Err(t) => {
             host.set_pending_throw(t);
             return None;
@@ -424,12 +485,13 @@ fn create_object(host: &mut dyn Host, w: &UserWrapper, ctx: Option<&Value>) -> O
     }
     if let Some(cid) = host.resolve_class(&w.class) {
         if host.class_has_method(cid, b"__construct") {
-            if let Err(t) = host.reflect_invoke(
+            let r = host.reflect_invoke(
                 &obj,
                 &w.class,
                 b"__construct",
                 Value::Array(PhpArray::new()),
-            ) {
+            );
+            if let Err(t) = r {
                 host.set_pending_throw(t);
             }
         }
@@ -439,16 +501,16 @@ fn create_object(host: &mut dyn Host, w: &UserWrapper, ctx: Option<&Value>) -> O
 
 /// A wrapper's error for the "Failed to open stream" warning (options
 /// without REPORT_ERRORS: queued).
-fn log_error(host: &mut dyn Host, options: i64, msg: String) {
+fn log_error(host: &mut dyn Host, options: i64, code: Code, msg: String) {
     if options & REPORT_ERRORS != 0 {
-        docref(host, E_WARNING, msg.as_bytes());
+        error(host, StreamError::warning(code, LABEL, msg));
     } else {
         super::note_wrapper_error(msg);
     }
 }
 
 fn quoted(class: &[u8], method: &str) -> String {
-    format!("\"{}::{method}\"", String::from_utf8_lossy(class))
+    format!("\"{}::{method}\"", String::from_utf8_lossy(c_str(class)))
 }
 
 /// What a user opener produced.
@@ -463,7 +525,12 @@ pub struct Opened {
 fn enter_open(host: &mut dyn Host, options: i64, filename: &[u8]) -> bool {
     let same = CURRENT_FILENAME.with(|c| c.borrow().as_deref() == Some(filename));
     if same {
-        log_error(host, options, "infinite recursion prevented".into());
+        log_error(
+            host,
+            options,
+            Code::RecursionDetected,
+            "infinite recursion prevented".into(),
+        );
         return false;
     }
     CURRENT_FILENAME.with(|c| *c.borrow_mut() = Some(filename.to_vec()));
@@ -512,11 +579,12 @@ fn open_inner(
         Value::Int(options),
         Value::Ref(opened.clone()),
     ];
-    match call(host, &obj, "stream_open", &args) {
+    let r = match call(host, &obj, "stream_open", &args) {
         Call::Missing => {
             log_error(
                 host,
                 options,
+                Code::NotImplemented,
                 format!("{} is not implemented", quoted(&w.class, "stream_open")),
             );
             None
@@ -529,19 +597,24 @@ fn open_inner(
                     _ => None,
                 };
                 Some(Opened {
-                    stream: Box::new(UserStream::new(obj, w.clone(), mode, false)),
+                    stream: Box::new(UserStream::new(obj.clone(), w.clone(), mode, false)),
                     opened_path,
                 })
             } else {
                 log_error(
                     host,
                     options,
+                    Code::UserspaceCallFailed,
                     format!("{} call failed", quoted(&w.class, "stream_open")),
                 );
                 None
             }
         }
+    };
+    if r.is_none() {
+        host.release_object(obj);
     }
+    r
 }
 
 /// `user_wrapper_opendir`.
@@ -558,11 +631,12 @@ pub fn opendir(
     let r = (|| {
         let obj = create_object(host, w, ctx)?;
         let args = [Value::str(filename), Value::Int(options)];
-        match call(host, &obj, "dir_opendir", &args) {
+        let r = match call(host, &obj, "dir_opendir", &args) {
             Call::Missing => {
                 log_error(
                     host,
                     options,
+                    Code::NotImplemented,
                     format!("{} is not implemented", quoted(&w.class, "dir_opendir")),
                 );
                 None
@@ -570,19 +644,24 @@ pub fn opendir(
             Call::Undef => None,
             Call::Ret(v) => {
                 if is_true(host, &v) {
-                    let mut s = UserStream::new(obj, w.clone(), b"r", true);
+                    let mut s = UserStream::new(obj.clone(), w.clone(), b"r", true);
                     s.no_buffer = true;
                     Some(Box::new(s))
                 } else {
                     log_error(
                         host,
                         options,
+                        Code::UserspaceCallFailed,
                         format!("{} call failed", quoted(&w.class, "dir_opendir")),
                     );
                     None
                 }
             }
+        };
+        if r.is_none() {
+            host.release_object(obj);
         }
+        r
     })();
     leave_open();
     r
@@ -600,7 +679,9 @@ fn url_op(
     let Some(obj) = create_object(host, w, ctx) else {
         return false;
     };
-    match call(host, &obj, method, args) {
+    let r = call(host, &obj, method, args);
+    host.release_object(obj);
+    match r {
         Call::Missing => {
             not_implemented(host, &w.class, method, " is not implemented!");
             false
@@ -675,7 +756,9 @@ pub fn url_stat(
 ) -> Option<StatInfo> {
     let obj = create_object(host, w, ctx)?;
     let args = [Value::str(url), Value::Int(flags)];
-    match call(host, &obj, "url_stat", &args) {
+    let r = call(host, &obj, "url_stat", &args);
+    host.release_object(obj);
+    match r {
         Call::Missing => {
             not_implemented(host, &w.class, "url_stat", " is not implemented!");
             None
@@ -761,11 +844,9 @@ impl UserStream {
         }
         let obj = self.obj.clone();
         let ret = match call(host, &obj, "stream_read", &[Value::Int(count as i64)]) {
-            Call::Undef => return (-1, Vec::new()),
-            Call::Missing => {
-                not_implemented(host, &self.class(), "stream_read", " is not implemented!");
-                return (-1, Vec::new());
-            }
+            // (php's "is not implemented!" is unreachable: a missing
+            // method leaves the return value undefined, checked first)
+            Call::Undef | Call::Missing => return (-1, Vec::new()),
             Call::Ret(v) => v,
         };
         if matches!(ret, Value::Bool(false)) {
@@ -777,12 +858,13 @@ impl UserStream {
         if data.len() > count {
             let m = format!(
                 "{}::stream_read - read {} bytes more data than requested ({} read, {} max) - excess data will be lost",
-                String::from_utf8_lossy(&self.class()),
+                String::from_utf8_lossy(c_str(&self.class())),
                 data.len() - count,
                 data.len(),
                 count
             );
-            docref(host, E_WARNING, m.as_bytes());
+            let e = StreamError::warning(Code::UserspaceInvalidReturn, LABEL, m);
+            error(host, e.non_terminating());
             data.truncate(count);
         }
         // the user stream cannot set eof itself: ask it
@@ -830,12 +912,13 @@ impl UserStream {
         if didwrite > 0 && didwrite > count {
             let m = format!(
                 "{}::stream_write wrote {} bytes more data than requested ({} written, {} max)",
-                String::from_utf8_lossy(&self.class()),
+                String::from_utf8_lossy(c_str(&self.class())),
                 didwrite - count,
                 didwrite,
                 count
             );
-            docref(host, E_WARNING, m.as_bytes());
+            let e = StreamError::warning(Code::UserspaceInvalidReturn, LABEL, m);
+            error(host, e.non_terminating());
             didwrite = count;
         }
         didwrite
@@ -924,12 +1007,12 @@ impl UserStream {
                 Call::Ret(Value::Bool(true)) => OPTION_RETURN_ERR,
                 Call::Ret(Value::Bool(false)) => OPTION_RETURN_OK,
                 Call::Ret(v) => {
-                    let m = format!(
-                        "{}::stream_eof value must be of type bool, {} given",
-                        String::from_utf8_lossy(&class),
+                    let tail = format!(
+                        " value must be of type bool, {} given",
                         zpp::zval_value_name(host, &v)
                     );
-                    docref(host, E_WARNING, m.as_bytes());
+                    let code = Code::UserspaceInvalidReturn;
+                    method_warning(host, code, &class, "stream_eof", &tail);
                     OPTION_RETURN_ERR
                 }
             },
@@ -982,12 +1065,12 @@ impl UserStream {
                     Call::Ret(Value::Bool(true)) => OPTION_RETURN_OK,
                     Call::Ret(Value::Bool(false)) => OPTION_RETURN_ERR,
                     Call::Ret(v) => {
-                        let m = format!(
-                            "{}::stream_truncate value must be of type bool, {} given",
-                            String::from_utf8_lossy(&class),
+                        let tail = format!(
+                            " value must be of type bool, {} given",
                             zpp::zval_value_name(host, &v)
                         );
-                        docref(host, E_WARNING, m.as_bytes());
+                        let code = Code::UserspaceInvalidReturn;
+                        method_warning(host, code, &class, "stream_truncate", &tail);
                         OPTION_RETURN_ERR
                     }
                 }
@@ -1066,8 +1149,9 @@ impl UserStream {
                 "{f}(): supplied {what} is not a valid stream resource"
             )));
             if report {
-                not_implemented(
+                method_warning(
                     host,
+                    Code::UserspaceInvalidReturn,
                     &class,
                     "stream_cast",
                     " must return a stream resource",
@@ -1077,7 +1161,8 @@ impl UserStream {
         }
         if matches!(&ret, Value::Resource(r) if r.id == me) {
             if report {
-                not_implemented(host, &class, "stream_cast", " must not return itself");
+                let code = Code::UserspaceInvalidReturn;
+                method_warning(host, code, &class, "stream_cast", " must not return itself");
             }
             return None;
         }
@@ -1093,6 +1178,7 @@ impl UserStream {
             "stream_close"
         };
         let _ = call(host, &obj, name, &[]);
+        host.release_object(obj);
     }
 
     // --- the generic layer (main/streams/streams.c) ---
@@ -1273,7 +1359,10 @@ impl UserStream {
             return 0;
         }
         if self.dir {
-            docref(host, crate::E_NOTICE, b"Stream is not writable");
+            error(
+                host,
+                StreamError::notice(Code::NotWritable, LABEL, "Stream is not writable"),
+            );
             return -1;
         }
         // a seekable stream writes at stream->position
@@ -1383,7 +1472,7 @@ impl UserStream {
             self.eof = false;
             return 0;
         }
-        docref(host, E_WARNING, b"Stream does not support seeking");
+        // (the caller warns that the stream does not support seeking)
         -1
     }
 
@@ -1476,11 +1565,16 @@ impl UserStream {
     }
 
     /// `php_stream_free`: flush what was written, then the close op.
-    pub fn close(&mut self, host: &mut dyn Host) {
-        if self.was_written {
-            self.flush(host);
-        }
+    /// False when the flush of what was written failed.
+    pub fn close(&mut self, host: &mut dyn Host) -> bool {
+        let flushed = self.flush_written(host);
         self.op_close(host);
+        flushed
+    }
+
+    /// The flush of a stream that is closed: only what was written.
+    pub fn flush_written(&mut self, host: &mut dyn Host) -> bool {
+        !self.was_written || self.flush(host) == 0
     }
 
     /// `php_userstreamop_readdir` through `_php_stream_readdir`.
@@ -1564,12 +1658,20 @@ fn fn_stream_wrapper_register(host: &mut dyn Host, args: &[Value]) -> Result<Val
         Some(c) => c,
         None => {
             return Err(Thrown::type_error(format!(
-                "{fname}(): Argument #2 ($class) must be a valid class name, {} given",
-                String::from_utf8_lossy(&class)
+                "{fname}(): Argument #2 ($class) must be a valid class name, \"{}\" given",
+                rhp_values::text::lossless(c_str(&class))
             )))
         }
     };
     let name = host.class_name(cid).unwrap_or(class);
+    if uninstantiable(host, cid, &name)? {
+        return Err(zpp::value_error(
+            fname,
+            2,
+            "class",
+            "must be a concrete class",
+        ));
+    }
     let w = Rc::new(UserWrapper {
         class: name.clone(),
         is_url: flags & IS_URL != 0,
@@ -1585,19 +1687,33 @@ fn fn_stream_wrapper_register(host: &mut dyn Host, args: &[Value]) -> Result<Val
     let mut m = Vec::new();
     if valid {
         m.extend_from_slice(b"Protocol ");
-        m.extend_from_slice(&protocol);
+        m.extend_from_slice(c_str(&protocol));
         m.extend_from_slice(b":// is already defined.");
     } else {
         m.extend_from_slice(
             b"Invalid protocol scheme specified. Unable to register wrapper class ",
         );
-        m.extend_from_slice(&name);
+        m.extend_from_slice(c_str(&name));
         m.extend_from_slice(b" to ");
-        m.extend_from_slice(&protocol);
+        m.extend_from_slice(c_str(&protocol));
         m.extend_from_slice(b"://");
     }
-    diag::warn(host, fname, &m)?;
+    let e = StreamError::warning(Code::WrapperRegistrationFailed, LABEL, m);
+    stream_errors::add(host, fname, e)?;
     Ok(Value::Bool(false))
+}
+
+/// `ce->ce_flags & ZEND_ACC_UNINSTANTIABLE`.
+fn uninstantiable(host: &mut dyn Host, cid: u32, name: &[u8]) -> Result<bool, Thrown> {
+    if host.class_kind(cid) != Some(rhp_values::ClassKind::Class) {
+        return Ok(true);
+    }
+    Ok(match host.reflect_op(b"class", &[Value::str(name)])? {
+        Value::Array(info) => info
+            .get(&ArrayKey::from_bytes(b"abstract"))
+            .is_some_and(conv::to_bool),
+        _ => false,
+    })
 }
 
 fn fn_stream_wrapper_unregister(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -1607,26 +1723,31 @@ fn fn_stream_wrapper_unregister(host: &mut dyn Host, args: &[Value]) -> Result<V
         return Ok(Value::Bool(true));
     }
     let mut m = b"Unable to unregister protocol ".to_vec();
-    m.extend_from_slice(&protocol);
+    m.extend_from_slice(c_str(&protocol));
     m.extend_from_slice(b"://");
-    diag::warn(host, fname, &m)?;
+    let e = StreamError::warning(Code::WrapperUnregistrationFailed, NO_WRAPPER, m);
+    stream_errors::add(host, fname, e)?;
     Ok(Value::Bool(false))
 }
 
 fn fn_stream_wrapper_restore(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let fname = "stream_wrapper_restore";
     let protocol = zpp::str_arg(host, args, 0, fname, "protocol")?;
-    let mut m = protocol.clone();
+    let mut m = c_str(&protocol).to_vec();
+    let label = stream_errors::wrapper_label(host, &[&protocol[..], b"://"].concat());
     Ok(Value::Bool(match host.stream_wrapper_restore(&protocol) {
         WrapperRestore::Restored => true,
-        WrapperRestore::Unchanged => {
+        WrapperRestore::Unchanged if label != LABEL => {
             m.extend_from_slice(b":// was never changed, nothing to restore");
-            diag::notice(host, fname, &m)?;
+            let e = StreamError::notice(Code::WrapperRestorationFailed, label, m);
+            stream_errors::add(host, fname, e)?;
             true
         }
-        WrapperRestore::NeverExisted => {
+        // (a user wrapper has no original either)
+        WrapperRestore::Unchanged | WrapperRestore::NeverExisted => {
             m.extend_from_slice(b":// never existed, nothing to restore");
-            diag::warn(host, fname, &m)?;
+            let e = StreamError::warning(Code::WrapperNotFound, LABEL, m);
+            stream_errors::add(host, fname, e)?;
             false
         }
     }))

@@ -1,0 +1,34 @@
+~1 true
+~2 ~3 true
+~4 ~5 2
+count ~6 3
+~7 "n"
+~8 2
+~9 false
+~10 ~11 "s11"
+~12 ["a"]
+1
+~13 gone
+true
+~14 gone
+cb15 cb16 ~15 ~16 [15,16]
+kept
+~17 gone
+~18 kept
+~19 gone
+array_chunk(): Argument #2 ($length) must be greater than 0
+~20 gone
+~21 count(): Argument #1 ($value) must be of type Countable|array, D given
+gone
+~22 strlen(): Argument #1 ($string) must be of type string, array given
+gone
+cb
+~23 gone
+~24 dtor 24
+~25 ~26 dtor 25
+1
+~27 gone
+~28 ~29 2
+1 1 2 1 ~30 ~31 
+end
+~keep 

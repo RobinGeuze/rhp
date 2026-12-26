@@ -110,6 +110,7 @@ pub(crate) struct Easy {
     fnmatch: Option<Value>,
     debug: Option<Value>,
     prereq: Option<Value>,
+    seek: Option<Value>,
     sshhostkey: Option<Value>,
     /// What CURLINFO_HEADER_OUT reports (`header.str`).
     header_out: Option<Vec<u8>>,
@@ -146,6 +147,7 @@ const DATA_OPTS: &[&str] = &[
     "CURLOPT_FNMATCH_DATA",
     "CURLOPT_PREREQDATA",
     "CURLOPT_SSH_HOSTKEYDATA",
+    "CURLOPT_SEEKDATA",
 ];
 
 impl Easy {
@@ -167,6 +169,7 @@ impl Easy {
             fnmatch: None,
             debug: None,
             prereq: None,
+            seek: None,
             sshhostkey: None,
             header_out: None,
             in_callback: false,
@@ -175,6 +178,28 @@ impl Easy {
             private: None,
             share: None,
         }
+    }
+
+    /// The values [`super::curl_get_gc`] reports.
+    pub(super) fn gc_values(&self, out: &mut Vec<Value>) {
+        out.extend(self.postfields.iter().cloned());
+        for h in [&self.read, &self.write, &self.write_header] {
+            super::gc_add_fcc(&h.fcc, out);
+            out.extend(h.stream.iter().cloned());
+        }
+        for fcc in [
+            &self.seek,
+            &self.progress,
+            &self.xferinfo,
+            &self.fnmatch,
+            &self.debug,
+            &self.prereq,
+            &self.sshhostkey,
+        ] {
+            super::gc_add_fcc(fcc, out);
+        }
+        out.extend(self.std_err.iter().cloned());
+        out.extend(self.private.iter().cloned());
     }
 
     /// `_php_curl_cleanup_handle`: forget the last transfer's results.
@@ -285,6 +310,7 @@ fn copy_handlers(new: &Rc<RefCell<Easy>>, src: &RefCell<Easy>) {
         ch.fnmatch = src.fnmatch.clone();
         ch.debug = src.debug.clone();
         ch.prereq = src.prereq.clone();
+        ch.seek = src.seek.clone();
         ch.sshhostkey = src.sshhostkey.clone();
         ch.private = src.private.clone();
         ch.to_free = src.to_free.clone();
@@ -323,7 +349,8 @@ pub(super) fn duplicate(
     // php rebuilds the body from the array, reading its CURLFile objects
     // again.
     let parts = match mime_parts(host, "curl_copy_handle", &pf) {
-        Ok((parts, _)) => parts,
+        Ok(Some((parts, _))) => parts,
+        Ok(None) => return Ok(None),
         Err(t) if t.is_catchable() => return Ok(None),
         Err(t) => return Err(t),
     };
@@ -402,12 +429,10 @@ fn call(cell: &RefCell<Easy>, fcc: Value, args: Vec<Value>) -> Option<Value> {
 /// After a callback returned: `_php_curl_verify_handlers(ch, 1)` and
 /// `php_curl_get_long(&retval)`.
 fn after_call(cell: &RefCell<Easy>, retval: &Value) -> i64 {
-    let fname = ffi::fname();
-    ffi::call_host(|h| {
-        verify_handlers(h, &fname, cell, true)?;
-        zval_get_long(h, retval)
-    })
-    .unwrap_or(0)
+    verify_only(cell);
+    // An object counts as 1 also when the warning about it was thrown.
+    let object = matches!(deref(retval), Value::Object(_) | Value::Closure(_));
+    ffi::call_host(|h| zval_get_long(h, retval)).unwrap_or(object as i64)
 }
 
 fn verify_only(cell: &RefCell<Easy>) {
@@ -435,14 +460,19 @@ pub(super) fn verify_handlers(
     };
     let gone =
         |host: &dyn Host, s: &Option<Value>| s.as_ref().is_some_and(|s| !host.stream_is_open(s));
-    if gone(host, &std_err) {
-        if report {
-            crate::warn(
-                host,
-                fname,
-                "CURLOPT_STDERR resource has gone away, resetting to stderr",
-            )?;
+    // An exception from an error handler does not stop the function; the
+    // later warnings do not reach the handler.
+    let mut thrown = Ok(());
+    let mut warn = |host: &mut dyn Host, msg: &str| {
+        if report && thrown.is_ok() {
+            thrown = crate::warn(host, fname, msg);
         }
+    };
+    if gone(host, &std_err) {
+        warn(
+            host,
+            "CURLOPT_STDERR resource has gone away, resetting to stderr",
+        );
         setopt_ptr(cp, opt("CURLOPT_STDERR"), c_stderr());
         let mut old = None;
         poke(cell, |e| {
@@ -452,42 +482,33 @@ pub(super) fn verify_handlers(
         drop(old);
     }
     if gone(host, &read) {
-        if report {
-            crate::warn(
-                host,
-                fname,
-                "CURLOPT_INFILE resource has gone away, resetting to default",
-            )?;
-        }
+        warn(
+            host,
+            "CURLOPT_INFILE resource has gone away, resetting to default",
+        );
         poke(cell, |e| e.read.stream = None);
     }
     if gone(host, &header) {
-        if report {
-            crate::warn(
-                host,
-                fname,
-                "CURLOPT_WRITEHEADER resource has gone away, resetting to default",
-            )?;
-        }
+        warn(
+            host,
+            "CURLOPT_WRITEHEADER resource has gone away, resetting to default",
+        );
         poke(cell, |e| {
             e.write_header.stream = None;
             e.write_header.method = Method::Ignore;
         });
     }
     if gone(host, &write) {
-        if report {
-            crate::warn(
-                host,
-                fname,
-                "CURLOPT_FILE resource has gone away, resetting to default",
-            )?;
-        }
+        warn(
+            host,
+            "CURLOPT_FILE resource has gone away, resetting to default",
+        );
         poke(cell, |e| {
             e.write.stream = None;
             e.write.method = Method::Stdout;
         });
     }
-    Ok(())
+    thrown
 }
 
 fn write_out(data: &[u8]) {
@@ -531,9 +552,10 @@ unsafe extern "C" fn write_cb(
                 let (Some(fcc), Some(obj)) = (h.fcc, handle_value(cell)) else {
                     return length;
                 };
-                if let Some(r) = call(cell, fcc, vec![obj, Value::str(data)]) {
-                    return after_call(cell, &r) as usize;
-                }
+                return match call(cell, fcc, vec![obj, Value::str(data)]) {
+                    Some(r) => after_call(cell, &r) as usize,
+                    None => usize::MAX,
+                };
             }
             Method::Direct | Method::Ignore => {}
         }
@@ -577,7 +599,7 @@ unsafe extern "C" fn header_cb(
                 };
                 match call(cell, fcc, vec![obj, Value::str(data)]) {
                     Some(r) => after_call(cell, &r) as usize,
-                    None => length,
+                    None => usize::MAX,
                 }
             }
             Method::Ignore => length,
@@ -618,15 +640,28 @@ unsafe extern "C" fn read_cb(
                     return 0;
                 };
                 let arg = h.stream.unwrap_or(Value::Null);
-                // php: (int)size * nmemb
-                let len = (size as c_int as i64).wrapping_mul(nmemb as i64);
-                let Some(r) = call(cell, fcc, vec![obj, arg, Value::Int(len)]) else {
-                    return 0;
+                let Some(r) = call(cell, fcc, vec![obj, arg, Value::Int(max as i64)]) else {
+                    return abort;
                 };
                 verify_only(cell);
-                match deref(&r) {
+                // (a reference, from a function returning one, is neither)
+                match r {
                     Value::Str(s) => out(s.as_bytes()),
-                    Value::Int(n) => n as usize,
+                    Value::Int(n)
+                        if n == 0
+                            || n == sys::php("CURL_READFUNC_ABORT")
+                            || n == sys::php("CURL_READFUNC_PAUSE") =>
+                    {
+                        n as usize
+                    }
+                    Value::Int(_) => {
+                        ffi::stash(Thrown::error(
+                            "ValueError",
+                            "The CURLOPT_READFUNCTION callback must return a string or \
+                             CURL_READFUNC_ABORT or CURL_READFUNC_PAUSE",
+                        ));
+                        abort
+                    }
                     _ => 0,
                 }
             }
@@ -635,7 +670,8 @@ unsafe extern "C" fn read_cb(
     })
 }
 
-/// A user callback whose int result means "abort" when non-zero.
+/// A user callback whose int result means "abort" when non-zero, as does
+/// an exception.
 fn progress_like(p: *mut c_void, pick: fn(&Easy) -> Option<Value>, nums: [i64; 4]) -> c_int {
     let Some(cell) = easy_from(p) else {
         return 0;
@@ -647,8 +683,8 @@ fn progress_like(p: *mut c_void, pick: fn(&Easy) -> Option<Value>, nums: [i64; 4
     let mut args = vec![obj];
     args.extend(nums.iter().map(|n| Value::Int(*n)));
     match call(cell, fcc, args) {
-        Some(r) if after_call(cell, &r) != 0 => 1,
-        _ => 0,
+        Some(r) if after_call(cell, &r) == 0 => 0,
+        _ => 1,
     }
 }
 
@@ -735,7 +771,7 @@ unsafe extern "C" fn prereq_cb(
             Value::Int(local_port as i64),
         ];
         let Some(r) = call(cell, fcc, args) else {
-            return ok as c_int;
+            return abort as c_int;
         };
         verify_only(cell);
         const MSG: &str = "The CURLOPT_PREREQFUNCTION callback must return either \
@@ -744,13 +780,46 @@ unsafe extern "C" fn prereq_cb(
             Value::Int(n) if n == ok || n == abort => n as c_int,
             Value::Int(_) => {
                 ffi::stash(Thrown::error("ValueError", MSG));
-                ok as c_int
+                abort as c_int
             }
             _ => {
                 ffi::stash(Thrown::type_error(MSG));
-                ok as c_int
+                abort as c_int
             }
         }
+    })
+}
+
+/// `curl_seek`.
+unsafe extern "C" fn seek_cb(p: *mut c_void, offset: sys::curl_off_t, origin: c_int) -> c_int {
+    let cant = sys::php("CURL_SEEKFUNC_CANTSEEK");
+    ffi::guard(cant as c_int, || {
+        let Some(cell) = easy_from(p) else {
+            return cant as c_int;
+        };
+        let fcc = peek(cell, |e| e.seek.clone()).flatten();
+        let (Some(fcc), Some(obj)) = (fcc, handle_value(cell)) else {
+            return cant as c_int;
+        };
+        let args = vec![obj, Value::Int(offset), Value::Int(origin as i64)];
+        let Some(r) = call(cell, fcc, args) else {
+            return cant as c_int;
+        };
+        verify_only(cell);
+        const MSG: &str = "The CURLOPT_SEEKFUNCTION callback must return one of \
+                           CURL_SEEKFUNC_OK, CURL_SEEKFUNC_FAIL or CURL_SEEKFUNC_CANTSEEK";
+        match deref(&r) {
+            Value::Int(n)
+                if n == cant
+                    || n == sys::php("CURL_SEEKFUNC_OK")
+                    || n == sys::php("CURL_SEEKFUNC_FAIL") =>
+            {
+                return n as c_int
+            }
+            Value::Int(_) => ffi::stash(Thrown::error("ValueError", MSG)),
+            _ => ffi::stash(Thrown::type_error(MSG)),
+        }
+        cant as c_int
     })
 }
 
@@ -925,10 +994,15 @@ fn instance_of(host: &dyn Host, v: &Value, class: &[u8]) -> bool {
     false
 }
 
-/// A C string from bytes that may hold a NUL (C sees up to it).
-fn c_trunc(b: &[u8]) -> std::ffi::CString {
+/// Bytes as C sees them: up to the first NUL.
+fn c_bytes(b: &[u8]) -> &[u8] {
     let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
-    cstring(&b[..end])
+    &b[..end]
+}
+
+/// A C string from bytes that may hold a NUL.
+fn c_trunc(b: &[u8]) -> std::ffi::CString {
+    cstring(c_bytes(b))
 }
 
 fn key_bytes(k: &ArrayKey) -> Vec<u8> {
@@ -963,11 +1037,12 @@ enum Part {
 
 /// The first half of `build_mime_structure_from_hash`: the parts, and
 /// whether a file was among them (php then keeps the array on the handle).
+/// `None` is php's FAILURE: open_basedir refuses a file.
 fn mime_parts(
     host: &mut dyn Host,
     f: &str,
     postfields: &PhpArray,
-) -> Result<(Vec<Part>, bool), Thrown> {
+) -> Result<Option<(Vec<Part>, bool)>, Thrown> {
     let mut parts = Vec::new();
     let mut files = false;
     for (k, current) in postfields.iter() {
@@ -984,7 +1059,10 @@ fn mime_parts(
         if instance_of(host, &current, b"CURLFile") {
             match prop(host, "name") {
                 Some(Value::Str(name)) => {
-                    let name = name.as_bytes().to_vec();
+                    let name = c_bytes(name.as_bytes()).to_vec();
+                    if !crate::main::fopen_wrappers::check(host, f, &name, true)? {
+                        return Ok(None);
+                    }
                     let mime = nonempty(prop(host, "mime"));
                     let post = nonempty(prop(host, "postname"));
                     files = true;
@@ -995,11 +1073,7 @@ fn mime_parts(
                         mime: mime.unwrap_or_else(|| b"application/octet-stream".to_vec()),
                     });
                 }
-                _ => crate::warn(
-                    host,
-                    f,
-                    &format!("Invalid filename for key {}", String::from_utf8_lossy(&key)),
-                )?,
+                _ => crate::warn(host, f, &[b"Invalid filename for key ", &key[..]].concat())?,
             }
             continue;
         }
@@ -1037,7 +1111,7 @@ fn mime_parts(
             });
         }
     }
-    Ok((parts, files))
+    Ok(Some((parts, files)))
 }
 
 /// The second half: the curl_mime, set as CURLOPT_MIMEPOST.
@@ -1182,6 +1256,7 @@ enum Cb {
     Debug,
     Prereq,
     SshHostkey,
+    Seek,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1481,6 +1556,7 @@ const CALLABLES: &[(&str, Cb)] = &[
     ("DEBUGFUNCTION", Cb::Debug),
     ("PREREQFUNCTION", Cb::Prereq),
     ("SSH_HOSTKEYFUNCTION", Cb::SshHostkey),
+    ("SEEKFUNCTION", Cb::Seek),
 ];
 
 fn build_kinds() -> HashMap<i64, Kind> {
@@ -1556,6 +1632,7 @@ fn cb_name(cb: Cb) -> &'static str {
         Cb::Debug => "CURLOPT_DEBUGFUNCTION",
         Cb::Prereq => "CURLOPT_PREREQFUNCTION",
         Cb::SshHostkey => "CURLOPT_SSH_HOSTKEYFUNCTION",
+        Cb::Seek => "CURLOPT_SEEKFUNCTION",
     }
 }
 
@@ -1587,19 +1664,74 @@ fn logged<R: Copy + Default>(
 }
 
 /// A callable as php's FCC keeps it: resolved in the scope that set it, so
-/// `[$this, 'privateMethod']` set inside the class can be called later.
+/// `[$this, 'privateMethod']` set inside the class can be called later. The
+/// fcc does not hold the array, so a copy is kept: the script's own may be
+/// a root of the cycle collector, which php would not count.
 pub(super) fn bind_callable(host: &dyn Host, v: &Value) -> Value {
     match v {
         Value::Closure(_) | Value::Object(_) => v.clone(),
-        other => host.wrap_callable(other.clone()),
+        Value::Array(a) => {
+            let mut copy = PhpArray::new();
+            for (k, v) in a.iter() {
+                copy.insert(k.clone(), deref(v));
+            }
+            host.keep_callable(Value::Array(copy))
+        }
+        other => host.keep_callable(other.clone()),
     }
 }
 
-/// `php_curl_option_str`.
 /// libcurl's CURLPROTO_FILE and CURLPROTO_ALL.
 const CURLPROTO_FILE: i64 = 1 << 10;
 const CURLPROTO_ALL: i64 = !0;
 
+/// `php_curl_option_get_name`: libcurl's name for the option (that of
+/// CURLOPT_ENCODING is "ACCEPT_ENCODING"), without the `CURLOPT_`.
+fn option_name(option: i64) -> String {
+    let o = unsafe { sys::curl_easy_option_by_id(option as c_int) };
+    if !o.is_null() {
+        return String::from_utf8_lossy(&cstr_bytes(unsafe { (*o).name })).into_owned();
+    }
+    sys::php_constants()
+        .into_iter()
+        .filter(|(_, v)| *v == option)
+        .find_map(|(n, _)| n.strip_prefix("CURLOPT_"))
+        .unwrap_or("UNKNOWN_OPTION")
+        .to_string()
+}
+
+fn nul_bytes(f: &str, option: i64) -> Thrown {
+    Thrown::error(
+        "ValueError",
+        format!(
+            "{f}(): cURL option CURLOPT_{} must not contain any null bytes",
+            option_name(option)
+        ),
+    )
+}
+
+/// `php_curl_option_url`: no file:// under open_basedir.
+fn option_url(
+    host: &mut dyn Host,
+    f: &str,
+    e: &RefCell<Easy>,
+    pending: &mut Option<Thrown>,
+    url: &[u8],
+) -> Result<bool, Thrown> {
+    if crate::main::fopen_wrappers::active() {
+        let cp = e.borrow().cp;
+        logged(host, f, pending, || {
+            setopt_long(
+                cp,
+                opt("CURLOPT_PROTOCOLS"),
+                CURLPROTO_ALL & !CURLPROTO_FILE,
+            )
+        })?;
+    }
+    option_str(host, f, e, pending, sys::php("CURLOPT_URL"), url)
+}
+
+/// `php_curl_option_str`.
 fn option_str(
     host: &mut dyn Host,
     f: &str,
@@ -1609,10 +1741,7 @@ fn option_str(
     s: &[u8],
 ) -> Result<bool, Thrown> {
     if s.contains(&0) {
-        return Err(Thrown::error(
-            "ValueError",
-            format!("{f}(): cURL option must not contain any null bytes"),
-        ));
+        return Err(nul_bytes(f, option));
     }
     let c = cstring(s);
     let cp = e.borrow().cp;
@@ -1653,6 +1782,7 @@ fn set_option(
                     Cb::Debug => ch.debug = None,
                     Cb::Prereq => ch.prereq = None,
                     Cb::SshHostkey => ch.sshhostkey = None,
+                    Cb::Seek => ch.seek = None,
                 }
             }
             let default = match cb {
@@ -1727,6 +1857,7 @@ fn set_option(
                         prereq_cb as sys::PrereqFn as *const c_void,
                         "CURLOPT_PREREQDATA",
                     ),
+                    Cb::Seek => (seek_cb as sys::SeekFn as *const c_void, "CURLOPT_SEEKDATA"),
                     _ => (
                         sshhostkey_cb as sys::SshHostkeyFn as *const c_void,
                         "CURLOPT_SSH_HOSTKEYDATA",
@@ -1740,6 +1871,7 @@ fn set_option(
                         Cb::Fnmatch => ch.fnmatch = fcc,
                         Cb::Debug => ch.debug = fcc,
                         Cb::Prereq => ch.prereq = fcc,
+                        Cb::Seek => ch.seek = fcc,
                         _ => ch.sshhostkey = fcc,
                     }
                 }
@@ -1786,31 +1918,25 @@ fn set_option(
                 ));
             }
         }
-        Some(Kind::Str) | Some(Kind::Url) => {
+        Some(Kind::Url) => {
             let s = crate::zend::zpp::zval_get_string(host, &zvalue)?;
-            if crate::main::fopen_wrappers::active() {
-                if kind == Some(Kind::Url) {
-                    // php_curl_option_url: no file:// under open_basedir
-                    logged(host, f, pending, || {
-                        setopt_long(
-                            cp,
-                            opt("CURLOPT_PROTOCOLS"),
-                            CURLPROTO_ALL & !CURLPROTO_FILE,
-                        )
-                    })?;
-                } else if (option == opt("CURLOPT_PROTOCOLS_STR")
+            return option_url(host, f, e, pending, &s);
+        }
+        Some(Kind::Str) => {
+            let s = crate::zend::zpp::zval_get_string(host, &zvalue)?;
+            if crate::main::fopen_wrappers::active()
+                && (option == opt("CURLOPT_PROTOCOLS_STR")
                     || option == opt("CURLOPT_REDIR_PROTOCOLS_STR"))
-                    && [&b"file"[..], b"all"]
-                        .iter()
-                        .any(|w| s.windows(w.len()).any(|x| x.eq_ignore_ascii_case(w)))
-                {
-                    crate::warn(
-                        host,
-                        f,
-                        "The FILE protocol cannot be activated when an open_basedir is set",
-                    )?;
-                    return Ok(false);
-                }
+                && [&b"file"[..], b"all"]
+                    .iter()
+                    .any(|w| s.windows(w.len()).any(|x| x.eq_ignore_ascii_case(w)))
+            {
+                crate::warn(
+                    host,
+                    f,
+                    "The FILE protocol cannot be activated when an open_basedir is set",
+                )?;
+                return Ok(false);
             }
             return option_str(host, f, e, pending, option, &s);
         }
@@ -1818,7 +1944,7 @@ fn set_option(
             let s = crate::zend::zpp::zval_get_string(host, &zvalue)?;
             if kind == Some(Kind::FilePath)
                 && !s.is_empty()
-                && !crate::main::fopen_wrappers::check(host, f, &s, true)?
+                && !crate::main::fopen_wrappers::check(host, f, c_bytes(&s), true)?
             {
                 return Ok(false);
             }
@@ -1860,10 +1986,10 @@ fn set_option(
                 host.stream_mode(s)
                     .is_none_or(|m| m.first() != Some(&b'r') || m.get(1) == Some(&b'+'))
             };
-            let not_writable = || {
+            let not_writable = |name: &str| {
                 Thrown::error(
                     "ValueError",
-                    format!("{f}(): The provided file handle must be writable"),
+                    format!("{f}(): The file handle provided for {name} must be writable"),
                 )
             };
             if option == sys::php("CURLOPT_FILE") {
@@ -1878,7 +2004,7 @@ fn set_option(
                         ch.write.stream = Some(s);
                         ch.write.method = Method::File;
                     }
-                    Some(_) => return Err(not_writable()),
+                    Some(_) => return Err(not_writable("CURLOPT_FILE")),
                 }
             } else if option == sys::php("CURLOPT_WRITEHEADER") {
                 match stream {
@@ -1892,7 +2018,7 @@ fn set_option(
                         ch.write_header.stream = Some(s);
                         ch.write_header.method = Method::File;
                     }
-                    Some(_) => return Err(not_writable()),
+                    Some(_) => return Err(not_writable("CURLOPT_WRITEHEADER")),
                 }
             } else if option == sys::php("CURLOPT_INFILE") {
                 e.borrow_mut().read.stream = stream;
@@ -1932,28 +2058,28 @@ fn set_option(
                         };
                         drop(old);
                     }
-                    Some(_) => return Err(not_writable()),
+                    Some(_) => return Err(not_writable("CURLOPT_STDERR")),
                 }
             }
         }
         Some(Kind::Slist) => {
             let Value::Array(a) = &zvalue else {
-                let name = SLIST
-                    .iter()
-                    .map(|n| format!("CURLOPT_{n}"))
-                    .find(|n| sys::php_defined(n) && sys::php(n) == option)
-                    .unwrap_or_default();
                 return Err(Thrown::type_error(format!(
-                    "{f}(): The {name} option must have an array value"
+                    "{f}(): The CURLOPT_{} option must have an array value",
+                    option_name(option)
                 )));
             };
             let mut lines = Vec::with_capacity(a.len());
             for v in a.values() {
-                lines.push(crate::zend::zpp::zval_get_string(host, &deref(v))?);
+                let line = crate::zend::zpp::zval_get_string(host, &deref(v))?;
+                if line.contains(&0) {
+                    return Err(nul_bytes(f, option));
+                }
+                lines.push(line);
             }
             let mut slist: *mut sys::curl_slist = std::ptr::null_mut();
             for s in &lines {
-                let c = c_trunc(s);
+                let c = cstring(s);
                 let new = unsafe { sys::curl_slist_append(slist, c.as_ptr()) };
                 if new.is_null() {
                     unsafe { sys::curl_slist_free_all(slist) };
@@ -1988,7 +2114,9 @@ fn set_option(
                         setopt_long(cp, opt("CURLOPT_POSTFIELDSIZE"), 0)
                     })?;
                 } else {
-                    let (parts, files) = mime_parts(host, f, a)?;
+                    let Some((parts, files)) = mime_parts(host, f, a)? else {
+                        return Ok(false);
+                    };
                     if files {
                         e.borrow_mut().postfields = Some(zvalue.clone());
                     }
@@ -2112,7 +2240,7 @@ pub(super) fn fn_curl_init(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     register(h.borrow().id, e.clone());
     if let Some(url) = url {
         let mut pending = None;
-        let ok = option_str(host, f, &e, &mut pending, sys::php("CURLOPT_URL"), &url)?;
+        let ok = option_url(host, f, &e, &mut pending, &url)?;
         if let Some(t) = pending {
             return Err(t);
         }
@@ -2341,6 +2469,9 @@ pub(super) fn fn_curl_getinfo(host: &mut dyn Host, args: &[Value]) -> Result<Val
         d(&mut a, "pretransfer_time", "CURLINFO_PRETRANSFER_TIME");
         d(&mut a, "size_upload", "CURLINFO_SIZE_UPLOAD");
         d(&mut a, "size_download", "CURLINFO_SIZE_DOWNLOAD");
+        if sys::php_defined("CURLINFO_SIZE_DELIVERED") {
+            o(&mut a, "size_delivered", "CURLINFO_SIZE_DELIVERED");
+        }
         d(&mut a, "speed_download", "CURLINFO_SPEED_DOWNLOAD");
         d(&mut a, "speed_upload", "CURLINFO_SPEED_UPLOAD");
         d(
@@ -2551,6 +2682,7 @@ pub(super) fn fn_curl_reset(host: &mut dyn Host, args: &[Value]) -> Result<Value
         ch.debug = None;
         ch.prereq = None;
         ch.sshhostkey = None;
+        ch.seek = None;
         ch.stderr_file.take()
     };
     drop(old);

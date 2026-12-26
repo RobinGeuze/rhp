@@ -1,0 +1,20 @@
+  [2 XMLReader::open(): Failed to open stream: rfc2397: no comma in URL]
+  [2 XMLReader::open(): Unable to open source data]
+bool(false)
+  [2 XMLReader::open(): Failed to open stream: rfc2397: no comma in URL]
+  [2 XMLReader::open(): Unable to open source data]
+bool(false)
+  [2 XMLReader::open(): Failed to open stream: operation failed]
+  [2 XMLReader::open(): Unable to open source data]
+bool(false)
+  [2 XMLReader::open(): Failed to open stream: rfc2397: no comma in URL]
+  [2 XMLReader::open(): Unable to open source data]
+  [2 XMLReader::open(): Failed to open stream: operation failed]
+  [2 XMLReader::open(): Unable to open source data]
+bool(false)
+bool(false)
+  [2 XMLReader::open(): Failed to open stream: rfc2397: no comma in URL]
+  [2 XMLReader::open(): Unable to open source data]
+bool(false)
+XMLReader::open(): Argument #1 ($uri) must not be empty
+XMLReader::XML(): Argument #1 ($source) must not be empty

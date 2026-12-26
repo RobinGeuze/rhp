@@ -141,7 +141,7 @@ fn fn_assert(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 "Error",
                 format!(
                     "Invalid callback {}, {why}",
-                    String::from_utf8_lossy(&crate::ext::libxml::io::callable_name(host, &cb))
+                    rhp_values::text::lossless(&crate::ext::libxml::io::callable_name(host, &cb))
                 ),
             )),
             None => host.call_callable(&cb, &cargs),
@@ -152,10 +152,12 @@ fn fn_assert(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             Err(t) => return Err(t),
         }
     }
+    // (A C string: up to a NUL.)
     let message = || {
-        description
-            .as_deref()
-            .map(|d| String::from_utf8_lossy(d).into_owned())
+        description.as_deref().map(|d| {
+            let end = d.iter().position(|&c| c == 0).unwrap_or(d.len());
+            String::from_utf8_lossy(&d[..end]).into_owned()
+        })
     };
     if exception {
         let err = Thrown::error("AssertionError", message().unwrap_or_default());
@@ -176,7 +178,9 @@ fn fn_assert(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     }
     if bail {
         if let Some(t) = pending.take() {
-            host.exception_error(t, crate::E_WARNING);
+            if let Some(thrown) = host.exception_error(t, crate::E_WARNING) {
+                return Err(thrown);
+            }
         }
         return Err(Thrown::Exit(0));
     }
@@ -228,7 +232,7 @@ fn fn_assert_options(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
                         "Error",
                         format!(
                             "Object of class {} could not be converted to string",
-                            String::from_utf8_lossy(&cls)
+                            rhp_values::text::lossless(&cls)
                         ),
                     ));
                 }

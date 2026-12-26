@@ -2,10 +2,12 @@
 //! zend_std_get_static_method (zend_object_handlers.c), zend_is_callable_ex
 //! (zend_API.c) and the dynamic-call initializers (zend_execute.c).
 
+use rhp_values::text::lossless;
 use rhp_values::{ArrayKey, ClassId, ClassKind, ObjectHandle, Thrown, Value, Visibility};
 
 use crate::calls::Callee;
 use crate::classes::ResolvedMethod;
+use crate::errors::c_name;
 use crate::{deref, Vm};
 
 /// What a method lookup found.
@@ -51,7 +53,14 @@ pub(crate) fn trampoline_name(name: &[u8]) -> Vec<u8> {
 
 impl Vm {
     pub(crate) fn class_name_lossy(&self, c: ClassId) -> String {
-        String::from_utf8_lossy(self.class(c).name.as_bytes()).into_owned()
+        lossless(self.class(c).name.as_bytes()).into_owned()
+    }
+
+    /// A class name as `%s` prints it: an anonymous class's stops at the
+    /// NUL. (Most messages use `%pS`, which prints the whole name; a
+    /// callable's error does not, nor does zend_zval_value_name.)
+    fn class_c_name(&self, c: ClassId) -> &[u8] {
+        c_name(self.class(c).name.as_bytes())
     }
 
     pub(crate) fn instance_of(&self, c: ClassId, of: ClassId) -> bool {
@@ -98,7 +107,7 @@ impl Vm {
                 "Call to {} method {}::{}() from {from}",
                 vis_word(m.visibility),
                 self.class_name_lossy(m.defining_class),
-                String::from_utf8_lossy(name)
+                lossless(name)
             ),
         )
     }
@@ -110,7 +119,7 @@ impl Vm {
             format!(
                 "Call to undefined method {}::{}()",
                 self.class_name_lossy(cls),
-                String::from_utf8_lossy(name)
+                lossless(name)
             ),
         )
     }
@@ -122,7 +131,7 @@ impl Vm {
             format!(
                 "Cannot call abstract method {}::{}()",
                 self.class_name_lossy(m.defining_class),
-                String::from_utf8_lossy(m.proto.name.as_bytes())
+                lossless(m.proto.name.as_bytes())
             ),
         )
     }
@@ -137,6 +146,23 @@ impl Vm {
         let scope = scope.filter(|&s| s != cls && self.instance_of(cls, s))?;
         self.lookup_method(scope, name)
             .filter(|m| m.visibility == Visibility::Private && m.defining_class == scope)
+    }
+
+    /// Whether `m` is a method only the prelude can call
+    /// ([`Vm::hidden_method`]) and user code is running. (The scope of a
+    /// built-in class is the prelude's.)
+    #[inline(always)]
+    pub(crate) fn hidden_to(&self, scope: Option<ClassId>, m: &ResolvedMethod) -> bool {
+        m.proto.is_internal() && scope != Some(m.defining_class) && self.hidden_to_slow(m)
+    }
+
+    #[inline(never)]
+    fn hidden_to_slow(&self, m: &ResolvedMethod) -> bool {
+        let name = m.proto.name.as_bytes();
+        // (All such names begin so.)
+        (name.starts_with(b"__") || name.starts_with(b"offset"))
+            && self.stack.last().is_some_and(|f| !f.proto.is_internal())
+            && self.hidden_method(m.defining_class, name)
     }
 
     /// zend_std_get_method: the method `$obj->name()` runs from `scope` on
@@ -166,10 +192,11 @@ impl Vm {
             Some(k) => self.lookup_method_str(cls, k),
             None => self.lookup_method(cls, name),
         };
-        match found {
+        match found.filter(|m| !self.hidden_to(scope, m)) {
             // Public and not shadowing a private, or the calling scope's own.
             Some(m)
                 if !m.is_abstract
+                    && !m.is_static
                     && ((m.visibility == Visibility::Public && !m.changed)
                         || Some(m.defining_class) == scope) =>
             {
@@ -221,6 +248,12 @@ impl Vm {
                 && (fbc.visibility == Visibility::Private
                     || !self.check_protected(self.method_root(&fbc), scope))
             {
+                // A get_method handler's hidden method is none of the class's.
+                if self.public_method_name(fbc.defining_class, fbc.proto.name.as_bytes())
+                    != fbc.proto.name.as_bytes()
+                {
+                    return Ok(self.lookup_method(cls, b"__call").map(Found::Call));
+                }
                 return match self.lookup_method(cls, b"__call") {
                     Some(c) => Ok(Some(Found::Call(c))),
                     None => Err(self.bad_method_call(&fbc, name, scope)),
@@ -229,6 +262,18 @@ impl Vm {
         }
         if fbc.is_abstract {
             return Err(self.abstract_method_call(&fbc));
+        }
+        // xmlreader_get_method: an internal static method with an instance
+        // form.
+        if fbc.is_static && self.is_internal_class(fbc.defining_class) {
+            let helper = self
+                .class(cls)
+                .handlers
+                .and_then(|t| rhp_builtins::zend::object_handlers::driver_method(t, name))
+                .and_then(|h| self.lookup_method(fbc.defining_class, h.as_bytes()));
+            if let Some(m) = helper {
+                return Ok(Some(Found::Method(m)));
+            }
         }
         Ok(Some(Found::Method(fbc)))
     }
@@ -258,7 +303,10 @@ impl Vm {
         top: usize,
     ) -> Result<Option<Found>, Thrown> {
         let scope = self.stack[top].defining_class;
-        let found = match self.lookup_method(cls, name) {
+        let found = match self
+            .lookup_method(cls, name)
+            .filter(|m| !self.hidden_to(scope, m))
+        {
             Some(m) if self.method_accessible(&m, scope) => {
                 if !m.is_abstract && self.class(m.defining_class).kind != ClassKind::Trait {
                     return Ok(Some(Found::Method(m)));
@@ -280,16 +328,16 @@ impl Vm {
                     format!(
                         "Cannot call abstract method {}::{}()",
                         self.class_name_lossy(m.defining_class),
-                        String::from_utf8_lossy(name)
+                        lossless(name)
                     ),
                 ));
             }
             // The trampoline's scope is the called class.
-            if self.class(cls).kind == ClassKind::Trait {
+            if self.class(cls).kind == ClassKind::Trait && !self.init_was_static(top) {
                 let msg = format!(
                     "Calling static trait method {}::{} is deprecated, it should only be called on a class using the trait",
                     self.class_name_lossy(cls),
-                    String::from_utf8_lossy(name)
+                    lossless(name)
                 );
                 self.diag(rhp_builtins::E_DEPRECATED, &msg)?;
             }
@@ -298,16 +346,35 @@ impl Vm {
             if m.is_abstract {
                 return Err(self.abstract_method_call(m));
             }
-            if self.class(m.defining_class).kind == ClassKind::Trait {
+            if self.class(m.defining_class).kind == ClassKind::Trait && !self.init_was_static(top) {
                 let msg = format!(
                     "Calling static trait method {}::{} is deprecated, it should only be called on a class using the trait",
                     self.class_name_lossy(m.defining_class),
-                    String::from_utf8_lossy(m.proto.name.as_bytes())
+                    lossless(m.proto.name.as_bytes())
                 );
                 self.diag(rhp_builtins::E_DEPRECATED, &msg)?;
             }
         }
         Ok(found)
+    }
+
+    /// Whether the static call that frame `top` is at had its `InitStatic`,
+    /// which has reported the method.
+    #[cold]
+    fn init_was_static(&self, top: usize) -> bool {
+        let f = &self.stack[top];
+        let at = (f.pc() as rhp_bytecode::Pc).wrapping_sub(1);
+        let mut args = f.proto.arg_ranges.iter().filter(|r| r.end == at);
+        args.any(|r| {
+            let before = (r.start as usize).checked_sub(1);
+            matches!(
+                before.and_then(|i| f.proto.code.get(i)),
+                Some(
+                    rhp_bytecode::Instr::InitStatic { .. }
+                        | rhp_bytecode::Instr::InitStaticDyn { .. }
+                )
+            )
+        })
     }
 
     /// The frame a callable resolves in (zend_is_callable_ex: the innermost
@@ -379,7 +446,7 @@ impl Vm {
             }
             _ => {
                 let Ok(ce) = self.resolve_class_by_name(name) else {
-                    return Err([b"class \"", name, b"\" not found"].concat());
+                    return Err([b"class \"", c_name(name), b"\" not found"].concat());
                 };
                 fcc.calling = Some(ce);
                 match (frame.scope, &fcc.object) {
@@ -422,7 +489,7 @@ impl Vm {
                 return Ok(Callee::Function(self.functions[idx].clone()));
             }
             if crate::calls::user_visible_builtin(name) {
-                return Ok(Callee::Builtin(String::from_utf8_lossy(name).into_owned()));
+                return Ok(Callee::Builtin(lossless(name).into_owned()));
             }
         }
         // Split at the last "::".
@@ -448,9 +515,9 @@ impl Vm {
                 if !self.instance_of(org, calling) {
                     return Err([
                         b"class ",
-                        self.class(org).name.as_bytes(),
+                        self.class_c_name(org),
                         b" is not a subclass of ",
-                        self.class(calling).name.as_bytes(),
+                        self.class_c_name(calling),
                     ]
                     .concat());
                 }
@@ -458,7 +525,7 @@ impl Vm {
                     deps.push(format!(
                         "Callables of the form [\"{}\", \"{}\"] are deprecated",
                         self.class_name_lossy(org),
-                        String::from_utf8_lossy(callable)
+                        lossless(callable)
                     ));
                 }
             }
@@ -469,7 +536,7 @@ impl Vm {
         } else {
             return Err([
                 b"function \"",
-                callable,
+                c_name(callable),
                 b"\" not found or invalid function name",
             ]
             .concat());
@@ -479,10 +546,16 @@ impl Vm {
         let mut fbc: Option<Found> = None;
         let mut via_handler = false;
         let mut lookup_failed = true;
+        if let Some(callee) = calling.and_then(|c| self.enum_static(c, &lm)) {
+            return Ok(callee);
+        }
         if let (true, Some(c), true) = (strict_class, calling, lm == b"__construct") {
             fbc = self.lookup_method(c, b"__construct").map(Found::Method);
             lookup_failed = false;
-        } else if let Some(m) = calling.and_then(|c| self.lookup_method(c, &lm)) {
+        } else if let Some(m) = calling
+            .and_then(|c| self.lookup_method(c, &lm))
+            .filter(|m| !self.hidden_to(frame.scope, m))
+        {
             lookup_failed = false;
             let mut m = m;
             if m.changed && !strict_class {
@@ -537,9 +610,6 @@ impl Vm {
                     }
                 }
             } else if let Some(c) = calling {
-                if self.class(c).kind == ClassKind::Enum && self.is_enum_builtin(c, &lm) {
-                    return Ok(Callee::EnumStatic(c, lm));
-                }
                 let f = match self.lookup_method(c, &lm) {
                     Some(m) if self.method_accessible(&m, frame.scope) => Some(Found::Method(m)),
                     _ => self.static_method_fallback(c, frame.this.as_ref()),
@@ -560,13 +630,13 @@ impl Vm {
             return Err(match calling {
                 Some(c) => [
                     b"class ",
-                    self.class(c).name.as_bytes(),
+                    self.class_c_name(c),
                     b" does not have a method \"",
-                    mname,
+                    c_name(mname),
                     b"\"",
                 ]
                 .concat(),
-                None => [b"function ", mname, b"() does not exist"].concat(),
+                None => [b"function ", c_name(mname), b"() does not exist"].concat(),
             });
         };
         if let (Some(c), Found::Method(m)) = (calling, &fbc) {
@@ -574,7 +644,7 @@ impl Vm {
                 let msg = |pre: &[u8], post: &[u8]| {
                     [
                         pre,
-                        self.class(c).name.as_bytes(),
+                        self.class_c_name(c),
                         b"::",
                         m.proto.name.as_bytes(),
                         post,
@@ -648,7 +718,7 @@ impl Vm {
                     // zend_closure_get_method: a Closure's `__invoke`.
                     Value::Closure(cd) => {
                         return if m.as_bytes().eq_ignore_ascii_case(b"__invoke") {
-                            Ok(Callee::Closure(cd))
+                            Ok(Callee::ClosureMethod(cd, b"__invoke".to_vec()))
                         } else if let Some(c) = self.closure_std_method(cd, m.as_bytes()) {
                             Ok(c)
                         } else if let Some(pm) = self
@@ -667,7 +737,7 @@ impl Vm {
                         } else {
                             Err([
                                 &b"class Closure does not have a method \""[..],
-                                m.as_bytes(),
+                                c_name(m.as_bytes()),
                                 b"\"",
                             ]
                             .concat())
@@ -683,7 +753,16 @@ impl Vm {
                         deps,
                     )?,
                     Value::Object(h) => {
-                        fcc.calling = Some(h.borrow().class);
+                        let called = h.borrow().class;
+                        // ReflectionMethod::getClosure() of a property hook.
+                        if let (b"$", Some((Some(c), _))) =
+                            (&m.as_bytes()[..m.len().min(1)], self.fcc_scope.get())
+                        {
+                            if let Some(hook) = self.hook_method(c, m.as_bytes()) {
+                                return Ok(Callee::Method(hook, Some(h), called));
+                            }
+                        }
+                        fcc.calling = Some(called);
                         fcc.object = Some(h);
                     }
                     _ => unreachable!(),
@@ -737,17 +816,34 @@ impl Vm {
         &mut self,
         callable: &Value,
         suppress: bool,
-    ) -> Result<Result<Callee, String>, Thrown> {
+    ) -> Result<Result<Callee, rhp_builtins::NotCallable>, Thrown> {
         self.autoload_callable_class(callable)?;
         let mut deps = Vec::new();
         let r = self.resolve_callable_ex(callable, suppress, &mut deps);
         for d in deps {
             if let Err(t) = self.diag(rhp_builtins::E_DEPRECATED, &d) {
-                self.callable_dep_thrown = true;
+                // zend_is_callable_check_class stops there, the check of
+                // a method named `parent::m` in an array goes on.
+                self.callable_refused = if d.starts_with("Use of ") {
+                    Some(None)
+                } else {
+                    let why = r.err();
+                    why.map(|e| Some(rhp_builtins::NotCallable(e)))
+                };
                 return Err(t);
             }
         }
-        Ok(r.map_err(|e| String::from_utf8_lossy(&e).into_owned()))
+        Ok(r.map_err(rhp_builtins::NotCallable))
+    }
+
+    /// The built-in static method `mname` of the enum `cls`.
+    pub(crate) fn enum_static(&self, cls: ClassId, mname: &[u8]) -> Option<Callee> {
+        if self.class(cls).kind != ClassKind::Enum {
+            return None;
+        }
+        let lc = mname.to_ascii_lowercase();
+        (self.lookup_method(cls, mname).is_none() && self.is_enum_builtin(cls, &lc))
+            .then_some(Callee::EnumStatic(cls, lc))
     }
 
     /// A dynamic call's callee (`$f()` on a string or array:
@@ -765,6 +861,9 @@ impl Vm {
                 if let Some(i) = colon.filter(|&i| i > 0 && b[i - 1] == b':') {
                     let cls = self.fetch_class_or_throw(&b[..i - 1])?;
                     let mname = &b[i + 1..];
+                    if let Some(c) = self.enum_static(cls, mname) {
+                        return Ok(c);
+                    }
                     let found = self.get_static_method(cls, mname, top)?;
                     return match found {
                         None => Err(self.undefined_method(cls, mname)),
@@ -786,12 +885,9 @@ impl Vm {
                     return Ok(Callee::Function(self.functions[idx].clone()));
                 }
                 if crate::calls::user_visible_builtin(name) {
-                    return Ok(Callee::Builtin(String::from_utf8_lossy(name).into_owned()));
+                    return Ok(Callee::Builtin(lossless(name).into_owned()));
                 }
-                Err(err(format!(
-                    "Call to undefined function {}()",
-                    String::from_utf8_lossy(b)
-                )))
+                Err(err(format!("Call to undefined function {}()", lossless(b))))
             }
             Value::Array(a) => {
                 if a.len() != 2 {
@@ -815,13 +911,8 @@ impl Vm {
                 match obj {
                     Value::Str(cn) => {
                         let cls = self.fetch_class_or_throw(cn.as_bytes())?;
-                        if self.class(cls).kind == ClassKind::Enum {
-                            let lc = mname.to_ascii_lowercase();
-                            if self.lookup_method(cls, mname).is_none()
-                                && self.is_enum_builtin(cls, &lc)
-                            {
-                                return Ok(Callee::EnumStatic(cls, lc));
-                            }
+                        if let Some(c) = self.enum_static(cls, mname) {
+                            return Ok(c);
                         }
                         match self.get_static_method(cls, mname, top)? {
                             None => Err(self.undefined_method(cls, mname)),
@@ -846,7 +937,7 @@ impl Vm {
                         } else {
                             Err(err(format!(
                                 "Call to undefined method Closure::{}()",
-                                String::from_utf8_lossy(mname)
+                                lossless(mname)
                             )))
                         }
                     }
@@ -890,7 +981,7 @@ impl Vm {
             format!(
                 "Non-static method {}::{}() cannot be called statically",
                 self.class_name_lossy(cls),
-                String::from_utf8_lossy(name)
+                lossless(name)
             ),
         )
     }
@@ -903,11 +994,10 @@ impl Vm {
         }
         self.try_autoload(name)?;
         self.resolve_class_by_name(name).map_err(|_| {
+            // (zend_throw_or_error formats a C string: a NUL ends it.)
             let n = name.strip_prefix(b"\\").unwrap_or(name);
-            Thrown::error(
-                "Error",
-                format!("Class \"{}\" not found", String::from_utf8_lossy(n)),
-            )
+            let msg = [b"Class \"", n, b"\" not found"].concat();
+            Thrown::error("Error", lossless(c_name(&msg)).into_owned())
         })
     }
 }

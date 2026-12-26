@@ -1,0 +1,19 @@
+DateMalformedIntervalStringException: Unknown or bad format (foo\000bar) at position 0 (f): The timezone could not be found in the database
+E2: date_interval_create_from_date_string(): Unknown or bad format (foo\000bar) at position 0 (f): The timezone could not be found in the database
+bool(false)
+Error: Unknown or bad format (foo\000bar) at position 0 (f) while unserializing: The timezone could not be found in the database
+DateMalformedIntervalStringException: Unknown or bad format (monday\000 next) at position 8 (n): The timezone could not be found in the database
+E2: date_interval_create_from_date_string(): Unknown or bad format (monday\000 next) at position 8 (n): The timezone could not be found in the database
+bool(false)
+Error: Unknown or bad format (monday\000 next) at position 8 (n) while unserializing: The timezone could not be found in the database
+DateMalformedIntervalStringException: String '2020-01-01\000' contains non-relative elements
+E2: date_interval_create_from_date_string(): String '2020-01-01\000' contains non-relative elements
+bool(false)
+0
+DateMalformedIntervalStringException: String 'noon\000x' contains non-relative elements
+E2: date_interval_create_from_date_string(): String 'noon\000x' contains non-relative elements
+bool(false)
+0
+1
+bool(true)
+1

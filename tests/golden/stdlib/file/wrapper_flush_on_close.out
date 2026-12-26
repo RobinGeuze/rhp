@@ -1,0 +1,124 @@
+open ww://a wb
+write xyz
+flush
+close
+bool(false)
+
+Warning: file_put_contents(): Exclusive locks may only be set for regular files in wrapper_flush_on_close.php on line 19
+bool(false)
+open ww://a ab
+lock 0
+lock 2
+write xyz
+flush
+close
+bool(false)
+open ww://a wb
+close
+int(0)
+open ww://a w
+write q
+flush
+close
+bool(false)
+open ww://a w
+close
+bool(true)
+open ww://a r
+close
+bool(true)
+
+Warning: copy(): Failed to open stream: No such file or directory in wrapper_flush_on_close.php on line 25
+bool(false)
+open ww://b wb
+write hello
+flush
+close
+bool(false)
+open ww://a wb
+write xyz
+flush
+close
+int(3)
+
+Warning: file_put_contents(): Exclusive locks may only be set for regular files in wrapper_flush_on_close.php on line 19
+bool(false)
+open ww://a ab
+lock 0
+lock 2
+write xyz
+flush
+close
+int(3)
+open ww://a wb
+close
+int(0)
+open ww://a w
+write q
+flush
+close
+bool(true)
+open ww://a w
+close
+bool(true)
+open ww://a r
+close
+bool(true)
+
+Warning: copy(): Failed to open stream: No such file or directory in wrapper_flush_on_close.php on line 25
+bool(false)
+open ww://b wb
+write hello
+flush
+close
+bool(true)
+
+Warning: file_put_contents(): Exclusive locks may only be set for regular files in wrapper_flush_on_close.php on line 28
+bool(false)
+open ww://a wb
+write xyz
+write yz
+write z
+flush
+close
+int(3)
+open ww://b wb
+write hello
+write ello
+write llo
+write lo
+write o
+flush
+close
+bool(true)
+open ww://a wb
+write xyz
+
+Warning: file_put_contents(): Only 0 of 3 bytes written, possibly out of free disk space in wrapper_flush_on_close.php on line 31
+close
+bool(false)
+open ww://a wb
+write xyz
+flush
+close
+bool(false)
+
+Warning: file_put_contents(): Exclusive locks may only be set for regular files in wrapper_flush_on_close.php on line 35
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(true)
+
+Warning: file_put_contents(): Exclusive locks may only be set for regular files in wrapper_flush_on_close.php on line 39
+bool(false)
+
+Warning: file_put_contents(): Exclusive locks may only be set for regular files in wrapper_flush_on_close.php on line 40
+bool(false)
+
+Warning: fclose(): cannot close the provided stream, as it must not be manually closed in wrapper_flush_on_close.php on line 41
+bool(false)
+bool(false)
+int(3)
+string(3) "abc"
+int(0)

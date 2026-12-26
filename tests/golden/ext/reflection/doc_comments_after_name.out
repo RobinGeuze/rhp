@@ -1,0 +1,19 @@
+string(9) "/** a2 */"
+string(8) "/** b */"
+string(8) "/** c */"
+bool(false)
+string(8) "/** p */"
+string(8) "/** q */"
+string(8) "/** r */"
+string(9) "/** X2 */"
+bool(false)
+string(8) "/** p */"
+string(8) "/** q */"
+string(8) "/** r */"
+bool(false)
+string(8) "/** v */"
+string(8) "/** f */"
+string(10) "/** one */"
+bool(false)
+bool(false)
+bool(false)

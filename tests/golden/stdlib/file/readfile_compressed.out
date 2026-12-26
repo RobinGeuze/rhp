@@ -1,0 +1,24 @@
+gz
+line
+line
+line
+line
+int(20)
+not gz
+plain
+int(6)
+gz cut
+linint(3)
+bz2
+bzipped
+int(8)
+not bz2
+int(-1)
+bz2 cut
+int(-1)
+empty gz
+int(0)
+empty bz2
+int(-1)
+bool(false)
+bool(false)

@@ -3,7 +3,7 @@ name = "rhp-builtins"
 edition.workspace = true
 version.workspace = true
 # Our code: MIT OR Apache-2.0. Translated or derived code keeps its licence
-# (THIRD-PARTY-NOTICES, by section): php-src (4: PHP-3.01, Zend-2.0),
+# (THIRD-PARTY-NOTICES, by section): php-src (4: PHP-3.01, Zend-2.0; from 8.6 on BSD-3-Clause),
 # md5crypt (8: Beerware), the Bison skeleton (10), charset maps (11), glob and
 # Mt19937 (21, 24: BSD-3-Clause), libc++ sort (22), strnatcmp (23: Zlib), the
 # email regexes (25). The C libraries it links are not part of its source.
@@ -56,7 +56,7 @@ num-integer = "0.1"
 
 # crypt() and password_*: php-src's crypt C and the argon2 reference C php
 # links, compiled from source and linked statically.
-rhp-csrc = { path = "../rhp-csrc", default-features = false, features = ["crypt", "argon2", "timelib", "avifinfo", "fileinfo", "lexbor", "calendar"] }
+rhp-csrc = { path = "../rhp-csrc", default-features = false, features = ["crypt", "argon2", "timelib", "avifinfo", "fileinfo", "lexbor", "calendar", "uriparser"] }
 rhp-mbfl-sys = { path = "../rhp-mbfl-sys", optional = true }
 
 # zlib + phar per-file compression + ZipArchive: raw DEFLATE / zlib / gzip,

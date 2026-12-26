@@ -1,0 +1,41 @@
+# The fixture apps on a MySQL server (see "Apps on MySQL" in ../README.md).
+#
+# Each is a pinned app of ../apps.toml with other files on top: its database
+# is MySQL, reached at the fixed address 127.0.0.1:<port>, where
+# ../mysql_apps.py listens, records the commands and passes them on.
+#
+#   name       the directory here with the files that differ (console.toml here
+#              is appended to the base's)
+#   base       the app of ../apps.toml
+#   downloads  the base's downloads (by `to`) this one needs
+#   database   its database; `rhp_app` may do anything in rhp_app_*
+#   port       part of the output, so fixed
+#   install    how to install vendor/
+#   setup      fills the fresh database (php -n)
+
+[[app]]
+name = "wordpress-7.2"
+base = "wordpress-7.2"
+downloads = ["wordpress", "wp-cli.phar"]
+database = "rhp_app_wp"
+port = 43316
+install = ""
+setup = "setup.php"
+
+[[app]]
+name = "laravel-13"
+base = "laravel-13"
+downloads = []
+database = "rhp_app_lv"
+port = 43317
+install = "composer install --no-scripts --no-interaction"
+setup = "artisan migrate --seed --force"
+
+[[app]]
+name = "symfony-8.1"
+base = "symfony-8.1"
+downloads = []
+database = "rhp_app_sf"
+port = 43318
+install = "composer install --no-scripts --no-interaction"
+setup = "bin/console doctrine:migrations:migrate --no-interaction"

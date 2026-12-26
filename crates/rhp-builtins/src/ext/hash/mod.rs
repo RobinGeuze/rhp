@@ -9,20 +9,28 @@
 //! Where a faithful pure-Rust crate exists we use it (RustCrypto's `md2`, `md4`,
 //! `md-5`, `sha1`, `sha2`, `sha3`, `ripemd`, `whirlpool`, `gost94`;
 //! `xxhash-rust`); crc32b and adler32 go through the linked zlib. The oddballs
-//! with no 1:1 implementation are hand-rolled: the crc32/crc32c, FNV, joaat and
-//! murmur variants below, and the table-heavy `snefru`, `haval` and `tiger`
-//! (3- and 4-pass, one N-pass implementation) in their own files.
+//! with no 1:1 implementation are hand-rolled: the crc32/crc32c, FNV and joaat
+//! variants below, `murmur`, and the table-heavy `snefru`, `haval` and `tiger`
+//! (3- and 4-pass, one N-pass implementation) in their own files. `context`
+//! holds the incremental contexts and their serialized form.
+
+use std::rc::Rc;
 
 use digest::Digest;
 use rhp_values::ops::deref;
-use rhp_values::{conv, Value};
+use rhp_values::{conv, ArrayKey, PhpArray, PhpStr, Value};
 
+mod context;
 mod haval;
+mod murmur;
 mod snefru;
 mod tiger;
+mod xxhash;
 
+use crate::ext::standard::file::path_param;
 use crate::ext::standard::string::to_hex;
 use crate::ext::zlib::zraw as zlib;
+use crate::zend::object_handlers::{object_of, set_payload};
 use crate::{Host, Thrown};
 
 // ---------------------------------------------------------------------------
@@ -37,57 +45,152 @@ fn as_int(v: &Value) -> i64 {
     conv::to_int(&deref(v))
 }
 
-/// Run a RustCrypto `Digest` over `data`.
-fn dg<D: Digest>(data: &[u8]) -> Vec<u8> {
-    D::digest(data).to_vec()
+/// A string argument without a copy of its bytes.
+fn str_arg(v: &Value) -> PhpStr {
+    match deref(v) {
+        Value::Str(s) => s,
+        v => PhpStr::from_slice(&conv::to_string_bytes(&v)),
+    }
 }
 
 // ---------------------------------------------------------------------------
 // the algorithm dispatch — raw (binary) digest for a lowercased algo name
 // ---------------------------------------------------------------------------
 
+/// `$e` with `$d` the RustCrypto type of `$algo`, `$other` for an algorithm
+/// that has none.
+macro_rules! with_digest {
+    ($algo:expr, $d:ident => $e:expr, _ => $other:expr) => {
+        match $algo {
+            b"md2" => {
+                type $d = md2::Md2;
+                $e
+            }
+            b"md4" => {
+                type $d = md4::Md4;
+                $e
+            }
+            b"md5" => {
+                type $d = ::md5::Md5;
+                $e
+            }
+            b"sha1" => {
+                type $d = ::sha1::Sha1;
+                $e
+            }
+            b"sha224" => {
+                type $d = sha2::Sha224;
+                $e
+            }
+            b"sha256" => {
+                type $d = sha2::Sha256;
+                $e
+            }
+            b"sha384" => {
+                type $d = sha2::Sha384;
+                $e
+            }
+            b"sha512/224" => {
+                type $d = sha2::Sha512_224;
+                $e
+            }
+            b"sha512/256" => {
+                type $d = sha2::Sha512_256;
+                $e
+            }
+            b"sha512" => {
+                type $d = sha2::Sha512;
+                $e
+            }
+            b"sha3-224" => {
+                type $d = sha3::Sha3_224;
+                $e
+            }
+            b"sha3-256" => {
+                type $d = sha3::Sha3_256;
+                $e
+            }
+            b"sha3-384" => {
+                type $d = sha3::Sha3_384;
+                $e
+            }
+            b"sha3-512" => {
+                type $d = sha3::Sha3_512;
+                $e
+            }
+            b"ripemd128" => {
+                type $d = ripemd::Ripemd128;
+                $e
+            }
+            b"ripemd160" => {
+                type $d = ripemd::Ripemd160;
+                $e
+            }
+            b"ripemd256" => {
+                type $d = ripemd::Ripemd256;
+                $e
+            }
+            b"ripemd320" => {
+                type $d = ripemd::Ripemd320;
+                $e
+            }
+            b"whirlpool" => {
+                type $d = whirlpool::Whirlpool;
+                $e
+            }
+            b"gost" => {
+                type $d = gost94::Gost94Test;
+                $e
+            }
+            b"gost-crypto" => {
+                type $d = gost94::Gost94CryptoPro;
+                $e
+            }
+            _ => $other,
+        }
+    };
+}
+
 /// Compute the raw binary digest of `data` under `algo` (already lowercased).
 /// Returns `None` for an unknown algorithm name.
 pub(crate) fn digest(algo: &[u8], data: &[u8]) -> Option<Vec<u8>> {
+    with_digest!(algo, D => Some(D::digest(data).to_vec()), _ => other_digest(algo, data))
+}
+
+/// The digest of `head` and `tail` one after the other, without a copy of
+/// either.
+fn digest2(algo: &[u8], head: &[u8], tail: &[u8]) -> Option<Vec<u8>> {
+    with_digest!(
+        algo,
+        D => {
+            let mut c = D::new();
+            c.update(head);
+            c.update(tail);
+            Some(c.finalize().to_vec())
+        },
+        _ => {
+            let mut c = context::new(algo, 0)?;
+            c.update(head);
+            c.update(tail);
+            Some(c.finish())
+        }
+    )
+}
+
+fn other_digest(algo: &[u8], data: &[u8]) -> Option<Vec<u8>> {
     Some(match algo {
-        b"md2" => dg::<md2::Md2>(data),
-        b"md4" => dg::<md4::Md4>(data),
-        b"md5" => dg::<::md5::Md5>(data),
-        b"sha1" => dg::<::sha1::Sha1>(data),
-        b"sha224" => dg::<sha2::Sha224>(data),
-        b"sha256" => dg::<sha2::Sha256>(data),
-        b"sha384" => dg::<sha2::Sha384>(data),
-        b"sha512/224" => dg::<sha2::Sha512_224>(data),
-        b"sha512/256" => dg::<sha2::Sha512_256>(data),
-        b"sha512" => dg::<sha2::Sha512>(data),
-        b"sha3-224" => dg::<sha3::Sha3_224>(data),
-        b"sha3-256" => dg::<sha3::Sha3_256>(data),
-        b"sha3-384" => dg::<sha3::Sha3_384>(data),
-        b"sha3-512" => dg::<sha3::Sha3_512>(data),
-        b"ripemd128" => dg::<ripemd::Ripemd128>(data),
-        b"ripemd160" => dg::<ripemd::Ripemd160>(data),
-        b"ripemd256" => dg::<ripemd::Ripemd256>(data),
-        b"ripemd320" => dg::<ripemd::Ripemd320>(data),
-        b"whirlpool" => dg::<whirlpool::Whirlpool>(data),
         b"tiger128,3" => tiger::tiger(data, 3, 16),
         b"tiger160,3" => tiger::tiger(data, 3, 20),
         b"tiger192,3" => tiger::tiger(data, 3, 24),
         b"tiger128,4" => tiger::tiger(data, 4, 16),
         b"tiger160,4" => tiger::tiger(data, 4, 20),
         b"tiger192,4" => tiger::tiger(data, 4, 24),
-        b"snefru" | b"snefru256" => snefru::snefru256(data).to_vec(),
-        b"gost" => dg::<gost94::Gost94Test>(data),
-        b"gost-crypto" => dg::<gost94::Gost94CryptoPro>(data),
+        b"snefru" | b"snefru256" => snefru::snefru256(data),
         b"adler32" => zlib::adler32(data).to_be_bytes().to_vec(),
-        // PHP emits the non-reflected "crc32" little-endian (unlike crc32b/crc32c)
-        b"crc32" => crc32_msb(data).to_le_bytes().to_vec(),
         b"crc32b" => zlib::crc32(data).to_be_bytes().to_vec(),
-        b"crc32c" => crc32c(data).to_be_bytes().to_vec(),
-        b"fnv132" => fnv1_32(data).to_be_bytes().to_vec(),
-        b"fnv1a32" => fnv1a_32(data).to_be_bytes().to_vec(),
-        b"fnv164" => fnv1_64(data).to_be_bytes().to_vec(),
-        b"fnv1a64" => fnv1a_64(data).to_be_bytes().to_vec(),
-        b"joaat" => joaat(data).to_be_bytes().to_vec(),
+        b"crc32" | b"crc32c" | b"fnv132" | b"fnv1a32" | b"fnv164" | b"fnv1a64" | b"joaat" => {
+            return stream(algo, data, 0)
+        }
         b"murmur3a" | b"murmur3c" | b"murmur3f" | b"xxh32" | b"xxh64" | b"xxh3" | b"xxh128" => {
             return seeded(algo, data, &Init::Seed(0))
         }
@@ -119,9 +222,7 @@ fn seeded(algo: &[u8], data: &[u8], init: &Init) -> Option<Vec<u8>> {
     Some(match (algo, init) {
         (b"xxh3", Init::Secret(k)) => xxh3::xxh3_64_with_secret(data, k).to_be_bytes().to_vec(),
         (b"xxh128", Init::Secret(k)) => xxh3::xxh3_128_with_secret(data, k).to_be_bytes().to_vec(),
-        (b"murmur3a", _) => murmur3a(data, seed as u32).to_be_bytes().to_vec(),
-        (b"murmur3c", _) => murmur3c(data, seed as u32),
-        (b"murmur3f", _) => murmur3f(data, seed as u64),
+        (b"murmur3a" | b"murmur3c" | b"murmur3f", _) => return stream(algo, data, seed),
         (b"xxh32", _) => xxh32::xxh32(data, seed as u32).to_be_bytes().to_vec(),
         (b"xxh64", _) => xxh64::xxh64(data, seed as u64).to_be_bytes().to_vec(),
         (b"xxh3", _) => xxh3::xxh3_64_with_seed(data, seed as u64)
@@ -146,10 +247,7 @@ fn hash_options(
     let Some(Value::Array(o)) = opts.map(crate::deref) else {
         return Ok(None);
     };
-    let get = |k: &[u8]| {
-        o.get(&rhp_values::ArrayKey::from_bytes(k))
-            .map(crate::deref)
-    };
+    let get = |k: &[u8]| o.get(&ArrayKey::from_bytes(k)).map(crate::deref);
     let seed = get(b"seed");
     const SEED_ZERO: &str =
         "Passing a seed of a type other than int is deprecated because it is the same as setting the seed to 0";
@@ -191,7 +289,7 @@ fn hash_options(
                             "Passing a secret of a type other than string is deprecated because it implicitly converts to a string, potentially hiding bugs",
                         )?;
                     }
-                    let mut k = conv::to_string_bytes(&k);
+                    let mut k = crate::zend::zpp::zval_get_string(host, &k)?;
                     // XXH3_SECRET_SIZE_MIN; php keeps a 256-byte buffer.
                     if k.len() < 136 {
                         return Err(Thrown::error(
@@ -220,6 +318,41 @@ fn hash_options(
 }
 
 /// [`digest`] started from `init`.
+/// The digest of `data` through `algo`'s incremental context.
+fn stream(algo: &[u8], data: &[u8], seed: i64) -> Option<Vec<u8>> {
+    let mut c = context::new(algo, seed)?;
+    c.update(data);
+    Some(c.finish())
+}
+
+/// `php_hashcontext_handlers`.
+pub(crate) static CONTEXT_HANDLERS: crate::zend::object_handlers::ObjectHandlers =
+    crate::zend::object_handlers::ObjectHandlers {
+        clone_obj: crate::zend::object_handlers::CloneObj::Custom(clone_context),
+        ..crate::zend::object_handlers::ObjectHandlers::STD
+    };
+
+/// `php_hashcontext_clone`: the state is in the properties, copied already.
+fn clone_context(
+    _: &mut dyn Host,
+    src: &rhp_values::ObjectHandle,
+    _: &rhp_values::ObjectHandle,
+) -> Result<(), Thrown> {
+    let src = src.borrow();
+    let gone = |name: &[u8]| {
+        src.props()
+            .iter()
+            .all(|(k, v)| !k.as_bytes().ends_with(name) || matches!(v, Value::Null))
+    };
+    if gone(b"\0__c") && gone(b"\0__d") {
+        return Err(Thrown::error(
+            "ValueError",
+            "Cannot clone a finalized HashContext",
+        ));
+    }
+    Ok(())
+}
+
 fn digest_init(algo: &[u8], data: &[u8], init: Option<&Init>) -> Option<Vec<u8>> {
     match init {
         Some(i) => seeded(algo, data, i),
@@ -269,13 +402,14 @@ fn parse_haval(algo: &[u8]) -> Option<(usize, usize)> {
 }
 
 // ---------------------------------------------------------------------------
-// CRC-32 variants zlib doesn't have (crc32b and adler32 go through zlib)
+// The checksums whose state is one word, from a state over more data.
 //   crc32  = MSB-first, poly 0x04C11DB7 (PHP's "crc32", non-reflected)
 //   crc32c = reflected Castagnoli, poly 0x82F63B78
+// (crc32b and adler32 go through zlib)
 // ---------------------------------------------------------------------------
 
-fn crc32_msb(data: &[u8]) -> u32 {
-    let mut crc: u32 = 0xFFFF_FFFF;
+fn crc32_msb(state: u64, data: &[u8]) -> u64 {
+    let mut crc = state as u32;
     for &byte in data {
         crc ^= (byte as u32) << 24;
         for _ in 0..8 {
@@ -286,11 +420,11 @@ fn crc32_msb(data: &[u8]) -> u32 {
             }
         }
     }
-    !crc
+    crc.into()
 }
 
-fn crc32c(data: &[u8]) -> u32 {
-    let mut crc: u32 = 0xFFFF_FFFF;
+fn crc32c(state: u64, data: &[u8]) -> u64 {
+    let mut crc = state as u32;
     for &byte in data {
         crc ^= byte as u32;
         for _ in 0..8 {
@@ -298,372 +432,117 @@ fn crc32c(data: &[u8]) -> u32 {
             crc = (crc >> 1) ^ (0x82F6_3B78 & mask);
         }
     }
-    !crc
+    crc.into()
 }
 
-// ---------------------------------------------------------------------------
-// FNV-1 / FNV-1a (32- and 64-bit)
-// ---------------------------------------------------------------------------
+/// The FNV-1 / FNV-1a offset bases.
+const FNV32: u64 = 0x811c_9dc5;
+const FNV64: u64 = 0xcbf2_9ce4_8422_2325;
 
-fn fnv1_32(data: &[u8]) -> u32 {
-    let mut h: u32 = 0x811c_9dc5;
-    for &b in data {
-        h = h.wrapping_mul(0x0100_0193);
-        h ^= b as u32;
-    }
-    h
+fn fnv1_32(state: u64, data: &[u8]) -> u64 {
+    let step = |h: u32, &b| h.wrapping_mul(0x0100_0193) ^ u32::from(b);
+    data.iter().fold(state as u32, step).into()
 }
 
-fn fnv1a_32(data: &[u8]) -> u32 {
-    let mut h: u32 = 0x811c_9dc5;
-    for &b in data {
-        h ^= b as u32;
-        h = h.wrapping_mul(0x0100_0193);
-    }
-    h
+fn fnv1a_32(state: u64, data: &[u8]) -> u64 {
+    let step = |h: u32, &b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
+    data.iter().fold(state as u32, step).into()
 }
 
-fn fnv1_64(data: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &b in data {
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        h ^= b as u64;
-    }
-    h
+fn fnv1_64(state: u64, data: &[u8]) -> u64 {
+    let step = |h: u64, &b| h.wrapping_mul(0x0000_0100_0000_01b3) ^ u64::from(b);
+    data.iter().fold(state, step)
 }
 
-fn fnv1a_64(data: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &b in data {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    h
+fn fnv1a_64(state: u64, data: &[u8]) -> u64 {
+    let step = |h: u64, &b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+    data.iter().fold(state, step)
 }
 
-// ---------------------------------------------------------------------------
-// Jenkins one-at-a-time (joaat), seed 0
-// ---------------------------------------------------------------------------
-
-fn joaat(data: &[u8]) -> u32 {
-    let mut h: u32 = 0;
+/// Jenkins one-at-a-time.
+fn joaat(state: u64, data: &[u8]) -> u64 {
+    let mut h = state as u32;
     for &b in data {
         h = h.wrapping_add(b as u32);
         h = h.wrapping_add(h << 10);
         h ^= h >> 6;
     }
+    h.into()
+}
+
+fn joaat_final(state: u64) -> u64 {
+    let mut h = state as u32;
     h = h.wrapping_add(h << 3);
     h ^= h >> 11;
-    h = h.wrapping_add(h << 15);
-    h
-}
-
-// ---------------------------------------------------------------------------
-// MurmurHash3: murmur3a = x86_32, murmur3c = x86_128, murmur3f = x64_128
-// PHP emits each hash word big-endian.
-// ---------------------------------------------------------------------------
-
-fn murmur3a(data: &[u8], seed: u32) -> u32 {
-    const C1: u32 = 0xcc9e_2d51;
-    const C2: u32 = 0x1b87_3593;
-    let mut h: u32 = seed;
-    let nblocks = data.len() / 4;
-    for i in 0..nblocks {
-        let mut k = u32::from_le_bytes([
-            data[i * 4],
-            data[i * 4 + 1],
-            data[i * 4 + 2],
-            data[i * 4 + 3],
-        ]);
-        k = k.wrapping_mul(C1);
-        k = k.rotate_left(15);
-        k = k.wrapping_mul(C2);
-        h ^= k;
-        h = h.rotate_left(13);
-        h = h.wrapping_mul(5).wrapping_add(0xe654_6b64);
-    }
-    let tail = &data[nblocks * 4..];
-    let mut k: u32 = 0;
-    for (i, &b) in tail.iter().enumerate() {
-        k ^= (b as u32) << (8 * i);
-    }
-    if !tail.is_empty() {
-        k = k.wrapping_mul(C1);
-        k = k.rotate_left(15);
-        k = k.wrapping_mul(C2);
-        h ^= k;
-    }
-    h ^= data.len() as u32;
-    fmix32(h)
-}
-
-fn fmix32(mut h: u32) -> u32 {
-    h ^= h >> 16;
-    h = h.wrapping_mul(0x85eb_ca6b);
-    h ^= h >> 13;
-    h = h.wrapping_mul(0xc2b2_ae35);
-    h ^= h >> 16;
-    h
-}
-
-fn fmix64(mut k: u64) -> u64 {
-    k ^= k >> 33;
-    k = k.wrapping_mul(0xff51_afd7_ed55_8ccd);
-    k ^= k >> 33;
-    k = k.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
-    k ^= k >> 33;
-    k
-}
-
-fn murmur3c(data: &[u8], seed: u32) -> Vec<u8> {
-    const C1: u32 = 0x239b_961b;
-    const C2: u32 = 0xab0e_9789;
-    const C3: u32 = 0x38b3_4ae5;
-    const C4: u32 = 0xa1e3_8b93;
-    let (mut h1, mut h2, mut h3, mut h4) = (seed, seed, seed, seed);
-    let nblocks = data.len() / 16;
-    for i in 0..nblocks {
-        let base = i * 16;
-        let rd = |o: usize| {
-            u32::from_le_bytes([
-                data[base + o],
-                data[base + o + 1],
-                data[base + o + 2],
-                data[base + o + 3],
-            ])
-        };
-        let (mut k1, mut k2, mut k3, mut k4) = (rd(0), rd(4), rd(8), rd(12));
-        k1 = k1.wrapping_mul(C1).rotate_left(15).wrapping_mul(C2);
-        h1 ^= k1;
-        h1 = h1
-            .rotate_left(19)
-            .wrapping_add(h2)
-            .wrapping_mul(5)
-            .wrapping_add(0x561c_cd1b);
-        k2 = k2.wrapping_mul(C2).rotate_left(16).wrapping_mul(C3);
-        h2 ^= k2;
-        h2 = h2
-            .rotate_left(17)
-            .wrapping_add(h3)
-            .wrapping_mul(5)
-            .wrapping_add(0x0bca_a747);
-        k3 = k3.wrapping_mul(C3).rotate_left(17).wrapping_mul(C4);
-        h3 ^= k3;
-        h3 = h3
-            .rotate_left(15)
-            .wrapping_add(h4)
-            .wrapping_mul(5)
-            .wrapping_add(0x96cd_1c35);
-        k4 = k4.wrapping_mul(C4).rotate_left(18).wrapping_mul(C1);
-        h4 ^= k4;
-        h4 = h4
-            .rotate_left(13)
-            .wrapping_add(h1)
-            .wrapping_mul(5)
-            .wrapping_add(0x32ac_3b17);
-    }
-    let tail = &data[nblocks * 16..];
-    let (mut k1, mut k2, mut k3, mut k4) = (0u32, 0u32, 0u32, 0u32);
-    let get = |n: usize| *tail.get(n).unwrap_or(&0) as u32;
-    let l = tail.len();
-    if l >= 15 {
-        k4 ^= get(14) << 16;
-    }
-    if l >= 14 {
-        k4 ^= get(13) << 8;
-    }
-    if l >= 13 {
-        k4 ^= get(12);
-        k4 = k4.wrapping_mul(C4).rotate_left(18).wrapping_mul(C1);
-        h4 ^= k4;
-    }
-    if l >= 12 {
-        k3 ^= get(11) << 24;
-    }
-    if l >= 11 {
-        k3 ^= get(10) << 16;
-    }
-    if l >= 10 {
-        k3 ^= get(9) << 8;
-    }
-    if l >= 9 {
-        k3 ^= get(8);
-        k3 = k3.wrapping_mul(C3).rotate_left(17).wrapping_mul(C4);
-        h3 ^= k3;
-    }
-    if l >= 8 {
-        k2 ^= get(7) << 24;
-    }
-    if l >= 7 {
-        k2 ^= get(6) << 16;
-    }
-    if l >= 6 {
-        k2 ^= get(5) << 8;
-    }
-    if l >= 5 {
-        k2 ^= get(4);
-        k2 = k2.wrapping_mul(C2).rotate_left(16).wrapping_mul(C3);
-        h2 ^= k2;
-    }
-    if l >= 4 {
-        k1 ^= get(3) << 24;
-    }
-    if l >= 3 {
-        k1 ^= get(2) << 16;
-    }
-    if l >= 2 {
-        k1 ^= get(1) << 8;
-    }
-    if l >= 1 {
-        k1 ^= get(0);
-        k1 = k1.wrapping_mul(C1).rotate_left(15).wrapping_mul(C2);
-        h1 ^= k1;
-    }
-
-    let len = data.len() as u32;
-    h1 ^= len;
-    h2 ^= len;
-    h3 ^= len;
-    h4 ^= len;
-    h1 = h1.wrapping_add(h2).wrapping_add(h3).wrapping_add(h4);
-    h2 = h2.wrapping_add(h1);
-    h3 = h3.wrapping_add(h1);
-    h4 = h4.wrapping_add(h1);
-    h1 = fmix32(h1);
-    h2 = fmix32(h2);
-    h3 = fmix32(h3);
-    h4 = fmix32(h4);
-    h1 = h1.wrapping_add(h2).wrapping_add(h3).wrapping_add(h4);
-    h2 = h2.wrapping_add(h1);
-    h3 = h3.wrapping_add(h1);
-    h4 = h4.wrapping_add(h1);
-
-    let mut out = Vec::with_capacity(16);
-    for h in [h1, h2, h3, h4] {
-        out.extend_from_slice(&h.to_be_bytes());
-    }
-    out
-}
-
-fn murmur3f(data: &[u8], seed: u64) -> Vec<u8> {
-    const C1: u64 = 0x87c3_7b91_1142_53d5;
-    const C2: u64 = 0x4cf5_ad43_2745_937f;
-    let (mut h1, mut h2) = (seed, seed);
-    let nblocks = data.len() / 16;
-    for i in 0..nblocks {
-        let base = i * 16;
-        let rd = |o: usize| {
-            let mut b = [0u8; 8];
-            b.copy_from_slice(&data[base + o..base + o + 8]);
-            u64::from_le_bytes(b)
-        };
-        let (mut k1, mut k2) = (rd(0), rd(8));
-        k1 = k1.wrapping_mul(C1).rotate_left(31).wrapping_mul(C2);
-        h1 ^= k1;
-        h1 = h1
-            .rotate_left(27)
-            .wrapping_add(h2)
-            .wrapping_mul(5)
-            .wrapping_add(0x52dc_e729);
-        k2 = k2.wrapping_mul(C2).rotate_left(33).wrapping_mul(C1);
-        h2 ^= k2;
-        h2 = h2
-            .rotate_left(31)
-            .wrapping_add(h1)
-            .wrapping_mul(5)
-            .wrapping_add(0x3849_5ab5);
-    }
-    let tail = &data[nblocks * 16..];
-    let (mut k1, mut k2) = (0u64, 0u64);
-    let get = |n: usize| *tail.get(n).unwrap_or(&0) as u64;
-    let l = tail.len();
-    if l >= 15 {
-        k2 ^= get(14) << 48;
-    }
-    if l >= 14 {
-        k2 ^= get(13) << 40;
-    }
-    if l >= 13 {
-        k2 ^= get(12) << 32;
-    }
-    if l >= 12 {
-        k2 ^= get(11) << 24;
-    }
-    if l >= 11 {
-        k2 ^= get(10) << 16;
-    }
-    if l >= 10 {
-        k2 ^= get(9) << 8;
-    }
-    if l >= 9 {
-        k2 ^= get(8);
-        k2 = k2.wrapping_mul(C2).rotate_left(33).wrapping_mul(C1);
-        h2 ^= k2;
-    }
-    if l >= 8 {
-        k1 ^= get(7) << 56;
-    }
-    if l >= 7 {
-        k1 ^= get(6) << 48;
-    }
-    if l >= 6 {
-        k1 ^= get(5) << 40;
-    }
-    if l >= 5 {
-        k1 ^= get(4) << 32;
-    }
-    if l >= 4 {
-        k1 ^= get(3) << 24;
-    }
-    if l >= 3 {
-        k1 ^= get(2) << 16;
-    }
-    if l >= 2 {
-        k1 ^= get(1) << 8;
-    }
-    if l >= 1 {
-        k1 ^= get(0);
-        k1 = k1.wrapping_mul(C1).rotate_left(31).wrapping_mul(C2);
-        h1 ^= k1;
-    }
-
-    let len = data.len() as u64;
-    h1 ^= len;
-    h2 ^= len;
-    h1 = h1.wrapping_add(h2);
-    h2 = h2.wrapping_add(h1);
-    h1 = fmix64(h1);
-    h2 = fmix64(h2);
-    h1 = h1.wrapping_add(h2);
-    h2 = h2.wrapping_add(h1);
-
-    let mut out = Vec::with_capacity(16);
-    out.extend_from_slice(&h1.to_be_bytes());
-    out.extend_from_slice(&h2.to_be_bytes());
-    out
+    h.wrapping_add(h << 15).into()
 }
 
 // ---------------------------------------------------------------------------
 // HMAC (generic, over any block-based crypto algorithm)
 // ---------------------------------------------------------------------------
 
+/// Key material, wiped when it goes (ZEND_SECURE_ZERO).
+struct Wiped(Vec<u8>);
+
+impl Drop for Wiped {
+    fn drop(&mut self) {
+        wipe(&mut self.0);
+    }
+}
+
+fn wipe(bytes: &mut [u8]) {
+    for b in bytes {
+        // Volatile, or the compiler drops the writes to freed memory.
+        unsafe { std::ptr::write_volatile(b, 0) };
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+}
+
+/// A context's HMAC key block (`$__k`), as the object's payload: the last
+/// owner of the string wipes it (php_hashcontext_dtor). A copy shares the
+/// string; one made by `clone` instead of hash_copy() has no guard, so its key
+/// is wiped by hash_final only.
+struct ContextKey(PhpStr);
+
+impl Drop for ContextKey {
+    fn drop(&mut self) {
+        if let Some(mut k) = self.0.get_mut() {
+            wipe(&mut k);
+        }
+    }
+}
+
+impl Wiped {
+    /// The key as one block (php_hash_hmac_prep_key): one longer than that
+    /// is hashed first.
+    fn key(
+        block: usize,
+        key: &[u8],
+        digest: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+    ) -> Option<Self> {
+        let mut k = Wiped(vec![0; block]);
+        if key.len() > block {
+            let d = Wiped(digest(key)?);
+            k.0[..d.0.len()].copy_from_slice(&d.0);
+        } else {
+            k.0[..key.len()].copy_from_slice(key);
+        }
+        Some(k)
+    }
+
+    /// The key over a pad, with room for `more` bytes (a buffer that grew
+    /// would leave the key in the old one).
+    fn pad(&self, pad: u8, more: usize) -> Self {
+        let mut v = Vec::with_capacity(self.0.len() + more);
+        v.extend(self.0.iter().map(|b| b ^ pad));
+        Wiped(v)
+    }
+}
+
 fn hmac(algo: &[u8], key: &[u8], msg: &[u8]) -> Option<Vec<u8>> {
-    let block = hmac_block_size(algo)?;
-    // keys longer than the block size are hashed first
-    let mut k = if key.len() > block {
-        digest(algo, key)?
-    } else {
-        key.to_vec()
-    };
-    k.resize(block, 0);
-    let ipad: Vec<u8> = k.iter().map(|b| b ^ 0x36).collect();
-    let opad: Vec<u8> = k.iter().map(|b| b ^ 0x5c).collect();
-    let mut inner = ipad;
-    inner.extend_from_slice(msg);
-    let inner_digest = digest(algo, &inner)?;
-    let mut outer = opad;
-    outer.extend_from_slice(&inner_digest);
-    digest(algo, &outer)
+    let k = Wiped::key(hmac_block_size(algo)?, key, |key| digest(algo, key))?;
+    let inner = digest2(algo, &k.pad(0x36, 0).0, msg)?;
+    digest2(algo, &k.pad(0x5c, 0).0, &inner)
 }
 
 // ---------------------------------------------------------------------------
@@ -682,16 +561,12 @@ fn pbkdf2_with<D: Digest + Clone>(
     iterations: i64,
     out_len: usize,
 ) -> Vec<u8> {
-    let mut k = if pass.len() > block {
-        D::digest(pass).to_vec()
-    } else {
-        pass.to_vec()
-    };
-    k.resize(block, 0);
     let mut inner = D::new();
-    inner.update(k.iter().map(|b| b ^ 0x36).collect::<Vec<u8>>());
     let mut outer = D::new();
-    outer.update(k.iter().map(|b| b ^ 0x5c).collect::<Vec<u8>>());
+    if let Some(k) = Wiped::key(block, pass, |p| Some(D::digest(p).to_vec())) {
+        inner.update(&k.pad(0x36, 0).0);
+        outer.update(&k.pad(0x5c, 0).0);
+    }
     let prf = |parts: &[&[u8]]| {
         let mut c = inner.clone();
         for p in parts {
@@ -720,43 +595,6 @@ fn pbkdf2_with<D: Digest + Clone>(
     out
 }
 
-/// [`pbkdf2_with`] for the algorithms backed by a RustCrypto digest; `None`
-/// sends the rest (tiger, snefru, haval) down the generic path.
-fn pbkdf2_fast(
-    algo: &[u8],
-    pass: &[u8],
-    salt: &[u8],
-    iterations: i64,
-    out_len: usize,
-) -> Option<Vec<u8>> {
-    let b = hmac_block_size(algo)?;
-    let (p, s, n, l) = (pass, salt, iterations, out_len);
-    Some(match algo {
-        b"md2" => pbkdf2_with::<md2::Md2>(b, p, s, n, l),
-        b"md4" => pbkdf2_with::<md4::Md4>(b, p, s, n, l),
-        b"md5" => pbkdf2_with::<::md5::Md5>(b, p, s, n, l),
-        b"sha1" => pbkdf2_with::<::sha1::Sha1>(b, p, s, n, l),
-        b"sha224" => pbkdf2_with::<sha2::Sha224>(b, p, s, n, l),
-        b"sha256" => pbkdf2_with::<sha2::Sha256>(b, p, s, n, l),
-        b"sha384" => pbkdf2_with::<sha2::Sha384>(b, p, s, n, l),
-        b"sha512/224" => pbkdf2_with::<sha2::Sha512_224>(b, p, s, n, l),
-        b"sha512/256" => pbkdf2_with::<sha2::Sha512_256>(b, p, s, n, l),
-        b"sha512" => pbkdf2_with::<sha2::Sha512>(b, p, s, n, l),
-        b"sha3-224" => pbkdf2_with::<sha3::Sha3_224>(b, p, s, n, l),
-        b"sha3-256" => pbkdf2_with::<sha3::Sha3_256>(b, p, s, n, l),
-        b"sha3-384" => pbkdf2_with::<sha3::Sha3_384>(b, p, s, n, l),
-        b"sha3-512" => pbkdf2_with::<sha3::Sha3_512>(b, p, s, n, l),
-        b"ripemd128" => pbkdf2_with::<ripemd::Ripemd128>(b, p, s, n, l),
-        b"ripemd160" => pbkdf2_with::<ripemd::Ripemd160>(b, p, s, n, l),
-        b"ripemd256" => pbkdf2_with::<ripemd::Ripemd256>(b, p, s, n, l),
-        b"ripemd320" => pbkdf2_with::<ripemd::Ripemd320>(b, p, s, n, l),
-        b"whirlpool" => pbkdf2_with::<whirlpool::Whirlpool>(b, p, s, n, l),
-        b"gost" => pbkdf2_with::<gost94::Gost94Test>(b, p, s, n, l),
-        b"gost-crypto" => pbkdf2_with::<gost94::Gost94CryptoPro>(b, p, s, n, l),
-        _ => return None,
-    })
-}
-
 fn pbkdf2(
     algo: &[u8],
     pass: &[u8],
@@ -764,10 +602,12 @@ fn pbkdf2(
     iterations: i64,
     out_len: usize,
 ) -> Option<Vec<u8>> {
-    if let Some(out) = pbkdf2_fast(algo, pass, salt, iterations, out_len) {
-        return Some(out);
-    }
-    pbkdf2_generic(algo, pass, salt, iterations, out_len)
+    let block = hmac_block_size(algo)?;
+    with_digest!(
+        algo,
+        D => Some(pbkdf2_with::<D>(block, pass, salt, iterations, out_len)),
+        _ => pbkdf2_generic(algo, pass, salt, iterations, out_len)
+    )
 }
 
 /// PBKDF2 for the digests without a RustCrypto implementation, the HMAC key
@@ -781,21 +621,16 @@ fn pbkdf2_generic(
 ) -> Option<Vec<u8>> {
     let h_len = digest(algo, b"")?.len();
     let block = hmac_block_size(algo)?;
-    let mut k = if pass.len() > block {
-        digest(algo, pass)?
-    } else {
-        pass.to_vec()
-    };
-    k.resize(block, 0);
-    let mut inner: Vec<u8> = k.iter().map(|b| b ^ 0x36).collect();
-    let mut outer: Vec<u8> = k.iter().map(|b| b ^ 0x5c).collect();
+    let k = Wiped::key(block, pass, |p| digest(algo, p))?;
+    let mut inner = k.pad(0x36, h_len.max(salt.len() + 4));
+    let mut outer = k.pad(0x5c, h_len);
     let mut mac = |msg: &[u8]| -> Option<Vec<u8>> {
-        inner.truncate(block);
-        inner.extend_from_slice(msg);
-        let d = digest(algo, &inner)?;
-        outer.truncate(block);
-        outer.extend_from_slice(&d);
-        digest(algo, &outer)
+        inner.0.truncate(block);
+        inner.0.extend_from_slice(msg);
+        let d = digest(algo, &inner.0)?;
+        outer.0.truncate(block);
+        outer.0.extend_from_slice(&d);
+        digest(algo, &outer.0)
     };
     let blocks = out_len.div_ceil(h_len);
     let mut out = Vec::with_capacity(blocks * h_len);
@@ -830,22 +665,25 @@ fn invalid_algo(func: &str) -> Thrown {
 
 fn fn_hash(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
-    let data = conv::to_string_bytes(&args[1]);
+    let data = str_arg(&args[1]);
     let binary = as_bool(args.get(2));
     if digest(&algo, b"").is_none() {
         return Err(invalid_algo("hash"));
     }
     let init = hash_options(host, "hash", &algo, args.get(3))?;
-    let raw = digest_init(&algo, &data, init.as_ref()).unwrap_or_default();
+    let raw = digest_init(&algo, data.as_bytes(), init.as_ref()).unwrap_or_default();
     Ok(Value::str(if binary { raw } else { to_hex(&raw) }))
 }
 
 fn fn_hash_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
-    let path = conv::to_string_bytes(&args[1]);
     let binary = as_bool(args.get(2));
     if digest(&algo, b"").is_none() {
         return Err(invalid_algo("hash_file"));
+    }
+    let path = path_param(args, 1, "hash_file", "filename")?;
+    if is_directory(host, "hash_file", &path)? {
+        return Ok(Value::Bool(false));
     }
     let Some(data) = crate::ext::standard::md5::read_file_for_hash(host, "hash_file", &path)?
     else {
@@ -867,34 +705,376 @@ fn fn_hash_init_options(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     })
 }
 
-/// `__hash_digest($algo, $data, $binary, $init)`: a HashContext's digest,
-/// `$init` from `__hash_init_options`.
+/// `__hash_digest($algo, $data, $init)`: the digest of an xxh3 or xxh128
+/// context, which keeps its data; `$init` from `__hash_init_options`.
 fn fn_hash_digest(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
-    let data = conv::to_string_bytes(&args[1]);
-    let binary = as_bool(args.get(2));
-    let init = match args.get(3).map(crate::deref) {
+    let init = match args.get(2).map(crate::deref) {
         Some(Value::Int(n)) => Some(Init::Seed(n)),
         Some(Value::Str(k)) => Some(Init::Secret(k.as_bytes().to_vec())),
         _ => None,
     };
+    let (algo, data) = (bytes(args, 0), bytes(args, 1));
     let raw = digest_init(&algo, &data, init.as_ref()).ok_or_else(|| invalid_algo("hash_final"))?;
-    Ok(Value::str(if binary { raw } else { to_hex(&raw) }))
+    Ok(Value::str(raw))
+}
+
+fn bytes(args: &[Value], i: usize) -> Vec<u8> {
+    args.get(i).map(conv::to_string_bytes).unwrap_or_default()
+}
+
+/// `__hash_context_new($algo, $seed)`: the context struct after hash_init.
+fn fn_hash_context_new(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let seed = args.get(1).map_or(0, as_int);
+    let c = context::new(&bytes(args, 0), seed).ok_or_else(|| invalid_algo("hash_init"))?;
+    Ok(Value::str(c.image()))
+}
+
+/// `__hash_context_update($algo, $context, $data)`: the context after `$data`.
+fn fn_hash_context_update(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let mut c = context::from_image(&bytes(args, 0), &bytes(args, 1))
+        .ok_or_else(|| invalid_algo("hash_update"))?;
+    match args.get(2).map(crate::deref) {
+        Some(Value::Str(s)) => c.update(s.as_bytes()),
+        _ => c.update(&bytes(args, 2)),
+    }
+    Ok(Value::str(c.image()))
+}
+
+/// `__hash_context_final($algo, $context, $key)`: the raw digest; `$key` is
+/// HMAC's key block over the inner pad, or null.
+fn fn_hash_context_final(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let algo = bytes(args, 0);
+    let fail = || invalid_algo("hash_final");
+    let mut c = context::from_image(&algo, &bytes(args, 1)).ok_or_else(fail)?;
+    let mut raw = c.finish();
+    if let Some(Value::Str(key)) = args.get(2).map(crate::deref) {
+        // K to opad: 0x6A = 0x36 ^ 0x5C
+        let opad = Wiped(key.as_bytes().iter().map(|b| b ^ 0x6a).collect());
+        let mut outer = context::new(&algo, 0).ok_or_else(fail)?;
+        outer.update(&opad.0);
+        outer.update(&raw);
+        raw = outer.finish();
+    }
+    Ok(Value::str(raw))
+}
+
+/// `__hash_hmac_key($algo, $key)`: the key as one block over HMAC's inner pad.
+fn fn_hash_hmac_key(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let (algo, key) = (bytes(args, 0), Wiped(bytes(args, 1)));
+    let fail = || invalid_algo("hash_init");
+    let block = hmac_block_size(&algo).ok_or_else(fail)?;
+    let k = Wiped::key(block, &key.0, |k| digest(&algo, k)).ok_or_else(fail)?;
+    Ok(Value::Str(PhpStr::from_slice(&k.pad(0x36, 0).0)))
+}
+
+/// `__hash_key_guard($context)`: see that the context's key block is wiped
+/// with the object.
+fn fn_hash_key_guard(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    if let Some(h) = object_of(&args[0]) {
+        if let Value::Str(k) = ContextObject(h.clone()).get(KEY) {
+            set_payload(&h, Rc::new(ContextKey(k)));
+        }
+    }
+    Ok(Value::Null)
+}
+
+/// `__hash_key_free($context)`: "Zero the key" of hash_final, unless a copy
+/// of the context still needs it.
+fn fn_hash_key_free(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    if let Some(h) = object_of(&args[0]) {
+        let k = ContextObject(h.clone()).get(KEY);
+        let guard = {
+            let mut o = h.borrow_mut();
+            o.props_mut().insert(PhpStr::from_bytes(KEY), Value::Null);
+            o.take_payload()
+        };
+        drop(guard);
+        if let Value::Str(k) = k {
+            drop(ContextKey(k));
+        }
+    }
+    Ok(Value::Null)
+}
+
+/// `__hash_context_serialize($algo, $context, $object)`: `[state, magic,
+/// members]`, or null for an algorithm (or a finalized context) php does not
+/// serialize.
+fn fn_hash_context_serialize(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let Some(Value::Str(image)) = args.get(1).map(crate::deref) else {
+        return Ok(Value::Null);
+    };
+    let Some((state, magic)) = context::serialize(&bytes(args, 0), image.as_bytes()) else {
+        return Ok(Value::Null);
+    };
+    let mut out = PhpArray::new();
+    out.push(Value::Array(state));
+    out.push(Value::Int(magic));
+    out.push(Value::Array(members(args.get(2))));
+    Ok(Value::Array(out))
+}
+
+/// HMAC's key block of a context.
+const KEY: &[u8] = b"\0HashContext\0__k";
+
+/// The private properties a context keeps its state in. php has none: they
+/// are no members, and no member may overwrite them.
+const INTERNAL: [&[u8]; 6] = [
+    b"\0HashContext\0__algo",
+    b"\0HashContext\0__c",
+    b"\0HashContext\0__d",
+    KEY,
+    b"\0HashContext\0__o",
+    b"\0HashContext\0__init",
+];
+
+/// `zend_std_get_properties` of a context, as the property table keys them:
+/// a numeric name is a string there.
+fn members(object: Option<&Value>) -> PhpArray {
+    let mut out = PhpArray::new();
+    let Some(Value::Object(h)) = object.map(crate::deref) else {
+        return out;
+    };
+    for (k, v) in h.borrow().props().iter() {
+        if !INTERNAL.contains(&k.as_bytes()) && !matches!(v, Value::Undef) {
+            out.insert(ArrayKey::Str(k.clone()), rhp_values::ops::copy_elem(v));
+        }
+    }
+    out
+}
+
+/// `__hash_context_load($object, $members)`: object_properties_load() of a
+/// class without declared properties, so every member becomes a dynamic one.
+fn fn_hash_context_load(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let (Value::Object(h), Value::Array(m)) = (crate::deref(&args[0]), crate::deref(&args[1]))
+    else {
+        return Ok(Value::Null);
+    };
+    for (k, v) in m.iter() {
+        let key = match k {
+            ArrayKey::Int(n) => PhpStr::from(n.to_string().as_str()),
+            ArrayKey::Str(s) => s.clone(),
+        };
+        // zend_unmangle_property_name_ex
+        let name = match key.as_bytes() {
+            [0, rest @ ..] => match rest.iter().position(|&c| c == 0) {
+                Some(end) if end > 0 => &rest[end + 1..],
+                _ => {
+                    host.emit_diagnostic(crate::E_NOTICE, b"Illegal member variable name")?;
+                    b""
+                }
+            },
+            name => name,
+        };
+        let name = name.split(|&c| c == 0).next().unwrap_or_default();
+        let msg = [
+            b"Creation of dynamic property HashContext::$",
+            name,
+            b" is deprecated",
+        ]
+        .concat();
+        host.emit_diagnostic(crate::E_DEPRECATED, &msg)?;
+        if !INTERNAL.contains(&key.as_bytes()) {
+            host.prop_store(&h, &key, Some(rhp_values::ops::copy_elem(v)));
+        }
+    }
+    Ok(Value::Null)
+}
+
+/// A context's properties, for the functions that change its state.
+struct ContextObject(rhp_values::ObjectHandle);
+
+impl ContextObject {
+    /// The `$context` argument of `fname` (Z_PARAM_OBJ_OF_CLASS).
+    fn arg(host: &dyn Host, args: &[Value], fname: &str) -> Result<ContextObject, Thrown> {
+        let v = args.first().map_or(Value::Null, crate::deref);
+        match v {
+            Value::Object(h)
+                if host.object_class_name(&args[0]).as_deref() == Some(b"HashContext") =>
+            {
+                Ok(ContextObject(h))
+            }
+            v => Err(Thrown::type_error(format!(
+                "{fname}(): Argument #1 ($context) must be of type HashContext, {} given",
+                crate::zend::zpp::zval_value_name(host, &v)
+            ))),
+        }
+    }
+
+    fn finalized(fname: &str) -> Thrown {
+        Thrown::type_error(format!(
+            "{fname}(): Argument #1 ($context) must be a valid, non-finalized HashContext"
+        ))
+    }
+
+    fn verify(&self, fname: &str) -> Result<(), Thrown> {
+        match (self.get(INTERNAL[1]), self.get(INTERNAL[2])) {
+            (Value::Str(_), _) | (_, Value::Str(_)) => Ok(()),
+            _ => Err(ContextObject::finalized(fname)),
+        }
+    }
+
+    fn get(&self, key: &[u8]) -> Value {
+        let o = self.0.borrow();
+        let v = o.props().get(&PhpStr::from_bytes(key)).map(crate::deref);
+        v.unwrap_or(Value::Null)
+    }
+
+    /// `hash->ops->hash_update`. A context that a stream's code finalized
+    /// meanwhile stays as it is.
+    fn update(&self, data: &[u8]) {
+        let state = self.get(INTERNAL[1]);
+        let mut o = self.0.borrow_mut();
+        let props = o.props_mut();
+        if let Value::Str(image) = state {
+            let algo = props.get(&PhpStr::from_bytes(INTERNAL[0]));
+            let algo = algo.map(conv::to_string_bytes).unwrap_or_default();
+            if let Some(mut c) = context::from_image(&algo, image.as_bytes()) {
+                c.update(data);
+                props.insert(PhpStr::from_bytes(INTERNAL[1]), Value::str(c.image()));
+            }
+        } else if let Some(Value::Str(kept)) = props.get_mut(&PhpStr::from_bytes(INTERNAL[2])) {
+            kept.make_mut().extend_from_slice(data);
+        }
+    }
+}
+
+/// `hash_update(HashContext $context, string $data): true`.
+fn fn_hash_update(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let c = ContextObject::arg(host, args, "hash_update")?;
+    c.verify("hash_update")?;
+    match args.get(1).map(crate::deref) {
+        Some(Value::Str(s)) => c.update(s.as_bytes()),
+        _ => c.update(&bytes(args, 1)),
+    }
+    Ok(Value::Bool(true))
+}
+
+/// `hash_update_stream(HashContext $context, $stream, int $length = -1): int`.
+fn fn_hash_update_stream(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    const FNAME: &str = "hash_update_stream";
+    let c = ContextObject::arg(host, args, FNAME)?;
+    let (stream, _) = crate::ext::standard::file::stream_param(host, args, 1, FNAME, "stream")?;
+    c.verify(FNAME)?;
+    let mut length = args.get(2).map_or(-1, as_int);
+    let mut didread = 0;
+    while length != 0 {
+        let toread = if length > 0 { length.min(1024) } else { 1024 };
+        match host.stream_read(&stream, toread) {
+            Some(data) if !data.is_empty() => {
+                c.update(&data);
+                length = length.wrapping_sub(data.len() as i64);
+                didread += data.len() as i64;
+            }
+            _ => break,
+        }
+    }
+    Ok(Value::Int(didread))
+}
+
+/// `hash_update_file(HashContext $context, string $filename, $stream_context
+/// = null): bool`.
+fn fn_hash_update_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    const FNAME: &str = "hash_update_file";
+    let c = ContextObject::arg(host, args, FNAME)?;
+    let path = path_param(args, 1, FNAME, "filename")?;
+    let ctx = args.get(2).map_or(Value::Null, crate::deref);
+    if !matches!(ctx, Value::Null | Value::Resource(_)) {
+        return Err(Thrown::type_error(format!(
+            "{FNAME}(): Argument #3 ($stream_context) must be of type resource or null, {} given",
+            crate::zend::zpp::zval_value_name(host, &ctx)
+        )));
+    }
+    c.verify(FNAME)?;
+    if matches!(ctx, Value::Resource(_)) && !host.is_stream_context(&ctx) {
+        return Err(Thrown::type_error(format!(
+            "{FNAME}(): supplied resource is not a valid Stream-Context resource"
+        )));
+    }
+    let open = [Value::str(path), Value::str("rb"), Value::Bool(false), ctx];
+    let stream = crate::ext::standard::file::fopen_as(host, FNAME, &open)?;
+    if !matches!(stream, Value::Resource(_)) {
+        return Ok(Value::Bool(false));
+    }
+    let ok = loop {
+        match host.stream_read(&stream, 1024) {
+            Some(data) if !data.is_empty() => c.update(&data),
+            data => break data.is_some(),
+        }
+    };
+    host.stream_close(&stream);
+    Ok(Value::Bool(ok))
+}
+
+/// A directory opens, and the first read fails: the notice php gives then.
+fn is_directory(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<bool, Thrown> {
+    use std::os::unix::ffi::OsStrExt;
+    if path.is_empty()
+        || crate::main::streams::split_scheme(path).0 != b"file"
+        || crate::main::fopen_wrappers::active()
+        || crate::main::streams::userspace::locate(host, path).is_some()
+    {
+        return Ok(false);
+    }
+    let local = std::ffi::OsStr::from_bytes(crate::main::streams::file_path(path));
+    let dir = std::fs::File::open(local).and_then(|f| f.metadata());
+    if !dir.is_ok_and(|m| m.is_dir()) {
+        return Ok(false);
+    }
+    host.consume_resource_ids(1);
+    let msg = "Read of 8192 bytes failed with errno=21 Is a directory";
+    crate::notice(host, fname, msg)?;
+    Ok(true)
+}
+
+/// `__hash_context_unserialize($algo, $magic, $state)`: the context, or
+/// php's `hash_spec_result` when the state is not one.
+fn fn_hash_context_unserialize(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let state = args.get(2).map(crate::deref).unwrap_or(Value::Null);
+    let magic = args.get(1).map_or(0, as_int);
+    Ok(match context::unserialize(&bytes(args, 0), magic, &state) {
+        Ok(image) => Value::str(image),
+        Err(code) => Value::Int(code),
+    })
 }
 
 fn fn_hash_hmac(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
-    let data = conv::to_string_bytes(&args[1]);
-    let key = conv::to_string_bytes(&args[2]);
+    let (data, key) = (str_arg(&args[1]), str_arg(&args[2]));
     let binary = as_bool(args.get(3));
     // hash_hmac rejects non-crypto algorithms (crc32/adler/fnv/…)
-    match hmac(&algo, &key, &data) {
+    match hmac(&algo, key.as_bytes(), data.as_bytes()) {
         Some(raw) => Ok(Value::str(if binary { raw } else { to_hex(&raw) })),
         None => Err(Thrown::error(
             "ValueError",
             "hash_hmac(): Argument #1 ($algo) must be a valid cryptographic hashing algorithm",
         )),
     }
+}
+
+/// `hash_hmac_file($algo, $filename, $key, $binary)`: the algorithm and the
+/// file name are checked before the file is opened.
+fn fn_hash_hmac_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let algo = conv::to_string_bytes(&args[0]).to_ascii_lowercase();
+    let key = conv::to_string_bytes(&args[2]);
+    if hmac_block_size(&algo).is_none() {
+        return Err(Thrown::error(
+            "ValueError",
+            "hash_hmac_file(): Argument #1 ($algo) must be a valid cryptographic hashing algorithm",
+        ));
+    }
+    let path = path_param(args, 1, "hash_hmac_file", "filename")?;
+    if is_directory(host, "hash_hmac_file", &path)? {
+        return Ok(Value::Bool(false));
+    }
+    let data = crate::ext::standard::md5::read_file_for_hash(host, "hash_hmac_file", &path)?;
+    let Some(raw) = data.and_then(|d| hmac(&algo, &key, &d)) else {
+        return Ok(Value::Bool(false));
+    };
+    Ok(Value::str(if as_bool(args.get(3)) {
+        raw
+    } else {
+        to_hex(&raw)
+    }))
 }
 
 /// `$options` (arg 6) goes to the hash's init, and only the seeded
@@ -1000,7 +1180,7 @@ fn fn_hash_hkdf(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     };
     let fail = || invalid_algo("hash_hkdf");
     // Extract, then expand.
-    let prk = hmac(&algo, &salt, &ikm).ok_or_else(fail)?;
+    let prk = Wiped(hmac(&algo, &salt, &ikm).ok_or_else(fail)?);
     let mut out = Vec::with_capacity(length);
     let mut t: Vec<u8> = Vec::new();
     let mut i: u8 = 1;
@@ -1008,7 +1188,7 @@ fn fn_hash_hkdf(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         let mut msg = std::mem::take(&mut t);
         msg.extend_from_slice(&info);
         msg.push(i);
-        t = hmac(&algo, &prk, &msg).ok_or_else(fail)?;
+        t = hmac(&algo, &prk.0, &msg).ok_or_else(fail)?;
         let n = (length - out.len()).min(t.len());
         out.extend_from_slice(&t[..n]);
         i = i.wrapping_add(1);
@@ -1056,9 +1236,9 @@ fn fn_hash_hmac_algos(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown
 }
 
 fn string_list(names: &[&str]) -> Value {
-    let mut arr = rhp_values::PhpArray::new();
+    let mut arr = PhpArray::new();
     for (i, name) in names.iter().enumerate() {
-        arr.insert(rhp_values::ArrayKey::Int(i as i64), Value::str(*name));
+        arr.insert(ArrayKey::Int(i as i64), Value::str(*name));
     }
     Value::Array(arr)
 }
@@ -1185,7 +1365,11 @@ pub fn register(m: &mut crate::Registry) {
         &[
             ("hash", fn_hash),
             ("hash_file", fn_hash_file),
+            ("hash_update", fn_hash_update),
+            ("hash_update_stream", fn_hash_update_stream),
+            ("hash_update_file", fn_hash_update_file),
             ("hash_hmac", fn_hash_hmac),
+            ("hash_hmac_file", fn_hash_hmac_file),
             ("hash_pbkdf2", fn_hash_pbkdf2),
             ("hash_hkdf", fn_hash_hkdf),
             ("hash_equals", fn_hash_equals),
@@ -1202,7 +1386,26 @@ pub fn register(m: &mut crate::Registry) {
         m,
         &[
             ("__hash_init_options", fn_hash_init_options, 2, Some(2)),
-            ("__hash_digest", fn_hash_digest, 4, Some(4)),
+            ("__hash_digest", fn_hash_digest, 3, Some(3)),
+            ("__hash_context_new", fn_hash_context_new, 2, Some(2)),
+            ("__hash_context_update", fn_hash_context_update, 3, Some(3)),
+            ("__hash_context_final", fn_hash_context_final, 3, Some(3)),
+            ("__hash_context_load", fn_hash_context_load, 2, Some(2)),
+            ("__hash_hmac_key", fn_hash_hmac_key, 2, Some(2)),
+            ("__hash_key_guard", fn_hash_key_guard, 1, Some(1)),
+            ("__hash_key_free", fn_hash_key_free, 1, Some(1)),
+            (
+                "__hash_context_serialize",
+                fn_hash_context_serialize,
+                3,
+                Some(3),
+            ),
+            (
+                "__hash_context_unserialize",
+                fn_hash_context_unserialize,
+                3,
+                Some(3),
+            ),
         ],
     );
 }

@@ -1,0 +1,18 @@
+A:A|A:A|A A:A/A:A xA,yA A:A A:A|A|A
+B:B<A:B>|A:B|B B:B<A:B>/A:B xB,yB B:B<A:B> B:B<A:B>|B|B
+A:C|A:C|C A:C/A:C xC,yC A:C A:C|C|C
+D[B:D<A:D>|A:D|D] B:D<A:D>/A:D xD,yD B:D<A:D> B:D<A:D>|D|DD
+A:A|A:A|A A:A/A:A xA,yA A:A A:A|A|A
+B:B<A:B>|A:B|B B:B<A:B>/A:B xB,yB B:B<A:B> B:B<A:B>|B|B
+A:C|A:C|C A:C/A:C xC,yC A:C A:C|C|C
+D[B:D<A:D>|A:D|D] B:D<A:D>/A:D xD,yD B:D<A:D> B:D<A:D>|D|DD
+Non-static method P::m() cannot be called statically
+Non-static method P::m() cannot be called statically
+Non-static method P::m() cannot be called statically p
+Non-static method P::m() cannot be called statically q
+Non-static method P::m() cannot be called statically
+Non-static method P::m() cannot be called statically
+Non-static method P::m() cannot be called statically
+Non-static method P::m() cannot be called statically p
+Non-static method P::m() cannot be called statically q
+Non-static method P::m() cannot be called statically

@@ -9,6 +9,7 @@
 
 mod archive;
 mod procedural;
+mod source;
 mod stream;
 pub(crate) mod sys;
 
@@ -37,15 +38,22 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[ClassHandlers {
 static HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(get_properties_for),
     hooks_replace_properties: true,
+    foreach_properties: true,
+    unset_leaves_hooks: true,
     clone_obj: CloneObj::None,
-    free_obj_host: Some(object_free),
+    dtor_obj_after: Some(object_dtor),
+    free_obj_host: Some(|host, obj| object_dtor(host, obj, false)),
     ..ObjectHandlers::STD
 };
 
-/// php_zip_object_free_storage's close, which can run the archive's
-/// callbacks: here, where there is a host. The payload's `Drop` closes an
-/// archive the destructor pass did not reach, without them.
-fn object_free(host: &mut dyn Host, obj: &ObjectHandle) -> Result<(), Thrown> {
+/// php_zip_object_dtor after the class's `__destruct`: the object gives up
+/// its archive, whose close can run callbacks: here, where there is a host.
+/// php_zip_object_free_storage does it for an object that was not
+/// destructed. The payload's `Drop` closes an archive neither reached,
+/// without callbacks.
+/// `threw`: `__destruct` did, so no callback runs (zend_call_known_fcc does
+/// nothing while an exception is pending), which cancels the close.
+fn object_dtor(host: &mut dyn Host, obj: &ObjectHandle, threw: bool) -> Result<(), Thrown> {
     let Some(o) = crate::zend::object_handlers::payload_of::<ZipObject>(obj) else {
         return Ok(());
     };
@@ -57,6 +65,7 @@ fn object_free(host: &mut dyn Host, obj: &ObjectHandle) -> Result<(), Thrown> {
     let r = if Rc::strong_count(&a) > 2 {
         Ok(())
     } else {
+        a.threw.set(threw);
         close_last(host, None, &a)
     };
     o.archive.borrow_mut().take();
@@ -68,23 +77,32 @@ fn object_free(host: &mut dyn Host, obj: &ObjectHandle) -> Result<(), Thrown> {
 pub(crate) struct Archive {
     /// Null once closed.
     za: Cell<*mut sys::zip_t>,
-    /// The archive's path, which closing it may create.
+    /// The archive's path, which closing it may create (empty for an
+    /// archive in a string).
     path: Vec<u8>,
-    /// What `addFromString` handed libzip, read until the archive closes.
-    buffers: RefCell<Vec<Box<[u8]>>>,
-    /// Set while `close()`/`open()` closes it ("Already being closed").
+    /// The archive's contents, for one opened from a string (php's
+    /// `from_string` and `out_str`).
+    out_str: Option<source::Dest>,
+    /// Set while the archive is being closed ("Already being closed").
     close: Cell<bool>,
+    /// A callback bailed out: no other one runs, and nothing warns.
+    bailout_callback: Cell<bool>,
+    /// The archive's object is destructed while an exception is pending.
+    threw: Cell<bool>,
     progress: RefCell<Option<Value>>,
     cancel: RefCell<Option<Value>>,
 }
 
 impl Archive {
-    fn new(za: *mut sys::zip_t, path: Vec<u8>) -> Rc<Archive> {
+    /// php_zip_archive_create
+    fn new(za: *mut sys::zip_t, path: Vec<u8>, out_str: Option<source::Dest>) -> Rc<Archive> {
         Rc::new(Archive {
             za: Cell::new(za),
             path,
-            buffers: RefCell::new(Vec::new()),
+            out_str,
             close: Cell::new(false),
+            bailout_callback: Cell::new(false),
+            threw: Cell::new(false),
             progress: RefCell::new(None),
             cancel: RefCell::new(None),
         })
@@ -97,9 +115,11 @@ impl Archive {
     /// zip_close: libzip writes a new archive with the process's umask;
     /// the request's applies.
     fn zip_close(&self, za: *mut sys::zip_t) -> c_int {
-        crate::zend::virtual_cwd::library_created(&self.path, 0o666, || unsafe {
-            sys::zip_close(za)
-        })
+        let close = || unsafe { sys::zip_close(za) };
+        if self.path.is_empty() {
+            return close();
+        }
+        crate::zend::virtual_cwd::library_created(&self.path, 0o666, close)
     }
 }
 
@@ -115,10 +135,31 @@ impl Drop for Archive {
     }
 }
 
+/// php_error_docref from `fname`, the `ZipArchive` method running; with
+/// none the message names php's active function (`fclose`, `main`, …).
+/// `pending` is whether a callback's exception waits (php's
+/// `EG(exception)`): a user error handler is not called then
+/// (zend_call_function returns at once), so nothing shows; without one the
+/// message is displayed.
+fn docref(
+    host: &mut dyn Host,
+    fname: Option<&str>,
+    level: i64,
+    msg: &[u8],
+    pending: bool,
+) -> Result<(), Thrown> {
+    if pending && host.user_error_handler_mask() & level != 0 {
+        return Ok(());
+    }
+    match fname {
+        Some(f) => host.emit_diagnostic(level, &[f.as_bytes(), b"(): ", msg].concat()),
+        None => host.docref_diagnostic(level, msg),
+    }
+}
+
 /// php_zip_archive_release with a host: the last reference closes the
 /// archive while its callbacks can reach PHP, warning as php does when the
-/// close fails. `fname` is the `ZipArchive` method running; with none the
-/// warning names php's active function (`fclose`, `main`, …).
+/// close fails.
 pub(crate) fn release(
     host: &mut dyn Host,
     fname: Option<&str>,
@@ -137,21 +178,74 @@ fn close_last(host: &mut dyn Host, fname: Option<&str>, a: &Archive) -> Result<(
     }
     // A re-entrant close() or open() is refused.
     a.close.set(true);
-    let mut rc = 0;
-    let r = ffi::with_host(host, fname.unwrap_or("Unknown"), || rc = a.zip_close(za));
-    let mut warned = Ok(());
+    let (rc, mut thrown) =
+        ffi::with_host_keep(host, fname.unwrap_or("Unknown"), || a.zip_close(za));
     if rc != 0 {
-        let msg = String::from_utf8_lossy(unsafe { sys::cstr(sys::zip_strerror(za)) }).into_owned();
-        let msg = format!("Cannot destroy the zip context: {msg}");
-        warned = match fname {
-            Some(f) => crate::warn(host, f, &msg),
-            None => host.docref_diagnostic(crate::E_WARNING, msg.as_bytes()),
-        };
+        if !a.bailout_callback.get() {
+            let mut msg = b"Cannot destroy the zip context: ".to_vec();
+            msg.extend_from_slice(unsafe { sys::cstr(sys::zip_strerror(za)) });
+            let pending = thrown.is_some() || a.threw.get();
+            let warned = docref(host, fname, crate::E_WARNING, &msg, pending);
+            thrown = thrown.or(warned.err());
+        }
         unsafe { sys::zip_discard(za) };
     }
     a.za.set(ptr::null_mut());
-    warned?;
-    r
+    thrown.map_or(Ok(()), Err)
+}
+
+/// What [`zipobj_close`] leaves.
+struct Closed {
+    success: bool,
+    /// The contents of an archive opened from a string.
+    out_str: Option<PhpStr>,
+    /// What a callback or an error handler threw: php's `EG(exception)`,
+    /// which the rest of the method runs under.
+    thrown: Option<Thrown>,
+}
+
+/// php_zipobj_close: close the object's archive, if it has one, for method
+/// `fname`.
+fn zipobj_close(host: &mut dyn Host, fname: &str, o: &ZipObject) -> Closed {
+    let mut closed = Closed {
+        success: false,
+        out_str: None,
+        thrown: None,
+    };
+    let Some(a) = o.archive() else {
+        *o.filename.borrow_mut() = None;
+        return closed;
+    };
+    let za = a.za.get();
+    if !za.is_null() {
+        a.close.set(true);
+        let (err, mut thrown) = ffi::with_host_keep(host, fname, || a.zip_close(za));
+        if err != 0 {
+            let msg = unsafe { sys::cstr(sys::zip_strerror(za)) }.to_vec();
+            let warned = docref(host, Some(fname), crate::E_WARNING, &msg, thrown.is_some());
+            thrown = thrown.or(warned.err());
+            // Save the error for the property reader.
+            unsafe {
+                let e = sys::zip_get_error(za);
+                o.err_zip.set(sys::zip_error_code_zip(e));
+                o.err_sys.set(sys::zip_error_code_system(e));
+                sys::zip_error_fini(e);
+                sys::zip_discard(za);
+            }
+        } else {
+            o.err_zip.set(0);
+            o.err_sys.set(0);
+        }
+        closed.success = err == 0;
+        closed.thrown = thrown;
+    }
+    *o.filename.borrow_mut() = None;
+    closed.out_str = a.out_str.as_ref().and_then(|d| d.borrow_mut().take());
+    a.za.set(ptr::null_mut());
+    a.close.set(false);
+    a.bailout_callback.set(false);
+    o.archive.borrow_mut().take();
+    closed
 }
 
 /// `ze_zip_object`: a `ZipArchive`'s state.
@@ -350,18 +444,72 @@ fn get_properties_for(
 
 // --- callbacks ---------------------------------------------------------------
 
+/// Whether no php code runs any more, as while request shutdown destroys
+/// the objects: php reports an exception at once then, and bails out.
+fn no_code_running(host: &dyn Host) -> bool {
+    host.executing_line() == 0 && host.call_stack().is_empty()
+}
+
+/// Run the callback of `a` in `f`. What it throws is kept for the caller of
+/// zip_close, and noted when php bails out of it.
+fn run_callback<R>(a: &Archive, f: impl FnOnce(&mut dyn Host) -> Result<R, Thrown>) -> Option<R> {
+    ffi::call_host(|h| {
+        let t = match f(h) {
+            Ok(r) => return Ok(Some(r)),
+            Err(t) => t,
+        };
+        if !no_code_running(h) {
+            return Err(t);
+        }
+        // zend_throw_exception_internal with no frame running: a user
+        // exception handler takes it, else php reports it and bails out.
+        // None is set while the handler runs, nor after it threw.
+        let handler = h.set_exception_handler(Value::Null);
+        let r = if matches!(handler, Value::Null) {
+            Err(t)
+        } else {
+            h.set_pending_throw(t);
+            match h.take_pending_throw() {
+                Some(Thrown::Object(o)) => {
+                    h.call_callable(&handler, &[Value::Object(o)]).map(|_| None)
+                }
+                Some(t) => Err(t),
+                None => Ok(None),
+            }
+        };
+        if r.is_ok() {
+            h.restore_exception_handler();
+        }
+        a.bailout_callback.set(r.is_err());
+        r
+    })
+    .flatten()
+}
+
+/// The bailout leaks `v`: the objects in it are never destructed.
+fn leak(host: &mut dyn Host, v: &Value) {
+    let mut left = vec![v.clone()];
+    while let Some(v) = left.pop() {
+        match v {
+            Value::Object(o) => host.mark_destructor_called(&o),
+            Value::Array(a) => left.extend(a.values().cloned()),
+            _ => {}
+        }
+    }
+}
+
 /// php_zip_progress_callback
 unsafe extern "C" fn progress_callback(_za: *mut sys::zip_t, state: c_double, ud: *mut c_void) {
     ffi::guard((), || {
         let a = unsafe { &*(ud as *const Archive) };
         // zend_call_known_fcc does nothing while an exception is pending.
-        if ffi::aborted() {
+        if a.bailout_callback.get() || a.threw.get() || ffi::aborted() {
             return;
         }
         let Some(cb) = a.progress.borrow().clone() else {
             return;
         };
-        ffi::call_host(|h| h.call_callable(&cb, &[Value::Float(state)]));
+        run_callback(a, |h| h.call_callable(&cb, &[Value::Float(state)]));
     })
 }
 
@@ -378,27 +526,43 @@ unsafe extern "C" fn cancel_callback(_za: *mut sys::zip_t, ud: *mut c_void) -> c
     ffi::guard(-1, || {
         let a = unsafe { &*(ud as *const Archive) };
         // Freeing the object (no host) closes the archive without PHP.
-        if !ffi::has_host() {
+        if !ffi::has_host() || a.bailout_callback.get() {
             return 0;
         }
-        if ffi::aborted() {
+        if a.threw.get() || ffi::aborted() {
             return -1;
         }
         let Some(cb) = a.cancel.borrow().clone() else {
             return 0;
         };
-        ffi::call_host(|h| {
-            let r = deref(&h.call_callable(&cb, &[])?);
-            match crate::zend::zpp::try_get_long(h, &r)? {
-                Some(n) => Ok(n as c_int),
-                None => Err(Thrown::type_error(format!(
-                    "Return value of callback provided to ZipArchive::registerCancelCallback() \
-                     must be of type int, {} returned",
-                    crate::zend::zpp::zval_value_name(h, &r)
-                ))),
-            }
-        })
-        .unwrap_or(-1)
+        let mut ret = Value::Null;
+        let n = run_callback(a, |h| {
+            ret = deref(&h.call_callable(&cb, &[])?);
+            let previous = match crate::zend::zpp::try_get_long(h, &ret) {
+                Ok(Some(n)) => return Ok(n as c_int),
+                Ok(None) => None,
+                // The conversion's diagnostic was thrown: that fails it too
+                // (unless php bails out at the throw).
+                Err(t) if t.is_catchable() && !no_code_running(h) => Some(t),
+                Err(t) => return Err(t),
+            };
+            let e = Thrown::type_error(format!(
+                "Return value of callback provided to ZipArchive::registerCancelCallback() \
+                 must be of type int, {} returned",
+                crate::zend::zpp::zval_value_name(h, &ret)
+            ));
+            Err(match previous {
+                Some(p) => h.chain_thrown(e, p),
+                None => e,
+            })
+        });
+        if a.bailout_callback.get() {
+            ffi::call_host(|h| {
+                leak(h, &ret);
+                Ok(())
+            });
+        }
+        n.unwrap_or(-1)
     })
 }
 
@@ -547,10 +711,7 @@ pub fn info_rows() -> Vec<(String, String)> {
         };
         if yes { "Yes" } else { "No" }.to_string()
     };
-    let mut rows = vec![
-        ("Zip".into(), "enabled".into()),
-        ("Zip version".into(), crate::version::EXT_ZIP.into()),
-    ];
+    let mut rows = vec![("Zip".into(), "enabled".into())];
     let header = env!("RHP_LIBZIP_VERSION");
     let runtime = libzip_version();
     if header != runtime {

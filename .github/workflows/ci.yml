@@ -68,7 +68,7 @@ jobs:
       - uses: ./.github/actions/native-deps
       - run: cargo test --workspace --all-targets --no-fail-fast
 
-  # The live checks against real php 8.5, the version rhp targets (another
+  # The live checks against real php 8.6, the version rhp targets (another
   # minor version is no reference); the no-php job ran everything else.
   # tools/rhp-difftest/tests compare with php at test time (the hash,
   # bcmath, ctype, gmp, mbstring, password and crypt sweeps with the
@@ -79,7 +79,7 @@ jobs:
   # committed expectations (CLI fixtures, portable goldens) must still be
   # what this php prints.
   php:
-    name: php 8.5 (live)
+    name: php 8.6 (live)
     runs-on: ubuntu-latest
     env:
       RHP_PHP: php
@@ -88,23 +88,29 @@ jobs:
       # php + a shim so `php -n` keeps the shared extensions (see the action).
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
       # After setup-php: rhp links the library versions this php links.
       - uses: ./.github/actions/native-deps
       # The PHP prelude files (crates/rhp-builtins/src/**/*.php, without an
       # open tag; the *.stub.php have one) must stay valid php. Some declare functions under php's own
       # names, which php would refuse to redeclare: they are disabled.
+      # A `final readonly class` there may have hooked properties, as php's
+      # internal classes do; php refuses that in scripts, so it is checked
+      # without the `readonly`.
       - name: Prelude files pass php -l
         run: |
           rc=0
           for f in $(git ls-files 'crates/rhp-builtins/src/*.php'); do
             fns=$({ grep -oE '^function +&?[A-Za-z_][A-Za-z0-9_]*' "$f" || true; } | sed -E 's/^function +&?//' | paste -sd, -)
-            out=$({ head -n 1 "$f" | grep -q '^<?php' || echo '<?php'; cat "$f"; } | php -n -d "disable_functions=$fns" -l 2>&1) || { echo "$f: $out"; rc=1; }
+            out=$({ head -n 1 "$f" | grep -q '^<?php' || echo '<?php'; sed -E 's/^( *final )readonly (class )/\1\2/' "$f"; } | php -n -d "disable_functions=$fns" -l 2>&1) || { echo "$f: $out"; rc=1; }
           done
           exit $rc
       - uses: dtolnay/rust-toolchain@stable
+        if: ${{ !cancelled() }}
       - uses: Swatinem/rust-cache@v2
+        if: ${{ !cancelled() }}
       - name: rhp-difftest's live-php tests
+        if: ${{ !cancelled() }}
         run: cargo test -p rhp-difftest --tests --no-fail-fast
       # The CGI fixtures run the real php-cgi, not the shim: the shim's
       # extra `-d extension=…` arguments change php-cgi's option parsing
@@ -113,7 +119,7 @@ jobs:
       - name: rhp-cli's live-php tests
         if: ${{ !cancelled() }}
         run: |
-          export RHP_PHP_CGI="$(command -v php-cgi8.5)"
+          export RHP_PHP_CGI="$(command -v php-cgi8.6)"
           echo "RHP_PHP_CGI=$RHP_PHP_CGI"
           cargo test -p rhp-cli --no-fail-fast --tests -- --skip vm_matches_php_baseline
       - name: CLI fixtures still match php
@@ -136,7 +142,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
       - uses: ./.github/actions/native-deps
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -160,7 +166,7 @@ jobs:
   # workflow reports newly passing tests to add. Three runners take every
   # third test each (--shard).
   phpt:
-    name: phpt ratchet ${{ matrix.shard }}/3 (php 8.5)
+    name: phpt ratchet ${{ matrix.shard }}/3 (php 8.6)
     needs: build
     runs-on: ubuntu-latest
     strategy:
@@ -192,7 +198,7 @@ jobs:
             /sapi/*/tests/
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
       # The libraries the build links dynamically (libzip, libgmp, libcurl's).
       - uses: ./.github/actions/native-deps
       - uses: actions/download-artifact@v8
@@ -207,6 +213,85 @@ jobs:
           target/release/rhp-difftest phpt --php-src php-src
           --php-cgi "$(command -v php-cgi)" --timeout 30
           --check-known tests/phpt/known-passing.txt --shard ${{ matrix.shard }}/3
+
+  # The php-src tests that need a MySQL server (ext/mysqli, ext/pdo_mysql and,
+  # through its redirect, ext/pdo): tests/phpt/known-passing-mysql.txt. The
+  # tests share their tables, so they run one at a time, and --no-skipif fails
+  # the job where they would all skip because the server is not there.
+  phpt-mysql:
+    name: phpt ratchet mysql (php 8.6)
+    needs: build
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h127.0.0.1 -uroot -proot"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      MYSQL_TEST_HOST: 127.0.0.1
+      MYSQL_TEST_PORT: '3306'
+      MYSQL_TEST_USER: root
+      MYSQL_TEST_PASSWD: root
+      MYSQL_TEST_DB: test
+      PDO_MYSQL_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=testpdo
+      PDO_MYSQL_TEST_HOST: 127.0.0.1
+      PDO_MYSQL_TEST_PORT: '3306'
+      PDO_MYSQL_TEST_USER: root
+      PDO_MYSQL_TEST_PASS: root
+    steps:
+      - uses: actions/checkout@v7
+      # mysql_native_password is a startup setting, and a service takes no
+      # arguments: hand the server its file and start it again.
+      - name: Configure the MySQL server
+        env:
+          SERVER: ${{ job.services.mysql.id }}
+        run: |
+          docker cp tests/phpt/mysql.cnf "$SERVER:/etc/mysql/conf.d/rhp.cnf"
+          docker restart "$SERVER"
+          client() { docker exec "$SERVER" mysql -h127.0.0.1 -uroot -proot "$@"; }
+          for _ in $(seq 60); do
+            if client -e 'SELECT 1' >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          client -e 'CREATE DATABASE testpdo; SELECT VERSION(), @@local_infile'
+      - name: Read pinned php-src commit
+        id: ref
+        run: echo "sha=$(grep -v '^#' tests/phpt/php-src.ref | head -1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          repository: php/php-src
+          ref: ${{ steps.ref.outputs.sha }}
+          path: php-src
+          persist-credentials: false
+          # As the phpt job: --check-known needs every ignored test present.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Zend/tests/
+            /tests/
+            /ext/*/tests/
+            /ext/*/*/tests/
+            /sapi/*/tests/
+      - uses: ./.github/actions/setup-php
+        with:
+          php-version: '8.6'
+      - uses: ./.github/actions/native-deps
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - run: tar -xf release.tar
+      # Two of the tests skip without a German locale.
+      - run: sudo locale-gen de_DE de_DE.UTF-8
+      - name: Known-passing MySQL tests still match
+        run: >-
+          target/release/rhp-difftest phpt --php-src php-src
+          --php-cgi "$(command -v php-cgi)" --timeout 60 --jobs 1 --no-skipif
+          --check-known tests/phpt/known-passing-mysql.txt
 
   # AddressSanitizer over the code that frees libxml2 trees: the php-src
   # tests in tests/asan/phpts.txt and the stress scripts in tests/asan. rhp's
@@ -240,7 +325,7 @@ jobs:
             /sapi/*/tests/
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
       - uses: ./.github/actions/native-deps
       # A dated nightly, bumped on purpose: a broken nightly does not turn
       # every PR red, and the cache keeps the instrumented build.
@@ -303,6 +388,7 @@ jobs:
             /ext/standard/html_tables/
             /ext/standard/html_tables.h
             /ext/curl/curl_private.h
+            /ext/mysqlnd/*.h
             **/*.phpt
       - uses: actions/cache@v6
         with:
@@ -332,6 +418,7 @@ jobs:
       - run: target/release/rhp-difftest gen curl-consts --php-src php-src --check
       - run: target/release/rhp-difftest gen zip-consts --php-src php-src --check
       - run: target/release/rhp-difftest gen sockets-consts --php-src php-src --check
+      - run: target/release/rhp-difftest gen mysqlnd-tables --php-src php-src --check
       # Recounts tests/phpt/totals.txt from every .phpt file (cargo test
       # checks README.md's table against the committed one, without php-src).
       - name: README test table and php-src test totals are current
@@ -370,7 +457,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
           extra-extensions: ${{ matrix.php-extensions }}
       # The libraries the build links dynamically.
       - uses: ./.github/actions/native-deps
@@ -408,6 +495,52 @@ jobs:
       - name: Known console commands still match php
         run: python3 tests/apps/apps.py console ${{ matrix.app }}
 
+  # The fixture apps on a MySQL server (tests/apps/mysql_apps.py): WordPress on
+  # mysqli, Laravel and Doctrine on pdo_mysql. Their console batteries, with
+  # what each command leaves in the database and sends to the server.
+  apps-mysql:
+    name: app ${{ matrix.app }} on MySQL
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [wordpress-7.2, laravel-13, symfony-8.1]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h127.0.0.1 -uroot -proot"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      # A step: the job's own env cannot name the service's container.
+      - run: echo "RHP_MYSQL_CLIENT=docker exec -i $SERVER" >> "$GITHUB_ENV"
+        env:
+          SERVER: ${{ job.services.mysql.id }}
+      - uses: ./.github/actions/setup-php
+        with:
+          php-version: '8.6'
+      - uses: ./.github/actions/native-deps
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/rhp-apps
+            ~/.cache/composer
+          key: apps-mysql-${{ matrix.app }}-${{ hashFiles('tests/apps/apps.toml', 'tests/apps/laravel-13/composer.lock', 'tests/apps/mysql/*/composer.lock') }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - run: tar -xf release.tar
+      - name: Install the app and its database user
+        run: python3 tests/apps/mysql_apps.py setup ${{ matrix.app }}
+      - name: Known console commands still match php
+        run: python3 tests/apps/mysql_apps.py console ${{ matrix.app }}
+
   # The suite runner's own tests (TeamCity reader, comparison, manifest).
   # The suites themselves run nightly (suites-nightly.yml).
   suites-selftest:
@@ -429,7 +562,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
       - uses: ./.github/actions/native-deps
       - uses: actions/cache@v6
         with:
@@ -455,7 +588,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-php
         with:
-          php-version: '8.5'
+          php-version: '8.6'
       - uses: ./.github/actions/native-deps
       - uses: actions/download-artifact@v8
         with:

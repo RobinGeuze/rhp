@@ -1,0 +1,343 @@
+'untyped'
+'untyped'
+[get u]'magic u'
+[set u][get u]'magic u'
+[get u]'magic u'
+'by ref'
+'through'
+through
+'through'
+'plain'
+Error: Typed property P::$me must not be accessed before initialization
+P
+[get me]TypeError: Value of type string returned from P::__get() must be compatible with unset property P::$me of type P
+i = 1: 1
+i = 7: 7
+i = "12": 12
+i = "x": TypeError: Cannot assign string to property P::$i of type int
+i = 2.5: 
+Deprecated: Implicit conversion from float 2.5 to int loses precision in prop_site_slots.php on line 56
+2
+i = 3: 3
+i = null: TypeError: Cannot assign null to property P::$i of type int
+i = true: 1
+i = false: 0
+i = [1]: TypeError: Cannot assign array to property P::$i of type int
+i = Node: TypeError: Cannot assign Node to property P::$i of type int
+i = Leaf: TypeError: Cannot assign Leaf to property P::$i of type int
+i = Other: TypeError: Cannot assign Other to property P::$i of type int
+i = P2: TypeError: Cannot assign P2 to property P::$i of type int
+i = ArrayObject: TypeError: Cannot assign ArrayObject to property P::$i of type int
+i = Leaf: TypeError: Cannot assign Leaf to property P::$i of type int
+i = 1: 1
+i is now int
+s = 1: '1'
+s = 7: '7'
+s = "12": '12'
+s = "x": 'x'
+s = 2.5: '2.5'
+s = 3: '3'
+s = null: NULL
+s = true: '1'
+s = false: ''
+s = [1]: TypeError: Cannot assign array to property P::$s of type ?string
+s = Node: TypeError: Cannot assign Node to property P::$s of type ?string
+s = Leaf: TypeError: Cannot assign Leaf to property P::$s of type ?string
+s = Other: TypeError: Cannot assign Other to property P::$s of type ?string
+s = P2: TypeError: Cannot assign P2 to property P::$s of type ?string
+s = ArrayObject: TypeError: Cannot assign ArrayObject to property P::$s of type ?string
+s = Leaf: TypeError: Cannot assign Leaf to property P::$s of type ?string
+s = 1: '1'
+s is now string
+f = 1: 1.0
+f = 7: 7.0
+f = "12": 12.0
+f = "x": TypeError: Cannot assign string to property P::$f of type float
+f = 2.5: 2.5
+f = 3: 3.0
+f = null: TypeError: Cannot assign null to property P::$f of type float
+f = true: 1.0
+f = false: 0.0
+f = [1]: TypeError: Cannot assign array to property P::$f of type float
+f = Node: TypeError: Cannot assign Node to property P::$f of type float
+f = Leaf: TypeError: Cannot assign Leaf to property P::$f of type float
+f = Other: TypeError: Cannot assign Other to property P::$f of type float
+f = P2: TypeError: Cannot assign P2 to property P::$f of type float
+f = ArrayObject: TypeError: Cannot assign ArrayObject to property P::$f of type float
+f = Leaf: TypeError: Cannot assign Leaf to property P::$f of type float
+f = 1: 1.0
+f is now float
+is = 1: 1
+is = 7: 7
+is = "12": '12'
+is = "x": 'x'
+is = 2.5: 
+Deprecated: Implicit conversion from float 2.5 to int loses precision in prop_site_slots.php on line 57
+2
+is = 3: 3
+is = null: TypeError: Cannot assign null to property P::$is of type string|int
+is = true: 1
+is = false: 0
+is = [1]: TypeError: Cannot assign array to property P::$is of type string|int
+is = Node: TypeError: Cannot assign Node to property P::$is of type string|int
+is = Leaf: TypeError: Cannot assign Leaf to property P::$is of type string|int
+is = Other: TypeError: Cannot assign Other to property P::$is of type string|int
+is = P2: TypeError: Cannot assign P2 to property P::$is of type string|int
+is = ArrayObject: TypeError: Cannot assign ArrayObject to property P::$is of type string|int
+is = Leaf: TypeError: Cannot assign Leaf to property P::$is of type string|int
+is = 1: 1
+is is now int
+n = 1: TypeError: Cannot assign int to property P::$n of type ?Node
+n = 7: TypeError: Cannot assign int to property P::$n of type ?Node
+n = "12": TypeError: Cannot assign string to property P::$n of type ?Node
+n = "x": TypeError: Cannot assign string to property P::$n of type ?Node
+n = 2.5: TypeError: Cannot assign float to property P::$n of type ?Node
+n = 3: TypeError: Cannot assign float to property P::$n of type ?Node
+n = null: NULL
+n = true: TypeError: Cannot assign true to property P::$n of type ?Node
+n = false: TypeError: Cannot assign false to property P::$n of type ?Node
+n = [1]: TypeError: Cannot assign array to property P::$n of type ?Node
+n = Node: Node
+n = Leaf: Leaf
+n = Other: TypeError: Cannot assign Other to property P::$n of type ?Node
+n = P2: TypeError: Cannot assign P2 to property P::$n of type ?Node
+n = ArrayObject: TypeError: Cannot assign ArrayObject to property P::$n of type ?Node
+n = Leaf: Leaf
+n = 1: TypeError: Cannot assign int to property P::$n of type ?Node
+n is now Leaf
+me = 1: TypeError: Cannot assign int to property P::$me of type P
+me = 7: TypeError: Cannot assign int to property P::$me of type P
+me = "12": TypeError: Cannot assign string to property P::$me of type P
+me = "x": TypeError: Cannot assign string to property P::$me of type P
+me = 2.5: TypeError: Cannot assign float to property P::$me of type P
+me = 3: TypeError: Cannot assign float to property P::$me of type P
+me = null: TypeError: Cannot assign null to property P::$me of type P
+me = true: TypeError: Cannot assign true to property P::$me of type P
+me = false: TypeError: Cannot assign false to property P::$me of type P
+me = [1]: TypeError: Cannot assign array to property P::$me of type P
+me = Node: TypeError: Cannot assign Node to property P::$me of type P
+me = Leaf: TypeError: Cannot assign Leaf to property P::$me of type P
+me = Other: TypeError: Cannot assign Other to property P::$me of type P
+me = P2: P2
+me = ArrayObject: TypeError: Cannot assign ArrayObject to property P::$me of type P
+me = Leaf: TypeError: Cannot assign Leaf to property P::$me of type P
+me = 1: TypeError: Cannot assign int to property P::$me of type P
+me is now P2
+it = 1: TypeError: Cannot assign int to property P::$it of type Traversable|array
+it = 7: TypeError: Cannot assign int to property P::$it of type Traversable|array
+it = "12": TypeError: Cannot assign string to property P::$it of type Traversable|array
+it = "x": TypeError: Cannot assign string to property P::$it of type Traversable|array
+it = 2.5: TypeError: Cannot assign float to property P::$it of type Traversable|array
+it = 3: TypeError: Cannot assign float to property P::$it of type Traversable|array
+it = null: TypeError: Cannot assign null to property P::$it of type Traversable|array
+it = true: TypeError: Cannot assign true to property P::$it of type Traversable|array
+it = false: TypeError: Cannot assign false to property P::$it of type Traversable|array
+it = [1]: array (
+  0 => 1,
+)
+it = Node: TypeError: Cannot assign Node to property P::$it of type Traversable|array
+it = Leaf: TypeError: Cannot assign Leaf to property P::$it of type Traversable|array
+it = Other: TypeError: Cannot assign Other to property P::$it of type Traversable|array
+it = P2: TypeError: Cannot assign P2 to property P::$it of type Traversable|array
+it = ArrayObject: ArrayObject
+it = Leaf: TypeError: Cannot assign Leaf to property P::$it of type Traversable|array
+it = 1: TypeError: Cannot assign int to property P::$it of type Traversable|array
+it is now ArrayObject
+b = 1: true
+b = 7: true
+b = "12": true
+b = "x": true
+b = 2.5: true
+b = 3: true
+b = null: TypeError: Cannot assign null to property P::$b of type bool
+b = true: true
+b = false: false
+b = [1]: TypeError: Cannot assign array to property P::$b of type bool
+b = Node: TypeError: Cannot assign Node to property P::$b of type bool
+b = Leaf: TypeError: Cannot assign Leaf to property P::$b of type bool
+b = Other: TypeError: Cannot assign Other to property P::$b of type bool
+b = P2: TypeError: Cannot assign P2 to property P::$b of type bool
+b = ArrayObject: TypeError: Cannot assign ArrayObject to property P::$b of type bool
+b = Leaf: TypeError: Cannot assign Leaf to property P::$b of type bool
+b = 1: true
+b is now bool
+fi = 1: 1
+fi = 7: 7
+fi = "12": 12
+fi = "x": TypeError: Cannot assign string to property P::$fi of type int|false
+fi = 2.5: 
+Deprecated: Implicit conversion from float 2.5 to int loses precision in prop_site_slots.php on line 58
+2
+fi = 3: 3
+fi = null: TypeError: Cannot assign null to property P::$fi of type int|false
+fi = true: 1
+fi = false: false
+fi = [1]: TypeError: Cannot assign array to property P::$fi of type int|false
+fi = Node: TypeError: Cannot assign Node to property P::$fi of type int|false
+fi = Leaf: TypeError: Cannot assign Leaf to property P::$fi of type int|false
+fi = Other: TypeError: Cannot assign Other to property P::$fi of type int|false
+fi = P2: TypeError: Cannot assign P2 to property P::$fi of type int|false
+fi = ArrayObject: TypeError: Cannot assign ArrayObject to property P::$fi of type int|false
+fi = Leaf: TypeError: Cannot assign Leaf to property P::$fi of type int|false
+fi = 1: 1
+fi is now int
+m = 1: 1
+m = 7: 7
+m = "12": '12'
+m = "x": 'x'
+m = 2.5: 2.5
+m = 3: 3.0
+m = null: NULL
+m = true: true
+m = false: false
+m = [1]: array (
+  0 => 1,
+)
+m = Node: Node
+m = Leaf: Leaf
+m = Other: Other
+m = P2: P2
+m = ArrayObject: ArrayObject
+m = Leaf: Leaf
+m = 1: 1
+m is now int
+array (
+  0 => 1,
+)
+Error: Cannot modify readonly property P::$ro
+5
+Error: Cannot modify private(set) property P::$ps from global scope
+TypeError: Cannot assign string to property P::$ps of type int
+array (
+  0 => 1,
+)
+Error: Cannot modify readonly property P::$ro
+Error: Cannot modify private(set) property P::$ps from scope P2
+'x'
+Error: Cannot modify protected(set) property P::$pt from global scope
+array (
+  0 => 1,
+)
+Error: Cannot modify readonly property P::$ro
+5
+Error: Cannot modify private(set) property P::$ps from global scope
+TypeError: Cannot assign string to property P::$ps of type int
+array (
+  0 => 1,
+)
+Error: Cannot modify readonly property P::$ro
+Error: Cannot modify private(set) property P::$ps from scope P2
+'x'
+Error: Cannot modify protected(set) property P::$pt from global scope
+array (
+  0 => 1,
+)
+Error: Cannot modify readonly property P::$ro
+5
+Error: Cannot modify private(set) property P::$ps from global scope
+TypeError: Cannot assign string to property P::$ps of type int
+array (
+  0 => 1,
+)
+Error: Cannot modify readonly property P::$ro
+Error: Cannot modify private(set) property P::$ps from scope P2
+'x'
+Error: Cannot modify protected(set) property P::$pt from global scope
+Cannot modify readonly property W::$a
+Cannot modify readonly property W::$a
+19
+Cannot modify readonly property W::$a
+Cannot modify readonly property W::$a
+Cannot modify readonly property W::$a
+29
+Cannot modify readonly property W::$a
+array (
+  0 => 5,
+  1 => 'sx',
+  2 => 
+  array (
+    0 => 5,
+    'k' => 1,
+  ),
+  3 => 'untypedy',
+)
+
+Deprecated: Increment on non-numeric string is deprecated, use str_increment() instead in prop_site_slots.php on line 100
+
+Deprecated: Increment on non-numeric string is deprecated, use str_increment() instead in prop_site_slots.php on line 100
+TypeError: Unsupported operand types: string + int
+array (
+  0 => 5,
+  1 => 'sx',
+  2 => 
+  array (
+    0 => 5,
+    'k' => 1,
+  ),
+  3 => 'untypedy',
+)
+array (
+  0 => 5,
+  1 => 'sx',
+  2 => 
+  array (
+    0 => 5,
+    'k' => 1,
+  ),
+  3 => 'untypedy',
+)
+
+Notice: Indirect modification of overloaded property V::$it has no effect in prop_site_slots.php on line 100
+
+Notice: Indirect modification of overloaded property V::$it has no effect in prop_site_slots.php on line 100
+array (
+  0 => 5,
+  1 => 'sx',
+  2 => 
+  array (
+  ),
+  3 => 'uy',
+)
+TypeError: Cannot increment property P::$i of type int past its maximal value
+Error: Cannot modify readonly property RO::$i
+array (
+  0 => 5,
+  1 => 'sx',
+  2 => 
+  array (
+    0 => 5,
+    'k' => 1,
+  ),
+  3 => 'untypedy',
+)
+
+Warning: Undefined property: stdClass::$i in prop_site_slots.php on line 100
+
+Warning: Undefined property: stdClass::$s in prop_site_slots.php on line 100
+
+Warning: Undefined property: stdClass::$u in prop_site_slots.php on line 100
+array (
+  0 => 4,
+  1 => 'x',
+  2 => 
+  array (
+    0 => 4,
+    'k' => 1,
+  ),
+  3 => 'y',
+)
+array (
+  0 => 5,
+  1 => 'sx',
+  2 => 
+  array (
+    0 => 5,
+    'k' => 1,
+  ),
+  3 => 'untypedy',
+)
+5
+{"i":"Zdyn","s":5,"it":null,"u":null}
+{"i":"a","s":"Zdyn","it":null,"u":null}
+{"i":"a","s":5,"it":null,"u":"Zyn"}
+{"i":"Zdyn","s":5,"it":null,"u":null}

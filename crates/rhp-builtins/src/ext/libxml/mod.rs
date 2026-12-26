@@ -9,6 +9,7 @@
 //! SimpleXML and XMLReader.
 
 pub mod ffi;
+pub(crate) mod image_svg;
 pub mod io;
 pub mod mime_sniff;
 pub(crate) mod node;
@@ -115,6 +116,7 @@ pub fn reset_state() {
         s.entity_loader = None;
         s.entity_loader_disabled = false;
     });
+    node::reset_state();
     thread_init();
 }
 
@@ -460,9 +462,7 @@ fn fn_set_external_entity_loader(host: &mut dyn Host, args: &[Value]) -> Result<
     if !matches!(cb, Value::Null) {
         // Checked by the engine's zpp already.
         if let Some(why) = host.callable_error(&cb) {
-            return Err(Thrown::type_error(format!(
-                "libxml_set_external_entity_loader(): Argument #1 ($resolver_function) must be a valid callback or null, {why}"
-            )));
+            return Err(why.type_error(host, "libxml_set_external_entity_loader(): Argument #1 ($resolver_function) must be a valid callback or null, "));
         }
     }
     let cb = (!matches!(cb, Value::Null)).then_some(cb);

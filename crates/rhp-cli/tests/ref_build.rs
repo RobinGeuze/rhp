@@ -9,7 +9,7 @@
 //! only, and only when it is the same release as rhp.
 //!
 //! The "linked" section holds the versions of the libraries rhp links
-//! itself. It must match any php 8.5 on the same machine (Homebrew's on the
+//! itself. It must match any php 8.6 on the same machine (Homebrew's on the
 //! mac, setup-php's on CI): rhp has to link what php links. The ICU and
 //! OpenSSL rows are left out when that php has no intl or openssl under `-n`.
 
@@ -66,7 +66,7 @@ fn rhp_reports_the_reference_build() {
     assert!(
         section(&ours, "release")
             .first()
-            .is_some_and(|l| l.starts_with("PHP_VERSION = '8.5.")),
+            .is_some_and(|l| l.starts_with("PHP_VERSION = '8.6.")),
         "{ours}"
     );
     let Some(theirs) = run(&php, &["-n", script]) else {
@@ -134,8 +134,8 @@ fn rhp_links_what_php_links() {
             "echo PHP_MAJOR_VERSION, '.', PHP_MINOR_VERSION;",
         ],
     );
-    if minor.as_deref() != Some("8.5") {
-        eprintln!("php is {minor:?}, not 8.5: no reference; skipping");
+    if minor.as_deref() != Some("8.6") {
+        eprintln!("php is {minor:?}, not 8.6: no reference; skipping");
         return;
     }
     let (mut linked_ours, mut linked_theirs) =

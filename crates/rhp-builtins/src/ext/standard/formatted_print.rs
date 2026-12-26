@@ -87,7 +87,7 @@ const INT_MAX: i64 = i32::MAX as i64;
 fn field_too_long(host: &mut dyn Host, width: usize) -> Result<(), Thrown> {
     host.emit_diagnostic(
         crate::E_ERROR,
-        format!("Field width {width} is too long").as_bytes(),
+        &rhp_values::text::bytes(&format!("Field width {width} is too long")),
     )?;
     Err(Thrown::Exit(255))
 }
@@ -258,11 +258,10 @@ fn append_double(
     } else if precision > MAX_FLOAT_PRECISION {
         host.docref_diagnostic(
             crate::E_NOTICE,
-            format!(
+            &rhp_values::text::bytes(&format!(
                 "Requested precision of {precision} digits was truncated to PHP maximum of {MAX_FLOAT_PRECISION} digits"
             )
-            .as_bytes(),
-        )?;
+            ))?;
         precision = MAX_FLOAT_PRECISION;
     }
     if number.is_nan() {
@@ -368,6 +367,9 @@ fn get_argnum(fmt: &[u8], i: &mut usize) -> Result<Option<usize>, Thrown> {
     }
     if fmt.get(t) != Some(&b'$') {
         return Ok(None);
+    }
+    if t == *i {
+        return Err(value_error("Argument number specifier must not be empty"));
     }
     let argnum = get_number(fmt, i);
     if argnum <= 0 {
@@ -596,7 +598,7 @@ pub(crate) fn do_sprintf(
             c => {
                 return Err(value_error(format!(
                     "Unknown format specifier \"{}\"",
-                    char::from(c)
+                    rhp_values::text::lossless(&[c])
                 )));
             }
         }

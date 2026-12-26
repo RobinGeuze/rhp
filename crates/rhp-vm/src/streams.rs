@@ -4,6 +4,7 @@
 use rustc_hash::FxHashMap;
 use std::rc::Rc;
 
+use rhp_builtins::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER};
 use rhp_builtins::{self as builtins, Host};
 use rhp_values::{Thrown, Value};
 
@@ -17,10 +18,64 @@ pub(crate) enum MemMode {
     Append,
 }
 
+/// The label of the wrapper that function `name` takes for the path or URL
+/// it is given first.
+fn label_of_path(vm: &Vm, name: &str, args: &[Value]) -> Option<&'static str> {
+    let f = rhp_bytecode::signatures::function(name.as_bytes())?;
+    match (f.params.first()?.name, args.first().map(deref)) {
+        ("filename" | "directory" | "from", Some(Value::Str(path))) => {
+            Some(stream_errors::wrapper_label(vm, path.as_bytes()))
+        }
+        _ => None,
+    }
+}
+
 /// The open stream resources by resource id, one [`Stream`] record each:
 /// closing a stream drops everything known about it.
 #[derive(Default)]
-pub(crate) struct StreamTable(FxHashMap<u32, Stream>);
+pub(crate) struct StreamTable {
+    open: FxHashMap<u32, Stream>,
+    /// Where the next stream error comes from.
+    source: Source,
+    /// The builtin whose errors are being reported, with its arguments, when
+    /// it has no [`crate::calls::NativeCall`] (called from prelude code).
+    reporting: Option<Box<Reporting>>,
+    /// The builtin [`Vm::enter_php`] looked at last: whether it is a stream
+    /// operation.
+    asked: (&'static str, bool),
+    /// A filter refused the last seek ([`Host::stream_seek_refused`]).
+    pub(crate) seek_refused: bool,
+}
+
+type Reporting = (&'static str, Vec<Value>);
+
+/// The stream being worked on, for the errors it raises
+/// (`PHP_STREAM_CONTEXT(stream)`, `stream->wrapper`).
+#[derive(Default)]
+pub(crate) enum Source {
+    #[default]
+    None,
+    /// Stream `.0`, by the builtin running with the arguments at `.1`
+    /// ([`Vm::call_id`]; only compared).
+    Open(u32, *const Value),
+    /// A stream that is closing: it leaves the table before all its errors
+    /// are reported.
+    Closed(Box<Closed>),
+}
+
+/// A closing stream's resource id, context and wrapper label.
+pub(crate) struct Closed {
+    id: u32,
+    ctx: Option<Value>,
+    label: Option<&'static str>,
+}
+
+/// What [`Vm::enter_php`] put aside.
+pub(crate) struct PhpLevel {
+    entered: bool,
+    source: Source,
+    reporting: Option<Box<Reporting>>,
+}
 
 /// An open stream resource: its backing state and what php keeps on the
 /// `php_stream` beside it.
@@ -60,6 +115,8 @@ pub(crate) struct Stream {
     pub(crate) temp_file: Option<(Vec<u8>, MemMode)>,
     /// The uri of a `php://input` stream (php_stream_input_ops: no stat).
     pub(crate) input: Option<Vec<u8>>,
+    /// The `php://filter` URL that opened it: the stream is that wrapper's.
+    pub(crate) filter_url: Option<Vec<u8>>,
 }
 
 impl StreamTable {
@@ -80,42 +137,43 @@ impl StreamTable {
             temp_name: None,
             temp_file: None,
             input: None,
+            filter_url: None,
         };
-        self.0.insert(id, s);
+        self.open.insert(id, s);
     }
 
     pub(crate) fn remove(&mut self, id: &u32) -> Option<Stream> {
-        self.0.remove(id)
+        self.open.remove(id)
     }
 
     pub(crate) fn contains_key(&self, id: &u32) -> bool {
-        self.0.contains_key(id)
+        self.open.contains_key(id)
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.open.is_empty()
     }
 
     pub(crate) fn ids(&self) -> Vec<u32> {
-        self.0.keys().copied().collect()
+        self.open.keys().copied().collect()
     }
 
     /// The backing state of stream `id`.
     pub(crate) fn get(&self, id: &u32) -> Option<&StreamState> {
-        self.0.get(id).map(|s| &s.state)
+        self.open.get(id).map(|s| &s.state)
     }
 
     pub(crate) fn get_mut(&mut self, id: &u32) -> Option<&mut StreamState> {
-        self.0.get_mut(id).map(|s| &mut s.state)
+        self.open.get_mut(id).map(|s| &mut s.state)
     }
 
     /// The whole record of stream `id`.
     pub(crate) fn record(&self, id: u32) -> Option<&Stream> {
-        self.0.get(&id)
+        self.open.get(&id)
     }
 
     pub(crate) fn record_mut(&mut self, id: u32) -> Option<&mut Stream> {
-        self.0.get_mut(&id)
+        self.open.get_mut(&id)
     }
 
     /// The context resource a stream stands for (its own, when attached),
@@ -127,7 +185,7 @@ impl StreamTable {
 
 /// The backing state of an open stream resource.
 pub(crate) enum StreamState {
-    /// Standard output / `php://output` — writes to the VM output sink.
+    /// Standard output, written as is.
     Stdout,
     /// Standard error — writes to the process stderr.
     Stderr,
@@ -264,18 +322,48 @@ impl Vm {
         // php_stream_free: the write chain is flushed first, the filters
         // are freed after the stream closed.
         let had_throw = self.pending_throw.is_some();
+        // (read before the close: what it raises is reported on the stream)
+        let matters = stream_errors::pending()
+            || self.streams.record(id).is_some_and(|r| {
+                r.ctx.is_some() || r.filters.is_some() || matches!(r.state, StreamState::User(_))
+            });
+        let was = matters.then(|| {
+            let (ctx, label) = self.stream_error_source(id);
+            let closed = Source::Closed(Box::new(Closed { id, ctx, label }));
+            std::mem::replace(&mut self.streams.source, closed)
+        });
         self.close_flush_filters(id);
-        let rec = self.streams.remove(&id);
+        let mut rec = self.streams.remove(&id);
+        let mut flushed = true;
+        if builtins::main::poll::io_poll::is_watched(id) {
+            // What a user stream was written is flushed first.
+            if let Some(StreamState::User(Some(s))) = rec.as_mut().map(|r| &mut r.state) {
+                flushed = s.flush_written(self);
+            }
+            self.unwatch_stream(id);
+        }
         let (state, layer, temp_name) = match rec {
             Some(r) => (Some(r.state), r.filters, r.temp_name),
             None => (None, None, None),
         };
-        let r = self.free_stream_state(state);
+        let write_filters = layer.as_ref().is_some_and(|l| !l.write.is_empty());
+        let r = self
+            .free_stream_state(state, write_filters)
+            .map(|closed| closed && flushed);
         // php_stdiop_close: a temporary file goes with its stream.
         if let Some(n) = temp_name {
             builtins::main::php_open_temporary_file::remove(&n);
         }
         self.free_filters(layer);
+        if let Some(was) = was {
+            if stream_errors::pending() {
+                self.settle_stream_errors();
+            }
+            // (an operation still to report them reads it at its end)
+            if !stream_errors::pending() {
+                self.streams.source = was;
+            }
+        }
         if !had_throw && r.is_ok() {
             if let Some(t) = self.pending_throw.take() {
                 return Err(t);
@@ -284,20 +372,41 @@ impl Vm {
         r
     }
 
-    fn free_stream_state(&mut self, state: Option<StreamState>) -> Result<bool, Thrown> {
+    /// The watchers of a closing stream unregister while its descriptor is
+    /// still open. Each one's data is released before the next watcher's.
+    fn unwatch_stream(&mut self, id: u32) {
+        for watcher in builtins::main::poll::io_poll::stream_notify_close(id) {
+            self.note_drop(&watcher);
+            drop(watcher);
+            let held = self.pending_throw.take();
+            let thrown = self.collect_released_now().err();
+            self.pending_throw = match (thrown, held) {
+                (Some(t), Some(prev)) => Some(self.chain_thrown(t, prev)),
+                (t, held) => t.or(held),
+            };
+        }
+    }
+
+    /// Close a stream's backing state; `write_filters`: it had some.
+    fn free_stream_state(
+        &mut self,
+        state: Option<StreamState>,
+        write_filters: bool,
+    ) -> Result<bool, Thrown> {
         Ok(match state {
             Some(StreamState::FileWrite { buf, url }) => self
                 .wrapper_for(&url)
-                .map(|w| w.put_contents(&url, &buf))
+                .and_then(|w| w.put_contents(&url, &buf))
                 .is_some(),
             Some(StreamState::Ops(mut s)) => {
-                s.close(self)?;
-                true
+                if s.close_runs_code() {
+                    self.filtered_streams = self.filtered_streams.saturating_sub(1);
+                }
+                s.close(self, write_filters)?
             }
             Some(StreamState::User(s)) => {
                 self.filtered_streams = self.filtered_streams.saturating_sub(1);
-                self.close_user_state(s);
-                true
+                self.close_user_state(s)
             }
             Some(_) => true,
             None => false,
@@ -306,7 +415,16 @@ impl Vm {
 
     /// Free the streams whose last resource reference has been dropped,
     /// returning the first exception a close threw.
+    #[inline]
     pub(crate) fn reap_dropped_streams(&mut self) -> Result<(), Thrown> {
+        if !self.dropped_streams.get() {
+            return Ok(());
+        }
+        self.reap_streams()
+    }
+
+    #[inline(never)]
+    fn reap_streams(&mut self) -> Result<(), Thrown> {
         let mut thrown = None;
         for id in rhp_values::take_dropped_streams() {
             // the resource list forgets a resource nothing holds any more
@@ -343,10 +461,18 @@ impl Vm {
     /// context's notifier (progress, completed).
     pub(crate) fn deliver_stream_events(&mut self, res: &Value) {
         let Some(id) = res_id(res) else { return };
-        let events = match self.streams.get_mut(&id) {
-            Some(StreamState::Fd(f)) => f.take_events(),
+        let (events, tls) = match self.streams.get_mut(&id) {
+            Some(StreamState::Fd(f)) => (f.take_events(), f.tls_callbacks_due()),
             _ => return,
         };
+        if tls {
+            use builtins::main::streams::plain_wrapper::FdStream;
+            if let Err(e) = FdStream::run_tls_callbacks(self, res) {
+                if self.pending_throw.is_none() {
+                    self.pending_throw = Some(e);
+                }
+            }
+        }
         if events.is_empty() {
             return;
         }
@@ -357,24 +483,312 @@ impl Vm {
         }
     }
 
-    /// Raise the diagnostics stream operations queued (the TLS layer's
-    /// warnings) as raised by builtin `func`.
+    /// The builtin that runs PHP code in the frame about to be pushed at
+    /// `base`, if it is a stream operation, is an operation around that
+    /// code's (see [`stream_errors`]). `None`: nothing to put aside; else
+    /// undone by [`Vm::leave_php`].
     #[inline]
-    pub(crate) fn flush_stream_diags(&mut self, func: &str) {
-        if builtins::main::streams::plain_wrapper::has_diags() {
-            self.raise_stream_diags(func);
+    pub(crate) fn enter_php(&mut self, base: usize) -> Option<Box<PhpLevel>> {
+        let op = self.php_level(base)?;
+        Some(self.enter_php_slow(op))
+    }
+
+    /// Whether [`Vm::enter_php`] has nothing to put aside.
+    #[inline]
+    pub(crate) fn enters_quietly(&mut self, base: usize) -> bool {
+        self.php_level(base).is_none()
+    }
+
+    /// The operation of [`Vm::enter_php`], if there is anything to do.
+    #[inline]
+    fn php_level(&mut self, base: usize) -> Option<Option<&'static str>> {
+        let op = match self.native_calls.last() {
+            Some(n) if n.caller + 1 == base && n.method_of.is_none() => {
+                // (a builtin asks for each of its callbacks)
+                let name = n.name;
+                if !std::ptr::eq(self.streams.asked.0, name) {
+                    self.streams.asked = (name, stream_errors::is_operation(name));
+                }
+                self.streams.asked.1.then_some(name)
+            }
+            _ => None,
+        };
+        let quiet = op.is_none()
+            && !stream_errors::pending()
+            && matches!(self.streams.source, Source::None)
+            && self.streams.reporting.is_none();
+        (!quiet).then_some(op)
+    }
+
+    #[inline(never)]
+    fn enter_php_slow(&mut self, op: Option<&'static str>) -> Box<PhpLevel> {
+        let source = std::mem::take(&mut self.streams.source);
+        let entered = op.is_some() || stream_errors::pending();
+        if entered {
+            stream_errors::enter(self, op);
+        }
+        Box::new(PhpLevel {
+            entered,
+            source,
+            reporting: self.streams.reporting.take(),
+        })
+    }
+
+    pub(crate) fn leave_php(&mut self, level: PhpLevel) {
+        if level.entered {
+            stream_errors::leave();
+        }
+        self.streams.source = level.source;
+        self.streams.reporting = level.reporting;
+    }
+
+    /// Tells the running builtin's calls apart, for [`Source::Open`].
+    #[inline]
+    fn call_id(&self) -> *const Value {
+        self.native_calls
+            .last()
+            .map_or(std::ptr::null(), |n| n.args as *const Value)
+    }
+
+    /// The call with the arguments at `args` is over: another one may get
+    /// the same registers.
+    #[inline(always)]
+    pub(crate) fn call_ends(&mut self, args: *const Value) {
+        if matches!(self.streams.source, Source::Open(_, a) if a == args) {
+            self.streams.source = Source::None;
         }
     }
 
-    fn raise_stream_diags(&mut self, func: &str) {
-        for d in builtins::main::streams::plain_wrapper::take_diags() {
-            let msg = if d.docref {
-                format!("{func}(): {}", d.msg)
-            } else {
-                d.msg
-            };
-            Host::raise_diagnostic(self, d.level, msg.as_bytes());
+    /// [`Vm::call_ends`] for a call without an entry of its own (the
+    /// prelude's): it worked under the last one's.
+    #[inline(always)]
+    pub(crate) fn unframed_call_ends(&mut self) {
+        if let Source::Open(_, a) = self.streams.source {
+            if a == self.call_id() {
+                self.streams.source = Source::None;
+            }
         }
+    }
+
+    /// Stream `id` is worked on from here on: returns what was before.
+    #[inline]
+    pub(crate) fn work_on_stream(&mut self, id: u32) -> Source {
+        // (a closing stream's record may be gone already)
+        if matches!(&self.streams.source, Source::Closed(c) if c.id == id) {
+            return Source::None;
+        }
+        let source = Source::Open(id, self.call_id());
+        std::mem::replace(&mut self.streams.source, source)
+    }
+
+    /// Undo [`Vm::work_on_stream`].
+    #[inline]
+    pub(crate) fn done_with_stream(&mut self, was: Source) {
+        if !matches!(self.streams.source, Source::Closed(_)) {
+            self.streams.source = was;
+        }
+    }
+
+    /// The running builtin, if it is what runs now (no PHP code it called).
+    fn native_running(&self) -> Option<&crate::calls::NativeCall> {
+        self.native_calls
+            .last()
+            .filter(|n| n.caller + 1 >= self.stack.len() && n.method_of.is_none())
+    }
+
+    /// [`Host::runs_stream_operation`].
+    pub(crate) fn runs_operation(&self, fname: &str) -> bool {
+        self.streams.reporting.is_none()
+            && self
+                .native_running()
+                .is_some_and(|n| n.name == fname && stream_errors::is_operation(n.name))
+    }
+
+    /// [`Host::defers_stream_errors`]: the flush after the builtin
+    /// ([`Vm::flush_stream_diags`]) reports them.
+    pub(crate) fn defers_errors(&self, fname: &str) -> bool {
+        stream_errors::is_operation(fname)
+            && (self.runs_operation(fname)
+                || self.stack.last().is_some_and(|f| f.proto.is_internal()))
+    }
+
+    /// Builtin `func`, called with `args`, is about to return: report the
+    /// stream errors it collected (`php_stream_error_operation_end`). What
+    /// that throws is left pending.
+    #[inline]
+    pub(crate) fn flush_stream_diags(&mut self, func: &'static str, args: &[Value]) {
+        if self.stream_errors.get() {
+            self.raise_stream_diags(func, args);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn raise_stream_diags(&mut self, func: &'static str, args: &[Value]) {
+        let n = self.native_calls.len();
+        if n >= 2
+            && self.native_calls[n - 2].caller == self.native_calls[n - 1].caller
+            && !stream_errors::is_operation(func)
+        {
+            // a builtin as another one's callback: they are that one's
+            return;
+        }
+        let framed = self.native_running().is_some_and(|n| n.name == func);
+        let was = std::mem::replace(
+            &mut self.streams.reporting,
+            (!framed).then(|| Box::new((func, args.to_vec()))),
+        );
+        match &self.pending_throw {
+            Some(Thrown::Exit(_)) if !self.fatal_since(&None) => self.raise_at_exit(func),
+            _ => {
+                if let Err(t) = stream_errors::end(self, func) {
+                    self.set_pending_throw(t);
+                }
+            }
+        }
+        self.streams.reporting = was;
+        self.streams.source = Source::None;
+    }
+
+    /// Report as `exit` unwinds through the operation: no PHP code runs any
+    /// more, and what an error handler would get is not shown.
+    fn raise_at_exit(&mut self, func: &str) {
+        let exit = self.pending_throw.take();
+        let handlers = std::mem::take(&mut self.error_handlers);
+        let hidden = match handlers.last() {
+            Some((h, mask)) if !matches!(h, Value::Null | Value::Bool(false)) => *mask,
+            _ => 0,
+        };
+        stream_errors::end_at_exit(self, func, hidden);
+        self.error_handlers = handlers;
+        self.pending_throw = exit;
+    }
+
+    /// [`Host::release_object`].
+    pub(crate) fn release_wrapper_object(&mut self, v: Value) {
+        let Value::Object(h) = &v else { return };
+        let tracked = rhp_values::gc::flags(h.borrow().id) & rhp_values::gc::TRACKED != 0;
+        // (`v` and the destructor list)
+        if !tracked || Rc::strong_count(h) != 2 {
+            return self.note_drop(&v);
+        }
+        let Some(i) = self.destructibles.iter().rposition(|d| Rc::ptr_eq(d, h)) else {
+            return;
+        };
+        let h = self.destructibles.remove(i).expect("listed");
+        drop(v);
+        let held = self.pending_throw.take();
+        if let Err(t) = self.run_released(vec![h], false) {
+            self.pending_throw = Some(t);
+        }
+        if let Some(prev) = held {
+            // (zend_objects_destroy_object: the one before is the previous)
+            self.pending_throw = Some(match self.pending_throw.take() {
+                Some(t) => self.chain_thrown(t, prev),
+                None => prev,
+            });
+        }
+    }
+
+    /// [`Host::stream_attach_context`].
+    pub(crate) fn attach_context(&mut self, stream: &Value, ctx: &Value) {
+        let id = res_id(ctx);
+        if id == self.default_context || !self.is_stream_context(ctx) {
+            return;
+        }
+        if let Some(s) = res_id(stream).and_then(|s| self.streams.record_mut(s)) {
+            if s.ctx.is_none() {
+                s.ctx = id;
+                s.ctx_hold = Some(ctx.clone());
+            }
+        }
+    }
+
+    /// The context and the wrapper label of open stream `id`.
+    fn stream_error_source(&self, id: u32) -> (Option<Value>, Option<&'static str>) {
+        let named = self.id_value(id);
+        let label = match self.streams.get(&id) {
+            // (its state is lent out while a method runs)
+            Some(StreamState::User(_)) => Some("user-space"),
+            Some(_) => self
+                .stream_meta(&named)
+                .map(|m| m.wrapper_type)
+                .filter(|w| !w.is_empty()),
+            None => None,
+        };
+        (self.stream_context_of(&named), label)
+    }
+
+    /// [`Host::stream_error_context`]: the running builtin's `$context`
+    /// argument, else the context of the stream worked on (for an operation,
+    /// the one it was given), else the default one.
+    pub(crate) fn error_context(&mut self) -> Option<Value> {
+        self.error_source(false).0.or_else(|| {
+            let id = self.default_context?;
+            Some(self.listed_resource(id, "stream-context"))
+        })
+    }
+
+    /// That context if it is not the default one, and the wrapper's label;
+    /// one that a path argument tells only if `by_path`.
+    pub(crate) fn error_source(&mut self, by_path: bool) -> (Option<Value>, Option<&'static str>) {
+        let (name, args) = match (&self.streams.reporting, self.native_running()) {
+            (Some(r), _) => (r.0, r.1.clone()),
+            // SAFETY: see `NativeCall::args`: the entry is the running builtin's.
+            (None, Some(n)) => (n.name, unsafe { &*n.args }.to_vec()),
+            (None, None) => ("", Vec::new()),
+        };
+        if let Some(given) = self.spl_open_context().filter(|_| name.is_empty()) {
+            let given = Some(given).filter(|c| self.is_stream_context(c));
+            return (given, None);
+        }
+        let first = args.first().and_then(res_id);
+        let worked_on = match &self.streams.source {
+            Source::Closed(c) => Some((c.id, Some((c.ctx.clone(), c.label)))),
+            Source::Open(id, call) if *call == self.call_id() => Some((*id, None)),
+            // (a method of the prelude's Io\Poll\Context)
+            _ if name.is_empty() => {
+                builtins::main::poll::io_poll::take_casting().map(|id| (id, None))
+            }
+            _ => None,
+        };
+        let of_stream = match (first, worked_on) {
+            (Some(id), Some((w, src))) if w == id || !stream_errors::is_operation(name) => {
+                Some(src.unwrap_or_else(|| self.stream_error_source(w)))
+            }
+            (None, Some((w, src))) if !stream_errors::is_operation(name) => {
+                Some(src.unwrap_or_else(|| self.stream_error_source(w)))
+            }
+            (Some(id), _) => Some(self.stream_error_source(id)),
+            _ => None,
+        };
+        let label = |vm: &Vm| {
+            let known = by_path.then(|| label_of_path(vm, name, &args));
+            known.flatten()
+        };
+        let at = rhp_bytecode::signatures::function(name.as_bytes())
+            .and_then(|f| f.params.iter().position(|p| p.name == "context"));
+        let Some(at) = at else {
+            return of_stream.unwrap_or_else(|| (None, label(self)));
+        };
+        let label = match of_stream {
+            Some((_, label)) => label,
+            None => label(self),
+        };
+        let given = args.get(at).map(deref);
+        (given.filter(|c| self.is_stream_context(c)), label)
+    }
+
+    /// The `$ctx` of SplFileObject's `__fopen()` (ext/spl/files.php) while
+    /// it runs: the opener it calls is no builtin of php's.
+    fn spl_open_context(&self) -> Option<Value> {
+        let top = self.stack.len().checked_sub(1)?;
+        let f = &self.stack[top];
+        if f.proto.name.as_bytes() != b"__fopen" || !self.is_internal_frame(top) {
+            return None;
+        }
+        let p = f.proto.params.last()?;
+        f.regs.get(p.cv as usize).map(deref)
     }
 
     /// `php_stream_fopen_tmpfile`: a "r+b" stream on a new temp file,
@@ -436,15 +850,17 @@ impl Vm {
             return true;
         };
         let max = temp_max_memory(uri);
-        let end = *pos as i64 + *skew + count as i64;
+        let end = (*pos as i64 + *skew).saturating_add(count as i64);
         if end < max || self.temp_stream_to_file(id) {
             return true;
         }
-        let func = self.native_calls.last().map_or("fwrite", |n| n.name);
-        let msg = format!(
-            "{func}(): Unable to create temporary file, Check permissions in temporary files directory."
-        );
-        self.raise_error(builtins::E_WARNING, &msg);
+        let msg =
+            "Unable to create temporary file, Check permissions in temporary files directory.";
+        self.stream_error(StreamError::warning(
+            Code::PermissionDenied,
+            NO_WRAPPER,
+            msg,
+        ));
         false
     }
 
@@ -452,6 +868,9 @@ impl Vm {
     pub(crate) fn make_stream(&mut self, state: StreamState, type_name: &'static str) -> Value {
         let id = self.next_resource_id;
         self.next_resource_id += 1;
+        if matches!(&state, StreamState::Ops(s) if s.close_runs_code()) {
+            self.filtered_streams += 1;
+        }
         self.streams.insert(id, state);
         self.listed_resource(id, type_name)
     }
@@ -489,7 +908,7 @@ impl Vm {
             .copied()
             .filter(|id| {
                 Some(*id) == self.default_context
-                    || self.streams.0.values().any(|s| s.ctx == Some(*id))
+                    || self.streams.open.values().any(|s| s.ctx == Some(*id))
             })
             .collect();
         for id in held {
@@ -517,17 +936,26 @@ impl Vm {
         }
         let ctx = match ctx {
             Value::Resource(_) => ctx.clone(),
+            Value::Bool(_) => Value::Null, // `NO_CONTEXT`
             _ => self.default_stream_context(),
         };
-        let options = self.stream_context_options(&ctx);
         let mut diags = Vec::new();
-        let opened = w.open_stream(path, mode, &options, &mut diags)?;
+        let opened = match w.open_stream(self, path, mode, &ctx, &mut diags) {
+            Ok(opened) => opened?,
+            Err(t) => {
+                self.set_pending_throw(t);
+                None
+            }
+        };
         self.raise_ops_diags(diags);
-        Some(opened.map(|s| self.make_stream(StreamState::Ops(Box::new(s)), "stream")))
+        Some(opened.map(|mut s| {
+            s.opened_for_append();
+            self.make_stream(StreamState::Ops(Box::new(s)), "stream")
+        }))
     }
 
-    /// Report the diagnostics an ops stream's last operation raised, under
-    /// the running builtin.
+    /// Report what an ops stream's last operation raised, under the running
+    /// builtin.
     pub(crate) fn raise_ops_stream_diags(&mut self, id: u32) {
         if let Some(StreamState::Ops(s)) = self.streams.get_mut(&id) {
             let diags = s.take_diags();
@@ -536,12 +964,29 @@ impl Vm {
     }
 
     fn raise_ops_diags(&mut self, diags: Vec<(i64, String)>) {
-        if diags.is_empty() {
-            return;
-        }
-        let func = self.native_calls.last().map_or("Unknown", |n| n.name);
         for (level, msg) in diags {
-            self.raise_diagnostic(level, format!("{func}(): {msg}").as_bytes());
+            stream_errors::push_kind(
+                stream_errors::Kind::Docref,
+                level,
+                rhp_values::text::bytes(&msg).into_owned(),
+            );
+        }
+        if stream_errors::pending() {
+            self.settle_stream_errors();
+        }
+    }
+
+    /// Raise a stream error from the running function; what its report
+    /// throws is left pending.
+    pub(crate) fn stream_error(&mut self, e: StreamError) {
+        stream_errors::push(e);
+        self.settle_stream_errors();
+    }
+
+    fn settle_stream_errors(&mut self) {
+        let func = self.docref_function();
+        if let Err(t) = stream_errors::settle(self, &func) {
+            self.set_pending_throw(t);
         }
     }
 
@@ -549,6 +994,72 @@ impl Vm {
     pub(crate) fn wrapper_for(&self, url: &[u8]) -> Option<&Rc<dyn builtins::StreamWrapper>> {
         let (scheme, _) = builtins::main::streams::split_scheme(url);
         self.wrappers.get(scheme)
+    }
+
+    /// php_stream_url_wrap_php's end for a descriptor it dup()ed
+    /// (`php://stdin`, `php://fd/3`): a socket becomes a socket stream
+    /// (php_stream_sock_open_from_socket), the rest a STDIO one.
+    pub(crate) fn php_fd_stream(
+        &mut self,
+        fd: std::os::fd::OwnedFd,
+        uri: &[u8],
+        mode: &[u8],
+    ) -> Value {
+        use builtins::main::streams::plain_wrapper::{FdStream, SockInfo};
+        use std::os::fd::AsRawFd;
+        let socket = builtins::main::streams::sys_fstat(fd.as_raw_fd())
+            .is_some_and(|s| s.mode & 0o170000 == 0o140000);
+        let stream = if socket {
+            let ini = builtins::Host::ini_get(self, b"default_socket_timeout");
+            let timeout = builtins::c_atol(&ini.unwrap_or_default());
+            let mut info = SockInfo::new("tcp_socket", (timeout >= 0).then_some((timeout, 0)));
+            info.wrapper = Some("PHP");
+            info.uri = Some(uri.to_vec());
+            FdStream::new_socket(fd, info)
+        } else {
+            FdStream::new(fd)
+        };
+        let v = self.make_stream(StreamState::Fd(stream), "stream");
+        if let Some(s) = res_id(&v).and_then(|id| self.streams.record_mut(id)) {
+            s.fd_name = Some((uri.to_vec(), mode.to_vec()));
+        }
+        v
+    }
+
+    /// The stream of `STDIN`, `STDOUT` or `STDERR`: `state`, or a socket
+    /// stream where the script's descriptor `fd` is a socket.
+    pub(crate) fn std_stream(
+        &mut self,
+        state: StreamState,
+        fd: std::os::fd::RawFd,
+        uri: &[u8],
+        mode: &[u8],
+    ) -> Value {
+        let socket = self.sapi.sapi.owns_std_fds()
+            && builtins::main::streams::sys_fstat(fd)
+                .is_some_and(|s| s.mode & 0o170000 == 0o140000);
+        if socket {
+            if let Some(dup) = builtins::main::streams::plain_wrapper::dup_raw(fd) {
+                return self.php_fd_stream(dup, uri, mode);
+            }
+        }
+        self.make_stream(state, "stream")
+    }
+
+    /// `fclose()` of `STDIN`, `STDOUT` or `STDERR` closes the descriptor
+    /// (php_stdiop_close), where it is the script's.
+    pub(crate) fn close_std_fd(&mut self, fd: std::os::fd::RawFd) {
+        if fd == 0 {
+            self.stdin_reader = None;
+        }
+        if self.sapi.sapi.owns_std_fds() {
+            use std::io::Write;
+            let _ = std::io::stdout().flush();
+            // SAFETY: one of the three standard descriptors, which the
+            // script closes for good; everything that uses them goes through
+            // write(2) and dup(2), which report EBADF.
+            unsafe { libc::close(fd) };
+        }
     }
 
     /// The `STDIN` reader (a dup of fd 0), created on first use.

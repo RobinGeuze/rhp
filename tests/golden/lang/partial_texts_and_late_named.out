@@ -1,0 +1,21 @@
+AssertionError: assert(0 && $a?->b?->c(...))
+AssertionError: assert(0 && new A(?))
+AssertionError: assert(0 && $a?->m(?, x: ?))
+AssertionError: assert(0 && new A(...))
+AssertionError: assert(0 && new A(1, ...))
+AssertionError: assert(0 && $a?->m(...$b))
+self::m(?): Cannot access "self" when no class scope is active
+static::m(...): Cannot access "static" when no class scope is active
+parent::m(?): Cannot access "parent" when no class scope is active
+self::m(...): Cannot access "self" when no class scope is active
+(function () { self::m(?); })(): Cannot access "self" when no class scope is active
+BB
+BB
+  2: Undefined variable $undef
+  2: Undefined variable $undef2
+int(5)
+bool(false)
+bool(false)
+  2: Undefined variable $u3
+int(7)
+bool(false)

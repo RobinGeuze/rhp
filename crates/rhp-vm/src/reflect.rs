@@ -8,7 +8,10 @@
 use std::rc::Rc;
 
 use rhp_bytecode::{AttributeProto, ConstInitProto, DeclMeta, FunctionProto, TypeHint, TypeKind};
-use rhp_values::{ArrayKey, ClassId, ClassKind, PhpArray, PhpStr, Thrown, Value, Visibility};
+use rhp_values::text::lossless;
+use rhp_values::{
+    ArrayKey, ClassId, ClassKind, ObjectHandle, PhpArray, PhpStr, Thrown, Value, Visibility,
+};
 
 use crate::classes::ResolvedMethod;
 use crate::{deref, UnitFn, UnitId, Vm};
@@ -61,7 +64,7 @@ pub(crate) const T_CONST: i64 = 64;
 
 /// A resolved function-like reflection subject.
 #[derive(Clone)]
-enum FnSubject {
+pub(crate) enum FnSubject {
     /// A user (or prelude) function.
     Func(UnitFn),
     /// A builtin (native) function.
@@ -84,6 +87,35 @@ enum FnSubject {
         cd: Rc<rhp_values::ClosureData>,
         proto: Rc<FunctionProto>,
     },
+}
+
+/// The property and object of an isReadable() / isWritable() call.
+struct AccessTarget {
+    name: PhpStr,
+    obj: Option<ObjectHandle>,
+    /// `None`: a dynamic property.
+    prop: Option<AccessProp>,
+    /// The object's class, else the reflected one.
+    cls: ClassId,
+}
+
+/// A declared property's access rules (zend_property_info).
+struct AccessProp {
+    /// The slot; `None` for a static property.
+    key: Option<PhpStr>,
+    decl: ClassId,
+    vis: Visibility,
+    set_vis: Option<Visibility>,
+    /// Whether it has a `get` and a `set` hook, when it has hooks.
+    hooks: Option<(bool, bool)>,
+    virt: bool,
+    readonly: bool,
+}
+
+impl AccessProp {
+    fn is_static(&self) -> bool {
+        self.key.is_none()
+    }
 }
 
 impl Vm {
@@ -161,8 +193,14 @@ impl Vm {
                     Value::Int(i) => ArrayKey::Int(i),
                     other => ArrayKey::from_bytes(&rhp_values::conv::to_string_bytes(&other)),
                 };
+                // is_ignorable_reference: one nothing else holds, unless
+                // it is the array itself.
+                let alone = |r: &Rc<std::cell::RefCell<Value>>| {
+                    Rc::strong_count(r) == 1
+                        && !matches!(&*r.borrow(), Value::Array(i) if i.data_ptr() == a.data_ptr())
+                };
                 Ok(match a.get(&key) {
-                    Some(Value::Ref(r)) => {
+                    Some(Value::Ref(r)) if !alone(r) => {
                         let p = Rc::as_ptr(r) as usize as u64;
                         s(format!("{:040x}", p.wrapping_mul(0x9E37_79B9_7F4A_7C15)).as_bytes())
                     }
@@ -235,6 +273,13 @@ impl Vm {
                 let name = arg_bytes(args, 1);
                 self.const_info(cid, &name)
             }
+            b"const_value" => {
+                let cid = self.refl_class(args)?;
+                let name = arg_bytes(args, 1);
+                let display = self.classes[cid as usize].name.clone();
+                let v = self.class_const_value(cid, &name, display.as_bytes(), false)?;
+                Ok(v.unwrap_or(Value::Null))
+            }
             b"prop" => {
                 let cid = self.refl_class(args)?;
                 let name = arg_bytes(args, 1);
@@ -269,7 +314,7 @@ impl Vm {
                                 (Some(h), _) => Some(Value::Object(h.clone())),
                                 (None, Some(Value::Array(w))) => match w.get(&ArrayKey::Int(0)) {
                                     Some(v) => match deref(v) {
-                                        o @ Value::Object(_) => Some(o),
+                                        o @ (Value::Object(_) | Value::Closure(_)) => Some(o),
                                         _ => None,
                                     },
                                     None => None,
@@ -317,6 +362,57 @@ impl Vm {
                     None => Value::Array(PhpArray::new()),
                 })
             }
+            // (name): a global constant's value and its flags as
+            // ReflectionConstant::__toString() names them.
+            b"gconst" => {
+                let name = arg_bytes(args, 0);
+                let key = rhp_builtins::zend::builtin_functions::const_key(&name).into_owned();
+                let user = self
+                    .user_const_order
+                    .iter()
+                    .position(|n| *rhp_builtins::zend::builtin_functions::const_key(n) == *key);
+                let mut flags = PhpArray::new();
+                // php-cli registers its own per request.
+                if user.is_none()
+                    && !matches!(
+                        &key[..],
+                        b"STDIN" | b"STDOUT" | b"STDERR" | b"PHP_CLI_PROCESS_TITLE"
+                    )
+                {
+                    flags.push(s(b"persistent"));
+                    if key == b"PHP_SAPI" || key == b"PHP_BINARY" {
+                        flags.push(s(b"no_file_cache"));
+                    }
+                }
+                let attr = self.const_attrs.get(&key).is_some_and(|c| {
+                    c.attrs
+                        .iter()
+                        .any(|a| a.name.as_bytes().eq_ignore_ascii_case(b"deprecated"))
+                });
+                if attr || self.internal_const_deprecation(&key).is_some() {
+                    flags.push(s(b"deprecated"));
+                }
+                let v = rhp_builtins::Host::get_const(self, &name).unwrap_or(Value::Null);
+                let mut out = PhpArray::new();
+                out.push(v);
+                out.push(Value::Array(flags));
+                // Its name as declared.
+                out.push(match user {
+                    Some(i) => s(&self.user_const_order[i]),
+                    None if ["true", "false", "null"]
+                        .iter()
+                        .any(|w| name.eq_ignore_ascii_case(w.as_bytes())) =>
+                    {
+                        s(&name.to_ascii_uppercase())
+                    }
+                    None => s(&name),
+                });
+                out.push(match user.and_then(|i| self.user_const_files[i].as_ref()) {
+                    Some(f) => s(f),
+                    None => Value::Bool(false),
+                });
+                Ok(Value::Array(out))
+            }
             b"deprecated" => {
                 let msg = arg_bytes(args, 0);
                 self.raise_error(rhp_builtins::E_DEPRECATED, &msg);
@@ -334,33 +430,20 @@ impl Vm {
             }
             b"declared" => {
                 let want = arg_bytes(args, 0);
-                // Built-in classes first, then class-table (compile) order;
-                // a class_alias() entry lists under its lowercased key, at
-                // the point it was added.
-                // An internal alias lists under its lowercased key, after
-                // its class.
-                let mut ids: Vec<(bool, usize, usize, Option<Vec<u8>>)> = (0..self.classes.len())
-                    .map(|id| {
-                        let user = id >= self.internal_classes;
-                        let order = if user {
-                            2 * self.class_order[id] + 1
-                        } else {
-                            0
-                        };
-                        (user, order, id, None)
-                    })
+                // Built-in classes first, in php's order, then class-table
+                // (compile) order; a class_alias() entry lists under its
+                // lowercased key, at the point it was added.
+                let mut ids: Vec<(bool, usize, usize, Option<Vec<u8>>)> = self
+                    .internal_class_table()
+                    .into_iter()
+                    .map(|(rank, id, alias)| (false, rank, id, alias))
+                    .chain(
+                        (self.internal_classes..self.classes.len())
+                            .map(|id| (true, 2 * self.class_order[id] + 1, id, None)),
+                    )
                     .collect();
                 for (alias, cid, at) in &self.class_aliases {
                     ids.push((true, 2 * at, *cid as usize, Some(alias.clone())));
-                }
-                for (alias, class) in rhp_builtins::zend::object_handlers::class_aliases() {
-                    let key = class.to_ascii_lowercase().into_bytes();
-                    if let Some(&id) = self.class_ids.get(&key) {
-                        if (id as usize) < self.internal_classes {
-                            let alias = alias.to_ascii_lowercase().into_bytes();
-                            ids.push((false, 0, id as usize, Some(alias)));
-                        }
-                    }
                 }
                 ids.sort();
                 let mut out = PhpArray::new();
@@ -422,13 +505,15 @@ impl Vm {
             b"ext_classes" => {
                 let want = arg_bytes(args, 0);
                 let mut out = PhpArray::new();
-                for cid in 0..self.internal_classes {
-                    let cid = cid as ClassId;
+                for (_, id, alias) in self.internal_class_table() {
                     if self
-                        .class_extension(cid)
+                        .class_extension(id as ClassId)
                         .is_some_and(|x| x.as_bytes().eq_ignore_ascii_case(&want))
                     {
-                        out.push(Value::Str(self.classes[cid as usize].name.clone()));
+                        out.push(match alias {
+                            Some(alias) => Value::str(alias),
+                            None => Value::Str(self.classes[id].name.clone()),
+                        });
                     }
                 }
                 Ok(Value::Array(out))
@@ -551,17 +636,47 @@ impl Vm {
                 let obj = arg(args, 0);
                 let cid = self.refl_class(args.get(1..).unwrap_or(&[]))?;
                 let name = PhpStr::from_bytes(arg_bytes(args, 2));
-                let saved = std::mem::replace(&mut self.hook_bypass, true);
+                // A prelude class's hooks stand in for php's handlers, which
+                // the raw access goes through.
+                let ocls = match &obj {
+                    Value::Object(h) => h.borrow().class,
+                    _ => cid,
+                };
+                let handler = self.decl_prop_key(ocls, &name).is_some_and(|k| {
+                    let pe = &self.classes[ocls as usize].props[&k];
+                    pe.has_handlers() || self.is_internal_class(pe.declaring_class)
+                });
+                let saved = std::mem::replace(&mut self.hook_bypass, !handler);
                 let r = if op == b"raw_get" {
                     self.prop_fetch_as(obj, name, Some(cid))
                 } else {
-                    let top = self.stack.len() - 1;
+                    let top = self.reflecting_frame();
                     self.prop_store_as(top, obj, name, arg(args, 3), Some(cid), Some(cid), false)
                         .map(|()| Value::Null)
                 };
                 self.hook_bypass = saved;
                 r
             }
+            // (class, name, object): whether the property in effect for the
+            // object (reflection_property_get_effective_prop) is static.
+            b"static_in" => {
+                let rcls = self.refl_class(args)?;
+                let name = PhpStr::from_bytes(arg_bytes(args, 1));
+                let mut prop = self.access_prop(rcls, &name);
+                let ocls = match arg(args, 2) {
+                    Value::Object(h) => Some(h.borrow().class),
+                    Value::Closure(_) => self.resolve_class_by_name(b"Closure").ok(),
+                    _ => None,
+                };
+                if let Some(o) = ocls {
+                    if o != rcls && !prop.as_ref().is_some_and(|p| p.vis == Visibility::Private) {
+                        prop = self.access_prop(o, &name);
+                    }
+                }
+                Ok(Value::Bool(prop.is_some_and(|p| p.is_static())))
+            }
+            b"readable" => self.prop_readable(args).map(Value::Bool),
+            b"writable" => self.prop_writable(args).map(Value::Bool),
             b"default_props" => {
                 let cid = self.refl_class(args)?;
                 self.update_class_constants(cid)?;
@@ -580,7 +695,7 @@ impl Vm {
                 if key
                     .as_ref()
                     .and_then(|k| self.classes[cid as usize].props.get(k))
-                    .is_some_and(|pe| pe.virt)
+                    .is_some_and(|pe| pe.virt || pe.has_handlers())
                 {
                     return Ok(Value::Bool(true));
                 }
@@ -602,15 +717,39 @@ impl Vm {
                 let Value::Object(h) = arg(args, 0) else {
                     return Ok(Value::Array(PhpArray::new()));
                 };
+                let mut out = PhpArray::new();
+                // A get_properties that puts values over the declared slots
+                // (ZipArchive): php takes those for dynamic ones too.
+                let cls = h.borrow().class;
+                let made = self
+                    .class(cls)
+                    .handlers
+                    .filter(|t| t.foreach_properties)
+                    .and_then(|t| t.get_properties_for);
+                if let Some(f) = made {
+                    use rhp_builtins::zend::object_handlers::PropPurpose;
+                    let table = f(self, &h, PropPurpose::ArrayCast)?.unwrap_or_default();
+                    for (k, _) in table.iter() {
+                        let ArrayKey::Str(k) = k else { continue };
+                        if self.hooked_entry(cls, &k).is_some() {
+                            out.push(Value::Str(k.clone()));
+                        }
+                    }
+                }
                 let b = h.borrow();
                 let entry = &self.classes[b.class as usize];
-                let mut out = PhpArray::new();
                 for k in b.props().keys() {
                     if !entry.props.contains_key(k) && k.as_bytes().first() != Some(&0) {
                         out.push(Value::Str(k.clone()));
                     }
                 }
                 Ok(Value::Array(out))
+            }
+            b"eager_check" => self.eager_check(args),
+            b"same_closure" => {
+                let same = self.closure_identity(&arg(args, 0))?
+                    == self.closure_identity(&arg(args, 1))?;
+                Ok(Value::Bool(same))
             }
             b"closure" => {
                 // A Closure for a method (bound to the object) or function.
@@ -646,7 +785,7 @@ impl Vm {
             }
             _ => Err(Thrown::error(
                 "Error",
-                format!("unknown reflection op {}", String::from_utf8_lossy(op)),
+                format!("unknown reflection op {}", lossless(op)),
             )),
         }
     }
@@ -701,6 +840,28 @@ impl Vm {
 
     pub(crate) fn is_internal_class(&self, cid: ClassId) -> bool {
         (cid as usize) < self.internal_classes
+    }
+
+    /// The internal classes and their aliases (under the lowercased key) in
+    /// the order of php's class table: (rank, class, alias).
+    fn internal_class_table(&self) -> Vec<(usize, usize, Option<Vec<u8>>)> {
+        let mut rows: Vec<_> = (0..self.internal_classes)
+            .map(|id| {
+                let rank = rhp_builtins::class_rank(self.classes[id].name.as_bytes());
+                (rank, id, None)
+            })
+            .collect();
+        for (alias, class) in rhp_builtins::zend::object_handlers::class_aliases() {
+            match self.class_ids.get(class.to_ascii_lowercase().as_bytes()) {
+                Some(&id) if (id as usize) < self.internal_classes => {
+                    let alias = alias.to_ascii_lowercase().into_bytes();
+                    rows.push((rhp_builtins::class_rank(&alias), id as usize, Some(alias)));
+                }
+                _ => {}
+            }
+        }
+        rows.sort();
+        rows
     }
 
     /// Reflection's extension name for a built-in class.
@@ -915,7 +1076,7 @@ impl Vm {
     }
 
     /// The engine-provided static methods of an enum.
-    fn enum_builtin_names(&self, cid: ClassId) -> Vec<&'static str> {
+    pub(crate) fn enum_builtin_names(&self, cid: ClassId) -> Vec<&'static str> {
         let e = &self.classes[cid as usize];
         if e.kind != ClassKind::Enum {
             return Vec::new();
@@ -1044,6 +1205,329 @@ impl Vm {
         e.prop_visible.get(name).cloned()
     }
 
+    /// The frame a Reflection write is on behalf of: the innermost one of
+    /// the user's code (a dynamic property it creates is reported).
+    pub(crate) fn reflecting_frame(&self) -> usize {
+        self.stack
+            .iter()
+            .rposition(|f| !f.proto.is_internal())
+            .unwrap_or(self.stack.len() - 1)
+    }
+
+    /// The property ReflectionProperty::isReadable() / isWritable() asks
+    /// about: `(class, name, object or null)`, with the errors for an object
+    /// the property is not of.
+    fn access_target(&mut self, args: &[Value]) -> Result<AccessTarget, Thrown> {
+        let rcls = self.refl_class(args)?;
+        let name = PhpStr::from_bytes(arg_bytes(args, 1));
+        let obj = match arg(args, 2) {
+            Value::Object(h) => Some(h),
+            _ => None,
+        };
+        let mut prop = self.access_prop(rcls, &name);
+        if let (Some(p), Some(h)) = (&prop, &obj) {
+            if p.is_static() {
+                return Err(Thrown::error(
+                    "ReflectionException",
+                    "null is expected as object argument for static properties",
+                ));
+            }
+            let ocls = h.borrow().class;
+            if ocls != p.decl && !self.class(ocls).ancestors.contains(&p.decl) {
+                return Err(Thrown::error(
+                    "ReflectionException",
+                    "Given object is not an instance of the class this property was declared in",
+                ));
+            }
+            // reflection_property_get_effective_prop
+            if ocls != rcls && p.vis != Visibility::Private {
+                prop = self.access_prop(ocls, &name);
+            }
+        }
+        let cls = obj.as_ref().map_or(rcls, |h| h.borrow().class);
+        Ok(AccessTarget {
+            name,
+            obj,
+            prop,
+            cls,
+        })
+    }
+
+    /// What decides the access to property `name` of class `cid`, unless it
+    /// is undeclared (or a parent's private one).
+    fn access_prop(&self, cid: ClassId, name: &PhpStr) -> Option<AccessProp> {
+        let e = &self.classes[cid as usize];
+        let found = if let Some(key) = self.decl_prop_key(cid, name) {
+            let pe = &e.props[&key];
+            let hooks = pe
+                .declared_hooks()
+                .map(|h| (h[0].is_some(), h[1].is_some()));
+            AccessProp {
+                key: Some(key),
+                decl: pe.declaring_class,
+                vis: pe.visibility,
+                set_vis: pe.set_visibility,
+                hooks,
+                virt: pe.virt,
+                readonly: pe.readonly,
+            }
+        } else if self.enum_prop_type(cid, name.as_bytes()).is_some() {
+            // public protected(set) readonly
+            AccessProp {
+                key: Some(name.clone()),
+                decl: cid,
+                vis: Visibility::Public,
+                set_vis: Some(Visibility::Protected),
+                hooks: None,
+                virt: false,
+                readonly: true,
+            }
+        } else {
+            let sp = e.static_props.get(name.as_bytes())?;
+            AccessProp {
+                key: None,
+                decl: sp.declaring_class,
+                vis: sp.visibility,
+                set_vis: sp.set_visibility,
+                hooks: None,
+                virt: false,
+                readonly: false,
+            }
+        };
+        (found.vis != Visibility::Private || found.decl == cid).then_some(found)
+    }
+
+    /// reflection_property_check_lazy_compatible: `(class, name, object,
+    /// method)`.
+    fn eager_check(&mut self, args: &[Value]) -> Result<Value, Thrown> {
+        let rcls = self.refl_class(args)?;
+        let name = PhpStr::from_bytes(arg_bytes(args, 1));
+        let Value::Object(h) = arg(args, 2) else {
+            return Ok(Value::Null);
+        };
+        let ocls = self.lazy_target(&h).borrow().class;
+        let mut prop = self.access_prop(rcls, &name);
+        if ocls != rcls && !prop.as_ref().is_some_and(|p| p.vis == Visibility::Private) {
+            prop = self.access_prop(ocls, &name);
+        }
+        let cname = |c: ClassId| lossless(self.class(c).name.as_bytes()).into_owned();
+        let shown = lossless(name.as_bytes());
+        let what = match &prop {
+            None => format!("dynamic property {}::${shown}", cname(rcls)),
+            Some(p) if p.is_static() => format!("static property {}::${shown}", cname(p.decl)),
+            Some(p) if p.virt => format!("virtual property {}::${shown}", cname(p.decl)),
+            Some(_) if self.own_write_handler(ocls) => format!("internal class {}", cname(ocls)),
+            Some(_) => return Ok(Value::Null),
+        };
+        Err(Thrown::error(
+            "ReflectionException",
+            format!("Cannot use {}() on {what}", lossless(&arg_bytes(args, 3))),
+        ))
+    }
+
+    /// Whether `cid` is or extends a class whose C handlers replace
+    /// zend_std_write_property.
+    fn own_write_handler(&self, cid: ClassId) -> bool {
+        const CLASSES: &[&str] = &[
+            "ArrayObject",
+            "ArrayIterator",
+            "Closure",
+            "DateInterval",
+            "DatePeriod",
+            "PDORow",
+            "PDOStatement",
+            "SimpleXMLElement",
+            "XMLReader",
+        ];
+        let mut c = Some(cid);
+        while let Some(id) = c {
+            let e = self.class(id);
+            if self.is_internal_class(id) {
+                let n = e.name.as_bytes();
+                return n.starts_with(b"Reflection")
+                    || n.starts_with(b"DOM")
+                    || n.starts_with(b"Dom\\")
+                    || CLASSES.iter().any(|x| x.as_bytes() == n);
+            }
+            c = e.parent;
+        }
+        false
+    }
+
+    /// get_ce_from_scope_name of the scope argument.
+    fn access_scope(&mut self, args: &[Value]) -> Result<Option<ClassId>, Thrown> {
+        if matches!(arg(args, 3), Value::Null) {
+            return Ok(None);
+        }
+        let name = arg_bytes(args, 3);
+        let found = rhp_builtins::Host::resolve_class_autoload(self, &name);
+        if let Ok(Some(c)) = found {
+            return Ok(Some(c));
+        }
+        let e = Thrown::error("Error", format!("Class \"{}\" not found", lossless(&name)));
+        // What the autoloader threw becomes the previous exception.
+        Err(match found {
+            Err(t) => rhp_builtins::Host::chain_thrown(self, e, t),
+            Ok(_) => e,
+        })
+    }
+
+    /// php_reflection.c's check_visibility.
+    fn access_visible(&self, vis: Visibility, decl: ClassId, scope: Option<ClassId>) -> bool {
+        match (vis, scope) {
+            (Visibility::Public, _) => true,
+            (_, None) => false,
+            (_, Some(s)) if s == decl => true,
+            (Visibility::Private, _) => false,
+            (Visibility::Protected, Some(s)) => {
+                self.class(s).ancestors.contains(&decl) || self.class(decl).ancestors.contains(&s)
+            }
+        }
+    }
+
+    /// ReflectionProperty::isReadable: `(class, name, object, scope)`.
+    fn prop_readable(&mut self, args: &[Value]) -> Result<bool, Thrown> {
+        let t = self.access_target(args)?;
+        let Some(prop) = &t.prop else {
+            if let Some(h) = &t.obj {
+                if h.borrow().props().contains_key(&t.name) {
+                    return Ok(true);
+                }
+            }
+            return self.magic_readable(t.obj, t.cls, &t.name);
+        };
+        let scope = self.access_scope(args)?;
+        if !self.access_visible(prop.vis, prop.decl, scope) {
+            if prop.is_static() {
+                return Ok(false);
+            }
+            return self.magic_readable(t.obj, t.cls, &t.name);
+        }
+        let Some(key) = &prop.key else {
+            self.update_class_constants(t.cls)?;
+            let sp = self.class(t.cls).static_props.get(t.name.as_bytes());
+            return Ok(sp.is_some_and(|sp| match &*sp.cell.borrow() {
+                Value::Ref(r) => !r.borrow().is_undef(),
+                v => !v.is_undef(),
+            }));
+        };
+        let get = prop.hooks.map(|h| h.0);
+        if prop.virt {
+            return Ok(get != Some(false));
+        }
+        let Some(mut h) = t.obj else {
+            return Ok(true);
+        };
+        if get == Some(true) {
+            return Ok(true);
+        }
+        if !h.borrow().props().contains_key(key) && self.lazy_slot(&h, Some(key)) {
+            h = self.lazy_props_object(&h)?;
+        }
+        if h.borrow().props().contains_key(key) {
+            return Ok(true);
+        }
+        if self.uninit_typed(&h, key) {
+            return Ok(false);
+        }
+        self.magic_readable(Some(h), t.cls, &t.name)
+    }
+
+    /// isReadable()'s handle_magic_get: what `__get()` and `__isset()` say.
+    fn magic_readable(
+        &mut self,
+        obj: Option<ObjectHandle>,
+        cls: ClassId,
+        name: &PhpStr,
+    ) -> Result<bool, Thrown> {
+        if self.lookup_method(cls, b"__get").is_some() {
+            if let Some(h) = &obj {
+                if let Some(m) = self.magic(h, cls, b"__isset", name) {
+                    let arg = vec![Value::Str(name.clone())];
+                    let r = self.with_guard(h, true, b"__isset", name, |vm| {
+                        vm.call_sync(&m, Some(h.clone()), cls, arg)
+                    })?;
+                    return Ok(rhp_values::conv::to_bool(&deref(&r)));
+                }
+            }
+            return Ok(true);
+        }
+        if let Some(h) = obj {
+            if h.borrow().is_lazy_uninit() {
+                let inst = self.lazy_init(&h)?;
+                // Only `obj->properties`, the dynamic ones.
+                let found = inst.borrow().props().contains_key(name);
+                return Ok(found && self.decl_prop_key(cls, name).is_none());
+            }
+        }
+        Ok(false)
+    }
+
+    /// The object and hidden method a callable pair names, if it does
+    /// ([`Vm::public_method_name`]).
+    pub(crate) fn hidden_callable(
+        &self,
+        callable: &Value,
+    ) -> Option<(ObjectHandle, ResolvedMethod)> {
+        let Value::Array(a) = callable else {
+            return None;
+        };
+        let (Some(o), Some(n)) = (a.get(&ArrayKey::Int(0)), a.get(&ArrayKey::Int(1))) else {
+            return None;
+        };
+        let (Value::Object(h), Value::Str(n)) = (deref(o), deref(n)) else {
+            return None;
+        };
+        let cls = h.borrow().class;
+        let m = self.lookup_method(cls, n.as_bytes())?;
+        let name = m.proto.name.as_bytes();
+        (self.public_method_name(m.defining_class, name) != name).then_some((h, m))
+    }
+
+    /// The public name of [`Vm::hidden_callable`].
+    fn hidden_method_name(&self, callable: &Value) -> Option<Value> {
+        let (_, m) = self.hidden_callable(callable)?;
+        let name = m.proto.name.as_bytes();
+        Some(Value::str(self.public_method_name(m.defining_class, name)))
+    }
+
+    /// ReflectionProperty::isWritable: `(class, name, object, scope)`.
+    fn prop_writable(&mut self, args: &[Value]) -> Result<bool, Thrown> {
+        let t = self.access_target(args)?;
+        let magic = |vm: &Self| vm.lookup_method(t.cls, b"__set").is_some();
+        let Some(prop) = &t.prop else {
+            let e = self.class(t.cls);
+            let none = e.kind == ClassKind::Enum || e.flags.is_readonly || e.flags.no_dynamic;
+            return Ok(!none || magic(self));
+        };
+        let scope = self.access_scope(args)?;
+        if !self.access_visible(prop.vis, prop.decl, scope) {
+            return Ok(!prop.is_static() && magic(self));
+        }
+        if !self.access_visible(prop.set_vis.unwrap_or(prop.vis), prop.decl, scope) {
+            return Ok(false);
+        }
+        if prop.virt {
+            return Ok(match prop.hooks {
+                Some((_, set)) => set,
+                None => !prop.readonly,
+            });
+        }
+        let (true, Some(mut h), Some(key)) = (prop.readonly, t.obj.clone(), &prop.key) else {
+            return Ok(true);
+        };
+        if !h.borrow().props().contains_key(key) && self.lazy_slot(&h, Some(key)) {
+            h = self.lazy_props_object(&h)?;
+        }
+        let b = h.borrow();
+        // A slot __clone() may still write once is IS_PROP_REINITABLE.
+        Ok(!b.props().contains_key(key)
+            || self
+                .readonly_reinit
+                .get(&b.id)
+                .is_some_and(|(_, keys)| keys.contains(key)))
+    }
+
     /// Find the compiled declaration of property `name` of class `cid`
     /// (searching its traits for a trait-imported one). The last field is
     /// the class or trait that declares it.
@@ -1143,7 +1627,7 @@ impl Vm {
                 (
                     sp.declaring_class,
                     sp.visibility,
-                    None,
+                    sp.set_visibility,
                     sp.ty.clone(),
                     false,
                     true,
@@ -1178,11 +1662,16 @@ impl Vm {
             mods |= 128;
         }
         match setvis {
+            // private(set) is implicitly final.
+            Some(Visibility::Private) if is_static => mods |= 4096 | 32,
             Some(Visibility::Private) => mods |= 4096,
             Some(Visibility::Protected) => mods |= 2048,
             _ => {}
         }
         let mut hooks = PhpArray::new();
+        // getSettableType()'s own type: `never` without a way to write it,
+        // else the set hook's parameter type.
+        let mut settable: Option<Option<TypeHint>> = None;
         if let Some(pe) = self
             .decl_prop_key(cid, &pname)
             .and_then(|k| e.props.get(&k))
@@ -1196,13 +1685,30 @@ impl Vm {
             if pe.is_final {
                 mods |= 32;
             }
-            // A prelude class's hooks stand in for php's property
-            // handlers (DatePeriod): php's property has none.
-            let stand_in = self.is_internal_class(pe.declaring_class);
-            for (kind, h) in pe.hooks.iter().flat_map(|h| h.iter().enumerate()) {
-                if h.is_some() && !stand_in {
+            for (kind, h) in pe
+                .declared_hooks()
+                .iter()
+                .flat_map(|h| h.iter().enumerate())
+            {
+                if h.is_some() {
                     hooks.push(s(if kind == 0 { b"get" } else { b"set" }));
                 }
+            }
+            match pe.declared_hooks().map(|h| &**h) {
+                Some([_, Some(set)]) => {
+                    settable = Some(set.proto.params.first().and_then(|p| p.type_hint.clone()));
+                }
+                Some([_, None]) if pe.virt => {
+                    settable = Some(Some(TypeHint {
+                        nullable: false,
+                        intersection: false,
+                        kinds: vec![TypeKind::Never],
+                        groups: Vec::new(),
+                        group_pos: Vec::new(),
+                        explicit_null: false,
+                    }));
+                }
+                _ => {}
             }
         }
         put(&mut a, "hooks", Value::Array(hooks));
@@ -1228,6 +1734,10 @@ impl Vm {
                 None => Value::Null,
             },
         );
+        if let Some(t) = settable {
+            let t = t.map_or(Value::Null, |t| self.type_desc(&t, ctx));
+            put(&mut a, "settable", t);
+        }
         // php: an untyped property always has a (null) default; a typed one
         // only when declared with an initializer; promoted ones never.
         let has_default = !promoted && (ty.is_none() || has_default_decl) && !is_static
@@ -1285,17 +1795,6 @@ impl Vm {
         {
             return Ok(Value::Null);
         }
-        let display = self.classes[cid as usize].name.as_bytes().to_vec();
-        if c.init.is_some() {
-            // Evaluate a pending constant expression (php's
-            // zend_update_class_constant).
-            self.class_const_value(cid, name, &display, false)?;
-        }
-        let value = self.classes[cid as usize]
-            .constants
-            .get(name)
-            .map(|c| c.value.clone())
-            .unwrap_or(Value::Null);
         let (meta, is_final, _) = self.find_const_meta(decl, name).unwrap_or_default();
         let is_case = self.classes[decl as usize]
             .proto
@@ -1310,7 +1809,8 @@ impl Vm {
             "class",
             s(self.classes[decl as usize].name.as_bytes()),
         );
-        put(&mut a, "value", value);
+        let of = self.classes[cid as usize].name.clone();
+        put(&mut a, "of", Value::Str(of));
         put(&mut a, "vis", Value::Int(vis_flag(c.visibility)));
         let mut mods = vis_flag(c.visibility);
         // A case is public only (ZEND_CLASS_CONST_IS_CASE is not final).
@@ -1559,17 +2059,22 @@ impl Vm {
                 "Error",
                 format!(
                     "Cannot instantiate {what} {}",
-                    String::from_utf8_lossy(entry.name.as_bytes())
+                    lossless(entry.name.as_bytes())
                 ),
             ));
         }
         self.update_class_constants(cid)?;
         let obj = self.new_object(cid);
         self.check_ctor_access(top, cid)?;
-        let (argv, named) = self.split_call_args(&argv)?;
+        let (argv, named) = self.split_call_args(argv)?;
         match self.lookup_method(cid, b"__construct") {
             Some(m) => {
-                let argv = self.place_named_args(&m.proto, Some(m.defining_class), argv, named)?;
+                let argv = self.place_named_args(
+                    &m.proto,
+                    (Some(m.defining_class), Some(&obj)),
+                    argv,
+                    named,
+                )?;
                 let strict = self.caller_strict();
                 self.call_sync_mode(&m, Some(obj.clone()), cid, argv, Some(strict))?;
             }
@@ -1577,10 +2082,7 @@ impl Vm {
                 if let Some((name, _)) = named.first() {
                     return Err(Thrown::error(
                         "Error",
-                        format!(
-                            "Unknown named parameter ${}",
-                            String::from_utf8_lossy(name.as_bytes())
-                        ),
+                        format!("Unknown named parameter ${}", lossless(name.as_bytes())),
                     ));
                 }
             }
@@ -1666,7 +2168,7 @@ impl Vm {
 
     /// Resolve a function locator: a function name, a Closure, or a
     /// `[class|object, method]` pair.
-    fn fn_subject(&mut self, loc: &Value) -> Result<Option<FnSubject>, Thrown> {
+    pub(crate) fn fn_subject(&mut self, loc: &Value) -> Result<Option<FnSubject>, Thrown> {
         Ok(match loc {
             // A `Class::method` string (a Closure::fromCallable() target).
             Value::Str(n) if n.as_bytes().windows(2).any(|w| w == b"::") => {
@@ -1683,7 +2185,7 @@ impl Vm {
                 if let Some(&i) = self.fn_names.get(&lc(name)) {
                     Some(FnSubject::Func(self.functions[i].clone()))
                 } else if crate::calls::user_visible_builtin(name) {
-                    rhp_builtins::lookup_lc(String::from_utf8_lossy(&lc(name)).as_ref())
+                    rhp_builtins::lookup_lc(lossless(&lc(name)).as_ref())
                         .map(|b| FnSubject::Builtin(b.name))
                 } else {
                     None
@@ -1696,8 +2198,13 @@ impl Vm {
                     if let Some(inner) = rhp_builtins::zend::closures::closure_invoke_of(&w) {
                         w = inner;
                     }
+                    let public = self.hidden_method_name(&w);
+                    let instance_form = public.is_some();
                     // `self::m(...)`: the class the closure was made in.
                     if let Value::Array(a) = &mut w {
+                        if let Some(name) = public {
+                            a.insert(ArrayKey::Int(1), name);
+                        }
                         let named = match a.get(&ArrayKey::Int(0)) {
                             Some(Value::Str(n)) => {
                                 match n.as_bytes().to_ascii_lowercase().as_slice() {
@@ -1724,6 +2231,11 @@ impl Vm {
                         w = Value::Array(pair);
                     }
                     match self.fn_subject(&w)? {
+                        // (The class declares it static.)
+                        Some(FnSubject::Method { class, mut m }) if instance_form => {
+                            m.is_static = false;
+                            Some(FnSubject::Method { class, m })
+                        }
                         Some(sub) => Some(sub),
                         None => self.trampoline_subject(cd, &w),
                     }
@@ -1747,7 +2259,7 @@ impl Vm {
                 let kind = usize::from(rhp_values::conv::to_string_bytes(&v[2]) == b"set");
                 self.decl_prop_key(cid, &pname)
                     .and_then(|k| self.classes[cid as usize].props.get(&k))
-                    .and_then(|pe| pe.hooks.as_ref())
+                    .and_then(|pe| pe.declared_hooks())
                     .and_then(|h| h[kind].clone())
                     .map(|m| FnSubject::Method {
                         class: m.defining_class,
@@ -1770,23 +2282,11 @@ impl Vm {
                     }
                 };
                 let mname = rhp_values::conv::to_string_bytes(&v[1]);
-                if let Some(rest) = mname.strip_prefix(b"$") {
-                    // A hook's own name, `$prop::get`.
-                    let (prop, kind) = match rest.len().checked_sub(5).map(|i| rest.split_at(i)) {
-                        Some((p, b"::get")) => (p, 0),
-                        Some((p, b"::set")) => (p, 1),
-                        _ => return Ok(None),
-                    };
-                    let pname = PhpStr::from_bytes(prop);
-                    return Ok(self
-                        .decl_prop_key(cid, &pname)
-                        .and_then(|k| self.classes[cid as usize].props.get(&k))
-                        .and_then(|pe| pe.hooks.as_ref())
-                        .and_then(|h| h[kind].clone())
-                        .map(|m| FnSubject::Method {
-                            class: m.defining_class,
-                            m,
-                        }));
+                if mname.starts_with(b"$") {
+                    return Ok(self.hook_method(cid, &mname).map(|m| FnSubject::Method {
+                        class: m.defining_class,
+                        m,
+                    }));
                 }
                 match self.lookup_method(cid, &mname) {
                     // An engine-internal helper of a prelude class is not a
@@ -1806,7 +2306,42 @@ impl Vm {
         })
     }
 
-    fn subject_proto(&self, sub: &FnSubject) -> Option<Rc<FunctionProto>> {
+    /// The hook of class `cid` with the name `$prop::get` or `$prop::set`,
+    /// which is no name for a method call, but a ReflectionMethod's.
+    pub(crate) fn hook_method(&self, cid: ClassId, name: &[u8]) -> Option<ResolvedMethod> {
+        let rest = name.strip_prefix(b"$")?;
+        let (prop, kind) = match rest.split_at(rest.len().checked_sub(5)?) {
+            (p, b"::get") => (p, 0),
+            (p, b"::set") => (p, 1),
+            _ => return None,
+        };
+        let key = self.decl_prop_key(cid, &PhpStr::from_bytes(prop))?;
+        let hooks = self.classes[cid as usize]
+            .props
+            .get(&key)?
+            .declared_hooks()?;
+        hooks[kind].clone()
+    }
+
+    /// What two closures must share for a ReflectionMethod of one's
+    /// `__invoke()` to invoke the other (reflection_method_invoke): the
+    /// code, or the scope and name of a fake closure.
+    fn closure_identity(&mut self, closure: &Value) -> Result<(usize, usize, Vec<u8>), Thrown> {
+        let scope = |c: ClassId| c as usize + 1;
+        Ok(match self.fn_subject(closure)? {
+            Some(FnSubject::Closure { proto, .. }) => (Rc::as_ptr(&proto) as usize, 0, Vec::new()),
+            Some(FnSubject::Func(f)) => (0, 0, lc(f.proto.name.as_bytes())),
+            Some(FnSubject::Builtin(n)) => (0, 0, n.as_bytes().to_vec()),
+            Some(FnSubject::Method { m, .. }) => {
+                (0, scope(m.defining_class), lc(m.proto.name.as_bytes()))
+            }
+            Some(FnSubject::EnumBuiltin { class, name }) => (0, scope(class), lc(name.as_bytes())),
+            Some(FnSubject::Trampoline { class, name, .. }) => (0, scope(class), lc(&name)),
+            None => (0, 0, Vec::new()),
+        })
+    }
+
+    pub(crate) fn subject_proto(&self, sub: &FnSubject) -> Option<Rc<FunctionProto>> {
         match sub {
             FnSubject::Func(f) => Some(f.proto.clone()),
             FnSubject::Method { m, .. } => Some(m.proto.clone()),
@@ -1819,7 +2354,7 @@ impl Vm {
 
     /// The unit a user function's nested thunks (parameter defaults,
     /// attribute arguments) run in.
-    fn subject_unit(&self, sub: &FnSubject) -> UnitId {
+    pub(crate) fn subject_unit(&self, sub: &FnSubject) -> UnitId {
         match sub {
             FnSubject::Func(f) => f.unit,
             FnSubject::Method { m, .. } => m.unit,
@@ -1832,7 +2367,7 @@ impl Vm {
 
     /// The stub row of an internal function (native or prelude) or of a
     /// built-in class's method.
-    fn subject_stub_sig(&self, sub: &FnSubject) -> Option<StubSig> {
+    pub(crate) fn subject_stub_sig(&self, sub: &FnSubject) -> Option<StubSig> {
         match sub {
             FnSubject::Builtin(name) => sigs::function(name.as_bytes()).map(StubSig::of_fn),
             FnSubject::Func(f) if f.proto.is_internal() => {
@@ -1841,7 +2376,7 @@ impl Vm {
             FnSubject::Method { m, .. } if self.is_internal_class(m.defining_class) => {
                 sigs::method(
                     self.classes[m.defining_class as usize].name.as_bytes(),
-                    m.proto.name.as_bytes(),
+                    self.public_method_name(m.defining_class, m.proto.name.as_bytes()),
                 )
                 .map(|m| StubSig {
                     ret: m.ret,
@@ -1943,22 +2478,7 @@ impl Vm {
         };
         // `self` / `parent` in a method's types resolve at compile time when
         // the scope is known (not a trait method, closure or anonymous class).
-        let scope_ctx = match sub {
-            FnSubject::Method { m, .. } => {
-                let dc = m.defining_class;
-                let own = self.classes[dc as usize]
-                    .proto
-                    .methods
-                    .iter()
-                    .any(|mp| Rc::ptr_eq(&mp.proto, &m.proto));
-                if own {
-                    self.known_scope(dc)
-                } else {
-                    None
-                }
-            }
-            _ => None,
-        };
+        let scope_ctx = self.type_scope(sub);
         put(&mut a, "name", s(&name));
         put(&mut a, "short", s(&short));
         put(&mut a, "ns", s(&ns));
@@ -2086,7 +2606,9 @@ impl Vm {
                             match proto.this_cv {
                                 Some(r) if (r as usize) < cd.captures.len() => {
                                     match deref(&cd.captures[r as usize]) {
-                                        o @ Value::Object(_) => o,
+                                        // (A partially applied method of a
+                                        // Closure has that as `$this`.)
+                                        o @ (Value::Object(_) | Value::Closure(_)) => o,
                                         _ => Value::Null,
                                     }
                                 }
@@ -2174,6 +2696,7 @@ impl Vm {
             put(&mut d, "variadic", Value::Bool(p.variadic));
             put(&mut d, "byref", Value::Bool(p.by_ref));
             put(&mut d, "promoted", Value::Bool(p.promoted));
+            put(&mut d, "doc", opt_str(&p.doc_comment));
             let has_default = p.default.is_some();
             put(&mut d, "hasDefault", Value::Bool(has_default));
             put(
@@ -2493,7 +3016,11 @@ impl Vm {
                     t => self.stub_type_desc(t, false),
                 },
             );
-            put(&mut d, "attrs", Value::Array(PhpArray::new()));
+            let mut attrs = PhpArray::new();
+            if p.sensitive() {
+                attrs.push(sensitive_attr_desc());
+            }
+            put(&mut d, "attrs", Value::Array(attrs));
             params.push(Value::Array(d));
         }
         (params, nreq)
@@ -2621,8 +3148,6 @@ impl Vm {
         Value::Array(d)
     }
 
-    /// A Reflection type descriptor (`kind` = named / union / intersection)
-    /// following php's `reflection_type_factory` rules.
     /// `cid` when php resolves `self`/`parent` types against it at compile
     /// time (a class or interface or enum, not a trait / anonymous class).
     fn known_scope(&self, cid: ClassId) -> Option<ClassId> {
@@ -2631,6 +3156,21 @@ impl Vm {
         (e.kind != ClassKind::Trait && !anon).then_some(cid)
     }
 
+    /// The class `self` and `parent` in a function's types were resolved
+    /// against when it was compiled, if they were.
+    pub(crate) fn type_scope(&self, sub: &FnSubject) -> Option<ClassId> {
+        let FnSubject::Method { m, .. } = sub else {
+            return None;
+        };
+        let own = &self.classes[m.defining_class as usize].proto.methods;
+        own.iter()
+            .any(|mp| Rc::ptr_eq(&mp.proto, &m.proto))
+            .then(|| self.known_scope(m.defining_class))
+            .flatten()
+    }
+
+    /// A Reflection type descriptor (`kind` = named / union / intersection)
+    /// following php's `reflection_type_factory` rules.
     pub(crate) fn type_desc(&self, ty: &TypeHint, ctx: Option<ClassId>) -> Value {
         use TypeKind as K;
         let has = |k: &K| ty.kinds.contains(k);
@@ -2640,9 +3180,19 @@ impl Vm {
         if ty.intersection && ty.groups.is_empty() {
             let mut types = PhpArray::new();
             for k in &ty.kinds {
-                if let K::Named(n) = k {
-                    types.push(named_desc(n.as_bytes(), false, false));
-                }
+                let n = match k {
+                    K::Named(n) => n.clone(),
+                    K::SelfType => match ctx {
+                        Some(c) => self.classes[c as usize].name.clone(),
+                        None => PhpStr::from("self"),
+                    },
+                    K::Parent => match ctx.and_then(|c| self.classes[c as usize].parent) {
+                        Some(p) => self.classes[p as usize].name.clone(),
+                        None => PhpStr::from("parent"),
+                    },
+                    _ => continue,
+                };
+                types.push(named_desc(n.as_bytes(), false, false));
             }
             let mut d = PhpArray::new();
             put(&mut d, "kind", s(b"intersection"));
@@ -2741,11 +3291,11 @@ impl Vm {
 }
 
 /// What Reflection takes from a stub row.
-struct StubSig {
-    ret: &'static str,
+pub(crate) struct StubSig {
+    pub(crate) ret: &'static str,
     tentative: bool,
     deprecated: bool,
-    params: &'static [sigs::Param],
+    pub(crate) params: &'static [sigs::Param],
 }
 
 impl StubSig {
@@ -2757,6 +3307,20 @@ impl StubSig {
             params: f.params,
         }
     }
+}
+
+/// The descriptor of an internal parameter's `#[\SensitiveParameter]`.
+fn sensitive_attr_desc() -> Value {
+    let mut at = PhpArray::new();
+    at.push(s(b"internal"));
+    at.push(Value::Array(PhpArray::new()));
+    let mut d = PhpArray::new();
+    d.push(s(b"SensitiveParameter"));
+    d.push(Value::Int(T_PARAMETER));
+    d.push(Value::Bool(false));
+    d.push(Value::Array(at));
+    d.push(Value::Null);
+    Value::Array(d)
 }
 
 fn named_desc(name: &[u8], nullable: bool, builtin: bool) -> Value {

@@ -14,8 +14,8 @@ use super::backend::{
 };
 use super::{
     arg, bio_bytes, check_path, cstring, int_arg, key_arg, key_object, mem_bio, mem_buf,
-    openssl_free, opt_str_arg, set_ref, store_errors, str_arg, sys, type_error, value_error, Own,
-    PROPQ,
+    openssl_free, opt_str_arg, store_errors, str_arg, sys, try_assign_ref, type_error, value_error,
+    Own, PROPQ,
 };
 use crate::zend::zpp::deref;
 use crate::{warn, Host, Thrown};
@@ -329,7 +329,7 @@ fn init_ec(
                         fname,
                         &format!(
                             "Unknown elliptic curve (short) name {}",
-                            c.to_string_lossy()
+                            String::from_utf8_lossy(&curve)
                         ),
                     )?;
                     break 'done;
@@ -747,7 +747,7 @@ fn fn_export(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             return Ok(Value::Bool(false));
         }
         if export_pem(bio.p, k.p, passphrase.as_deref(), &req) {
-            set_ref(args, 1, Value::str(bio_bytes(bio.p)));
+            try_assign_ref(host, args, 1, Value::str(bio_bytes(bio.p)))?;
             return Ok(Value::Bool(true));
         }
         store_errors();
@@ -1064,7 +1064,7 @@ fn rsa_op(
     release_md(md);
     match r? {
         Some(out) => {
-            set_ref(args, 1, Value::str(out));
+            try_assign_ref(host, args, 1, Value::str(out))?;
             Ok(Value::Bool(true))
         }
         None => Ok(Value::Bool(false)),
@@ -1205,6 +1205,9 @@ fn fn_public_decrypt(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
 // signatures
 // ---------------------------------------------------------------------------
 
+/// `RSA_PSS_SALTLEN_AUTO`: OpenSSL's own choice.
+const RSA_PSS_SALTLEN_AUTO: c_int = -2;
+
 /// php_openssl_setup_rsa_padding.
 fn setup_rsa_padding(
     host: &mut dyn Host,
@@ -1240,6 +1243,7 @@ fn digest_arg(
     i: usize,
     f: &str,
 ) -> Result<(*const sys::EVP_MD, i64), Thrown> {
+    super::init(); // the digests' names
     match args.get(i).map(deref) {
         None => Ok((md_from_algo(1), 1)),
         Some(Value::Str(s)) => Ok((md_by_name(&cstring(s.as_bytes())), 1)),
@@ -1278,9 +1282,61 @@ fn digest_arg(
     }
 }
 
+/// php_openssl_setup_rsa_pss_salt_length.
+fn setup_rsa_pss_salt_length(
+    host: &mut dyn Host,
+    f: &str,
+    pctx: *mut sys::EVP_PKEY_CTX,
+    k: *mut sys::EVP_PKEY,
+    padding: i64,
+    salt_length: c_int,
+) -> Result<bool, Thrown> {
+    // (for AUTO, OpenSSL's default stays)
+    if padding != sys::RSA_PKCS1_PSS_PADDING as i64 || salt_length == RSA_PSS_SALTLEN_AUTO {
+        return Ok(true);
+    }
+    let base = unsafe { sys::EVP_PKEY_type(sys::EVP_PKEY_id(k)) };
+    if base != sys::EVP_PKEY_RSA && base != sys::EVP_PKEY_RSA_PSS {
+        return Ok(true);
+    }
+    if unsafe { sys::EVP_PKEY_CTX_set_rsa_pss_saltlen(pctx, salt_length) } <= 0 {
+        store_errors();
+        warn(host, f, "Could not set RSA-PSS salt length")?;
+        return Ok(false);
+    }
+    Ok(true)
+}
+
+/// A digest [`digest_arg`] looked up.
+struct Md(*const sys::EVP_MD);
+
+impl Drop for Md {
+    fn drop(&mut self) {
+        release_md(self.0);
+    }
+}
+
+/// `openssl_sign`'s and `openssl_verify`'s last three parameters: the
+/// digest, `method_long`, the padding and the salt length.
+fn sign_args(
+    host: &mut dyn Host,
+    args: &[Value],
+    f: &str,
+) -> Result<(Md, i64, i64, c_int), Thrown> {
+    let (md, method_long) = digest_arg(host, args, 3, f)?;
+    let md = Md(md);
+    let padding = int_arg(host, args, 4, f, 0)?;
+    let salt = int_arg(host, args, 5, f, RSA_PSS_SALTLEN_AUTO as i64)?;
+    let Ok(salt) = c_int::try_from(salt) else {
+        return Err(value_error(f, 5, "salt_length is too long"));
+    };
+    Ok((md, method_long, padding, salt))
+}
+
 fn fn_sign(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "openssl_sign";
     let data = str_arg(host, args, 0, f)?;
+    let (md, method_long, padding, salt) = sign_args(host, args, f)?;
     let k = pkey_from_zval(host, f, &arg(args, 2), false, Some(b""), 3)?;
     if k.is_null() {
         super::warn_unless_thrown(
@@ -1290,9 +1346,7 @@ fn fn_sign(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         )?;
         return Ok(Value::Bool(false));
     }
-    let (md, method_long) = digest_arg(host, args, 3, f)?;
-    let padding = int_arg(host, args, 4, f, 0)?;
-    if md.is_null() && method_long != 0 {
+    if md.0.is_null() && method_long != 0 {
         warn(host, f, "Unknown digest algorithm")?;
         return Ok(Value::Bool(false));
     }
@@ -1305,8 +1359,10 @@ fn fn_sign(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             let mut pctx: *mut sys::EVP_PKEY_CTX = ptr::null_mut();
             let mut siglen = 0usize;
             let mut out = None;
-            if sys::EVP_DigestSignInit(ctx, &mut pctx, md, ptr::null_mut(), k.p) != 0
+            if sys::EVP_DigestSignInit(ctx, &mut pctx, md.0, ptr::null_mut(), k.p) != 0
                 && setup_rsa_padding(host, f, pctx, k.p, padding)
+                    .inspect_err(|_| sys::EVP_MD_CTX_free(ctx))?
+                && setup_rsa_pss_salt_length(host, f, pctx, k.p, padding, salt)
                     .inspect_err(|_| sys::EVP_MD_CTX_free(ctx))?
                 && sys::EVP_DigestSign(ctx, ptr::null_mut(), &mut siglen, data.as_ptr(), data.len())
                     != 0
@@ -1328,10 +1384,9 @@ fn fn_sign(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             Ok(out)
         }
     })();
-    release_md(md);
     match r? {
         Some(sig) => {
-            set_ref(args, 1, Value::str(sig));
+            try_assign_ref(host, args, 1, Value::str(sig))?;
             Ok(Value::Bool(true))
         }
         None => {
@@ -1345,35 +1400,18 @@ fn fn_verify(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "openssl_verify";
     let data = str_arg(host, args, 0, f)?;
     let sig = str_arg(host, args, 1, f)?;
-    let (md, method_long) = digest_arg(host, args, 3, f)?;
-    let padding = int_arg(host, args, 4, f, 0);
-    let padding = match padding {
-        Ok(p) => p,
-        Err(e) => {
-            release_md(md);
-            return Err(e);
-        }
-    };
-    if md.is_null() && method_long != 0 {
+    let (md, method_long, padding, salt) = sign_args(host, args, f)?;
+    if md.0.is_null() && method_long != 0 {
         warn(host, f, "Unknown digest algorithm")?;
         return Ok(Value::Bool(false));
     }
-    let k = pkey_from_zval(host, f, &arg(args, 2), true, None, 3);
-    let k = match k {
-        Ok(k) => k,
-        Err(e) => {
-            release_md(md);
-            return Err(e);
-        }
-    };
+    let k = pkey_from_zval(host, f, &arg(args, 2), true, None, 3)?;
     if k.is_null() {
-        let r = super::warn_unless_thrown(
+        super::warn_unless_thrown(
             host,
             f,
             "Supplied key param cannot be coerced into a public key",
-        );
-        release_md(md);
-        r?;
+        )?;
         return Ok(Value::Bool(false));
     }
     let r = (|| -> Result<c_int, Thrown> {
@@ -1384,9 +1422,11 @@ fn fn_verify(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 return Ok(-1);
             }
             let mut pctx: *mut sys::EVP_PKEY_CTX = ptr::null_mut();
-            let init = sys::EVP_DigestVerifyInit(ctx, &mut pctx, md, ptr::null_mut(), k.p) != 0;
+            let init = sys::EVP_DigestVerifyInit(ctx, &mut pctx, md.0, ptr::null_mut(), k.p) != 0;
             let padded = init
                 && setup_rsa_padding(host, f, pctx, k.p, padding)
+                    .inspect_err(|_| sys::EVP_MD_CTX_free(ctx))?
+                && setup_rsa_pss_salt_length(host, f, pctx, k.p, padding, salt)
                     .inspect_err(|_| sys::EVP_MD_CTX_free(ctx))?;
             let err = if !padded {
                 store_errors();
@@ -1403,7 +1443,6 @@ fn fn_verify(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             Ok(err)
         }
     })();
-    release_md(md);
     Ok(Value::Int(r? as i64))
 }
 
@@ -1436,6 +1475,94 @@ pub(crate) fn verify_with_pem(pem: &[u8], digest: &str, data: &[u8], sig: &[u8])
     };
     release_md(md);
     Some(ok)
+}
+
+/// The signature of `data` with the private key `pem` (EVP_SignInit /
+/// EVP_SignUpdate / EVP_SignFinal): `Err(false)` where the key does not
+/// load, `Err(true)` where it does not sign.
+pub(crate) fn sign_with_pem(pem: &[u8], digest: &str, data: &[u8]) -> Result<Vec<u8>, bool> {
+    super::init();
+    let bio = mem_buf(pem);
+    if bio.is_null() {
+        return Err(false);
+    }
+    let k = Own::new(
+        super::backend::pem_read_bio_private_key(bio.p, Some(b"")),
+        pkey_free,
+    );
+    if k.is_null() {
+        return Err(false);
+    }
+    let md = md_by_name(&cstring(digest.as_bytes()));
+    let sig = unsafe {
+        let ctx = sys::EVP_MD_CTX_new();
+        let mut len = 0usize;
+        let mut sig = Vec::new();
+        let sign = |out: *mut u8, len: &mut usize| {
+            sys::EVP_DigestSign(ctx, out, len, data.as_ptr(), data.len()) != 0
+        };
+        let mut ok = !ctx.is_null()
+            && sys::EVP_DigestSignInit(ctx, ptr::null_mut(), md, ptr::null_mut(), k.p) != 0
+            && sign(ptr::null_mut(), &mut len);
+        if ok {
+            sig.resize(len, 0u8);
+            ok = sign(sig.as_mut_ptr(), &mut len);
+            sig.truncate(len);
+        }
+        sys::EVP_MD_CTX_free(ctx);
+        ok.then_some(sig)
+    };
+    release_md(md);
+    sig.ok_or(true)
+}
+
+/// The RSA key a MySQL server hands out to encrypt a password with
+/// (mysqlnd's sha256_password and caching_sha2_password).
+pub(crate) struct RsaPublicKey(Own<sys::EVP_PKEY>);
+
+impl RsaPublicKey {
+    pub(crate) fn from_pem(pem: &[u8]) -> Option<RsaPublicKey> {
+        super::init();
+        let bio = mem_buf(pem);
+        if bio.is_null() {
+            return None;
+        }
+        let k = Own::new(
+            unsafe { sys::PEM_read_bio_PUBKEY(bio.p, ptr::null_mut(), None, ptr::null_mut()) },
+            pkey_free,
+        );
+        (!k.is_null()).then_some(RsaPublicKey(k))
+    }
+
+    /// EVP_PKEY_size
+    pub(crate) fn size(&self) -> usize {
+        usize::try_from(unsafe { sys::EVP_PKEY_size(self.0.p) }).unwrap_or(0)
+    }
+
+    /// RSA with OAEP padding; `None` also for a key that is not RSA.
+    pub(crate) fn encrypt_oaep(&self, data: &[u8]) -> Option<Vec<u8>> {
+        const RSA_PKCS1_OAEP_PADDING: i32 = 4;
+        let mut out = vec![0; self.size()];
+        let mut len = out.len();
+        let ok = unsafe {
+            let ctx = Own::new(
+                sys::EVP_PKEY_CTX_new(self.0.p, ptr::null_mut()),
+                backend::pkey_ctx_free,
+            );
+            !ctx.is_null()
+                && sys::EVP_PKEY_encrypt_init(ctx.p) > 0
+                && sys::EVP_PKEY_CTX_set_rsa_padding(ctx.p, RSA_PKCS1_OAEP_PADDING) > 0
+                && sys::EVP_PKEY_encrypt(
+                    ctx.p,
+                    out.as_mut_ptr(),
+                    &mut len,
+                    data.as_ptr(),
+                    data.len(),
+                ) > 0
+        };
+        out.truncate(len);
+        ok.then_some(out)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1540,14 +1667,14 @@ fn seal(
         let total = len1 + len2;
         if total > 0 {
             buf.truncate(total as usize);
-            set_ref(args, 1, Value::str(buf));
+            try_assign_ref(host, args, 1, Value::str(buf))?;
             let mut ekeys = PhpArray::new();
             for (e, l) in eks.iter().zip(&eksl) {
                 ekeys.push(Value::str(&e[..*l as usize]));
             }
-            set_ref(args, 2, Value::Array(ekeys));
+            try_assign_ref(host, args, 2, Value::Array(ekeys))?;
             if has_iv {
-                set_ref(args, 5, Value::str(&iv_buf[..iv_len.max(0) as usize]));
+                try_assign_ref(host, args, 5, Value::str(&iv_buf[..iv_len.max(0) as usize]))?;
             }
         }
         sys::EVP_CIPHER_CTX_free(ctx);
@@ -1608,7 +1735,7 @@ fn fn_open(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             sys::EVP_CIPHER_CTX_free(ctx);
             if ok {
                 buf.truncate((len1 + len2) as usize);
-                set_ref(args, 1, Value::str(buf));
+                try_assign_ref(host, args, 1, Value::str(buf))?;
                 Ok(Value::Bool(true))
             } else {
                 store_errors();

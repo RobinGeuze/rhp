@@ -1,10 +1,10 @@
 # rhp runtime value model
 
-Status: design, phase 1 (tree-walking interpreter). Target semantics: PHP 8.5
-(ground truth: the reference `php`, see `crates/rhp-builtins/src/version.rs`; probed on 8.5.8). This document fixes the concrete Rust types
+Status: design, phase 1 (tree-walking interpreter). Target semantics: PHP 8.6
+(ground truth: the reference `php`, see `crates/rhp-builtins/src/version.rs`; probed on 8.5.8, again on 8.6.1). This document fixes the concrete Rust types
 for the runtime `Value` (the zval analogue) and its sub-structures.
 
-All behavior claims below were verified against `php` 8.5.8; the probed cases are
+All behavior claims below were verified against `php` 8.6.1; the probed cases are
 reproduced inline so they can be turned into tests.
 
 ## 0. Guiding decisions (TL;DR)
@@ -236,7 +236,7 @@ aliasing (`Value::Ref`, objects). The required COW invariant is therefore:
 > `make_mut` (never by cloning the inner `Rc` out and mutating it), so a write
 > can only ever be observed through the lvalue being written.
 
-### 3b. Key normalization (verified against php 8.5.8)
+### 3b. Key normalization (verified against php 8.6.1)
 
 A key of any type is canonicalized to `ArrayKey` by `ArrayKey::from_value`:
 
@@ -244,7 +244,7 @@ A key of any type is canonicalized to `ArrayKey` by `ArrayKey::from_value`:
 |-------------------------|-------------------|------|
 | `int n`                 | `Int(n)`          | |
 | `bool true` / `false`   | `Int(1)` / `Int(0)` | |
-| `null`                  | `Str("")`         | emits deprecation notice in 8.5 |
+| `null`                  | `Str("")`         | deprecated: "Using null as an array offset is deprecated, use an empty string instead" |
 | `float f`               | `Int(trunc(f))`   | truncate toward zero; deprecation notice if `f` had a fractional part |
 | `string s`              | canonical-int rule below |
 
@@ -254,7 +254,7 @@ is converted to an integer key **iff it is the canonical decimal form of an
 `^-?(0|[1-9][0-9]*)$`, be in `i64` range, and `"-0"` does not qualify (its
 canonical form is `"0"`). Otherwise the string is kept verbatim as `Str`.
 
-Probed (`php` 8.5.8), each `=> Int` or `=> Str` as marked:
+Probed (`php` 8.6.1), each `=> Int` or `=> Str` as marked:
 
 ```
 "0"  => Int 0        "8"  => Int 8        "-5" => Int -5
@@ -266,9 +266,12 @@ true => Int 1   false => Int 0   null => Str ""   2.9 => Int 2 (toward zero)
 ```
 
 `trunc(f)` for float keys follows PHP's `zend_dval_to_lval`: toward-zero
-truncation, with `NAN`/±`INF`/out-of-range folding to `0` (we match PHP's
+truncation, with `NAN`/±`INF` giving `0` and a finite float out of range taken
+modulo 2^64 (`$a[1e30]` is key `5076964154930102272`, with the warning "The
+float 1.0E+30 is not representable as an int, cast occurred", which `NAN` and
+±`INF` give too). We match PHP's
 observed result rather than Rust's `as i64` saturation; a shared
-`float_to_int(f64) -> i64` helper encodes this and is reused by `(int)` casts).
+`float_to_int(f64) -> i64` helper encodes this and is reused by `(int)` casts.
 
 ### 3c. Next-free-index counter
 
@@ -277,7 +280,7 @@ fresh array appends at 0). Inserting integer key `k` (append or explicit)
 sets `next_free = k + 1` when `k >= next_free`, saturating at `i64::MAX`.
 `unset` never lowers it; `array_pop` lowers it by one when it removes the
 key `next_free - 1`, and `array_shift`/the sorts that renumber set it to
-the new count. Verified (php 8.5):
+the new count. Verified (php 8.6.1):
 
 ```
 [10=>x][]      -> keys 10,11
@@ -378,6 +381,9 @@ decides when it runs:
   `FunctionProto::send_kinds` (call pc, index, `SEND_VAL`/`SEND_VAR`) and
   `bind_frame` checks it when a by-reference parameter meets a value, so
   ordinary calls pay nothing.
+  A variable goes to such a callee as a copy (`SendVar`), and becomes a
+  reference only when the parameter is one (bytecode.md, "Sending
+  variables").
 - `[&$a, [&$b]] = $src`: the source is fetched for writing and made a
   reference, then each element is fetched as one (`FetchListW`, php's
   FETCH_LIST_W); a by-value call result notices "Attempting to set
@@ -466,8 +472,8 @@ pub type ObjectHandle = Rc<RefCell<ObjectData>>;
   §4 machinery is reused unchanged.
 
 `ClassId` (not an `Rc<ClassEntry>`) keeps the object independent of class-table
-lifetime and keeps `Value` pointer-sized. Cycles (`$o->self = $o`) leak under
-`Rc` until the deferred cycle collector lands.
+lifetime and keeps `Value` pointer-sized. Cycles (`$o->self = $o`) are freed
+by the cycle collector ([gc.md](./gc.md)).
 
 ## 6. Relationship to the arena
 

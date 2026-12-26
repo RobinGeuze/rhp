@@ -43,6 +43,7 @@ mod listformatter;
 mod locale;
 mod msgformat;
 mod normalizer;
+mod rangeformatter;
 mod resourcebundle;
 mod spoofchecker;
 mod sys;
@@ -204,9 +205,22 @@ pub(crate) fn prelude_flags(class: Option<&[u8]>, name: &[u8]) -> rhp_bytecode::
 }
 
 /// `intl_error_reset(NULL)` ahead of zend_parse_parameters, for the
-/// prelude functions with ProtoFlags::BEFORE_ZPP.
-pub(crate) fn before_zpp() {
+/// prelude functions with ProtoFlags::BEFORE_ZPP, and the deprecations
+/// that depend on the number of arguments.
+pub(crate) fn before_zpp(
+    host: &mut dyn Host,
+    class: Option<&[u8]>,
+    name: &[u8],
+    argc: usize,
+) -> Result<(), Thrown> {
     error::error_reset();
+    match (class, name) {
+        (Some(b"IntlCalendar"), b"set") if argc > 2 => host.emit_diagnostic(
+            crate::E_DEPRECATED,
+            b"Calling IntlCalendar::set() with more than 2 arguments is deprecated, use either IntlCalendar::setDate() or IntlCalendar::setDateTime() instead",
+        ),
+        _ => Ok(()),
+    }
 }
 
 /// [`before_zpp`] for intl's native functions: all but these reset the
@@ -290,7 +304,7 @@ fn fn_intl_get_error_message(_: &mut dyn Host, _args: &[Value]) -> Result<Value,
 
 fn fn_intl_is_failure(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let code = crate::zend::zpp::int_arg(host, args, 0, "intl_is_failure", "errorCode")?;
-    Ok(Value::Bool(code > sys::U_ZERO_ERROR as i64))
+    Ok(Value::Bool(sys::failure(code as i32)))
 }
 
 fn fn_intl_error_name(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -605,6 +619,7 @@ pub fn register(m: &mut crate::Registry) {
             ("grapheme_str_split", grapheme::fn_str_split),
             ("grapheme_extract", grapheme::fn_extract),
             ("grapheme_levenshtein", grapheme::fn_levenshtein),
+            ("grapheme_strrev", grapheme::fn_strrev),
             ("normalizer_normalize", normalizer::fn_normalize),
             ("normalizer_is_normalized", normalizer::fn_is_normalized),
             (
@@ -629,6 +644,7 @@ pub fn register(m: &mut crate::Registry) {
             ("__translit", transliterator::fn_helper, 3, None),
             ("__intlchar", uchar::fn_helper, 3, None),
             ("__listfmt", listformatter::fn_helper, 3, None),
+            ("__rangefmt", rangeformatter::fn_helper, 3, None),
             ("__uconv", converter::fn_helper, 3, None),
             ("__spoof", spoofchecker::fn_helper, 3, None),
             ("__msgfmt", msgformat::fn_helper, 3, None),
@@ -661,6 +677,11 @@ pub(crate) static CLASSES: &[crate::zend::object_handlers::ClassHandlers] = &[
     crate::zend::object_handlers::ClassHandlers {
         class: "IntlListFormatter",
         handlers: &listformatter::HANDLERS,
+        create_object: true,
+    },
+    crate::zend::object_handlers::ClassHandlers {
+        class: "IntlNumberRangeFormatter",
+        handlers: &rangeformatter::HANDLERS,
         create_object: true,
     },
     crate::zend::object_handlers::ClassHandlers {
@@ -793,7 +814,10 @@ pub fn prelude() -> &'static str {
         for (marker, list) in [
             (
                 "// %CLASSES AFTER NumberFormatter%\n",
-                &[(&listformatter::SPEC, &[][..])][..],
+                &[
+                    (&listformatter::SPEC, &[][..]),
+                    (&rangeformatter::SPEC, &[][..]),
+                ][..],
             ),
             ("// %CLASSES BEFORE IntlException%\n", CLASSES_BEFORE),
             ("// %CLASSES AFTER IntlException%", CLASSES_AFTER),

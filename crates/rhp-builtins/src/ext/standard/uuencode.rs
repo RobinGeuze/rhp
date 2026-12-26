@@ -138,7 +138,7 @@ fn fn_convert_uudecode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
         None => {
             host.docref_diagnostic(
                 crate::E_WARNING,
-                b"Argument #1 ($data) is not a valid uuencoded string",
+                b"Argument #1 ($string) is not a valid uuencoded string",
             )?;
             Ok(Value::Bool(false))
         }

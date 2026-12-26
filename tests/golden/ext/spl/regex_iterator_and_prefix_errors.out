@@ -1,0 +1,8 @@
+InvalidArgumentException: RegexIterator::__construct(): Compilation failed: missing closing parenthesis at offset 1
+InvalidArgumentException: RegexIterator::__construct(): Delimiter must not be alphanumeric, backslash, or NUL byte
+InvalidArgumentException: RegexIterator::__construct(): Empty regular expression
+InvalidArgumentException: RegexIterator::__construct(): Unknown modifier 'Z'
+ValueError: RecursiveTreeIterator::setPrefixPart(): Argument #1 ($part) must be a RecursiveTreeIterator::PREFIX_* constant
+ValueError: RecursiveTreeIterator::setPrefixPart(): Argument #1 ($part) must be a RecursiveTreeIterator::PREFIX_* constant
+TypeError: stream_context_create(): Argument #1 ($options) must be an array with valid callbacks as values, function "nofn" not found or invalid function name
+TypeError: stream_context_set_params(): Argument #1 ($context) must be an array with valid callbacks as values, function "nofn" not found or invalid function name

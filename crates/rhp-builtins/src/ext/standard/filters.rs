@@ -3,19 +3,33 @@
 //! machines), consumed and dechunk.
 
 use rhp_values::ops::deref;
-use rhp_values::{conv, ArrayKey, PhpArray, Value};
+use rhp_values::{ArrayKey, PhpArray, Value};
 
 use crate::main::streams::filter::{
-    filter_warning, Brigade, FilterOps, Status, PSFS_FLAG_FLUSH_CLOSE,
+    filter_warning, param_string, write_seek_mode, Brigade, Filter, FilterOps, Seekable, Status,
+    PSFS_FLAG_FLUSH_CLOSE,
 };
 use crate::main::streams::plain_wrapper::Dechunk;
+use crate::zend::zpp;
 use crate::Host;
 
 // --- string.* ---------------------------------------------------------------
 
-struct StrFilter(fn(u8) -> u8);
+struct StrFilter {
+    label: &'static str,
+    map: fn(u8) -> u8,
+}
+
+fn str_filter(label: &'static str, map: fn(u8) -> u8) -> Filter {
+    let ops = StrFilter { label, map };
+    Filter::new(ops, Seekable::Always, Seekable::Always)
+}
 
 impl FilterOps for StrFilter {
+    fn label(&self) -> &'static str {
+        self.label
+    }
+
     fn filter(
         &mut self,
         _host: &mut dyn Host,
@@ -30,7 +44,7 @@ impl FilterOps for StrFilter {
             {
                 let mut bm = b.borrow_mut();
                 for c in bm.buf.iter_mut() {
-                    *c = (self.0)(*c);
+                    *c = (self.map)(*c);
                 }
                 n += bm.buf.len();
             }
@@ -51,28 +65,16 @@ fn rot13(c: u8) -> u8 {
     }
 }
 
-pub(crate) fn create_rot13(
-    _: &mut dyn Host,
-    _: &[u8],
-    _: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
-    Some(Box::new(StrFilter(rot13)))
+pub(crate) fn create_rot13(_: &mut dyn Host, _: &[u8], _: Option<&Value>) -> Option<Filter> {
+    Some(str_filter("string.rot13", rot13))
 }
 
-pub(crate) fn create_toupper(
-    _: &mut dyn Host,
-    _: &[u8],
-    _: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
-    Some(Box::new(StrFilter(|c| c.to_ascii_uppercase())))
+pub(crate) fn create_toupper(_: &mut dyn Host, _: &[u8], _: Option<&Value>) -> Option<Filter> {
+    Some(str_filter("string.toupper", |c| c.to_ascii_uppercase()))
 }
 
-pub(crate) fn create_tolower(
-    _: &mut dyn Host,
-    _: &[u8],
-    _: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
-    Some(Box::new(StrFilter(|c| c.to_ascii_lowercase())))
+pub(crate) fn create_tolower(_: &mut dyn Host, _: &[u8], _: Option<&Value>) -> Option<Filter> {
+    Some(str_filter("string.tolower", |c| c.to_ascii_lowercase()))
 }
 
 // --- php_conv -----------------------------------------------------------------
@@ -110,6 +112,8 @@ type In<'a, 'b> = Option<(&'a [u8], &'b mut usize)>;
 
 trait Conv {
     fn convert(&mut self, input: In, out: &mut Out) -> ConvErr;
+    /// `php_conv_reset`: forget the state, keep the options.
+    fn reset(&mut self);
 }
 
 const B64_ENC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -176,6 +180,11 @@ impl Base64Encode {
 }
 
 impl Conv for Base64Encode {
+    fn reset(&mut self) {
+        self.erem_len = 0;
+        self.line_ccnt = self.line_len;
+    }
+
     fn convert(&mut self, input: In, out: &mut Out) -> ConvErr {
         let Some((buf, pos)) = input else {
             return self.flush(out);
@@ -277,6 +286,10 @@ fn bmask(a: u32) -> u32 {
 }
 
 impl Conv for Base64Decode {
+    fn reset(&mut self) {
+        *self = Base64Decode::default();
+    }
+
     fn convert(&mut self, input: In, out: &mut Out) -> ConvErr {
         let Some((buf, pos)) = input else {
             return if self.eos || self.urem_nbits == 0 {
@@ -368,6 +381,12 @@ struct QprintEncode {
 }
 
 impl Conv for QprintEncode {
+    fn reset(&mut self) {
+        self.line_ccnt = self.line_len;
+        self.lb_ptr = 0;
+        self.lb_cnt = 0;
+    }
+
     fn convert(&mut self, input: In, out: &mut Out) -> ConvErr {
         const DIGITS: &[u8; 16] = b"0123456789ABCDEF";
         let Some((buf, pos)) = input else {
@@ -445,7 +464,8 @@ impl Conv for QprintEncode {
                         let mut j = icnt.wrapping_sub(1);
                         while j > 0 && j != usize::MAX {
                             let c2 = buf[q];
-                            if c2 == lb[lb_cnt2] {
+                            // (empty line-break-chars: the C string's NUL)
+                            if c2 == lb.get(lb_cnt2).copied().unwrap_or(0) {
                                 lb_cnt2 += 1;
                                 if lb_cnt2 >= lb.len() {
                                     break;
@@ -524,6 +544,13 @@ struct QprintDecode {
 }
 
 impl Conv for QprintDecode {
+    fn reset(&mut self) {
+        self.scan_stat = 0;
+        self.next_char = 0;
+        self.lb_ptr = 0;
+        self.lb_cnt = 0;
+    }
+
     fn convert(&mut self, input: In, out: &mut Out) -> ConvErr {
         let Some((buf, pos)) = input else {
             return if self.scan_stat != 0 {
@@ -745,6 +772,15 @@ impl ConvertFilter {
 }
 
 impl FilterOps for ConvertFilter {
+    fn label(&self) -> &'static str {
+        "convert.*"
+    }
+
+    fn seek(&mut self, _: &mut dyn Host, _: &Value, _: i64, _: i32, _: i64) -> bool {
+        self.cd.reset();
+        true
+    }
+
     fn filter(
         &mut self,
         host: &mut dyn Host,
@@ -771,6 +807,14 @@ impl FilterOps for ConvertFilter {
     }
 }
 
+/// A conversion's result; its exception stays pending, as C goes on.
+fn pending<T: Default>(host: &mut dyn Host, r: Result<T, rhp_values::Thrown>) -> T {
+    r.unwrap_or_else(|t| {
+        host.set_pending_throw(t);
+        T::default()
+    })
+}
+
 /// The convert options of a filter's parameter array.
 struct Opts<'a>(Option<&'a PhpArray>);
 
@@ -778,22 +822,34 @@ impl Opts<'_> {
     fn get(&self, k: &str) -> Option<Value> {
         self.0?.get(&ArrayKey::from_bytes(k.as_bytes())).map(deref)
     }
-    fn str(&self, k: &str) -> Option<Vec<u8>> {
-        self.get(k).map(|v| conv::to_string_bytes(&v))
+    /// php_conv_get_string_prop_ex; an exception stays pending.
+    fn str(&self, host: &mut dyn Host, k: &str) -> Option<Vec<u8>> {
+        Some(param_string(host, &self.get(k)?))
     }
-    fn uint(&self, k: &str) -> u32 {
-        self.get(k).map_or(0, |v| conv::to_int(&v).max(0) as u32)
+    /// php_conv_get_uint_prop_ex.
+    fn uint(&self, host: &mut dyn Host, k: &str) -> u32 {
+        let Some(v) = self.get(k) else { return 0 };
+        let n = zpp::zval_get_long(host, &v);
+        pending(host, n).max(0) as u32
     }
-    fn bool(&self, k: &str) -> bool {
-        self.get(k).is_some_and(|v| conv::to_bool(&v))
+    /// php_conv_get_bool_prop_ex.
+    fn bool(&self, host: &mut dyn Host, k: &str) -> bool {
+        let Some(v) = self.get(k) else { return false };
+        let b = match v {
+            Value::Float(f) if f.is_nan() => {
+                crate::zend::operators::nan_coerced(host, "bool").map(|_| true)
+            }
+            v => crate::zend::object_handlers::is_true(host, &v),
+        };
+        pending(host, b)
     }
     /// line-break-chars / line-length, as php_conv_open reads them.
-    fn line_opts(&self) -> (u32, Option<Vec<u8>>) {
+    fn line_opts(&self, host: &mut dyn Host) -> (u32, Option<Vec<u8>>) {
         if self.0.is_none() {
             return (0, None);
         }
-        let lbchars = self.str("line-break-chars");
-        let line_len = self.uint("line-length");
+        let lbchars = self.str(host, "line-break-chars");
+        let line_len = self.uint(host, "line-length");
         if line_len < 4 {
             (line_len, None)
         } else {
@@ -806,7 +862,7 @@ pub(crate) fn create_convert(
     host: &mut dyn Host,
     name: &[u8],
     params: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
+) -> Option<Filter> {
     let filtername = String::from_utf8_lossy(name).into_owned();
     let params = params.map(deref);
     let arr = match &params {
@@ -819,11 +875,12 @@ pub(crate) fn create_convert(
         }
     };
     let dot = name.iter().position(|&c| c == b'.')?;
+    let write_seekable = write_seek_mode(host, params.as_ref())?;
     let mode = name[dot + 1..].to_ascii_lowercase();
     let opts = Opts(arr.as_ref());
     let cd: Box<dyn Conv> = match mode.as_slice() {
         b"base64-encode" => {
-            let (line_len, lbchars) = opts.line_opts();
+            let (line_len, lbchars) = opts.line_opts(host);
             let line_len = if lbchars.is_some() { line_len } else { 0 };
             Box::new(Base64Encode {
                 lbchars,
@@ -835,13 +892,13 @@ pub(crate) fn create_convert(
         }
         b"base64-decode" => Box::new(Base64Decode::default()),
         b"quoted-printable-encode" => {
-            let (line_len, lbchars) = opts.line_opts();
+            let (line_len, lbchars) = opts.line_opts(host);
             let mut o = 0;
             if arr.is_some() {
-                if opts.bool("binary") {
+                if opts.bool(host, "binary") {
                     o |= QP_OPT_BINARY;
                 }
-                if opts.bool("force-encode-first") {
+                if opts.bool(host, "force-encode-first") {
                     o |= QP_OPT_FORCE_ENCODE_FIRST;
                 }
             }
@@ -856,7 +913,7 @@ pub(crate) fn create_convert(
             })
         }
         b"quoted-printable-decode" => Box::new(QprintDecode {
-            lbchars: opts.str("line-break-chars"),
+            lbchars: opts.str(host, "line-break-chars"),
             scan_stat: 0,
             next_char: 0,
             lb_ptr: 0,
@@ -864,7 +921,11 @@ pub(crate) fn create_convert(
         }),
         _ => return None,
     };
-    Some(Box::new(ConvertFilter { cd, filtername }))
+    Some(Filter::new(
+        ConvertFilter { cd, filtername },
+        Seekable::Start,
+        write_seekable,
+    ))
 }
 
 // --- consumed ---------------------------------------------------------------
@@ -875,6 +936,16 @@ struct Consumed {
 }
 
 impl FilterOps for Consumed {
+    fn label(&self) -> &'static str {
+        "consumed"
+    }
+
+    fn seek(&mut self, _: &mut dyn Host, _: &Value, _: i64, _: i32, _: i64) -> bool {
+        self.consumed = 0;
+        self.offset = None;
+        true
+    }
+
     fn filter(
         &mut self,
         host: &mut dyn Host,
@@ -904,18 +975,15 @@ impl FilterOps for Consumed {
     }
 }
 
-pub(crate) fn create_consumed(
-    _: &mut dyn Host,
-    name: &[u8],
-    _: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
+pub(crate) fn create_consumed(_: &mut dyn Host, name: &[u8], _: Option<&Value>) -> Option<Filter> {
     if !name.eq_ignore_ascii_case(b"consumed") {
         return None;
     }
-    Some(Box::new(Consumed {
+    let ops = Consumed {
         consumed: 0,
         offset: None,
-    }))
+    };
+    Some(Filter::new(ops, Seekable::Start, Seekable::Always))
 }
 
 // --- dechunk ----------------------------------------------------------------
@@ -923,6 +991,15 @@ pub(crate) fn create_consumed(
 struct DechunkFilter(Dechunk);
 
 impl FilterOps for DechunkFilter {
+    fn label(&self) -> &'static str {
+        "dechunk"
+    }
+
+    fn seek(&mut self, _: &mut dyn Host, _: &Value, _: i64, _: i32, _: i64) -> bool {
+        self.0 = Dechunk::default();
+        true
+    }
+
     fn filter(
         &mut self,
         _host: &mut dyn Host,
@@ -946,13 +1023,10 @@ impl FilterOps for DechunkFilter {
     }
 }
 
-pub(crate) fn create_dechunk(
-    _: &mut dyn Host,
-    name: &[u8],
-    _: Option<&Value>,
-) -> Option<Box<dyn FilterOps>> {
+pub(crate) fn create_dechunk(_: &mut dyn Host, name: &[u8], _: Option<&Value>) -> Option<Filter> {
     if !name.eq_ignore_ascii_case(b"dechunk") {
         return None;
     }
-    Some(Box::new(DechunkFilter(Dechunk::default())))
+    let ops = DechunkFilter(Dechunk::default());
+    Some(Filter::new(ops, Seekable::Start, Seekable::Always))
 }

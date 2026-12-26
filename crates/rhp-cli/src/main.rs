@@ -13,7 +13,7 @@ use std::process::ExitCode;
 static ALLOC: rhp_sapi::CountingAlloc = rhp_sapi::CountingAlloc;
 
 fn exit(code: i32) -> ExitCode {
-    ExitCode::from(code.clamp(0, 255) as u8)
+    ExitCode::from(code as u8)
 }
 
 fn main() -> ExitCode {
@@ -41,6 +41,9 @@ fn main() -> ExitCode {
             rhp_sapi::cgi::CgiEnv::from_process(),
         ));
     }
+    // SAFETY: the first thing php-cli does; no thread was started, and `raw`
+    // holds copies.
+    unsafe { rhp_sapi::save_ps_args() };
     exit(rhp_sapi::cli::main_bytes(&raw))
 }
 

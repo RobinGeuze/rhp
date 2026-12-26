@@ -1,0 +1,88 @@
+bool(true)
+string(1) "q"
+bool(true)
+string(1) "r"
+string(8) "user arg"
+Error: Call to private method A::__open() from global scope
+Error: Call to undefined method B::__open()
+Error: Call to undefined method B::__xml()
+Error: Call to undefined method B::__XML()
+bool(false)
+bool(true)
+Error: Call to undefined method XMLReader::__XML()
+string(10) "call __XML"
+string(1) "1"
+array(3) {
+  [0]=>
+  string(3) "XML"
+  [1]=>
+  string(9) "XMLReader"
+  [2]=>
+  bool(true)
+}
+object(B)#N (15) {
+  ["extra"]=>
+  &int(5)
+  ["attributeCount"]=>
+  int(1)
+  ["baseURI"]=>
+  DIR
+  ["depth"]=>
+  int(0)
+  ["hasAttributes"]=>
+  bool(true)
+  ["hasValue"]=>
+  bool(false)
+  ["isDefault"]=>
+  bool(false)
+  ["isEmptyElement"]=>
+  bool(true)
+  ["localName"]=>
+  string(1) "r"
+  ["name"]=>
+  string(1) "r"
+  ["namespaceURI"]=>
+  string(0) ""
+  ["nodeType"]=>
+  int(1)
+  ["prefix"]=>
+  string(0) ""
+  ["value"]=>
+  string(0) ""
+  ["xmlLang"]=>
+  string(0) ""
+}
+object(B)#N (15) {
+  ["extra"]=>
+  int(5)
+  ["attributeCount"]=>
+  int(1)
+  ["baseURI"]=>
+  DIR
+  ["depth"]=>
+  int(0)
+  ["hasAttributes"]=>
+  bool(true)
+  ["hasValue"]=>
+  bool(false)
+  ["isDefault"]=>
+  bool(false)
+  ["isEmptyElement"]=>
+  bool(true)
+  ["localName"]=>
+  string(1) "r"
+  ["name"]=>
+  string(1) "r"
+  ["namespaceURI"]=>
+  string(0) ""
+  ["nodeType"]=>
+  int(1)
+  ["prefix"]=>
+  string(0) ""
+  ["value"]=>
+  string(0) ""
+  ["xmlLang"]=>
+  string(0) ""
+}
+shown
+value

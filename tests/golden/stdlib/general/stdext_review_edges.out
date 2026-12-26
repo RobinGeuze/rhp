@@ -29,9 +29,9 @@ array(0) {
 array(0) {
 }
 string(2) "{}"
-[2] hash_update_file(/nonexistent/rhp-review-file): Failed to open stream: No such file or directory
+[2] hash_update_file(): Failed to open stream: No such file or directory
 bool(false)
-[2] hash_update_file(/nonexistent/rhp-review-file): Failed to open stream: No such file or directory
+[2] hash_update_file(): Failed to open stream: No such file or directory
 bool(false)
 616263 null 'ASCII' 'ASCII'
 616263 "ASCII" 'ASCII' 'ASCII'

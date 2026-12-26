@@ -8,7 +8,7 @@ mod fixedarray;
 use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, ObjectHandle, PhpArray, PhpStr, Value};
 
-use crate::zend::object_handlers::{ClassHandlers, ObjectHandlers, PropPurpose};
+use crate::zend::object_handlers::{ClassHandlers, FreeOrder, ObjectHandlers, PropPurpose};
 use crate::zend::zpp::{bool_param, zval_value_name};
 use crate::{Host, Thrown};
 
@@ -23,22 +23,48 @@ static SPL_ARRAY_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 /// spl_array_object_new_ex's clone: an ArrayObject gets its own copy of the
 /// storage (zend_array_dup), even when it shared another one's
-/// (`__spl_array_bind`); an ArrayIterator over another one keeps using it.
+/// (`__spl_array_bind`); an ArrayIterator's clone uses the original's
+/// (SPL_ARRAY_USE_OTHER), at a position of its own.
 fn spl_array_clone(
-    _: &mut dyn Host,
-    _src: &ObjectHandle,
+    host: &mut dyn Host,
+    src: &ObjectHandle,
     dst: &ObjectHandle,
 ) -> Result<(), Thrown> {
     let mut b = dst.borrow_mut();
     for c in ["ArrayObject", "ArrayIterator"] {
+        // The clone has its own nApplyCount.
+        let n = PhpStr::from(format!("\0{c}\0__n").as_str());
+        if b.props().contains_key(&n) {
+            b.props_mut().insert(n, Value::Int(0));
+        }
         let s = PhpStr::from(format!("\0{c}\0__s").as_str());
         let w = PhpStr::from(format!("\0{c}\0__w").as_str());
         if !b.props().contains_key(&s) {
             continue;
         }
         let wraps = matches!(b.props().get(&w).map(deref), Some(Value::Object(_)));
-        if c == "ArrayIterator" && wraps {
-            break;
+        if c == "ArrayIterator" {
+            let slot = |n: &str| PhpStr::from(format!("\0ArrayIterator\0{n}").as_str());
+            let keys = match b.props().get(&s).map(deref) {
+                Some(Value::Array(a)) => a.iter().map(|(k, _)| k.to_value()).collect(),
+                _ => Vec::new(),
+            };
+            let props = b.props_mut();
+            props.insert(
+                slot("__k"),
+                Value::Array(
+                    keys.into_iter()
+                        .enumerate()
+                        .map(|(i, k)| (ArrayKey::Int(i as i64), k))
+                        .collect(),
+                ),
+            );
+            props.insert(slot("__p"), Value::Int(0));
+            props.insert(slot("__o"), Value::Null);
+            props.insert(w, Value::Object(src.clone()));
+            drop(b);
+            let pair = [Value::Object(dst.clone()), Value::Object(src.clone())];
+            return fn_spl_array_bind(host, &pair).map(drop);
         }
         if matches!(b.props().get(&s), Some(Value::Ref(_))) {
             let v = deref(b.props().get(&s).expect("checked"));
@@ -55,8 +81,29 @@ fn spl_array_clone(
 /// `SplObjectStorage`'s spl_object_storage_compare_objects.
 static SPL_OBJECT_STORAGE_HANDLERS: ObjectHandlers = ObjectHandlers {
     compare: Some(spl_object_storage_compare_objects),
+    clone_obj: crate::zend::object_handlers::CloneObj::Custom(spl_object_storage_clone),
+    free_order: FreeOrder::ObjectThenInfo,
     ..ObjectHandlers::STD
 };
+
+/// spl_object_storage_new_ex's clone attaches the elements one by one, which
+/// a running getHash() prohibits.
+fn spl_object_storage_clone(
+    host: &mut dyn Host,
+    src: &ObjectHandle,
+    _dst: &ObjectHandle,
+) -> Result<(), Thrown> {
+    let storage = PhpStr::from("\0SplObjectStorage\0__o");
+    let empty = match src.borrow().props().get(&storage).map(deref) {
+        Some(Value::Array(a)) => a.is_empty(),
+        _ => true,
+    };
+    if empty {
+        return Ok(());
+    }
+    host.call_callable(&Value::str("SplObjectStorage::__mutating"), &[])
+        .map(|_| ())
+}
 
 pub(crate) static CLASSES: &[ClassHandlers] = &[
     ClassHandlers {
@@ -92,6 +139,11 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
     },
     ClassHandlers {
         class: "RecursiveIteratorIterator",
+        handlers: &ObjectHandlers::UNCLONEABLE,
+        create_object: true,
+    },
+    ClassHandlers {
+        class: "GlobIterator",
         handlers: &ObjectHandlers::UNCLONEABLE,
         create_object: true,
     },
@@ -203,7 +255,10 @@ fn fn_spl_array_debug_info(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     let mut a = PhpArray::new();
     for (k, v) in b.props().iter() {
         if !host.is_internal_slot(b.class, k) {
-            a.insert(ArrayKey::Str(host.mangled_prop_name(b.class, k)), v.clone());
+            a.insert(
+                ArrayKey::Str(host.mangled_prop_name(b.class, k)),
+                rhp_values::ops::copy_elem(v),
+            );
         }
     }
     for base in ["ArrayObject", "ArrayIterator"] {
@@ -297,6 +352,17 @@ fn fn_spl_object_id(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     }
 }
 
+/// `__spl_not_array($fn, $array)`: zpp's error for an `A` parameter, the
+/// first, that got neither an array nor an object.
+fn fn_spl_not_array(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let func = conv::to_string_bytes(&deref(&args[0]));
+    Err(Thrown::type_error(format!(
+        "{}(): Argument #1 ($array) must be of type array, {} given",
+        rhp_values::text::lossless(&func),
+        crate::zval_value_name(host, &deref(&args[1]))
+    )))
+}
+
 /// `__spl_deprecated($message)`: an E_DEPRECATED raised on behalf of an SPL
 /// prelude method (php's `#[\Deprecated]` methods / zend_error notices).
 fn fn_spl_deprecated(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -313,12 +379,108 @@ fn fn_spl_realpath(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(crate::zend::virtual_cwd::realpath(&p).map_or(Value::Bool(false), Value::str))
 }
 
+/// `__spl_path_arg($fn, $name, $path, $num = 1)`: zpp's `P` for the argument
+/// `$num` of a method.
+fn fn_spl_path_arg(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let arg = |i: usize| conv::to_string_bytes(&deref(&args[i]));
+    if arg(2).contains(&0) {
+        let num = args.get(3).map_or(1, |n| conv::to_int(&deref(n)));
+        return Err(Thrown::error(
+            "ValueError",
+            format!(
+                "{}(): Argument #{num} (${}) must not contain any null bytes",
+                rhp_values::text::lossless(&arg(0)),
+                rhp_values::text::lossless(&arg(1))
+            ),
+        ));
+    }
+    Ok(Value::Null)
+}
+
+/// `__spl_readlink($path)`: SplFileInfo::getLinkTarget().
+fn fn_spl_readlink(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let path = conv::to_string_bytes(&deref(&args[0]));
+    match std::fs::read_link(crate::zend::virtual_cwd::os_path(&path)) {
+        Ok(p) => Ok(Value::str(p.into_os_string().into_encoded_bytes())),
+        Err(e) => Err(Thrown::error(
+            "RuntimeException",
+            format!(
+                "Unable to read link {}, error: {}",
+                rhp_values::text::lossless(&path),
+                crate::main::streams::strerror(e.raw_os_error().unwrap_or(0))
+            ),
+        )),
+    }
+}
+
+/// `__spl_fopen($fn, $filename, $mode, $useIncludePath, $context)`:
+/// spl_filesystem_file_open, its messages naming `$fn`.
+fn fn_spl_fopen(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let fname = conv::to_string_bytes(&deref(&args[0]));
+    let fname = String::from_utf8_lossy(&fname).into_owned();
+    let path = deref(&args[1]);
+    let eh = crate::diag::replace_error_handling_throw("RuntimeException");
+    let is_dir = crate::ext::standard::filestat::is_dir_as(host, &fname, &path);
+    if is_dir? {
+        return Err(Thrown::error(
+            "LogicException",
+            "Cannot use SplFileObject with directories",
+        ));
+    }
+    // (a null $context is the default one)
+    let last = if matches!(deref(&args[4]), Value::Null) {
+        4
+    } else {
+        5
+    };
+    let r = crate::ext::standard::file::fopen_as(host, &fname, &args[1..last]);
+    drop(eh);
+    match r? {
+        Value::Bool(false) if !host.has_pending_throw() => Err(Thrown::error(
+            "RuntimeException",
+            format!(
+                "Cannot open file '{}'",
+                rhp_values::text::lossless(&conv::to_string_bytes(&path))
+            ),
+        )),
+        v => Ok(v),
+    }
+}
+
+/// `__spl_scandir($fn, $directory)`: spl_filesystem_dir_open's entries.
+fn fn_spl_scandir(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let fname = conv::to_string_bytes(&deref(&args[0]));
+    let fname = String::from_utf8_lossy(&fname).into_owned();
+    let path = conv::to_string_bytes(&deref(&args[1]));
+    let ctx = host.default_stream_context();
+    let eh = crate::diag::replace_error_handling_throw("UnexpectedValueException");
+    let r = crate::ext::standard::dir::scandir_names(host, &fname, &path, Some(ctx));
+    drop(eh);
+    match r? {
+        Some(names) => {
+            let mut a = PhpArray::new();
+            for n in names {
+                a.push(Value::str(n));
+            }
+            Ok(Value::Array(a))
+        }
+        None if host.has_pending_throw() => Ok(Value::Array(PhpArray::new())),
+        None => Err(Thrown::error(
+            "UnexpectedValueException",
+            format!(
+                "Failed to open directory \"{}\"",
+                rhp_values::text::lossless(&path)
+            ),
+        )),
+    }
+}
+
 fn fn_spl_user_props(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     match deref(&args[0]) {
         Value::Object(h) => {
             // A property table's keys are all strings ("7" too).
             let mut a = rhp_values::PhpArray::new();
-            for (k, v) in host.object_props_mangled(&h).iter() {
+            for (k, v) in host.object_props_dup(&h).iter() {
                 let k = match k {
                     ArrayKey::Int(n) => PhpStr::from(n.to_string().as_str()),
                     ArrayKey::Str(s) => s.clone(),
@@ -346,6 +508,175 @@ fn fn_spl_object_hash(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
     }
 }
 
+/// SPL_LIST_CLASSES, in php's order.
+const SPL_CLASSES: &[&str] = &[
+    "AppendIterator",
+    "ArrayIterator",
+    "ArrayObject",
+    "BadFunctionCallException",
+    "BadMethodCallException",
+    "CachingIterator",
+    "CallbackFilterIterator",
+    "DirectoryIterator",
+    "DomainException",
+    "EmptyIterator",
+    "FilesystemIterator",
+    "FilterIterator",
+    "GlobIterator",
+    "InfiniteIterator",
+    "InvalidArgumentException",
+    "IteratorIterator",
+    "LengthException",
+    "LimitIterator",
+    "LogicException",
+    "MultipleIterator",
+    "NoRewindIterator",
+    "OuterIterator",
+    "OutOfBoundsException",
+    "OutOfRangeException",
+    "OverflowException",
+    "ParentIterator",
+    "RangeException",
+    "RecursiveArrayIterator",
+    "RecursiveCachingIterator",
+    "RecursiveCallbackFilterIterator",
+    "RecursiveDirectoryIterator",
+    "RecursiveFilterIterator",
+    "RecursiveIterator",
+    "RecursiveIteratorIterator",
+    "RecursiveRegexIterator",
+    "RecursiveTreeIterator",
+    "RegexIterator",
+    "RuntimeException",
+    "SeekableIterator",
+    "SplDoublyLinkedList",
+    "SplFileInfo",
+    "SplFileObject",
+    "SplFixedArray",
+    "SplHeap",
+    "SplMinHeap",
+    "SplMaxHeap",
+    "SplObjectStorage",
+    "SplObserver",
+    "SplPriorityQueue",
+    "SplQueue",
+    "SplStack",
+    "SplSubject",
+    "SplTempFileObject",
+    "UnderflowException",
+    "UnexpectedValueException",
+];
+
+/// The interfaces and the classes of [`SPL_CLASSES`], as phpinfo() lists
+/// them.
+pub(crate) fn class_lists() -> (Vec<&'static str>, Vec<&'static str>) {
+    SPL_CLASSES.iter().partition(|n| {
+        matches!(
+            **n,
+            "OuterIterator"
+                | "RecursiveIterator"
+                | "SeekableIterator"
+                | "SplObserver"
+                | "SplSubject"
+        )
+    })
+}
+
+/// `spl_classes(): array`: the names of SPL's classes and interfaces, by
+/// name.
+fn fn_spl_classes(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown> {
+    let mut out = PhpArray::new();
+    for n in SPL_CLASSES {
+        out.insert(ArrayKey::Str(PhpStr::from(*n)), Value::str(*n));
+    }
+    Ok(Value::Array(out))
+}
+
+/// `__spl_class_arg($fn, $n, $name, $base, $nullable, $class)`: zpp's `C`
+/// for a prelude method: the name of the class (autoloaded), which derives
+/// from `$base` unless that is "".
+fn fn_spl_class_arg(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let arg = |i: usize| conv::to_string_bytes(&deref(&args[i]));
+    let base = arg(3);
+    let given = deref(&args[5]);
+    let or_null = if conv::to_bool(&deref(&args[4])) {
+        " or null"
+    } else {
+        ""
+    };
+    // Only a string or (in weak mode) a Stringable object names a class.
+    let class = match &given {
+        Value::Str(s) => Some(s.as_bytes().to_vec()),
+        Value::Object(_) if !host.caller_strict_types() => {
+            crate::zend::object_handlers::to_string(host, &given)?
+        }
+        _ => None,
+    };
+    let Some(class) = class else {
+        return Err(Thrown::type_error(format!(
+            "{}(): Argument #{} (${}) must be a valid class name{or_null}, {} given",
+            rhp_values::text::lossless(&arg(0)),
+            rhp_values::text::lossless(&arg(1)),
+            rhp_values::text::lossless(&arg(2)),
+            zval_value_name(host, &given)
+        )));
+    };
+    if let Some(id) = host.resolve_class_autoload(&class)? {
+        let name = host.class_name(id).unwrap_or_default();
+        if base.is_empty() || host.reflect_is_a(&name, &base) {
+            return Ok(Value::str(name));
+        }
+    }
+    let mut msg = arg(0);
+    msg.extend_from_slice(b"(): Argument #");
+    msg.extend_from_slice(&arg(1));
+    msg.extend_from_slice(b" ($");
+    msg.extend_from_slice(&arg(2));
+    msg.extend_from_slice(b") must be a ");
+    if base.is_empty() {
+        msg.extend_from_slice(b"valid class name");
+    } else {
+        msg.extend_from_slice(b"class name derived from ");
+        msg.extend_from_slice(&base);
+    }
+    msg.extend_from_slice(or_null.as_bytes());
+    msg.extend_from_slice(b", \"");
+    // zend_parse_arg_impl's 'C' formats its error with `%s`, so a NUL in the
+    // name ends it (without a base only the name is cut); Z_PARAM_CLASS,
+    // which only setIteratorClass() uses, keeps the whole name.
+    let nul = class
+        .iter()
+        .position(|&b| b == 0)
+        .filter(|_| arg(0) != b"ArrayObject::setIteratorClass");
+    msg.extend_from_slice(&class[..nul.unwrap_or(class.len())]);
+    if nul.is_none() || base.is_empty() {
+        msg.extend_from_slice(b"\" given");
+    }
+    Err(Thrown::Error {
+        class: "TypeError",
+        message: rhp_values::text::lossless(&msg).into_owned(),
+    })
+}
+
+/// `__spl_fgetcsv($stream, $line, $separator, $enclosure, $escape)`:
+/// spl_filesystem_file_read_csv's php_fgetcsv, which reads on from the
+/// stream while an enclosure is open.
+fn fn_spl_fgetcsv(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    let stream = deref(&args[0]);
+    let bytes = |i: usize| conv::to_string_bytes(&deref(&args[i]));
+    let ch = |i: usize| bytes(i).first().copied();
+    let mut next = || host.stream_gets(&stream);
+    Ok(crate::ext::standard::file::csv_record(
+        crate::ext::standard::file::php_fgetcsv(
+            bytes(1),
+            ch(2).unwrap_or(b','),
+            ch(3).unwrap_or(b'"'),
+            ch(4),
+            Some(&mut next),
+        ),
+    ))
+}
+
 pub fn register(m: &mut crate::Registry) {
     crate::register(
         m,
@@ -353,6 +684,7 @@ pub fn register(m: &mut crate::Registry) {
             ("spl_autoload_register", fn_spl_autoload_register),
             ("spl_autoload_unregister", fn_spl_autoload_unregister),
             ("spl_autoload_functions", fn_spl_autoload_functions),
+            ("spl_classes", fn_spl_classes),
             ("spl_autoload_call", fn_spl_autoload_call),
             ("spl_object_id", fn_spl_object_id),
             ("spl_object_hash", fn_spl_object_hash),
@@ -366,6 +698,7 @@ pub fn register(m: &mut crate::Registry) {
         m,
         &[
             ("__spl_deprecated", fn_spl_deprecated, 1, Some(1)),
+            ("__spl_not_array", fn_spl_not_array, 2, Some(2)),
             ("__spl_user_props", fn_spl_user_props, 1, Some(1)),
             (
                 "__spl_array_debug_info",
@@ -373,7 +706,13 @@ pub fn register(m: &mut crate::Registry) {
                 1,
                 Some(1),
             ),
+            ("__spl_class_arg", fn_spl_class_arg, 6, Some(6)),
+            ("__spl_fgetcsv", fn_spl_fgetcsv, 5, Some(5)),
             ("__spl_realpath", fn_spl_realpath, 1, Some(1)),
+            ("__spl_path_arg", fn_spl_path_arg, 3, Some(4)),
+            ("__spl_readlink", fn_spl_readlink, 1, Some(1)),
+            ("__spl_fopen", fn_spl_fopen, 5, Some(5)),
+            ("__spl_scandir", fn_spl_scandir, 2, Some(2)),
             ("__spl_fcc", fn_spl_fcc, 1, Some(1)),
             ("__spl_array_bind", fn_spl_array_bind, 2, Some(2)),
         ],
@@ -510,8 +849,15 @@ fn relation(
             )))
         }
     };
-    // php: Warning "Class X does not exist[ and could not be loaded]"
     let Some(id) = id else {
+        // spl_find_ce_by_name
+        let mut msg = format!("{func}(): Class ").into_bytes();
+        msg.extend_from_slice(&conv::to_string_bytes(&v));
+        msg.extend_from_slice(b" does not exist");
+        if autoload {
+            msg.extend_from_slice(b" and could not be loaded");
+        }
+        host.emit_diagnostic(crate::E_WARNING, &msg)?;
         return Ok(Value::Bool(false));
     };
     let Some(rel) = host.class_relations(id) else {

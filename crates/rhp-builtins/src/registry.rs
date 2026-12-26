@@ -100,6 +100,34 @@ pub fn constant_deprecation(name: &[u8]) -> Option<String> {
     module_constant_deprecation(name)
 }
 
+/// [`constant_deprecation`] and the two names of the core and
+/// ext/random it does not look for.
+pub fn builtin_constant_deprecation(name: &[u8]) -> Option<String> {
+    match name {
+        b"E_STRICT" => Some(
+            "Constant E_STRICT is deprecated since 8.4, the error level was removed".into(),
+        ),
+        b"MT_RAND_PHP" => Some(
+            "Constant MT_RAND_PHP is deprecated since 8.3, as it uses a biased non-standard variant of Mt19937"
+                .into(),
+        ),
+        _ => constant_deprecation(name),
+    }
+}
+
+/// The module that registers built-in constant `name`.
+pub(crate) fn constant_module(name: &[u8]) -> Option<&'static str> {
+    // (ext/standard's, though the openssl module has their values)
+    if name.starts_with(b"STREAM_CRYPTO_STATUS_") {
+        return Some("standard");
+    }
+    modules()
+        .iter()
+        .filter(|md| loaded(md))
+        .find(|md| (md.constants)().iter().any(|(n, _)| n.as_bytes() == name))
+        .map(|md| md.name)
+}
+
 fn module_constant_deprecation(name: &[u8]) -> Option<String> {
     if name == b"SID" {
         return Some(
@@ -112,7 +140,20 @@ fn module_constant_deprecation(name: &[u8]) -> Option<String> {
             String::from_utf8_lossy(name)
         ));
     }
+    if name == b"SORT_LOCALE_STRING" {
+        return Some(
+            "Constant SORT_LOCALE_STRING is deprecated since 8.6, use one of the Collator::*sort*() methods instead"
+                .into(),
+        );
+    }
+    if name == b"MB_ONIGURUMA_VERSION" {
+        return Some(
+            "Constant MB_ONIGURUMA_VERSION is deprecated since 8.6, because the underlying library is no longer maintained"
+                .into(),
+        );
+    }
     ext::curl::constant_deprecation(name)
+        .or_else(|| ext::mysqli::constant_deprecation(name))
         .or_else(|| ext::date::constant_deprecation(name))
         .or_else(|| ext::dom::constant_deprecation(name))
         .or_else(|| ext::filter::constant_deprecation(name))
@@ -123,11 +164,12 @@ fn module_constant_deprecation(name: &[u8]) -> Option<String> {
 
 /// The compiler's `Builtins::prelude_flags`: what php's body of prelude
 /// function `class::name` (or `name`) does that its PHP declaration can't
-/// say: intl's functions, and the SPL and Reflection methods whose
+/// say: intl's functions, and the SPL, Reflection and Phar methods whose
 /// callable parameter is php's Z_PARAM_FUNC.
 pub fn prelude_flags(class: Option<&[u8]>, name: &[u8]) -> rhp_bytecode::ProtoFlags {
     const ZPP_FUNC: &[(&[u8], &[u8])] = &[
         (b"", b"iterator_apply"),
+        (b"phar", b"webphar"),
         (b"callbackfilteriterator", b"__construct"),
         (b"recursivecallbackfilteriterator", b"__construct"),
         (b"reflectionclass", b"newlazyghost"),
@@ -142,16 +184,32 @@ pub fn prelude_flags(class: Option<&[u8]>, name: &[u8]) -> rhp_bytecode::ProtoFl
     {
         return rhp_bytecode::ProtoFlags::ZPP_CALLABLE;
     }
+    if (c, name) == (b"ReflectionMethod", b"__construct") {
+        return rhp_bytecode::ProtoFlags::BEFORE_ZPP;
+    }
     ext::intl::prelude_flags(class, name)
 }
 
 /// What php's body of a prelude function does before
 /// zend_parse_parameters: called by the VM for a proto with
 /// `ProtoFlags::BEFORE_ZPP`. Only intl has such functions (it resets its
-/// global error first).
-pub fn before_zpp(_host: &mut dyn Host) -> Result<(), Thrown> {
-    ext::intl::before_zpp();
-    Ok(())
+/// global error first), and ReflectionMethod's constructor. `argc`: how many arguments `class::name` got.
+pub fn before_zpp(
+    host: &mut dyn Host,
+    class: Option<&[u8]>,
+    name: &[u8],
+    argc: usize,
+) -> Result<(), Thrown> {
+    if (class, name) == (Some(b"ReflectionMethod"), b"__construct") {
+        if argc == 1 {
+            host.emit_diagnostic(
+                crate::E_DEPRECATED,
+                b"Calling ReflectionMethod::__construct() with 1 argument is deprecated, use ReflectionMethod::createFromMethodName() instead",
+            )?;
+        }
+        return Ok(());
+    }
+    ext::intl::before_zpp(host, class, name, argc)
 }
 
 /// [`before_zpp`] for a native builtin of extension `ext` whose arguments
@@ -418,6 +476,22 @@ pub fn functions() -> impl Iterator<Item = &'static Builtin> {
 pub fn sapi_function_module(name_lc: &str) -> Option<&'static str> {
     let (module, fns) = main::sapi::sapi_module()?.module?;
     fns.iter().any(|(n, _)| *n == name_lc).then_some(module)
+}
+
+/// The place in php's class table of the internal class `name` (an alias:
+/// its lowercased key); one php does not have comes last.
+pub fn class_rank(name: &[u8]) -> usize {
+    use std::collections::HashMap;
+    static RANKS: std::sync::OnceLock<HashMap<&[u8], usize>> = std::sync::OnceLock::new();
+    let ranks = RANKS.get_or_init(|| {
+        crate::class_modules::CLASS_MODULES
+            .iter()
+            .flat_map(|(_, names)| names.split(' '))
+            .enumerate()
+            .map(|(i, n)| (n.as_bytes(), i))
+            .collect()
+    });
+    ranks.get(name).copied().unwrap_or(usize::MAX)
 }
 
 /// Whether some SAPI has a builtin `name_lc` (lowercase): what the compiler

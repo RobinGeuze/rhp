@@ -169,7 +169,7 @@ pub(super) fn fn_socket_create_listen(
         ));
     }
     let (v, s) = new_socket(host, f)?;
-    // php_open_listen_sock: 0.0.0.0 (php_network_gethostbyname), the port.
+    // php_open_listen_sock: INADDR_ANY, the port.
     let mut la: libc::sockaddr_in = unsafe { std::mem::zeroed() };
     la.sin_family = libc::AF_INET as _;
     la.sin_port = (port as u16).to_be();
@@ -385,7 +385,7 @@ fn php_read(fd: i32, buf: &mut [u8]) -> isize {
     n as isize
 }
 
-fn set_errno(e: i32) {
+pub(crate) fn set_errno(e: i32) {
     #[cfg(target_os = "linux")]
     unsafe {
         *libc::__errno_location() = e
@@ -434,7 +434,7 @@ enum Named {
     Other,
 }
 
-fn ntop(family: c_int, addr: *const libc::c_void) -> Option<String> {
+pub(super) fn ntop(family: c_int, addr: *const libc::c_void) -> Option<String> {
     let mut buf = [0 as c_char; 64];
     let p = unsafe { inet_ntop(family, addr, buf.as_mut_ptr(), buf.len() as _) };
     (!p.is_null()).then(|| unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned())
@@ -544,7 +544,7 @@ pub(super) fn fn_socket_getpeername(h: &mut dyn Host, a: &[Value]) -> Result<Val
 }
 
 /// php_set_inet_addr: an IPv4 literal, else a gethostbyname lookup.
-fn set_inet_addr(
+pub(super) fn set_inet_addr(
     host: &mut dyn Host,
     s: &Sock,
     f: &str,
@@ -581,7 +581,7 @@ fn set_inet_addr(
 }
 
 /// php_set_inet6_addr: an IPv6 literal (with `%scope`), else getaddrinfo.
-fn set_inet6_addr(
+pub(super) fn set_inet6_addr(
     host: &mut dyn Host,
     s: &Sock,
     f: &str,
@@ -623,15 +623,13 @@ fn set_inet6_addr(
         let scope = &cut[i + 1..];
         let mut id: u32 = 0;
         match rhp_values::conv::numeric_string(scope) {
-            Some(rhp_values::conv::Num::Int(n)) if scope.iter().all(|b| b.is_ascii_digit()) => {
+            Some(rhp_values::conv::Num::Int(n)) => {
                 if n > 0 && n <= u32::MAX as i64 {
                     id = n as u32;
                 }
             }
-            _ => {
-                let cs = CString::new(scope).unwrap_or_default();
-                id = unsafe { libc::if_nametoindex(cs.as_ptr()) };
-            }
+            // (an unknown name leaves the scope 0, after its warning)
+            _ => id = super::multicast::string_to_if_index(host, f, scope)?.unwrap_or(0),
         }
         sin6.sin6_scope_id = id;
     }
@@ -862,6 +860,19 @@ pub(super) fn fn_socket_recvfrom(host: &mut dyn Host, args: &[Value]) -> Result<
     let s = valid(host, args, f)?;
     let len = int(args, 2, 0);
     let flags = int(args, 3, 0) as c_int;
+    // MSG_TRUNC would report the untruncated length of a packet.
+    #[cfg(target_os = "linux")]
+    if s.family.get() == libc::AF_PACKET {
+        const ALLOWED: c_int = libc::MSG_OOB
+            | libc::MSG_PEEK
+            | libc::MSG_WAITALL
+            | libc::MSG_DONTWAIT
+            | libc::MSG_ERRQUEUE
+            | libc::MSG_CMSG_CLOEXEC;
+        if int(args, 3, 0) & !i64::from(ALLOWED) != 0 {
+            return Err(arg_value_error(f, 4, "must be a combination of MSG_OOB, MSG_PEEK, MSG_WAITALL, MSG_DONTWAIT, MSG_ERRQUEUE, and MSG_CMSG_CLOEXEC for AF_PACKET sockets"));
+        }
+    }
     if len <= 0 || len > i64::MAX - 1 {
         return Ok(Value::Bool(false));
     }
@@ -874,19 +885,21 @@ pub(super) fn fn_socket_recvfrom(host: &mut dyn Host, args: &[Value]) -> Result<
         libc::AF_UNIX => std::mem::size_of::<libc::sockaddr_un>(),
         libc::AF_INET => std::mem::size_of::<libc::sockaddr_in>(),
         libc::AF_INET6 => std::mem::size_of::<libc::sockaddr_in6>(),
+        #[cfg(target_os = "linux")]
+        libc::AF_PACKET => std::mem::size_of::<libc::sockaddr_ll>(),
         _ => {
             return Err(arg_value_error(
                 f,
                 1,
-                "must be one of AF_UNIX, AF_INET, or AF_INET6",
+                "must be one of AF_UNIX, AF_PACKET, AF_INET, or AF_INET6",
             ))
         }
     } as libc::socklen_t;
     st.ss_family = family as _;
-    if family != libc::AF_UNIX && args.len() < 6 {
+    if matches!(family, libc::AF_INET | libc::AF_INET6) && args.len() < 6 {
         return Err(Thrown::error(
             "ArgumentCountError",
-            format!("Wrong parameter count for {f}()"),
+            "socket_recvfrom() expects exactly 6 arguments when argument #1 ($socket) is of type AF_INET or AF_INET6",
         ));
     }
     let r = unsafe {
@@ -900,15 +913,31 @@ pub(super) fn fn_socket_recvfrom(host: &mut dyn Host, args: &[Value]) -> Result<
         )
     };
     if r < 0 {
-        let msg = if family == libc::AF_INET6 {
-            "unable to recvfrom"
-        } else {
+        let msg = if matches!(family, libc::AF_UNIX | libc::AF_INET) {
             "Unable to recvfrom"
+        } else {
+            "unable to recvfrom"
         };
         socket_error(host, &s, f, msg, errno())?;
         return Ok(Value::Bool(false));
     }
-    buf.truncate(r as usize);
+    buf.truncate((r as usize).min(len as usize));
+    #[cfg(target_os = "linux")]
+    if family == libc::AF_PACKET {
+        let idx = unsafe { &*(&st as *const _ as *const libc::sockaddr_ll) }.sll_ifindex;
+        let mut name = [0 as c_char; libc::IF_NAMESIZE];
+        if unsafe { libc::if_indextoname(idx as u32, name.as_mut_ptr()) }.is_null() {
+            socket_error(host, &s, f, "unable to get the interface name", errno())?;
+            return Ok(Value::Bool(false));
+        }
+        let name = unsafe { CStr::from_ptr(name.as_ptr()) }.to_bytes().to_vec();
+        try_assign_ref(host, args, 1, Value::str(buf))?;
+        try_assign_ref(host, args, 4, Value::str(name))?;
+        if args.len() > 5 {
+            try_assign_ref(host, args, 5, Value::Int(idx as i64))?;
+        }
+        return Ok(Value::Int(r as i64));
+    }
     try_assign_ref(host, args, 1, Value::str(buf))?;
     match named(&st) {
         Named::Unix(p) => try_assign_ref(host, args, 4, Value::str(p))?,
@@ -952,7 +981,8 @@ pub(super) fn fn_socket_sendto(host: &mut dyn Host, args: &[Value]) -> Result<Va
     let addr = bytes(args, 4);
     let port = opt_int(args, 5);
     let p = port.unwrap_or(0);
-    if !(0..=u16::MAX as i64).contains(&p) {
+    let packet = cfg!(target_os = "linux") && i64::from(s.family.get()) == packet_family();
+    if !packet && !(0..=u16::MAX as i64).contains(&p) {
         return Err(arg_value_error(
             f,
             6,
@@ -968,7 +998,7 @@ pub(super) fn fn_socket_sendto(host: &mut dyn Host, args: &[Value]) -> Result<Va
     let r = match s.family.get() {
         libc::AF_UNIX => {
             let mut su = sockaddr_un(f, 5, &addr)?;
-            // snprintf("%s"): cut at a NUL.
+            // SUN_LEN: up to the first NUL.
             if let Some(z) = addr.iter().position(|&b| b == 0) {
                 for c in su.sun_path[z..].iter_mut() {
                     *c = 0;
@@ -1018,11 +1048,26 @@ pub(super) fn fn_socket_sendto(host: &mut dyn Host, args: &[Value]) -> Result<Va
             let (sp, sl) = sa(&sin6);
             unsafe { libc::sendto(fd, buf, n, flags, sp, sl) }
         }
+        #[cfg(target_os = "linux")]
+        libc::AF_PACKET => {
+            let Some(port) = port else {
+                return Err(arg_value_error(
+                    f,
+                    6,
+                    "cannot be null when the socket type is AF_PACKET",
+                ));
+            };
+            let mut sll: libc::sockaddr_ll = unsafe { std::mem::zeroed() };
+            sll.sll_family = libc::AF_PACKET as _;
+            sll.sll_ifindex = port as c_int;
+            let (sp, sl) = sa(&sll);
+            unsafe { libc::sendto(fd, buf, n, flags, sp, sl) }
+        }
         _ => {
             return Err(arg_value_error(
                 f,
                 1,
-                "must be one of AF_UNIX, AF_INET, or AF_INET6",
+                "must be one of AF_UNIX, AF_PACKET, AF_INET, or AF_INET6",
             ))
         }
     };
@@ -1134,7 +1179,7 @@ pub(super) fn fn_socket_export_stream(
         v
     };
     let family = s.family.get();
-    let mut ty = "generic_socket";
+    let (mut ty, mut uri) = ("generic_socket", None);
     if family == libc::PF_INET || family == libc::PF_INET6 {
         let st = opt(libc::SO_TYPE);
         if st == libc::SOCK_STREAM {
@@ -1143,17 +1188,18 @@ pub(super) fn fn_socket_export_stream(
             #[cfg(not(target_os = "linux"))]
             let tcp = true;
             if tcp {
-                ty = "tcp_socket";
+                // (ext/openssl's transport took over tcp://)
+                (ty, uri) = ("tcp_socket/ssl", Some("tcp://"));
             }
         } else if st == libc::SOCK_DGRAM {
-            ty = "udp_socket";
+            (ty, uri) = ("udp_socket", Some("udp://"));
         }
     } else if family == libc::PF_UNIX {
         let st = opt(libc::SO_TYPE);
         if st == libc::SOCK_STREAM {
-            ty = "unix_socket";
+            (ty, uri) = ("unix_socket", Some("unix://"));
         } else if st == libc::SOCK_DGRAM {
-            ty = "udg_socket";
+            (ty, uri) = ("udg_socket", Some("udg://"));
         }
     }
     let timeout = crate::main::streams::xp_socket::default_socket_timeout(host);
@@ -1162,6 +1208,7 @@ pub(super) fn fn_socket_export_stream(
         (timeout >= 0).then_some((timeout, 0)),
     );
     info.blocked = s.blocking.get();
+    info.uri = uri.map(|u| u.as_bytes().to_vec());
     let owned = unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) };
     let Some(stream) = host.stream_from_socket(owned, info) else {
         crate::warn(host, f, "Failed to create stream")?;
@@ -1250,20 +1297,7 @@ pub(super) fn fn_socket_select(host: &mut dyn Host, args: &[Value]) -> Result<Va
         ));
     }
     if max_fd as usize >= libc::FD_SETSIZE {
-        crate::warn(
-            host,
-            f,
-            &format!(
-                "You MUST recompile PHP with a larger value of FD_SETSIZE.\n\
-                 It is set to {}, but you have descriptors numbered at least as high as {}.\n \
-                 --enable-fd-setsize={} is recommended, but you may want to set it\n\
-                 to equal the maximum number of open files supported by your system,\n\
-                 in order to avoid seeing this error again at a later date.",
-                libc::FD_SETSIZE,
-                max_fd,
-                (max_fd + 1024) & !1023
-            ),
-        )?;
+        crate::main::network::fd_setsize_warning(host, f, max_fd)?;
         return Ok(Value::Bool(false));
     }
     let sec = opt_int(args, 3);
@@ -1371,7 +1405,10 @@ pub(super) fn fn_socket_addrinfo_lookup(
                 )));
             };
             if name == "ai_family" {
-                if val != libc::AF_INET as i64 && val != libc::AF_INET6 as i64 {
+                if val != libc::AF_UNSPEC as i64
+                    && val != libc::AF_INET as i64
+                    && val != libc::AF_INET6 as i64
+                {
                     return Err(arg_value_error(
                         f,
                         3,
@@ -1407,6 +1444,9 @@ pub(super) fn fn_socket_addrinfo_lookup(
         )
     };
     if r != 0 {
+        if args.len() > 3 {
+            try_assign_ref(host, args, 3, Value::Int(r as i64))?;
+        }
         return Ok(Value::Bool(false));
     }
     let mut out = PhpArray::new();
@@ -1414,7 +1454,7 @@ pub(super) fn fn_socket_addrinfo_lookup(
     while !rp.is_null() {
         let ai = unsafe { &*rp };
         rp = ai.ai_next;
-        if ai.ai_family == libc::AF_UNSPEC {
+        if !matches!(ai.ai_family, libc::AF_INET | libc::AF_INET6) {
             continue;
         }
         let addr =

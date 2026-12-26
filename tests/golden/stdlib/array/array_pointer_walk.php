@@ -1,5 +1,6 @@
 <?php
 // The internal pointer stays on its element when others are removed.
+ob_start();
 $a = [1, 2, 3, 4];
 next($a); next($a);
 unset($a[0]);
@@ -96,3 +97,6 @@ $z = [4 => 'x'];
 end($z); next($z);
 uasort($z, fn($p, $q) => 0);
 var_dump(key($z));
+// The directory of the script is not part of the output.
+$out = ob_get_clean();
+echo str_replace(__DIR__ . '/', '', $out);

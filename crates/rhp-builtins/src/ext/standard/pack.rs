@@ -15,7 +15,7 @@ fn value_error(msg: String) -> Thrown {
 }
 
 fn warn(host: &mut dyn Host, msg: String) -> Result<(), Thrown> {
-    host.docref_diagnostic(crate::E_WARNING, msg.as_bytes())
+    host.docref_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&msg))
 }
 
 /// C `atoi` as php's pack() uses it: `strtol` truncated to `int`.
@@ -31,6 +31,48 @@ fn atoi(s: &[u8]) -> i64 {
 enum Endian {
     Little,
     Big,
+}
+
+/// The `<` / `>` modifier at the start of `s`.
+fn endian_modifier(s: &[u8]) -> Option<Endian> {
+    match s.first() {
+        Some(b'<') => Some(Endian::Little),
+        Some(b'>') => Some(Endian::Big),
+        _ => None,
+    }
+}
+
+/// Refuse an endianness modifier on a format code that takes none.
+fn check_modifier(code: u8, endian: Option<Endian>) -> Result<(), Thrown> {
+    let Some(e) = endian else { return Ok(()) };
+    match code {
+        b's' | b'S' | b'l' | b'L' | b'q' | b'Q' | b'f' | b'd' => Ok(()),
+        b'n' | b'N' | b'v' | b'V' | b'J' | b'P' | b'g' | b'G' | b'e' | b'E' => {
+            let m = if e == Endian::Little { '<' } else { '>' };
+            Err(value_error(format!(
+                "Endianness modifier '{m}' cannot be applied to format code '{}' which already has inherent endianness",
+                code as char
+            )))
+        }
+        b'x' | b'X' | b'@' | b'a' | b'A' | b'Z' | b'h' | b'H' | b'c' | b'C' | b'i' | b'I' => {
+            Err(value_error(format!(
+                "Endianness modifier is not supported for format code '{}'",
+                code as char
+            )))
+        }
+        // The caller's "unknown format code".
+        _ => Ok(()),
+    }
+}
+
+/// The byte order format code `code` reads and writes: its own, else the
+/// modifier's, else the machine's.
+fn byte_order(code: u8, endian: Option<Endian>) -> Endian {
+    match code {
+        b'n' | b'N' | b'J' | b'G' | b'E' => Endian::Big,
+        b'v' | b'V' | b'P' | b'g' | b'e' => Endian::Little,
+        _ => endian.unwrap_or(Endian::Little),
+    }
 }
 
 /// `php_pack`: the low `size` bytes of the integer in `endian` order.
@@ -55,12 +97,16 @@ fn fn_pack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let format = conv::to_string_bytes(&args[0]);
     let mut argv: Vec<Value> = args[1..].iter().map(deref).collect();
     let num_args = argv.len() as i64;
-    let mut codes: Vec<(u8, i64)> = Vec::new();
+    let mut codes: Vec<(u8, i64, Option<Endian>)> = Vec::new();
     let mut currentarg: i64 = 0;
     let mut i = 0;
     while i < format.len() {
         let code = format[i];
         i += 1;
+        let endian = endian_modifier(&format[i..]);
+        if endian.is_some() {
+            i += 1;
+        }
         let mut arg: i64 = 1;
         if i < format.len() {
             let c = format[i];
@@ -74,6 +120,7 @@ fn fn_pack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 }
             }
         }
+        check_modifier(code, endian)?;
         match code {
             b'x' | b'X' | b'@' => {
                 if arg < 0 {
@@ -119,7 +166,7 @@ fn fn_pack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 )))
             }
         }
-        codes.push((code, arg));
+        codes.push((code, arg, endian));
     }
     if currentarg < num_args {
         warn(host, format!("{} arguments unused", num_args - currentarg))?;
@@ -128,7 +175,7 @@ fn fn_pack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     // The output length's upper bound.
     let mut outputpos: i64 = 0;
     let mut outputsize: i64 = 0;
-    for &(code, arg) in &codes {
+    for &(code, arg, _) in &codes {
         let unit: i64 = match code {
             b'h' | b'H' => {
                 let a = arg / 2 + arg % 2;
@@ -162,7 +209,8 @@ fn fn_pack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let mut out = vec![0u8; outputsize as usize + 1];
     let mut pos: i64 = 0;
     let mut cur = 0usize;
-    for &(code, arg) in &codes {
+    for &(code, arg, endian) in &codes {
+        let endian = byte_order(code, endian);
         let mut arg = arg;
         match code {
             b'a' | b'A' | b'Z' => {
@@ -216,14 +264,11 @@ fn fn_pack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             }
             b'c' | b'C' | b's' | b'S' | b'n' | b'v' | b'i' | b'I' | b'l' | b'L' | b'N' | b'V'
             | b'q' | b'Q' | b'J' | b'P' => {
-                let (size, endian) = match code {
-                    b'c' | b'C' => (1, Endian::Little),
-                    b'n' => (2, Endian::Big),
-                    b's' | b'S' | b'v' => (2, Endian::Little),
-                    b'N' => (4, Endian::Big),
-                    b'i' | b'I' | b'l' | b'L' | b'V' => (4, Endian::Little),
-                    b'J' => (8, Endian::Big),
-                    _ => (8, Endian::Little),
+                let size = match code {
+                    b'c' | b'C' => 1,
+                    b's' | b'S' | b'n' | b'v' => 2,
+                    b'i' | b'I' | b'l' | b'L' | b'N' | b'V' => 4,
+                    _ => 8,
                 };
                 for _ in 0..arg {
                     let v = argv[cur].clone();
@@ -237,7 +282,7 @@ fn fn_pack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                     let v = argv[cur].clone();
                     cur += 1;
                     let f = zval_get_double(host, &v)? as f32;
-                    let b = if code == b'G' {
+                    let b = if endian == Endian::Big {
                         f.to_be_bytes()
                     } else {
                         f.to_le_bytes()
@@ -251,7 +296,7 @@ fn fn_pack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                     let v = argv[cur].clone();
                     cur += 1;
                     let d = zval_get_double(host, &v)?;
-                    let b = if code == b'E' {
+                    let b = if endian == Endian::Big {
                         d.to_be_bytes()
                     } else {
                         d.to_le_bytes()
@@ -319,6 +364,10 @@ fn fn_unpack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     while f < format.len() {
         let ty = format[f];
         f += 1;
+        let endian = endian_modifier(&format[f..]);
+        if endian.is_some() {
+            f += 1;
+        }
         let mut repetitions: i64 = 1;
         if f < format.len() {
             let c = format[f];
@@ -344,6 +393,8 @@ fn fn_unpack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             f += 1;
         }
         let name = &format[name_start..name_start + (f - name_start).min(200)];
+        check_modifier(ty, endian)?;
+        let endian = byte_order(ty, endian);
         let mut size: i64 = match ty {
             b'X' => {
                 if repetitions < 0 {
@@ -393,15 +444,18 @@ fn fn_unpack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                 };
                 let p = inputpos as usize;
                 let rest = (inputlen - inputpos) as usize;
-                let le = |n: usize| {
+                let num = |n: usize| {
                     let mut b = [0u8; 8];
-                    b[..n].copy_from_slice(&input[p..p + n]);
-                    u64::from_le_bytes(b)
-                };
-                let be = |n: usize| {
-                    let mut b = [0u8; 8];
-                    b[8 - n..].copy_from_slice(&input[p..p + n]);
-                    u64::from_be_bytes(b)
+                    match endian {
+                        Endian::Little => {
+                            b[..n].copy_from_slice(&input[p..p + n]);
+                            u64::from_le_bytes(b)
+                        }
+                        Endian::Big => {
+                            b[8 - n..].copy_from_slice(&input[p..p + n]);
+                            u64::from_be_bytes(b)
+                        }
+                    }
                 };
                 let mut output = true;
                 let val = match ty {
@@ -461,18 +515,13 @@ fn fn_unpack(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                     }
                     b'c' => Value::Int(input[p] as i8 as i64),
                     b'C' => Value::Int(input[p] as i64),
-                    b's' => Value::Int(le(2) as u16 as i16 as i64),
-                    b'S' | b'v' => Value::Int(le(2) as i64),
-                    b'n' => Value::Int(be(2) as i64),
-                    b'i' | b'l' => Value::Int(le(4) as u32 as i32 as i64),
-                    b'I' | b'L' | b'V' => Value::Int(le(4) as i64),
-                    b'N' => Value::Int(be(4) as i64),
-                    b'q' | b'Q' | b'P' => Value::Int(le(8) as i64),
-                    b'J' => Value::Int(be(8) as i64),
-                    b'f' | b'g' => Value::Float(f32::from_bits(le(4) as u32) as f64),
-                    b'G' => Value::Float(f32::from_bits(be(4) as u32) as f64),
-                    b'd' | b'e' => Value::Float(f64::from_bits(le(8))),
-                    b'E' => Value::Float(f64::from_bits(be(8))),
+                    b's' => Value::Int(num(2) as u16 as i16 as i64),
+                    b'S' | b'n' | b'v' => Value::Int(num(2) as i64),
+                    b'i' | b'l' => Value::Int(num(4) as u32 as i32 as i64),
+                    b'I' | b'L' | b'N' | b'V' => Value::Int(num(4) as i64),
+                    b'q' | b'Q' | b'J' | b'P' => Value::Int(num(8) as i64),
+                    b'f' | b'g' | b'G' => Value::Float(f32::from_bits(num(4) as u32) as f64),
+                    b'd' | b'e' | b'E' => Value::Float(f64::from_bits(num(8))),
                     b'x' => {
                         output = false;
                         Value::Null

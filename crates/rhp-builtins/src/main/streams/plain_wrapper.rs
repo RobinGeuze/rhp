@@ -12,23 +12,18 @@
 //! `read(2)` returned 0, and a non-blocking read with no data available
 //! (`EAGAIN`) yields an empty result rather than EOF.
 
-use std::cell::{Cell, RefCell};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 
 use crate::ext::openssl::xp_ssl::SslSock;
 use crate::main::streams::errno;
+use crate::main::streams::stream_errors::{self, Code, Kind, StreamError, OF_STREAM};
 
 /// php's default stream chunk size.
 const CHUNK: usize = 8192;
 
-thread_local! {
-    static DIAGS: RefCell<Vec<Diag>> = const { RefCell::new(Vec::new()) };
-    /// Whether `DIAGS` may be non-empty: checked after every builtin call.
-    static HAS_DIAGS: Cell<bool> = const { Cell::new(false) };
-}
-
-/// A diagnostic raised inside a stream operation that has no host (the TLS
-/// layer's warnings): the code that ran the operation reports it.
+/// A diagnostic raised inside a stream operation that has no host: the
+/// code that ran the operation reports it. The short form of a
+/// [`StreamError`].
 #[derive(Clone, Debug)]
 pub struct Diag {
     pub level: i64,
@@ -38,53 +33,84 @@ pub struct Diag {
     pub msg: String,
 }
 
-/// Queue a diagnostic (see [`Diag`]).
+/// Queue a diagnostic (see [`Diag`]): a stream error whose code nobody has
+/// looked up yet (`Generic`, not terminating), or with `docref` false a
+/// plain `php_error`. [`stream_errors::push`] takes the code too.
 pub fn push_diag(level: i64, docref: bool, msg: impl Into<String>) {
-    let msg = msg.into();
-    DIAGS.with(|d| d.borrow_mut().push(Diag { level, docref, msg }));
-    HAS_DIAGS.with(|f| f.set(true));
+    let kind = if docref { Kind::Stream } else { Kind::Plain };
+    stream_errors::push_kind(kind, level, msg.into().into_bytes());
 }
 
 /// php_stdiop_read's notice for a failed `read(2)` of `count` bytes.
 pub fn read_failed(count: usize, err: i32) {
-    push_diag(
-        crate::E_NOTICE,
-        true,
-        format!(
-            "Read of {count} bytes failed with errno={err} {}",
-            super::strerror(err)
-        ),
+    let msg = format!(
+        "Read of {count} bytes failed with errno={err} {}",
+        super::strerror(err)
     );
+    stream_errors::push(StreamError::notice(Code::ReadFailed, OF_STREAM, msg));
 }
 
 /// php_stdiop_write's notice for a failed `write(2)` of `count` bytes.
-pub fn write_failed(count: usize, err: i32) {
-    push_diag(
-        crate::E_NOTICE,
-        true,
-        format!(
-            "Write of {count} bytes failed with errno={err} {}",
-            super::strerror(err)
-        ),
+pub(crate) fn write_failed(count: usize, err: i32) {
+    let msg = format!(
+        "Write of {count} bytes failed with errno={err} {}",
+        super::strerror(err)
     );
+    stream_errors::push(StreamError::notice(Code::WriteFailed, OF_STREAM, msg));
 }
 
-/// A new request: drop what an earlier one queued and never reported
-/// (a stream closed while its engine was dropped).
-pub(crate) fn reset_state() {
-    take_diags();
+/// `_php_stream_write_buffer` over `php_stdiop_write`: `write(2)` until all
+/// of `data` is out, a full non-blocking descriptor takes no more or a
+/// write fails (with php's notice; false). The bytes written count either
+/// way.
+pub(crate) fn write_all(fd: RawFd, data: &[u8]) -> (usize, bool) {
+    let mut done = 0;
+    while done < data.len() {
+        let rest = &data[done..];
+        let n = unsafe { libc::write(fd, rest.as_ptr() as *const libc::c_void, rest.len()) };
+        if n > 0 {
+            done += n as usize;
+            continue;
+        }
+        let err = errno();
+        if n < 0 && err == libc::EINTR {
+            continue;
+        }
+        if n == 0 || err == libc::EAGAIN || err == libc::EWOULDBLOCK {
+            break;
+        }
+        write_failed(rest.len(), err);
+        return (done, false);
+    }
+    (done, true)
+}
+
+/// [`write_failed`] on a descriptor opened for reading.
+pub fn write_refused(count: usize) {
+    write_failed(count, libc::EBADF);
+}
+
+/// [`read_failed`] on a descriptor opened for writing.
+pub fn read_refused(count: usize) {
+    read_failed(count, libc::EBADF);
 }
 
 /// Whether diagnostics are queued (cheaper than [`take_diags`]).
 #[inline]
 pub fn has_diags() -> bool {
-    HAS_DIAGS.with(|f| f.get())
+    stream_errors::pending()
 }
 
-/// The queued diagnostics, oldest first.
+/// The queued diagnostics, oldest first, dropped from the queue.
 pub fn take_diags() -> Vec<Diag> {
-    HAS_DIAGS.with(|f| f.set(false));
-    DIAGS.with(|d| std::mem::take(&mut *d.borrow_mut()))
+    stream_errors::abort()
+        .into_iter()
+        .map(|e| Diag {
+            level: e.severity,
+            docref: e.kind != Kind::Plain,
+            msg: String::from_utf8_lossy(&e.message).into_owned(),
+        })
+        .collect()
 }
 
 pub struct FdStream {
@@ -107,6 +133,9 @@ pub struct FdStream {
     /// path): `fread` loops until `$length` bytes or EOF (php's "greedy" read
     /// for `file://`), instead of returning after one fill.
     greedy: bool,
+    /// PHP_STREAM_FLAG_NO_BUFFER (`stream_set_read_buffer($s, 0)`): a read
+    /// asks the descriptor for no more than it was asked for.
+    pub unbuffered: bool,
     /// Set for a socket stream (php's `php_netstream_data_t`): reads and
     /// writes then follow `xp_socket.c` (poll with the read timeout, `recv` /
     /// `send` with `MSG_DONTWAIT`).
@@ -219,6 +248,18 @@ pub fn poll_fd(fd: RawFd, events: libc::c_short, timeout: Option<(i64, i64)>) ->
     unsafe { libc::poll(&mut p, 1, ms) }
 }
 
+/// `poll(2)` for several fds (mysqlnd_poll), at most `ms` milliseconds: how
+/// many are ready, or errno.
+pub(crate) fn poll_fds(fds: &mut [libc::pollfd], ms: i64) -> Result<usize, i32> {
+    let ms = ms.clamp(-1, i32::MAX as i64) as i32;
+    let n = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, ms) };
+    usize::try_from(n).map_err(|_| {
+        std::io::Error::last_os_error()
+            .raw_os_error()
+            .unwrap_or_default()
+    })
+}
+
 /// Outcome of one `read(2)` into the read-ahead buffer.
 enum Fill {
     Data,
@@ -241,6 +282,14 @@ fn detect_is_seekable(st: &libc::stat) -> bool {
         #[cfg(not(target_os = "linux"))]
         libc::S_IFCHR => false,
         _ => true,
+    }
+}
+
+/// Whether php would seek a file it opened as `fd`.
+pub(crate) fn fd_is_seekable(fd: &OwnedFd) -> bool {
+    unsafe {
+        let mut st: libc::stat = std::mem::zeroed();
+        libc::fstat(fd.as_raw_fd(), &mut st) != 0 || detect_is_seekable(&st)
     }
 }
 
@@ -272,6 +321,7 @@ impl FdStream {
             position,
             seekable,
             greedy: false,
+            unbuffered: false,
             sock: None,
             last_send_error: None,
             dechunk: None,
@@ -293,6 +343,7 @@ impl FdStream {
             position: 0,
             seekable: false,
             greedy: false,
+            unbuffered: false,
             sock: Some(info),
             last_send_error: None,
             dechunk: None,
@@ -590,7 +641,7 @@ impl FdStream {
         let mut out = self.take(len);
         while out.len() < len {
             let had = !out.is_empty();
-            let want = if self.dechunk.is_some() {
+            let want = if self.dechunk.is_some() || self.unbuffered {
                 len - out.len()
             } else {
                 CHUNK
@@ -686,25 +737,9 @@ impl FdStream {
                 self.position = r as i64;
             }
         }
-        let mut done = 0usize;
-        while done < data.len() {
-            let rest = &data[done..];
-            let n = unsafe { libc::write(raw, rest.as_ptr() as *const libc::c_void, rest.len()) };
-            if n > 0 {
-                done += n as usize;
-                self.position += n as i64;
-                continue;
-            }
-            let err = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
-            if n < 0 && err == libc::EINTR {
-                continue;
-            }
-            if n == 0 || err == libc::EAGAIN || err == libc::EWOULDBLOCK {
-                return Some(done);
-            }
-            return if done == 0 { None } else { Some(done) };
-        }
-        Some(done)
+        let (n, ok) = write_all(raw, data);
+        self.position += n as i64;
+        (ok || n > 0).then_some(n)
     }
 
     /// `_php_stream_write_buffer` over `php_sockop_write`: `send` until all
@@ -1106,6 +1141,13 @@ pub fn set_fd_blocking(raw: RawFd, blocking: bool) -> bool {
 /// `php://fd/<n>`: a dup() of descriptor `n` (`spec` is what follows
 /// `fd/`), or `None` with the wrapper's error noted.
 pub fn open_php_fd(spec: &[u8]) -> Option<OwnedFd> {
+    // "Direct access to file descriptors is only available from command-line
+    // PHP": a warning the opener keeps to itself, as it reports the failed
+    // open.
+    if crate::main::sapi::sapi_name() != "cli" {
+        super::clear_errno();
+        return None;
+    }
     // ZEND_STRTOL: leading space, a sign, digits, and nothing after
     let t = spec.iter().take_while(|c| c.is_ascii_whitespace()).count();
     let mut i = t;

@@ -1,0 +1,44 @@
+int(1)
+string(2) "v0"
+array(2) {
+  ["x"]=>
+  array(1) {
+    [0]=>
+    string(2) "v1"
+  }
+  ["y"]=>
+  string(2) "v2"
+}
+int(3)
+int(3)
+int(1)
+int(4)
+int(1)
+string(4) "ctor"
+object(A)#2 (2) {
+  ["p"]=>
+  int(1)
+  ["q"]=>
+  array(1) {
+    ["k"]=>
+    int(1)
+  }
+}
+string(2) "xx"
+int(1)
+
+Warning: Undefined global variable $none in arg_send_globals_element.php on line 40
+NULL
+
+Warning: Undefined global variable $none2 in arg_send_globals_element.php on line 41
+
+Warning: Trying to access array offset on null in arg_send_globals_element.php on line 41
+NULL
+
+Warning: Undefined global variable $none3 in arg_send_globals_element.php on line 42
+
+Warning: Attempt to read property "x" on null in arg_send_globals_element.php on line 42
+NULL
+bool(false)
+bool(false)
+bool(false)

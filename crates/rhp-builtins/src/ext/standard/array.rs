@@ -420,8 +420,15 @@ fn fn_array_diff(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         }
         _ => {}
     }
-    if others.iter().all(|o| o.is_empty()) {
+    let num: u64 = others.iter().map(|o| o.len() as u64).sum();
+    if num == 0 {
         return Ok(Value::Array(base));
+    }
+    if num >= HT_MAX_SIZE {
+        return Err(Thrown::error(
+            "Error",
+            format!("The total number of elements must be lower than {HT_MAX_SIZE}"),
+        ));
     }
     // The exclude set: the string forms of every other array's values.
     let mut exclude: HashSet<Vec<u8>> = HashSet::new();
@@ -439,15 +446,53 @@ fn fn_array_diff(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::Array(out))
 }
 
+/// php_array_intersect_hash: the values of the second array, then of the
+/// others, then of the first are made strings once each, in that order, and
+/// none of them when an array is empty.
 fn fn_array_intersect(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    php_array_intersect(
-        host,
-        args,
-        "array_intersect",
-        Behavior::Normal,
-        false,
-        false,
-    )
+    // One array takes the sorting path, with its conversions.
+    if args.len() < 2 {
+        return php_array_intersect(
+            host,
+            args,
+            "array_intersect",
+            Behavior::Normal,
+            false,
+            false,
+        );
+    }
+    let (arrays, _) = parse_args(host, args, "array_intersect", 0)?;
+    // The first array with the values that stay: a copy loses the others, and
+    // keeps its next free key.
+    let retain = |keep: Vec<bool>| {
+        let mut out = arrays[0].clone();
+        for (k, _) in arrays[0].keys().zip(keep).filter(|(_, keep)| !keep) {
+            out.remove(&k);
+        }
+        Ok(Value::Array(out))
+    };
+    if arrays.iter().any(|a| a.is_empty()) {
+        return retain(vec![false; arrays[0].len()]);
+    }
+    // How many of the other arrays in a row, from the second on, hold a value.
+    let mut seen: std::collections::HashMap<Vec<u8>, usize> = std::collections::HashMap::new();
+    for v in arrays[1].values() {
+        seen.insert(tmp_string(host, &deref(v))?, 1);
+    }
+    for (i, a) in arrays.iter().enumerate().skip(2) {
+        for v in a.values() {
+            if let Some(n) = seen.get_mut(&tmp_string(host, &deref(v))?) {
+                if *n == i - 1 {
+                    *n = i;
+                }
+            }
+        }
+    }
+    let mut keep = Vec::with_capacity(arrays[0].len());
+    for v in arrays[0].values() {
+        keep.push(seen.get(&tmp_string(host, &deref(v))?) == Some(&(arrays.len() - 1)));
+    }
+    retain(keep)
 }
 
 // ---------------------------------------------------------------------------
@@ -481,10 +526,14 @@ fn column_prop(host: &mut dyn Host, row: &Value, key: &Value) -> Result<Option<V
     if !conv::to_bool(&call(host, "__isset")?) {
         return Ok(None);
     }
+    // read_property: a property __isset created is there now.
+    if host.object_prop_exists(row, &name) {
+        return Ok(host.object_prop(row, &name).map(|v| deref(&v)));
+    }
     if !host.class_has_method(cls, b"__get") {
         return Ok(Some(Value::Null));
     }
-    Ok(Some(call(host, "__get")?))
+    Ok(Some(deref(&call(host, "__get")?)))
 }
 
 fn fn_array_column(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -553,7 +602,9 @@ fn set_zval_key(host: &mut dyn Host, v: &Value) -> Result<ArrayKey, Thrown> {
             let id = r.id as i64;
             host.emit_diagnostic(
                 E_WARNING,
-                format!("Resource ID#{id} used as offset, casting to integer ({id})").as_bytes(),
+                &rhp_values::text::bytes(&format!(
+                    "Resource ID#{id} used as offset, casting to integer ({id})"
+                )),
             )?;
             ArrayKey::Int(id)
         }
@@ -654,7 +705,7 @@ fn count_recursive(
     if seen.contains(&a.data_ptr()) {
         host.emit_diagnostic(
             E_WARNING,
-            format!("{fname}(): Recursion detected").as_bytes(),
+            &rhp_values::text::bytes(&format!("{fname}(): Recursion detected")),
         )?;
         return Ok(0);
     }
@@ -767,7 +818,7 @@ fn extremum(host: &mut dyn Host, args: &[Value], want_max: bool) -> Result<Value
         }
         return Ok(res);
     }
-    if args.len() == 2 {
+    if args.len() == 2 && host.call_is_frameless() {
         // ZEND_FRAMELESS_FUNCTION(min|max, 2)
         let (lhs, rhs) = (&args[0], &args[1]);
         let pick = |keep_lhs: bool| if keep_lhs { lhs.clone() } else { rhs.clone() };
@@ -1048,6 +1099,13 @@ fn fn_array_filter(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
     let a = as_array(&args[0], "array_filter")?;
     let cb = args.get(1).filter(|c| !matches!(deref(c), Value::Null));
     let mode = args.get(2).map(conv::to_int).unwrap_or(0);
+    // ARRAY_FILTER_USE_VALUE, _USE_BOTH, _USE_KEY
+    if !(0..=2).contains(&mode) {
+        return Err(Thrown::error(
+            "ValueError",
+            "array_filter(): Argument #3 ($mode) must be one of ARRAY_FILTER_USE_VALUE, ARRAY_FILTER_USE_KEY, or ARRAY_FILTER_USE_BOTH",
+        ));
+    }
     let mut out = PhpArray::new();
     for (k, v) in a.iter() {
         let keep = match cb {
@@ -1059,7 +1117,9 @@ fn fn_array_filter(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
                     _ => vec![v.clone()],
                 };
                 let r = host.call_callable(cb, &call_args)?;
-                zend::object_handlers::is_true(host, &r)?
+                let keep = zend::object_handlers::is_true(host, &r)?;
+                host.release_value(r)?;
+                keep
             }
         };
         if keep {
@@ -1074,7 +1134,11 @@ fn fn_array_reduce(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
     let cb = &args[1];
     let mut acc = args.get(2).map(deref).unwrap_or(Value::Null);
     for v in a.values() {
-        acc = host.call_callable(cb, &[acc, v.clone()])?;
+        let args = [acc, v.clone()];
+        let r = host.call_callable(cb, &args)?;
+        let [old, _] = args;
+        host.release_value(old)?;
+        acc = r;
     }
     Ok(acc)
 }
@@ -1151,7 +1215,10 @@ fn range_input(
     };
     if s.is_empty() {
         let msg = format!("Argument #{n} (${name}) must not be empty, casted to 0");
-        host.emit_diagnostic(E_WARNING, format!("range(): {msg}").as_bytes())?;
+        host.emit_diagnostic(
+            E_WARNING,
+            &rhp_values::text::bytes(&format!("range(): {msg}")),
+        )?;
         return Ok((RangeIn::Long, 0, 0.0));
     }
     match conv::numeric_string(s) {
@@ -1163,7 +1230,10 @@ fn range_input(
                 let msg = format!(
                     "Argument #{n} (${name}) must be a single byte, subsequent bytes are ignored"
                 );
-                host.emit_diagnostic(E_WARNING, format!("range(): {msg}").as_bytes())?;
+                host.emit_diagnostic(
+                    E_WARNING,
+                    &rhp_values::text::bytes(&format!("range(): {msg}")),
+                )?;
             }
             Ok((RangeIn::Char, 0, 0.0))
         }
@@ -1434,13 +1504,19 @@ fn fn_in_array(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_array_key_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    key_exists(host, args, "array_key_exists")
+}
+
+fn key_exists(host: &mut dyn Host, args: &[Value], func: &str) -> Result<Value, Thrown> {
     let Value::Array(a) = deref(&args[1]) else {
-        return Err(Thrown::type_error(
-            "array_key_exists(): Argument #2 ($array) must be of type array",
-        ));
+        return Err(Thrown::type_error(format!(
+            "{func}(): Argument #2 ($array) must be of type array",
+        )));
     };
     let k = deref(&args[0]);
     match &k {
+        // (zend_array_key_exists_fast: IS_UNDEF was reported as such.)
+        Value::Null if host.undefined_operand(b"array_key_exists", 0) => {}
         Value::Null => host.emit_diagnostic(
             crate::E_DEPRECATED,
             b"Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead",
@@ -1458,18 +1534,17 @@ fn fn_array_key_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
         }
         Value::Resource(r) => host.emit_diagnostic(
             E_WARNING,
-            format!(
+            &rhp_values::text::bytes(&format!(
                 "Resource ID#{} used as offset, casting to integer ({})",
                 r.id, r.id
             )
-            .as_bytes(),
-        )?,
+            ))?,
         _ => {}
     }
     let Some(key) = rhp_values::ArrayKey::from_value(&k) else {
-        return Err(Thrown::type_error(
-            "array_key_exists(): Argument #1 ($key) must be a valid array offset type",
-        ));
+        return Err(Thrown::type_error(format!(
+            "{func}(): Argument #1 ($key) must be a valid array offset type",
+        )));
     };
     Ok(Value::Bool(a.get(&key).is_some()))
 }
@@ -1702,6 +1777,19 @@ struct Ctx<'h> {
     data_cb: Option<Value>,
     key_cb: Option<Value>,
     err: Option<Thrown>,
+    func: &'h str,
+    /// The deprecation of a bool result was reported.
+    warned: bool,
+}
+
+/// What php says once per call when a comparison callback returns a bool.
+fn bool_result_deprecated(host: &mut dyn Host, func: &str) -> Result<(), Thrown> {
+    host.emit_diagnostic(
+        crate::E_DEPRECATED,
+        &rhp_values::text::bytes(&format!(
+            "{func}(): Returning bool from comparison function is deprecated, return an integer less than, equal to, or greater than zero"
+        )),
+    )
 }
 
 impl Ctx<'_> {
@@ -1719,10 +1807,16 @@ impl Ctx<'_> {
     }
 
     /// `php_array_user_compare_unstable` / `php_array_user_key_compare_unstable`:
-    /// a `false` result is retried with the operands swapped (php also emits a
-    /// one-time "Returning bool from comparison function is deprecated").
+    /// a bool result is deprecated, and `false` is retried with the operands
+    /// swapped.
     fn user_sort_cmp(&mut self, cb: &Value, a: Value, b: Value) -> i32 {
-        match self.call(cb, a.clone(), b.clone()) {
+        let r = self.call(cb, a.clone(), b.clone());
+        if matches!(r, Some(Value::Bool(_))) && !std::mem::replace(&mut self.warned, true) {
+            if let Err(e) = bool_result_deprecated(self.host, self.func) {
+                self.err.get_or_insert(e);
+            }
+        }
+        match r {
             None => 0,
             Some(Value::Bool(false)) => match self.call(cb, b, a) {
                 None => 0,
@@ -1784,10 +1878,11 @@ fn parse_args(
     let cbs: Vec<Value> = args[narr..].iter().map(deref).collect();
     for (i, cb) in cbs.iter().enumerate() {
         if let Some(why) = host.check_callable(cb)? {
-            return Err(Thrown::type_error(format!(
-                "{func}(): Argument #{} must be a valid callback, {why}",
-                narr + i + 1,
-            )));
+            let head = format!(
+                "{func}(): Argument #{} must be a valid callback, ",
+                narr + i + 1
+            );
+            return Err(why.type_error(host, &head));
         }
     }
     let mut arrays = Vec::with_capacity(narr);
@@ -1874,6 +1969,8 @@ fn php_array_intersect(
         },
         key_cb: if key_user { cbs.last().cloned() } else { None },
         err: None,
+        func,
+        warned: false,
     };
     let lists = sorted_lists(&mut ctx, &arrays, behavior);
     let n = lists.len();
@@ -1978,6 +2075,8 @@ fn php_array_diff(
         },
         key_cb: if key_user { cbs.last().cloned() } else { None },
         err: None,
+        func,
+        warned: false,
     };
     let lists = sorted_lists(&mut ctx, &arrays, behavior);
     let n = lists.len();
@@ -2267,6 +2366,7 @@ fn fn_array_intersect_assoc(host: &mut dyn Host, args: &[Value]) -> Result<Value
 /// php_array_replace_recursive. `guard` holds the arrays (either side)
 /// being replaced further up (Z_PROTECT_RECURSION).
 fn replace_recursive_into(
+    host: &dyn Host,
     dest: &mut PhpArray,
     src: &PhpArray,
     guard: &mut Vec<usize>,
@@ -2284,16 +2384,21 @@ fn replace_recursive_into(
         let (Value::Array(cur), Value::Array(sa)) = (deref(&dest_entry), src_val) else {
             unreachable!("both arrays")
         };
-        let same_ref = matches!((&dest_entry, src_entry), (Value::Ref(a), Value::Ref(b)) if std::rc::Rc::ptr_eq(a, b));
+        // (an odd count without the handle taken here)
+        let same_ref = matches!((&dest_entry, src_entry), (Value::Ref(a), Value::Ref(b))
+            if std::rc::Rc::ptr_eq(a, b)
+                && (std::rc::Rc::strong_count(a) - host.global_slots(a)) % 2 == 0);
         if guard.contains(&cur.data_ptr()) || guard.contains(&sa.data_ptr()) || same_ref {
             return Err(recursion_detected());
         }
-        let (dp, sp) = (cur.data_ptr(), sa.data_ptr());
-        // SEPARATE_ZVAL: a reference gives up its value.
+        // SEPARATE_ZVAL: a reference gives up its value, and an array the
+        // references that only it holds.
         let mut cur = cur;
+        cur.make_mut();
+        let (dp, sp) = (cur.data_ptr(), sa.data_ptr());
         guard.push(dp);
         guard.push(sp);
-        let r = replace_recursive_into(&mut cur, &sa, guard);
+        let r = replace_recursive_into(host, &mut cur, &sa, guard);
         guard.truncate(guard.len() - 2);
         r?;
         dest.insert(k.clone(), Value::Array(cur));
@@ -2310,7 +2415,7 @@ fn fn_array_replace_recursive(host: &mut dyn Host, args: &[Value]) -> Result<Val
     out.make_mut();
     let mut guard = Vec::new();
     for a in &arrays[1..] {
-        replace_recursive_into(&mut out, a, &mut guard)?;
+        replace_recursive_into(host, &mut out, a, &mut guard)?;
     }
     Ok(Value::Array(out))
 }
@@ -2370,16 +2475,8 @@ fn fn_array_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // key_exists  (alias of array_key_exists)
 // ---------------------------------------------------------------------------
 
-fn fn_key_exists(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let Value::Array(a) = deref(&args[1]) else {
-        return Err(Thrown::type_error(
-            "key_exists(): Argument #2 ($array) must be of type array",
-        ));
-    };
-    let Some(key) = ArrayKey::from_value(&args[0]) else {
-        return Ok(Value::Bool(false));
-    };
-    Ok(Value::Bool(a.get(&key).is_some()))
+fn fn_key_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    key_exists(host, args, "key_exists")
 }
 
 // By-reference array builtins: the sort family and the stack/queue operations.
@@ -2739,13 +2836,7 @@ fn usort_impl(
             Some(Value::Bool(v)) => {
                 if !warned {
                     warned = true;
-                    if let Err(e) = host.emit_diagnostic(
-                        crate::E_DEPRECATED,
-                        format!(
-                            "{fname}(): Returning bool from comparison function is deprecated, return an integer less than, equal to, or greater than zero"
-                        )
-                        .as_bytes(),
-                    ) {
+                    if let Err(e) = bool_result_deprecated(host, fname) {
                         err.get_or_insert(e);
                     }
                 }
@@ -2816,6 +2907,11 @@ fn fn_array_walk_recursive(host: &mut dyn Host, args: &[Value]) -> Result<Value,
 }
 
 fn walk_entry(host: &mut dyn Host, args: &[Value], recursive: bool) -> Result<Value, Thrown> {
+    let fname = if recursive {
+        "array_walk_recursive"
+    } else {
+        "array_walk"
+    };
     let cell = match &args[0] {
         Value::Ref(rc) => rc.clone(),
         other => std::rc::Rc::new(std::cell::RefCell::new(other.clone())),
@@ -2823,14 +2919,16 @@ fn walk_entry(host: &mut dyn Host, args: &[Value], recursive: bool) -> Result<Va
     let v = deref(&args[0]);
     if !matches!(v, Value::Array(_) | Value::Object(_)) {
         return Err(Thrown::type_error(format!(
-            "{}(): Argument #1 ($array) must be of type array, {} given",
-            if recursive {
-                "array_walk_recursive"
-            } else {
-                "array_walk"
-            },
+            "{fname}(): Argument #1 ($array) must be of type array, {} given",
             zval_value_name(host, &v)
         )));
+    }
+    if matches!(v, Value::Object(_)) {
+        crate::deprecated(
+            host,
+            fname,
+            &format!("Passing an object for argument #1 $array to {fname}() is deprecated, call get_object_vars() first instead"),
+        )?;
     }
     // Not held during the walk: a second handle would make the walk
     // separate the array.
@@ -3051,6 +3149,15 @@ fn ptr_arg(
             )?;
             Ok(Some(h))
         }
+        // (its property table is empty)
+        Value::Closure(_) => {
+            crate::deprecated(
+                host,
+                fname,
+                &format!("Calling {fname}() on an object is deprecated"),
+            )?;
+            Ok(None)
+        }
         other => Err(Thrown::type_error(format!(
             "{fname}(): Argument #1 ($array) must be of type array, {} given",
             crate::zend::zpp::zval_value_name(host, &other)
@@ -3121,7 +3228,13 @@ enum PtrOp {
 /// An internal-pointer function on an object's property table
 /// (php_array_iter_seek_current: an uninitialized slot is skipped in the
 /// direction of travel, moving the pointer).
-fn object_ptr(host: &mut dyn Host, h: &rhp_values::ObjectHandle, op: PtrOp) -> Value {
+fn object_ptr(
+    host: &mut dyn Host,
+    h: &rhp_values::ObjectHandle,
+    op: PtrOp,
+) -> Result<Value, Thrown> {
+    // (its properties: a lazy object initializes)
+    let h = &host.lazy_props_object(h)?;
     let table = object_table(host, h);
     let n = table.len();
     let id = h.borrow().id;
@@ -3130,7 +3243,7 @@ fn object_ptr(host: &mut dyn Host, h: &rhp_values::ObjectHandle, op: PtrOp) -> V
         .min(n);
     let moves = matches!(op, PtrOp::Reset | PtrOp::End | PtrOp::Next | PtrOp::Prev);
     if moves && n == 0 {
-        return Value::Bool(false);
+        return Ok(Value::Bool(false));
     }
     // zend_hash_move_backwards: from the first slot to past the end.
     let back = |p: usize| if p == 0 || p >= n { n } else { p - 1 };
@@ -3146,12 +3259,12 @@ fn object_ptr(host: &mut dyn Host, h: &rhp_values::ObjectHandle, op: PtrOp) -> V
         pos = if forward { pos + 1 } else { back(pos) };
     }
     OBJECT_POS.with(|m| m.borrow_mut().insert(id, pos));
-    match (op, table.get(pos)) {
+    Ok(match (op, table.get(pos)) {
         (PtrOp::Key, Some((k, _))) => k.clone(),
         (PtrOp::Key, None) => Value::Null,
         (_, Some((_, Some(v)))) => v.clone(),
         (_, _) => Value::Bool(false),
-    }
+    })
 }
 
 fn elem_at(d: &rhp_values::ArrayData) -> Value {
@@ -3162,7 +3275,7 @@ fn elem_at(d: &rhp_values::ArrayData) -> Value {
 
 fn fn_reset(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if let Some(h) = ptr_arg(host, "reset", &args[0])? {
-        return Ok(object_ptr(host, &h, PtrOp::Reset));
+        return object_ptr(host, &h, PtrOp::Reset);
     }
     Ok(with_array_data(&args[0], |d| {
         d.ptr_reset();
@@ -3173,7 +3286,7 @@ fn fn_reset(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_end(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if let Some(h) = ptr_arg(host, "end", &args[0])? {
-        return Ok(object_ptr(host, &h, PtrOp::End));
+        return object_ptr(host, &h, PtrOp::End);
     }
     Ok(with_array_data(&args[0], |d| {
         d.ptr_end();
@@ -3184,7 +3297,7 @@ fn fn_end(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_next(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if let Some(h) = ptr_arg(host, "next", &args[0])? {
-        return Ok(object_ptr(host, &h, PtrOp::Next));
+        return object_ptr(host, &h, PtrOp::Next);
     }
     Ok(with_array_data(&args[0], |d| {
         d.ptr_next();
@@ -3195,7 +3308,7 @@ fn fn_next(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_prev(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if let Some(h) = ptr_arg(host, "prev", &args[0])? {
-        return Ok(object_ptr(host, &h, PtrOp::Prev));
+        return object_ptr(host, &h, PtrOp::Prev);
     }
     Ok(with_array_data(&args[0], |d| {
         d.ptr_prev();
@@ -3205,8 +3318,17 @@ fn fn_prev(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_current(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    if let Some(h) = ptr_arg(host, "current", &args[0])? {
-        return Ok(object_ptr(host, &h, PtrOp::Current));
+    current_of(host, args, "current")
+}
+
+/// `pos`: `current` under its own name.
+fn fn_pos(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    current_of(host, args, "pos")
+}
+
+fn current_of(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Value, Thrown> {
+    if let Some(h) = ptr_arg(host, fname, &args[0])? {
+        return object_ptr(host, &h, PtrOp::Current);
     }
     Ok(with_array_read(&args[0], |a| {
         a.current()
@@ -3218,7 +3340,7 @@ fn fn_current(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_key(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if let Some(h) = ptr_arg(host, "key", &args[0])? {
-        return Ok(object_ptr(host, &h, PtrOp::Key));
+        return object_ptr(host, &h, PtrOp::Key);
     }
     Ok(with_array_read(&args[0], |a| {
         a.current()
@@ -3339,7 +3461,12 @@ fn fn_array_splice(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
             };
             a.values().cloned().collect()
         }
-        Some(v) => vec![v],
+        Some(v) => {
+            if matches!(v, Value::Float(f) if f.is_nan()) {
+                crate::zend::operators::nan_coerced(host, "array")?;
+            }
+            vec![v]
+        }
     };
     // php_splice's clamping (its unsigned check is 32-bit).
     if offset > num_in {
@@ -3795,7 +3922,15 @@ fn fn_array_rand(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_array_change_key_case(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let arr = crate::zend::zpp::array_param(host, args, 0, "array_change_key_case")?;
-    let upper = int_param(host, args, 1, "array_change_key_case", "case", 0)? != 0;
+    // CASE_LOWER, CASE_UPPER
+    let upper = match int_param(host, args, 1, "array_change_key_case", "case", 0)? {
+        0 => false,
+        1 => true,
+        _ => return Err(Thrown::error(
+            "ValueError",
+            "array_change_key_case(): Argument #2 ($case) must be either CASE_LOWER or CASE_UPPER",
+        )),
+    };
     let mut out = PhpArray::new();
     for (k, v) in arr.iter() {
         let nk = match k {
@@ -3954,6 +4089,9 @@ fn fn_array_last(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(a.last().map(|(_, v)| v.clone()).unwrap_or(Value::Null))
 }
 
+/// The `SortDirection` enum.
+pub const PRELUDE_PHP: &str = include_str!("array/prelude.php");
+
 /// array.c's constants: `COUNT_*`, `SORT_*`, `CASE_*`, `ARRAY_FILTER_*`.
 pub(crate) fn constants() -> Vec<(&'static str, Value)> {
     vec![
@@ -3977,6 +4115,7 @@ pub(crate) fn constants() -> Vec<(&'static str, Value)> {
         ("SORT_FLAG_CASE", Value::Int(SORT_FLAG_CASE)),
         ("CASE_LOWER", Value::Int(0)),
         ("CASE_UPPER", Value::Int(1)),
+        ("ARRAY_FILTER_USE_VALUE", Value::Int(0)),
         ("ARRAY_FILTER_USE_KEY", Value::Int(2)),
         ("ARRAY_FILTER_USE_BOTH", Value::Int(1)),
     ]
@@ -4060,6 +4199,7 @@ pub fn register(m: &mut crate::Registry) {
             ("next", fn_next),
             ("prev", fn_prev),
             ("current", fn_current),
+            ("pos", fn_pos),
             ("key", fn_key),
             ("array_diff_key", fn_array_diff_key),
             ("array_intersect_key", fn_array_intersect_key),

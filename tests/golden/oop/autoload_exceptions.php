@@ -1,4 +1,4 @@
-<?php
+<?php ob_start(fn($s) => str_replace(__DIR__ . DIRECTORY_SEPARATOR, '', $s));
 spl_autoload_register(function($c){ throw new Exception("t $c"); }); try { var_dump(class_exists("Foo")); } catch (Exception $e) { echo "caught ", $e->getMessage(), "\n"; }
 try { var_dump(interface_exists("Bar")); } catch (Exception $e) { echo "caught ", $e->getMessage(), "\n"; }
 try { var_dump(is_subclass_of("Baz", "X")); } catch (Exception $e) { echo "caught ", $e->getMessage(), "\n"; }

@@ -1,17 +1,19 @@
 //! Object properties: fetch, store, isset/unset, magic accessors, typed and
 //! readonly slots, and `clone`.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use rhp_builtins as builtins;
 use rhp_bytecode::{Reg, TypeHint, TypeKind};
+use rhp_values::text::lossless;
 use rhp_values::{
     ArrayKey, ClassId, ClassKind, ObjectData, ObjectHandle, PhpArray, PhpStr, Thrown, Value,
 };
 
 use crate::calls::is_handler_accessor;
 use crate::classes::{Deny, PropRes};
+use crate::sites::Site;
 use crate::{classes, deref, Vm};
 
 /// Whether a typed property holding `old` accepts `new` as it is, with no
@@ -57,7 +59,83 @@ thread_local! {
     static CLONE_WITH: RefCell<Option<(u32, Vec<PhpStr>)>> = const { RefCell::new(None) };
 }
 
+/// The property `name` (resolved to `res`) when the `__isset()` that just
+/// ran created it: its value is used, not `__get()`'s (GH-12695).
+fn made_by_isset(h: &ObjectHandle, res: &PropRes, name: &PhpStr) -> Option<Value> {
+    let h = h.borrow();
+    match res {
+        PropRes::Slot(k) => h.props().get(k).cloned(),
+        PropRes::Dynamic => h.props().get(name).cloned(),
+        PropRes::Denied(_) => None,
+    }
+}
+
+/// What stands between a store and a declared property.
+#[derive(Clone, Copy)]
+pub(crate) struct Guard {
+    readonly: bool,
+    set_visibility: bool,
+    declaring_class: ClassId,
+}
+
+impl Guard {
+    pub(crate) fn of(pe: &classes::PropEntry) -> Guard {
+        Guard {
+            readonly: pe.readonly,
+            set_visibility: pe.set_visibility.is_some(),
+            declaring_class: pe.declaring_class,
+        }
+    }
+
+    /// Only the full path writes the property once it is set.
+    #[inline(always)]
+    fn once(self) -> bool {
+        self.readonly | self.set_visibility
+    }
+}
+
+/// The object `v` is or refers to.
+#[inline(always)]
+fn object_in(v: &Value) -> Option<&ObjectHandle> {
+    match v {
+        Value::Object(h) => Some(h),
+        // SAFETY: nothing writes to the cell while the instruction that
+        // holds `v` reads a property.
+        Value::Ref(rc) => match unsafe { &*rc.as_ptr() } {
+            Value::Object(h) => Some(h),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// What `h` holds, for an instruction that reads one property of it: a
+/// borrow without its count.
+#[inline(always)]
+fn object_data(h: &ObjectHandle) -> &ObjectData {
+    debug_assert!(h.try_borrow().is_ok());
+    // SAFETY: no borrow outlives an instruction, and this one makes none.
+    unsafe { &*h.as_ptr() }
+}
+
 impl Vm {
+    /// The property `$o->p` of an instruction that knows it: what
+    /// [`Vm::prop_fetch_cached`] gives.
+    #[inline(always)]
+    pub(crate) fn fetch_at_site(
+        o: &Value,
+        site: &Cell<Site>,
+        scope: Option<ClassId>,
+    ) -> Option<Value> {
+        let od = object_data(object_in(o)?);
+        let at = site.get().read_slot(od.class, scope)?;
+        // SAFETY: the site knows the class, and its objects have its layout.
+        match unsafe { od.props().slot_at(at) } {
+            Value::Undef => None,
+            v => Some(deref(v)),
+        }
+    }
+
     /// The object in register `r` of frame `top` and the slot of its
     /// declared property `name` that the frame's scope reaches, when the
     /// class's lookup cache knows it and nothing (hooks, a handler) stands
@@ -101,9 +179,21 @@ impl Vm {
     /// `FETCH_OBJ_R` of a set declared property through the lookup cache
     /// (see [`Vm::with_cached_slot`]).
     #[inline(always)]
-    pub(crate) fn prop_fetch_cached(&self, top: usize, r: Reg, name: &PhpStr) -> Option<Value> {
+    pub(crate) fn prop_fetch_cached(
+        &self,
+        top: usize,
+        r: Reg,
+        name: &PhpStr,
+        site: &Cell<Site>,
+    ) -> Option<Value> {
         self.with_cached_slot(top, r, name, |h, at, _| {
-            match h.borrow().props().slot(at)? {
+            let od = h.borrow();
+            site.set(Site::prop_read(
+                od.class,
+                self.stack[top].defining_class,
+                at,
+            ));
+            match od.props().slot(at)? {
                 Value::Undef => None,
                 v => Some(deref(v)),
             }
@@ -136,37 +226,32 @@ impl Vm {
         matches!(self.check_one(v, ty, true, Some(decl)), Ok(None))
     }
 
-    /// Whether the empty slot of the typed property `pe` on `od` is
+    /// Whether the empty slot of the typed property `guard` is of on `od` is
     /// uninitialized, and a write from `scope` just sets it. False when it
     /// was unset() (`__set` may serve it), on a lazy object, with a set
     /// visibility, and for a readonly property outside its class or while a
     /// clone reinitializes some.
     #[inline(always)]
-    fn first_write_ok(
-        &self,
-        od: &ObjectData,
-        pe: &classes::PropEntry,
-        scope: Option<ClassId>,
-    ) -> bool {
+    fn first_write_ok(&self, od: &ObjectData, guard: Guard, scope: Option<ClassId>) -> bool {
         if od.lazy().is_some()
             || !(self.unset_typed_props.is_empty() || !self.unset_typed_props.contains_key(&od.id))
         {
             return false;
         }
-        if pe.readonly {
-            scope == Some(pe.declaring_class)
+        if guard.readonly {
+            scope == Some(guard.declaring_class)
                 && self.readonly_reinit.is_empty()
                 && CLONE_WITH.with(|c| c.borrow().is_none())
         } else {
-            pe.set_visibility.is_none()
+            !guard.set_visibility
         }
     }
 
     /// `ASSIGN_OBJ` to a writable declared property through the lookup
     /// cache: what [`Vm::prop_store_as`] does for one that is set, or typed
     /// and not initialized yet, when the value needs no conversion. `val`
-    /// becomes the old value. False, with nothing done: the full path must
-    /// run.
+    /// becomes the old value. Gives where that was; `None`, with nothing done:
+    /// the full path must run.
     #[inline(always)]
     pub(crate) fn prop_swap_cached(
         &self,
@@ -174,7 +259,7 @@ impl Vm {
         r: Reg,
         name: &PhpStr,
         val: &mut Value,
-    ) -> bool {
+    ) -> Option<(ClassId, usize)> {
         self.with_cached_slot(top, r, name, |h, at, pe| {
             if pe.hooks.is_some() {
                 return None;
@@ -191,7 +276,7 @@ impl Vm {
                 // (An empty untyped slot was unset().)
                 Value::Undef => {
                     if pe.ty.is_none()
-                        || !self.first_write_ok(&od, pe, self.stack[top].defining_class)
+                        || !self.first_write_ok(&od, Guard::of(pe), self.stack[top].defining_class)
                     {
                         return None;
                     }
@@ -207,14 +292,14 @@ impl Vm {
                     if !self.exact_type_slow(ty, val, pe.declaring_class) {
                         return None;
                     }
-                    std::mem::swap(h.borrow_mut().props_mut().slot_mut(at)?, val);
-                    return Some(());
+                    let mut od = h.borrow_mut();
+                    std::mem::swap(od.props_mut().slot_mut(at)?, val);
+                    return Some((od.class, at));
                 }
             }
             std::mem::swap(slot, val);
-            Some(())
+            Some((od.class, at))
         })
-        .is_some()
     }
 
     /// [`Vm::prop_swap_cached`] for `StoreProp`. Gives `val` back when the
@@ -225,14 +310,70 @@ impl Vm {
         top: usize,
         r: Reg,
         name: &PhpStr,
+        site: &Cell<Site>,
         mut val: Value,
     ) -> Result<(), Value> {
-        if !self.prop_swap_cached(top, r, name, &mut val) {
+        let Some(at) = self.prop_swap_cached(top, r, name, &mut val) else {
             return Err(val);
+        };
+        if self.store_site_learns(site) {
+            self.remember_write(top, at, site);
         }
-        self.note_drop(&val);
-        rhp_values::gc::possible_root(&val);
+        if !crate::dispatch::is_scalar(&val) {
+            self.note_drop(&val);
+            rhp_values::gc::possible_root_in(self.gc, &val);
+        }
         Ok(())
+    }
+
+    /// Let the site of a store that [`Vm::prop_swap_cached`] made remember
+    /// the property.
+    #[inline(never)]
+    fn remember_write(&mut self, top: usize, (cls, at): (ClassId, usize), site: &Cell<Site>) {
+        let t = self.prop_target(cls, at);
+        site.set(Site::prop_write(cls, self.stack[top].defining_class, t));
+    }
+
+    /// The store `$o->p = src` of an instruction that knows the property:
+    /// what [`Vm::prop_swap_cached`] does. Gives the old value. `None`, with
+    /// nothing done: the site knows another class's property, or the full
+    /// path must run.
+    #[inline(always)]
+    pub(crate) fn store_at_site(
+        &self,
+        o: &Value,
+        site: &Cell<Site>,
+        scope: Option<ClassId>,
+        src: &Value,
+    ) -> Option<Value> {
+        let h = object_in(o)?;
+        let od = object_data(h);
+        let t = site.get().write_target(od.class, scope)?;
+        // SAFETY: the site knows the class, and its objects have its layout.
+        match unsafe { od.props().slot_at(t.at) } {
+            Value::Ref(_) => return None,
+            // (An empty untyped slot was unset().)
+            Value::Undef => {
+                if t.ty.is_none() || !self.first_write_ok(od, t.guard, scope) {
+                    return None;
+                }
+            }
+            _ if t.guard.once() => return None,
+            _ => {}
+        }
+        if !self.fits(
+            &t.mask,
+            t.ty.as_deref(),
+            src,
+            Some(t.guard.declaring_class),
+            None,
+        ) {
+            return None;
+        }
+        let v = src.clone();
+        // SAFETY: as above.
+        let slot = unsafe { h.borrow_mut().props_mut().slot_at_mut(t.at) as *mut Value };
+        Some(unsafe { std::ptr::replace(slot, v) })
     }
 
     /// The array a plain declared property of the object in register `r`
@@ -382,27 +523,14 @@ impl Vm {
                         if write && !matches!(r, Value::Ref(_) | Value::Object(_)) {
                             let msg = format!(
                                 "Indirect modification of overloaded property {}::${} has no effect",
-                                String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                                String::from_utf8_lossy(pname.as_bytes())
+                                lossless(self.class(cls).name.as_bytes()),
+                                lossless(pname.as_bytes())
                             );
                             self.diag(builtins::E_NOTICE, &msg)?;
                         }
                         // (A built-in stand-in accessor is its class's own
                         // read_property handler: no check.)
-                        match absent_slot {
-                            Some(k)
-                                if !getter.proto.is_internal()
-                                    && self
-                                        .class(cls)
-                                        .props
-                                        .get(&k)
-                                        .is_some_and(|pe| pe.ty.is_some()) =>
-                            {
-                                let strict = getter.proto.strict_types;
-                                self.verify_magic_get(cls, &k, r, strict)?
-                            }
-                            _ => r,
-                        }
+                        self.check_magic_get(cls, &getter, absent_slot.as_ref(), r)?
                     }
                     None if denied.is_none() && self.lazy_slot(&h, absent_slot.as_ref()) => {
                         let inst = self.lazy_init(&h)?;
@@ -426,11 +554,13 @@ impl Vm {
                             {
                                 return Err(e);
                             }
-                            let msg = format!(
-                                "Undefined property: {}::${}",
-                                String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                                String::from_utf8_lossy(pname.as_bytes())
-                            );
+                            let msg = [
+                                b"Undefined property: ",
+                                self.class(cls).name.as_bytes(),
+                                b"::$",
+                                pname.as_bytes(),
+                            ]
+                            .concat();
                             self.diag(builtins::E_WARNING, &msg)?;
                             Value::Null
                         }
@@ -438,19 +568,19 @@ impl Vm {
                 }
             }
             Value::Closure(_) => {
-                let msg = format!(
-                    "Undefined property: Closure::${}",
-                    String::from_utf8_lossy(pname.as_bytes())
-                );
+                let msg = [b"Undefined property: Closure::$", pname.as_bytes()].concat();
                 self.diag(builtins::E_WARNING, &msg)?;
                 Value::Null
             }
             other => {
-                let msg = format!(
-                    "Attempt to read property \"{}\" on {}",
-                    String::from_utf8_lossy(pname.as_bytes()),
-                    rhp_builtins::zval_value_name(self, &other)
-                );
+                let name = rhp_builtins::zval_value_name(self, &other);
+                let msg = [
+                    b"Attempt to read property \"",
+                    pname.as_bytes(),
+                    b"\" on ",
+                    name.as_bytes(),
+                ]
+                .concat();
                 self.diag(builtins::E_WARNING, &msg)?;
                 Value::Null
             }
@@ -471,6 +601,9 @@ impl Vm {
         let o = deref(&o);
         match &o {
             Value::Object(h) => {
+                if self.cursor_hooked(top, h, &pname) {
+                    return Ok(deref(&self.hook_write_fetch(top, h, &pname)?));
+                }
                 let cls = h.borrow().class;
                 let scope = self.stack[top].defining_class;
                 // A readonly / set-restricted property (zend_std_read_property
@@ -490,6 +623,17 @@ impl Vm {
                                 _ => return Err(self.indirect_modification_err(top, cls, &k)),
                             }
                         }
+                        // An uninitialized property is null here (the slot
+                        // zend_std_get_property_ptr_ptr returns is undefined).
+                        if pe.hooks.is_none()
+                            && pe.ty.is_some()
+                            && !h.borrow().is_lazy()
+                            && !h.borrow().props().contains_key(&k)
+                            && (self.uninit_typed(h, &k)
+                                || self.lookup_method(cls, b"__get").is_none())
+                        {
+                            return Ok(Value::Null);
+                        }
                     }
                 }
                 if Some(cls) != self.incomplete_class
@@ -502,9 +646,12 @@ impl Vm {
                     && self.lookup_method(cls, b"__get").is_none()
                 {
                     self.static_as_instance_notice(cls, scope, &pname, b"__get")?;
-                    self.check_dynamic_prop(top, cls, &pname)?;
-                    h.borrow_mut().props_mut().insert(pname, Value::Null);
-                    return Ok(Value::Null);
+                    let r = self.check_dynamic_prop(top, cls, &pname);
+                    // (Made even when the deprecation's handler threw.)
+                    if r.is_ok() || std::mem::take(&mut self.dyn_prop_threw) {
+                        h.borrow_mut().props_mut().insert(pname, Value::Null);
+                    }
+                    return r.map(|_| Value::Null);
                 }
             }
             Value::Closure(_) => {}
@@ -514,7 +661,7 @@ impl Vm {
                     "Error",
                     format!(
                         "Attempt to modify property \"{}\" on {}",
-                        String::from_utf8_lossy(pname.as_bytes()),
+                        lossless(pname.as_bytes()),
                         rhp_builtins::zval_value_name(self, other)
                     ),
                 ))
@@ -539,8 +686,8 @@ impl Vm {
                 "Error",
                 format!(
                     "Cannot indirectly modify readonly property {}::${}",
-                    String::from_utf8_lossy(self.class(pe.declaring_class).name.as_bytes()),
-                    String::from_utf8_lossy(pe.name.as_bytes())
+                    lossless(self.class(pe.declaring_class).name.as_bytes()),
+                    lossless(pe.name.as_bytes())
                 ),
             );
         }
@@ -556,22 +703,23 @@ impl Vm {
         }
     }
 
-    /// `isset($o->name)`: a set, non-null property reachable from the scope,
-    /// else `__isset`, else false.
-    /// The class's `has_property` handler says a hooked property is not
-    /// set (DatePeriod made without its constructor).
-    fn handler_says_unset(
+    /// What the class's `has_property` handler says about a hooked property,
+    /// for empty() with `check_empty`.
+    fn handler_has_property(
         &mut self,
         h: &ObjectHandle,
         cls: ClassId,
         k: &PhpStr,
-    ) -> Result<bool, Thrown> {
+        check_empty: bool,
+    ) -> Result<Option<bool>, Thrown> {
         match self.class(cls).handlers.and_then(|t| t.has_property) {
-            Some(f) => Ok(f(self, h, k.as_bytes())? == Some(false)),
-            None => Ok(false),
+            Some(f) => f(self, h, k.as_bytes(), check_empty),
+            None => Ok(None),
         }
     }
 
+    /// `isset($o->name)`: a set, non-null property reachable from the scope,
+    /// else `__isset`, else false.
     pub(crate) fn prop_isset(
         &mut self,
         top: usize,
@@ -588,8 +736,8 @@ impl Vm {
             PropRes::Slot(k)
                 if self.classes[cls as usize].hooked && self.hooked_entry(cls, k).is_some() =>
             {
-                if self.handler_says_unset(&h, cls, k)? {
-                    return Ok(false);
+                if let Some(set) = self.handler_has_property(&h, cls, k, false)? {
+                    return Ok(set);
                 }
                 match self.hooked_read(&h, cls, k) {
                     Some(r) => return Ok(!matches!(deref(&r?), Value::Null)),
@@ -706,6 +854,9 @@ impl Vm {
             PropRes::Slot(k)
                 if self.classes[cls as usize].hooked && self.hooked_entry(cls, k).is_some() =>
             {
+                if let Some(set) = self.handler_has_property(&h, cls, k, true)? {
+                    return Ok(!set);
+                }
                 match self.hooked_read(&h, cls, k) {
                     Some(r) => return Ok(!self.truthy(&deref(&r?))?),
                     None => h.borrow().props().get(k).cloned(),
@@ -746,6 +897,9 @@ impl Vm {
         if !self.truthy(&r)? {
             return Ok(true);
         }
+        if let Some(v) = made_by_isset(&h, &res, &pname) {
+            return Ok(!self.truthy(&deref(&v))?);
+        }
         match self.magic(&h, cls, b"__get", &pname) {
             Some(g) => {
                 let v = self.call_magic(&g, &h, cls, b"__get", &pname, vec![nm()])?;
@@ -774,7 +928,7 @@ impl Vm {
             PropRes::Slot(k)
                 if self.classes[cls as usize].hooked && self.hooked_entry(cls, k).is_some() =>
             {
-                if self.handler_says_unset(&h, cls, k)? {
+                if self.handler_has_property(&h, cls, k, false)? == Some(false) {
                     return Ok(Value::Null);
                 }
                 match self.hooked_read(&h, cls, k) {
@@ -794,10 +948,12 @@ impl Vm {
             return Ok(deref(&v));
         }
         let has_isset = self.lookup_method(cls, b"__isset").is_some();
-        let lazy_fetch = |vm: &mut Self, pname: PhpStr| {
+        // The instance gets the guard only if one was looked at on `h`: a
+        // lazy slot goes to uninit_error before any magic method.
+        let lazy_fetch = |vm: &mut Self, pname: PhpStr, magic: bool| {
             let inst = vm.lazy_init(&h)?;
             let which: &'static [u8] = if has_isset { b"__isset" } else { b"__get" };
-            let guarded = vm.lookup_method(cls, which).is_some();
+            let guarded = magic && vm.lookup_method(cls, which).is_some();
             let n = pname.clone();
             vm.with_guard(&inst, guarded, which, &n, |vm| {
                 vm.prop_fetch_is(top, Value::Object(inst.clone()), pname)
@@ -805,7 +961,7 @@ impl Vm {
         };
         if let PropRes::Slot(k) = &res {
             if self.lazy_slot(&h, Some(k)) {
-                return lazy_fetch(self, pname);
+                return lazy_fetch(self, pname, false);
             }
             if self.uninit_typed(&h, k) {
                 return Ok(Value::Null);
@@ -821,12 +977,18 @@ impl Vm {
             if !self.truthy(&r)? {
                 return Ok(Value::Null);
             }
+            if let Some(v) = made_by_isset(&h, &res, &pname) {
+                return Ok(deref(&v));
+            }
         }
         // (No `__isset`, or inside this property's own `__isset`: `__get`.)
         match self.magic(&h, cls, b"__get", &pname) {
-            Some(g) => self.call_magic(&g, &h, cls, b"__get", &pname, vec![nm()]),
+            Some(g) => {
+                let v = self.call_magic(&g, &h, cls, b"__get", &pname, vec![nm()])?;
+                self.check_magic_get(cls, &g, res.slot(), v)
+            }
             None if !matches!(res, PropRes::Slot(_)) && self.lazy_slot(&h, None) => {
-                lazy_fetch(self, pname)
+                lazy_fetch(self, pname, true)
             }
             None => Ok(Value::Null),
         }
@@ -847,7 +1009,7 @@ impl Vm {
                 "Error",
                 format!(
                     "Cannot unset readonly property Directory::${}",
-                    String::from_utf8_lossy(pname.as_bytes())
+                    lossless(pname.as_bytes())
                 ),
             ));
         }
@@ -861,7 +1023,9 @@ impl Vm {
         let res = classes::resolve_prop(&self.classes, cls, scope, &pname);
         if let PropRes::Slot(k) = &res {
             if let Some(pe) = self.hooked_entry(cls, k) {
-                return Err(self.hooked_unset_err(cls, pe));
+                if !self.unhooked_unset(pe) {
+                    return Err(self.hooked_unset_err(cls, pe));
+                }
             }
         } else if matches!(res, PropRes::Dynamic) {
             self.static_as_instance_notice(cls, scope, &pname, b"__unset")?;
@@ -953,8 +1117,8 @@ impl Vm {
         }
         let msg = format!(
             "Accessing static property {}::${} as non static",
-            String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-            String::from_utf8_lossy(pname.as_bytes())
+            lossless(self.class(cls).name.as_bytes()),
+            lossless(pname.as_bytes())
         );
         self.diag(builtins::E_NOTICE, &msg)
     }
@@ -972,7 +1136,7 @@ impl Vm {
             .classes
             .get(b.class as usize)
             .and_then(|e| e.props.get(key))
-            .is_some_and(|pe| pe.ty.is_some());
+            .is_some_and(|pe| pe.ty.is_some() && !pe.unset_slot);
         typed
             && !self
                 .unset_typed_props
@@ -1012,7 +1176,26 @@ impl Vm {
         if self.prop_guards.contains(&(id, which, name.clone())) {
             return None;
         }
-        self.lookup_method(cls, which)
+        let m = self.lookup_method(cls, which)?;
+        if !m.proto.is_internal()
+            && self
+                .class(cls)
+                .handlers
+                .is_some_and(|t| t.accessors_are_handlers)
+        {
+            return self.handler_accessor(cls, which);
+        }
+        Some(m)
+    }
+
+    /// The accessor of `cls`'s nearest built-in ancestor.
+    #[cold]
+    fn handler_accessor(&self, cls: ClassId, which: &[u8]) -> Option<classes::ResolvedMethod> {
+        let mut c = cls;
+        while !self.is_internal_class(c) {
+            c = self.class(c).parent?;
+        }
+        self.lookup_method(c, which)
     }
 
     /// Run a magic accessor with its property guard held.
@@ -1135,7 +1318,7 @@ impl Vm {
                 && !(scope == Some(cls) && self.class(cls).prop_visible.contains_key(&pname))
             {
                 let declared = self.class(cls).prop_visible.contains_key(&pname);
-                let p = String::from_utf8_lossy(pname.as_bytes());
+                let p = lossless(pname.as_bytes());
                 return Err(Thrown::error(
                     "Error",
                     if declared {
@@ -1187,6 +1370,11 @@ impl Vm {
                             );
                         }
                     }
+                    // A readonly or private(set) slot refuses the write
+                    // before the object is initialized.
+                    if !is_dyn {
+                        self.check_readonly_write(&h, &key, false, scope, called, "modify")?;
+                    }
                     let has_set = self.lookup_method(cls, b"__set").is_some();
                     if !is_dyn || self.magic(&h, cls, b"__set", &pname).is_none() {
                         let inst = self.lazy_init(&h)?;
@@ -1232,7 +1420,16 @@ impl Vm {
                     ));
                 }
                 if is_dyn {
-                    self.check_dynamic_prop(top, cls, &pname)?;
+                    if let Err(e) = self.check_dynamic_prop_held(top, &h, 1, &pname) {
+                        if !std::mem::take(&mut self.dyn_prop_threw) {
+                            return Err(e);
+                        }
+                        // The property is created all the same.
+                        return Err(self.go_on(e, |vm| {
+                            let o = Value::Object(h);
+                            vm.prop_store_as(top, o, pname, val, scope, called, strict)
+                        }));
+                    }
                 }
             }
             if is_dyn && present && self.class(cls).kind == ClassKind::Enum {
@@ -1240,8 +1437,8 @@ impl Vm {
                     "Error",
                     format!(
                         "Cannot modify readonly property {}::${}",
-                        String::from_utf8_lossy(self.class(cls).name.as_bytes()),
-                        String::from_utf8_lossy(pname.as_bytes())
+                        lossless(self.class(cls).name.as_bytes()),
+                        lossless(pname.as_bytes())
                     ),
                 ));
             }
@@ -1265,10 +1462,8 @@ impl Vm {
                             "Error",
                             format!(
                                 "Object was released while assigning to property {}::${}",
-                                String::from_utf8_lossy(crate::errors::c_name(
-                                    self.class(pe.declaring_class).name.as_bytes()
-                                )),
-                                String::from_utf8_lossy(pe.name.as_bytes())
+                                lossless(self.class(pe.declaring_class).name.as_bytes()),
+                                lossless(pe.name.as_bytes())
                             ),
                         ));
                     }
@@ -1314,7 +1509,7 @@ impl Vm {
             "Error",
             format!(
                 "Attempt to assign property \"{}\" on {}",
-                String::from_utf8_lossy(pname.as_bytes()),
+                lossless(pname.as_bytes()),
                 rhp_builtins::zval_value_name(self, &o)
             ),
         ))
@@ -1330,8 +1525,8 @@ impl Vm {
         pname: &PhpStr,
     ) -> Result<(), Thrown> {
         let e = self.class(cls);
-        let cname = String::from_utf8_lossy(crate::errors::c_name(e.name.as_bytes())).into_owned();
-        let p = String::from_utf8_lossy(pname.as_bytes()).into_owned();
+        let cname = lossless(e.name.as_bytes()).into_owned();
+        let p = lossless(pname.as_bytes()).into_owned();
         // Engine-internal (prelude) code manages its own objects, except
         // that a stand-in `__set` writes on behalf of the user's code, and
         // PDO's methods fill the user's fetch objects.
@@ -1356,10 +1551,12 @@ impl Vm {
         if e.flags.allow_dynamic || prelude {
             return Ok(());
         }
-        self.diag(
+        let r = self.diag(
             builtins::E_DEPRECATED,
             &format!("Creation of dynamic property {cname}::${p} is deprecated"),
-        )
+        );
+        self.dyn_prop_threw = r.is_err();
+        r
     }
 
     /// [`Vm::check_dynamic_prop`] for object `h`, which the caller holds
@@ -1373,19 +1570,25 @@ impl Vm {
         locals: usize,
         pname: &PhpStr,
     ) -> Result<(), Thrown> {
+        // (The destructor list holds it too.)
+        let id = h.borrow().id;
+        let tracked = rhp_values::gc::flags(id) & rhp_values::gc::TRACKED != 0;
+        let locals = locals + usize::from(tracked);
         let before = Rc::strong_count(h);
         let cls = h.borrow().class;
         self.check_dynamic_prop(top, cls, pname)?;
         if before > locals && Rc::strong_count(h) == locals {
-            self.dtor_check = true;
-            let cname =
-                String::from_utf8_lossy(crate::errors::c_name(self.class(cls).name.as_bytes()))
-                    .into_owned();
+            // (It is destructed before the Error is made.)
+            if let Some(at) = self.destructibles.iter().rposition(|o| Rc::ptr_eq(o, h)) {
+                self.destructibles.remove(at);
+                self.call_destructor(h.clone())?;
+            }
+            let cname = lossless(self.class(cls).name.as_bytes()).into_owned();
             return Err(Thrown::error(
                 "Error",
                 format!(
                     "Cannot create dynamic property {cname}::${}",
-                    String::from_utf8_lossy(pname.as_bytes())
+                    lossless(pname.as_bytes())
                 ),
             ));
         }
@@ -1400,7 +1603,7 @@ impl Vm {
             .props()
             .get(&PhpStr::from("__PHP_Incomplete_Class_Name"))
         {
-            Some(Value::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
+            Some(Value::Str(s)) => lossless(s.as_bytes()).into_owned(),
             _ => "unknown".to_string(),
         };
         format!(
@@ -1416,7 +1619,7 @@ impl Vm {
     /// incomplete_class_message: reads and isset() warn.
     pub(crate) fn incomplete_warning(&mut self, h: &ObjectHandle) -> Result<(), Thrown> {
         let msg = self.incomplete_msg(h, "access a property");
-        builtins::Host::docref_diagnostic(self, builtins::E_WARNING, msg.as_bytes())
+        builtins::Host::docref_diagnostic(self, builtins::E_WARNING, &rhp_values::text::bytes(&msg))
     }
 
     /// The internal `Directory` class (readonly props, not dynamic, not
@@ -1501,8 +1704,8 @@ impl Vm {
             "Error",
             format!(
                 "Typed property {}::${} must not be accessed before initialization",
-                String::from_utf8_lossy(self.class(pe.declaring_class).name.as_bytes()),
-                String::from_utf8_lossy(pe.name.as_bytes())
+                lossless(self.class(pe.declaring_class).name.as_bytes()),
+                lossless(pe.name.as_bytes())
             ),
         ))
     }
@@ -1550,13 +1753,38 @@ impl Vm {
                 self.coercion_diag(&val, &c)?;
                 Ok(c)
             }
+            // zend_verify_property_type_error: not over a pending exception.
+            Err(()) if self.hold_throw && self.pending_throw.is_some() => {
+                Err(self.pending_throw.take().expect("checked"))
+            }
             Err(()) => Err(Thrown::type_error(format!(
                 "Cannot assign {} to property {}::${} of type {}",
                 rhp_builtins::zval_value_name(self, &deref(&val)),
-                String::from_utf8_lossy(self.class(decl).name.as_bytes()),
-                String::from_utf8_lossy(name),
+                lossless(self.class(decl).name.as_bytes()),
+                lossless(name),
                 self.prop_type_string(ty, decl, Some(cls))
             ))),
+        }
+    }
+
+    /// The value `r` that `getter` (`__get`) returned for a property,
+    /// checked against the type of the unset slot it stands for, if any.
+    fn check_magic_get(
+        &mut self,
+        cls: ClassId,
+        getter: &classes::ResolvedMethod,
+        slot: Option<&PhpStr>,
+        r: Value,
+    ) -> Result<Value, Thrown> {
+        let typed = |k: &&PhpStr| {
+            let pe = self.class(cls).props.get(*k);
+            pe.is_some_and(|pe| pe.ty.is_some())
+        };
+        match slot.filter(typed) {
+            Some(k) if !getter.proto.is_internal() => {
+                self.verify_magic_get(cls, k, r, getter.proto.strict_types)
+            }
+            _ => Ok(r),
         }
     }
 
@@ -1585,11 +1813,11 @@ impl Vm {
                 c
             }
             Err(()) => {
-                let dn = String::from_utf8_lossy(self.class(decl).name.as_bytes()).into_owned();
+                let dn = lossless(self.class(decl).name.as_bytes()).into_owned();
                 return Err(Thrown::type_error(format!(
                     "Value of type {} returned from {dn}::__get() must be compatible with unset property {dn}::${} of type {}",
                     rhp_builtins::zval_type_name(self, &val),
-                    String::from_utf8_lossy(name.as_bytes()),
+                    lossless(name.as_bytes()),
                     self.prop_type_string(&ty, decl, Some(cls))
                 )));
             }
@@ -1656,8 +1884,8 @@ impl Vm {
         };
         Err(Thrown::type_error(format!(
             "Cannot {what} property {}::${} of type {} past its {end} value",
-            String::from_utf8_lossy(self.class(decl).name.as_bytes()),
-            String::from_utf8_lossy(name.as_bytes()),
+            lossless(self.class(decl).name.as_bytes()),
+            lossless(name.as_bytes()),
             self.prop_type_string(&ty, decl, Some(cls))
         )))
     }
@@ -1693,8 +1921,8 @@ impl Vm {
                 "Error",
                 format!(
                     "Cannot {what} readonly property {}::${}",
-                    String::from_utf8_lossy(self.class(pe.declaring_class).name.as_bytes()),
-                    String::from_utf8_lossy(pe.name.as_bytes())
+                    lossless(self.class(pe.declaring_class).name.as_bytes()),
+                    lossless(pe.name.as_bytes())
                 ),
             ));
         }
@@ -1709,7 +1937,8 @@ impl Vm {
     }
 
     /// The readonly slot `key` of `obj` may be modified once more: `obj`
-    /// is a fresh clone whose `__clone` is running (IS_PROP_REINITABLE).
+    /// is a fresh clone whose `__clone` is running, or unserialize() runs
+    /// its `__unserialize` (IS_PROP_REINITABLE).
     fn reinitable(&self, obj: &ObjectHandle, key: &PhpStr) -> bool {
         if self.readonly_reinit.is_empty() {
             return false;
@@ -1719,7 +1948,8 @@ impl Vm {
             return false;
         };
         let alive = self.stack.get(*depth).is_some_and(|f| {
-            f.proto.name.as_bytes().eq_ignore_ascii_case(b"__clone")
+            let name = f.proto.name.as_bytes();
+            (name.eq_ignore_ascii_case(b"__clone") || name.eq_ignore_ascii_case(b"__unserialize"))
                 && f.proto.this_cv.is_some_and(|cv| {
                     matches!(f.regs.get(cv as usize), Some(Value::Object(o)) if Rc::ptr_eq(o, obj))
                 })
@@ -1745,8 +1975,8 @@ impl Vm {
         self.readonly_reinit.retain(|_, (d, _)| *d < depth);
     }
 
-    /// Open the `__clone` window of the clone `obj`, whose `__clone` frame
-    /// is about to be pushed at stack index `depth`: each initialized
+    /// Open the `__clone` window of the clone `obj` (or the `__unserialize`
+    /// one of an object unserialize() makes), whose `__clone` frame is about to be pushed at stack index `depth`: each initialized
     /// readonly property may be modified once.
     pub(crate) fn open_reinit(&mut self, obj: &ObjectHandle, depth: usize) {
         let b = obj.borrow();
@@ -1894,7 +2124,11 @@ impl Vm {
             }
         }
         CLONE_WITH.set(saved);
-        r.map(|()| copy)
+        // (The exception is created while the copy still exists.)
+        match r {
+            Ok(()) => Ok(copy),
+            Err(e) => Err(self.materialize(e, None)),
+        }
     }
 
     /// "Trying to clone an uncloneable object of class C".
@@ -1903,7 +2137,7 @@ impl Vm {
             "Error",
             format!(
                 "Trying to clone an uncloneable object of class {}",
-                String::from_utf8_lossy(self.class(cls).name.as_bytes())
+                lossless(self.class(cls).name.as_bytes())
             ),
         )
     }
@@ -1958,7 +2192,8 @@ impl Vm {
         if let Some(rhp_builtins::zend::object_handlers::CloneObj::Custom(f)) =
             self.class(cls).handlers.map(|t| t.clone_obj)
         {
-            f(self, h, &new_obj)?;
+            // (the copy lives until the error object exists: their ids)
+            f(self, h, &new_obj).map_err(|t| self.materialize(t, None))?;
         }
         Ok(new_obj)
     }
@@ -2010,7 +2245,7 @@ pub(crate) fn closure_prop_error(name: &[u8]) -> Thrown {
         "Error",
         format!(
             "Cannot create dynamic property Closure::${}",
-            String::from_utf8_lossy(name)
+            lossless(name)
         ),
     )
 }

@@ -28,7 +28,10 @@ use bstr::{BStr, BString};
 /// Header bytes before the string's bytes.
 const HDR: usize = 24;
 const OFF_RC: usize = 0;
-// 4..8: reserved flags (php's GC type info: interned, immutable).
+/// Flags (php's GC type info): only [`OWN_CHAR`].
+const OFF_FLAGS: usize = 4;
+/// See [`PhpStr::mark_own_char`].
+const OWN_CHAR: u32 = 1;
 const OFF_HASH: usize = 8;
 const OFF_LEN: usize = 16;
 /// Owned buffers up to this length are copied, not realloc'd.
@@ -249,6 +252,32 @@ impl PhpStr {
     #[inline]
     pub fn ref_count(&self) -> usize {
         self.rc() as usize
+    }
+
+    /// Notes that php allocated this string of one byte, where it usually
+    /// takes the interned one (ZSTR_CHAR). debug_zval_dump() tells.
+    pub fn mark_own_char(&self) {
+        // SAFETY: a header write, see `set_rc`.
+        unsafe {
+            self.ptr
+                .as_ptr()
+                .add(OFF_FLAGS)
+                .cast::<u32>()
+                .write_unaligned(OWN_CHAR)
+        }
+    }
+
+    /// Whether [`PhpStr::mark_own_char`] was called on this buffer.
+    pub fn is_own_char(&self) -> bool {
+        // SAFETY: a header read, see `rc`.
+        let flags = unsafe {
+            self.ptr
+                .as_ptr()
+                .add(OFF_FLAGS)
+                .cast::<u32>()
+                .read_unaligned()
+        };
+        flags & OWN_CHAR != 0
     }
 
     /// The buffer's address: the same for every handle that shares it.

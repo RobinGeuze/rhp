@@ -12,7 +12,8 @@ pub mod method {
     pub const POST: u8 = 3;
     pub const PUT: u8 = 4;
     pub const PATCH: u8 = 5;
-    pub const NOT_IMPLEMENTED: u8 = 26;
+    pub const QUERY: u8 = 6;
+    pub const NOT_IMPLEMENTED: u8 = 27;
 }
 
 /// One parser callback (`php_http_parser_settings`), with its data.
@@ -26,8 +27,14 @@ pub enum Event<'a> {
     Fragment(&'a [u8]),
     HeaderField(&'a [u8]),
     HeaderValue(&'a [u8]),
-    HeadersComplete,
-    Body(&'a [u8]),
+    /// The headers are complete: `parser->content_length` (-1 without a
+    /// Content-Length header) and `http_major * 100 + http_minor`.
+    HeadersComplete {
+        content_length: i64,
+        version: i32,
+    },
+    /// Body bytes, with the request's `http_major * 100 + http_minor`.
+    Body(&'a [u8], i32),
     /// The request is complete; its `http_major * 100 + http_minor`.
     MessageComplete(i32),
 }
@@ -106,14 +113,19 @@ impl HttpParser {
                 4 => Event::Fragment(bytes),
                 5 => Event::HeaderField(bytes),
                 6 => Event::HeaderValue(bytes),
-                7 => Event::HeadersComplete,
-                8 => Event::Body(bytes),
+                7 => Event::HeadersComplete {
+                    content_length: len as isize as i64,
+                    version,
+                },
+                8 => Event::Body(bytes, version),
                 _ => Event::MessageComplete(version),
             };
             // A panic must not unwind into C.
             match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| on(ev))) {
                 Ok(true) => 0,
-                Ok(false) => 1,
+                // 1 from on_headers_complete means "skip the body" to the
+                // parser; the others stop at any non-zero value.
+                Ok(false) => 2,
                 Err(_) => std::process::abort(),
             }
         }

@@ -1,0 +1,86 @@
+===  router: gone.php
+--- /index.php: HTTP/1.1 200 OK
+
+Warning: Unknown: Failed to open stream: No such file or directory in Unknown on line 0
+
+Fatal error: Failed opening required 'gone.php' (include_path='.') in Unknown on line 0
+Stack trace:
+#0 {main}
+--- /a.txt: HTTP/1.1 200 OK
+
+Warning: Unknown: Failed to open stream: No such file or directory in Unknown on line 0
+
+Fatal error: Failed opening required 'gone.php' (include_path='.') in Unknown on line 0
+Stack trace:
+#0 {main}
+===  router: router.php
+--- /sub/bad.php: HTTP/1.1 200 OK
+
+Parse error: syntax error, unexpected token ";" in {DIR}/doc/sub/bad.php on line 1
+shutdown
+--- /sub/exit.php: HTTP/1.1 200 OK
+xshutdown
+--- /sub/s.php: HTTP/1.1 200 OK
+sub s.php error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+[false,false,false,false,false,false,false,false,false,false]
+shutdown
+log: [200]: GET /sub/bad.php - syntax error, unexpected token ";" in {DIR}/doc/sub/bad.php on line 1
+log: [200]: GET /sub/exit.php
+log: [200]: GET /sub/s.php
+=== open_basedir={DIR}/doc/sub router: none
+--- /index.php: HTTP/1.1 200 OK
+
+Warning: Unknown: open_basedir restriction in effect. File({DIR}/doc/index.php) is not within the allowed path(s): ({DIR}/doc/sub) in Unknown on line 0
+
+Warning: Unknown: Failed to open stream: Operation not permitted in Unknown on line 0
+
+Fatal error: Failed opening required '{DIR}/doc/index.php' (include_path='.') in Unknown on line 0
+Stack trace:
+#0 {main}
+--- /sub/s.php: HTTP/1.1 200 OK
+sub s.php [false,false,false,false,false,false,false,false,false,false]
+log: [200]: GET /index.php - Failed opening required '{DIR}/doc/index.php' (include_path='.') in Unknown on line 0
+log: [200]: GET /sub/s.php
+=== open_basedir={DIR}/doc/sub router: router.php
+--- /sub/s.php: HTTP/1.1 200 OK
+
+Warning: Unknown: open_basedir restriction in effect. File({DIR}/router.php) is not within the allowed path(s): ({DIR}/doc/sub) in Unknown on line 0
+
+Warning: Unknown: Failed to open stream: Operation not permitted in Unknown on line 0
+
+Fatal error: Failed opening required 'router.php' (include_path='.') in Unknown on line 0
+Stack trace:
+#0 {main}
+=== open_basedir={DIR}/doc/sub:{DIR}/router.php router: router.php
+--- /index.php: HTTP/1.1 200 OK
+error handler: Unknown: open_basedir restriction in effect. File({DIR}/doc/index.php) is not within the allowed path(s): ({DIR}/doc/sub:{DIR}/router.php)
+error handler: Unknown: Failed to open stream: Operation not permitted
+
+Fatal error: Failed opening required '{DIR}/doc/index.php' (include_path='.') in Unknown on line 0
+Stack trace:
+#0 {main}
+shutdown
+--- /sub/s.php: HTTP/1.1 200 OK
+sub s.php error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+error handler: fopen(): Failed to open stream: operation failed
+[false,false,false,false,false,false,false,false,false,false]
+shutdown
+log: [200]: GET /index.php - Failed opening required '{DIR}/doc/index.php' (include_path='.') in Unknown on line 0
+log: [200]: GET /sub/s.php

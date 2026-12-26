@@ -21,11 +21,11 @@ ValueError: dirname(): Argument #2 ($levels) must be greater than or equal to 1
 bool(false)
 string(1) "/"
 string(1) "a"
-string(2) "/a"
-string(1) "c"
+pathinfo(): Argument #2 ($flags) must be only one of the PATHINFO_* constants
+pathinfo(): Argument #2 ($flags) must be only one of the PATHINFO_* constants
+pathinfo(): Argument #2 ($flags) must be one of the PATHINFO_* constants
+pathinfo(): Argument #2 ($flags) must be one of the PATHINFO_* constants
 string(0) ""
-string(0) ""
-string(2) "/a"
 string(0) ""
 array(4) {
   ["dirname"]=>

@@ -1,0 +1,111 @@
+== a message
+int(10)
+int(10)
+array(3) {
+  ["control"]=>
+  array(0) {
+  }
+  ["iov"]=>
+  array(1) {
+    [0]=>
+    string(10) "hello 42 1"
+  }
+  ["flags"]=>
+  int(0)
+}
+== descriptors
+int(1)
+int(1)
+bool(true)
+bool(true)
+string(6) "stream"
+string(0) ""
+== what cannot be sent
+Warning: socket_sendmsg(): error converting user data (path: msghdr > iov): expected an array here
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > name): expected an array here
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > name > family): expected an integer, but got a non numeric string (possibly from a converted object): 'x'
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > name > family): expected an integer, either of a PHP integer type or of a convertible type
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > name): the specified family (number 2) is not supported on this socket
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > name): the only families currently supported are AF_INET, AF_INET6 and AF_UNIX
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > name > family): given PHP integer is out of bounds for a native int
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > name > path): the path is must not be empty
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > control): expected an array here
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > control > element #0): expected an array here
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > control > element #0 > level): expected an integer, but got a non numeric string (possibly from a converted object): 'z'
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > control > element #0): cmsghdr should have a 'data' element here
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > control > element #0): expected an array here
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > control > element #0): expected at least one element in this array
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > control > element #0 > data > element #2): expected a Socket object or a stream resource
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > control > element #0 > data > element #1): socket is already closed
+bool(false)
+Warning: socket_sendmsg(): Cannot represent a stream of type MEMORY as a File Descriptor
+Warning: socket_sendmsg(): error converting user data (path: msghdr > control > element #0 > data > element #1): cast stream to file descriptor failed
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > control > element #0 > data > element #1): resource is not a stream
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > name > port): given PHP integer is out of bounds for an unsigned 16-bit integer
+bool(false)
+Warning: socket_sendmsg(): error converting user data (path: msghdr > name > addr): must not contain any null bytes
+bool(false)
+ValueError: socket_sendmsg(): Argument #3 ($flags) must be between -2147483648 and 2147483647
+Error: socket_sendmsg(): Argument #1 ($socket) has already been closed
+== what cannot be received
+Warning: socket_recvmsg(): error converting user data (path: msghdr): The key 'controllen' is required
+bool(false)
+Warning: socket_recvmsg(): error converting user data (path: msghdr > controllen): controllen cannot be 0
+bool(false)
+Warning: socket_recvmsg(): error converting user data (path: msghdr > controllen): given PHP integer is out of bounds for an unsigned 32-bit integer
+bool(false)
+Warning: socket_recvmsg(): error converting user data (path: msghdr > controllen): expected an integer, but got a non numeric string (possibly from a converted object): 'x'
+bool(false)
+Warning: socket_recvmsg(): error converting user data (path: msghdr > buffer_size): the buffer size must be between 1 and 104857600; given -1
+bool(false)
+Warning: socket_recvmsg(): error converting user data (path: msghdr > buffer_size): the buffer size must be between 1 and 104857600; given 104857601
+bool(false)
+== socket_cmsg_space
+bool(true)
+ValueError: socket_cmsg_space(): Argument #3 ($num) must be greater than or equal to 0
+ValueError: socket_cmsg_space(): Argument #3 ($num) must be between -2147483648 and 2147483647
+ValueError: socket_cmsg_space(): Argument #1 ($level) must be between -2147483648 and 2147483647
+ValueError: Pair level 12345 and/or type 6789 is not supported
+== options
+TypeError: socket_set_option(): Argument #4 ($value) must be of type array when argument #3 ($option) is MCAST_JOIN_GROUP, int given
+ValueError: No key "group" passed in optval
+ValueError: Index must be between 0 and 4294967295
+Warning: socket_set_option(): No interface with name "no such" could be found
+bool(false)
+TypeError: socket_setopt(): Argument #4 ($value) must be of type array when argument #3 ($option) is MCAST_LEAVE_GROUP, null given
+ValueError: IP address used in the context of an unexpected type of socket
+ValueError: socket_set_option(): Argument #4 ($value) must be between 0 and 255
+int(1)
+bool(true)
+int(0)
+bool(true)
+int(7)
+ValueError: socket_set_option(): Argument #4 ($value) must be between 0 and 255
+int(7)
+bool(true)
+int(0)
+Warning: socket_set_option(): No interface with name "no such" could be found
+bool(false)
+== the rest of php 8.6
+ArgumentCountError: socket_recvfrom() expects exactly 6 arguments when argument #1 ($socket) is of type AF_INET or AF_INET6
+bool(false)
+bool(true)
+int(1)
+TypeError: socket_import_stream(): supplied resource is not a valid stream resource

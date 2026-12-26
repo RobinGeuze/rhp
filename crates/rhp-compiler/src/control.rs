@@ -4,7 +4,7 @@ use crate::parse::cst::{
     Access, Expression, ForBody, ForeachBody, ForeachTarget, IfBody, Literal, Match, MatchArm,
     Statement, SwitchBody, SwitchCase, UnaryPrefixOperator, Variable, WhileBody,
 };
-use rhp_bytecode::{CmpKind, Instr, Pc, Reg, NO_PC};
+use rhp_bytecode::{ClassRef, CmpKind, Instr, Pc, Reg, NO_PC};
 use rhp_values::{Thrown, Value};
 
 use crate::assign::{check_globals_write, globals_index};
@@ -222,7 +222,9 @@ impl ProtoBuilder<'_> {
         }
         // Dispatch: compare the subject against each case (loose ==), in order.
         let mut dispatch: Vec<(usize, usize, Reg)> = Vec::new(); // (case idx, jmp pos, cond reg)
+        let mark = self.next_temp;
         for (idx, case) in cases.iter().enumerate() {
+            self.reclaim_temps(mark);
             if let SwitchCase::Expression(c) = case {
                 // The comparison is on the case's line (an undefined subject
                 // warns there).
@@ -236,7 +238,9 @@ impl ProtoBuilder<'_> {
                     a: subject,
                     b: cexpr,
                     kind: CmpKind::Eq,
+                    free: false,
                 });
+                self.free_operand(c.expression, cexpr);
                 let pos = self.code.len();
                 self.emit(Instr::Nop); // JmpTrue t -> case body
                 self.cur_line = saved_line;
@@ -275,9 +279,45 @@ impl ProtoBuilder<'_> {
         // In a switch, continue (level 1) behaves like break.
         self.patch_all(ctx.break_jumps, end);
         self.patch_all(ctx.continue_jumps, end);
+        self.free_operand(sw.expression, subject);
 
         self.temp_floor = saved_floor;
         Ok(())
+    }
+
+    /// The FREE of a temporary its only reader is done with, where it may
+    /// hold the last handle of an object: a `switch` or `match` subject after
+    /// the bodies, a case's value after its comparison, the operand of
+    /// `clone` or a cast, a class operand.
+    pub(crate) fn free_operand(&mut self, e: &Expression, r: Reg) {
+        if may_own(e) {
+            self.free_receiver(e, r);
+        }
+    }
+
+    /// The class operand `e` where php fetches the class first and frees the
+    /// operand then: a static call, the right side of `instanceof`.
+    pub(crate) fn class_of_temp(&mut self, e: &Expression, class: ClassRef) {
+        if let ClassRef::Dynamic(reg) = class {
+            if reg >= self.num_cvs && may_own(e) {
+                self.emit(Instr::ClassOfTemp { reg });
+            }
+        }
+    }
+
+    /// The class before `::` of a property or constant (ZEND_FETCH_CLASS,
+    /// which frees its operand).
+    pub(crate) fn fetch_class_ref(&mut self, e: &Expression) -> Result<ClassRef, Thrown> {
+        let class = self.class_ref(e)?;
+        self.class_of_temp(e, class);
+        Ok(class)
+    }
+
+    /// [`ProtoBuilder::free_operand`] for the operand of `expr::`.
+    pub(crate) fn free_class_operand(&mut self, e: &Expression, class: ClassRef) {
+        if let ClassRef::Dynamic(r) = class {
+            self.free_operand(e, r);
+        }
     }
 
     pub(crate) fn compile_foreach(
@@ -342,14 +382,19 @@ impl ProtoBuilder<'_> {
             // simple variable uses its slot directly; a property / array-element /
             // static-property is promoted to a reference held in a temp (the VM's
             // `FeFetchRef` derefs an `arr_cv` that holds a `Ref`).
-            let arr_cv = match fe.expression {
+            let source = crate::util::unparen(fe.expression);
+            self.check_no_builtin_result(source)?;
+            let arr_cv = match source {
                 Expression::Variable(Variable::Direct(sd)) => self.cv(strip_dollar(sd.name)),
+                // Not writable (`C['a']`, `(new A)->b`): iterated by value.
+                e if !crate::assign::can_write_to_variable(e) => self.compile_expr(e)?,
                 Expression::ArrayAccess(_)
                 | Expression::ArrayAppend(_)
                 | Expression::Access(Access::Property(_))
                 | Expression::Access(Access::StaticProperty(_)) => {
+                    self.check_write_chain(source, false, self.cur_line)?;
                     let mut steps = Vec::new();
-                    let root = self.collect_lvalue_steps(fe.expression, &mut steps)?;
+                    let root = self.collect_lvalue_steps(source, &mut steps)?;
                     self.emit_cursor(root, &steps);
                     let r = self.alloc_temp();
                     self.emit(Instr::MakeRefLval { dst: r });
@@ -358,7 +403,7 @@ impl ProtoBuilder<'_> {
                 // Any other expression (a call, `new`, a literal …): php
                 // iterates the temporary itself (FE_RESET_RW on a TMP) — a
                 // by-ref generator / its elements are referenced in place.
-                _ => self.compile_expr(fe.expression)?,
+                _ => self.compile_expr(source)?,
             };
             // `&$v` binds the variable; any other target gets the element's
             // reference through a temporary.
@@ -701,6 +746,7 @@ impl ProtoBuilder<'_> {
                     let root = self.collect_lvalue_steps(v, &mut steps)?;
                     self.emit_cursor_mode(root, &steps, crate::assign::LvalMode::Unset);
                     self.emit(Instr::UnsetLval);
+                    self.free_write_path(crate::assign::path_root(v), &root, &steps, None);
                 }
                 // `unset($o->prop)`: remove a declared property, else `__unset`.
                 Expression::Access(Access::Property(pa)) => {
@@ -711,7 +757,7 @@ impl ProtoBuilder<'_> {
                     }
                 }
                 Expression::Access(Access::StaticProperty(spa)) => {
-                    let class = self.class_ref(spa.class)?;
+                    let class = self.fetch_class_ref(spa.class)?;
                     let name = match self.static_prop_sel(&spa.property)? {
                         Sel::Dyn(r) => r,
                         Sel::Static(n) => {
@@ -1055,21 +1101,48 @@ impl ProtoBuilder<'_> {
         } else {
             subject
         };
+        // can_match_use_jumptable folds the conditions, up to the first that
+        // is no int or string: a folded one has the subject's line.
+        let subject_line = self.cur_line;
+        let mut folding = true;
         // Dispatch: strict === against each arm condition, in order.
         let mut dispatch: Vec<(usize, usize, Reg)> = Vec::new();
         let mut default_idx = None;
+        let mark = self.next_temp;
         for (idx, arm) in arms.iter().enumerate() {
             match arm {
                 MatchArm::Expression(a) => {
                     for cond in a.conditions.iter() {
+                        self.reclaim_temps(mark);
                         let c = self.compile_expr(cond)?;
+                        if folding {
+                            let known = match cond {
+                                Expression::ConstantAccess(ca) => {
+                                    crate::fold::ct_constant(self.cx, &ca.name)
+                                }
+                                _ => crate::fold::fold_const(self.cx, cond).ok(),
+                            };
+                            let folded = match cond {
+                                Expression::Literal(l) => {
+                                    use crate::parse::cst::Literal as L;
+                                    matches!(l, L::True(_) | L::False(_) | L::Null(_))
+                                }
+                                _ => known.is_some(),
+                            };
+                            if folded {
+                                self.cur_line = subject_line;
+                            }
+                            folding = matches!(known, Some(Value::Int(_) | Value::Str(_)));
+                        }
                         let t = self.alloc_temp();
                         self.emit(Instr::Cmp {
                             dst: t,
                             a: subject,
                             b: c,
                             kind: CmpKind::Identical,
+                            free: false,
                         });
+                        self.free_operand(cond, c);
                         let pos = self.code.len();
                         self.emit(Instr::Nop); // JmpTrue t -> arm body
                         dispatch.push((idx, pos, t));
@@ -1086,12 +1159,13 @@ impl ProtoBuilder<'_> {
         let mut end_jumps = Vec::new();
         for (idx, arm) in arms.iter().enumerate() {
             starts[idx] = self.here();
+            self.reclaim_temps(mark);
             let e = match arm {
                 MatchArm::Expression(a) => a.expression,
                 MatchArm::Default(a) => a.expression,
             };
             let r = self.compile_expr(e)?;
-            self.emit(Instr::Mov { dst, src: r });
+            self.mov_branch(dst, r);
             end_jumps.push(self.code.len());
             self.emit(Instr::Nop); // Jmp -> end
         }
@@ -1110,6 +1184,45 @@ impl ProtoBuilder<'_> {
         for j in end_jumps {
             self.patch_jmp(j, end);
         }
+        self.free_operand(m.expression, subject);
         Ok(dst)
     }
+}
+
+/// Whether the value of `e`, in a temporary, can be a handle that something
+/// else lets go of before the temporary is written again, or never held.
+pub(crate) fn may_own(e: &Expression) -> bool {
+    use crate::parse::cst::{Access, BinaryOperator, UnaryPrefixOperator, Variable};
+    match crate::util::unparen(e) {
+        Expression::Binary(b) => matches!(b.operator, BinaryOperator::NullCoalesce(_)),
+        Expression::Access(a) => !matches!(a, Access::ClassConstant(_)),
+        Expression::Variable(v) => !matches!(v, Variable::Direct(_)),
+        Expression::UnaryPrefix(u) => matches!(
+            u.operator,
+            UnaryPrefixOperator::ErrorControl(_)
+                | UnaryPrefixOperator::ArrayCast(..)
+                | UnaryPrefixOperator::ObjectCast(..)
+        ),
+        e => owns(e),
+    }
+}
+
+fn owns(e: &Expression) -> bool {
+    matches!(
+        e,
+        Expression::Call(_)
+            | Expression::Instantiation(_)
+            | Expression::AnonymousClass(_)
+            | Expression::Assignment(_)
+            | Expression::Conditional(_)
+            | Expression::Match(_)
+            | Expression::Clone(_)
+            | Expression::Pipe(_)
+            | Expression::ArrayAccess(_)
+            | Expression::Array(_)
+            | Expression::LegacyArray(_)
+            | Expression::Closure(_)
+            | Expression::ArrowFunction(_)
+            | Expression::PartialApplication(_)
+    )
 }

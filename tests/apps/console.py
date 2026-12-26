@@ -13,6 +13,13 @@ identical after the masks. When php is another patch release than rhp
 reports, a command that differs only in PHP_VERSION is SAME too, and says so
 (version_gap.py).
 
+A command that differs is run again under both engines, up to RETRIES times,
+each run started right after a full second: WordPress groups its scheduled
+tasks by the second they were added in, so a clock that ticks in the middle of
+one engine's run changes the count. When a retry is SAME, the line says so and
+the first diff stays in `out/<id>.first.diff`: a command that needs this often
+hides something else.
+
 Without --write-known the run checks the app's ratchet (`known_console` in
 apps.toml, default known-passing-console.txt): it fails only when a listed
 command is not SAME. Commands newly SAME are printed as hints.
@@ -84,6 +91,7 @@ from version_gap import VersionGap  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
+RETRIES = 2  # of a command that differs, see above
 TIMEOUT = 300
 # A time "of the run" is within SLACK seconds of the command's start and end,
 # or after it: by up to SHORT seconds (a short TTL; tagged without its value,
@@ -94,11 +102,17 @@ HORIZON = 400 * 86400
 SHORT = 300
 
 
+def app_dir(app):
+    """Where the app's files are: tests/apps/<name>, or its `dir`
+    (mysql_apps.py)."""
+    return Path(app.get("dir") or HERE / app["name"])
+
+
 # --- the console list -------------------------------------------------------
 
 
 def load(app):
-    path = HERE / app["name"] / app.get("console_list", "console.toml")
+    path = app_dir(app) / app.get("console_list", "console.toml")
     with open(path, "rb") as f:
         spec = tomllib.load(f)
     ids = [c["id"] for c in spec.get("command", [])]
@@ -231,10 +245,10 @@ def clone(src, dst):
 
 
 class Work:
-    def __init__(self, app, spec, php):
+    def __init__(self, app, spec, php, into="apps-console"):
         self.app, self.spec, self.php = app, spec, php
-        self.src = HERE / app["name"]
-        self.dir = Path(os.environ.get("RHP_APPS_WORK") or REPO / "target" / "apps-console") / app["name"]
+        self.src = app_dir(app)
+        self.dir = Path(os.environ.get("RHP_APPS_WORK") or REPO / "target" / into) / app["name"]
         self.run_dir = self.dir / "run"
         self.pristine = self.dir / "pristine"
         self.out = self.dir / "out"
@@ -288,6 +302,7 @@ class Work:
                 shutil.copy2(self.run_dir / rel, dst, follow_symlinks=False)
         self.index = {rel: key(st) for rel, st in self.tree.walk().items()}
         self.pindex = self.ptree.walk()
+        self.setup_times = None  # see all_setup_times
 
     def stamp(self, s):
         p = self.src / s
@@ -333,6 +348,17 @@ class Work:
         self.index = {rel: key(st) for rel, st in self.tree.walk().items()}
         if set(self.index) != set(self.pindex):
             sys.exit(f"[{self.app['name']}] restoring run/ failed: {sorted(set(self.index) ^ set(self.pindex))[:5]}")
+
+    def begin(self, cmd):
+        """Before a command runs under an engine."""
+
+    # What setup made besides files (mysql_apps.py: the database).
+    setup_text = ""
+
+    def effects(self, cmd, mask):
+        """What the command did besides its output and files, by name: compared
+        like files (mysql_apps.py)."""
+        return {}
 
     def fresh_home(self):
         for d in ("home", "tmp"):
@@ -407,7 +433,21 @@ def setup_times(work, rel, masks):
     if st is None or not stat.S_ISREG(st.st_mode):
         return frozenset()
     text = file_text(work.pristine / rel, st)
+    return times(text, masks)
+
+
+def times(text, masks):
     return frozenset(x.group(0) for m in masks if "timed" in m for x in m["re"].finditer(text))
+
+
+def all_setup_times(work, masks):
+    """setup_times of every file of the pristine copy and of work.setup_text,
+    for stdout, stderr and work.effects: a command may print any of them
+    (WordPress's `option list` has a time six months after setup)."""
+    if work.setup_times is None:
+        files = (setup_times(work, rel, masks) for rel in work.pindex)
+        work.setup_times = times(work.setup_text, masks).union(*files)
+    return work.setup_times
 
 
 def run_one(work, engine, cmd, binaries):
@@ -416,6 +456,7 @@ def run_one(work, engine, cmd, binaries):
     entry = [cmd["script"]] if "script" in cmd else [work.app["console"]]
     argv = [engine, "-n", *ini_args(spec), *entry, *cmd["argv"]]
     work.fresh_home()
+    work.begin(cmd)
     start = time.time()
     try:
         p = subprocess.run(argv, cwd=work.run_dir, env=work.env(), capture_output=True, stdin=subprocess.DEVNULL, timeout=TIMEOUT)
@@ -438,13 +479,37 @@ def run_one(work, engine, cmd, binaries):
             text = f"<mode {stat.S_IMODE(st.st_mode):04o}>\n{text}"
         files.setdefault(name, []).append(text)
     work.restore(changed)
-    dec = lambda b, where: masked(b.decode("utf-8", "replace"), where, cid, masks, binaries, window)
+    keep = all_setup_times(work, masks)
+    for name, text in work.effects(cmd, lambda t: masked(t, "files", cid, masks, binaries, window, keep)).items():
+        files[name] = [text]
+    dec = lambda b, where: masked(b.decode("utf-8", "replace"), where, cid, masks, binaries, window, keep)
     return {
         "code": code,
         "stdout": dec(out, "stdout"),
         "stderr": dec(err, "stderr"),
         "files": {k: sorted(v) for k, v in files.items()},
     }
+
+
+def compare(run, same, retries, align):
+    """(php's result, the candidate's, retries used, the first differing pair or
+    None). `run(which)` runs the command; `align()` waits for a full second."""
+    first = None
+    for n in range(retries + 1):
+        if n:
+            align()
+        ref = run("php")
+        if n:
+            align()
+        cand = run("candidate")
+        if same(ref, cand):
+            return ref, cand, n, first
+        first = first or (ref, cand)
+    return *first, 0, None
+
+
+def next_second():
+    time.sleep(1 - time.time() % 1)
 
 
 def describe_diff(ref, cand):
@@ -474,7 +539,7 @@ def describe_diff(ref, cand):
 
 
 def known_path(app):
-    return HERE / app["name"] / app.get("known_console", "known-passing-console.txt")
+    return Path(app.get("known_dir") or app_dir(app)) / app.get("known_console", "known-passing-console.txt")
 
 
 def read_known(path):
@@ -486,7 +551,7 @@ def read_known(path):
 def write_known(path, app, ids):
     head = (
         f"# Console commands of {app['name']} that answer under rhp exactly as under php\n"
-        "# (`python3 tests/apps/apps.py console`). Regenerate with --write-known.\n"
+        f"# (`python3 tests/apps/{'mysql_apps' if 'dir' in app else 'apps'}.py console`). Regenerate with --write-known.\n"
     )
     path.write_text(head + "".join(f"{i}\n" for i in sorted(ids)))
 
@@ -518,15 +583,19 @@ def battery(app, candidate, only, quiet, write, network=False):
         if stale:
             print(f"[{name}] {known_path(app).name} lists unknown command(s): {', '.join(sorted(stale))}")
             return False
-    work = Work(app, spec, php)
+    work = app.get("work", Work)(app, spec, php)
     work.setup()
     remove(work.out)
     work.out.mkdir(parents=True)
     gap = VersionGap.between(php, candidate)
     same_ids = []
     for c in cmds:
-        ref = run_one(work, php, c, binaries)
-        cand = run_one(work, candidate, c, binaries)
+        engines = {"php": php, "candidate": candidate}
+        ref, cand, retries, first = compare(
+            lambda which: run_one(work, engines[which], c, binaries),
+            lambda a, b: a == b or gap.only(a, b), RETRIES, next_second)
+        if first:
+            (work.out / f"{c['id']}.first.diff").write_text(describe_diff(*first))
         for who, r in (("php", ref), ("cand", cand)):
             files = "".join(f"--file {k}--\n" + "\n--\n".join(v) for k, v in sorted(r["files"].items()))
             (work.out / f"{c['id']}.{who}.txt").write_text(f"exit {r['code']}\n--stdout--\n{r['stdout']}--stderr--\n{r['stderr']}{files}")
@@ -536,7 +605,7 @@ def battery(app, candidate, only, quiet, write, network=False):
         if same:
             same_ids.append(c["id"])
         what = " ".join(([c["script"]] if "script" in c else []) + c["argv"])
-        print(f"{'SAME' if same else 'DIFF'}  php={ref['code']} rhp={cand['code']}  {c['id']:<16} {what[:80]}{gap.note() if only_version else ''}", flush=True)
+        print(f"{'SAME' if same else 'DIFF'}  php={ref['code']} rhp={cand['code']}  {c['id']:<16} {what[:80]}{gap.note() if only_version else ''}{f'  (on retry {retries}: see .first.diff)' if retries else ''}", flush=True)
         if not exact:
             d = describe_diff(ref, cand)
             (work.out / f"{c['id']}.diff").write_text(d)

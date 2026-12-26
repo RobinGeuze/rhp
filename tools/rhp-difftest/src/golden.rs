@@ -1,7 +1,7 @@
 //! `rhp-difftest golden --check|--write`: re-run php on the golden fixtures.
 //!
 //! Every `tests/golden/**/NAME.php` has a `NAME.out`: the stdout of the
-//! reference php (`rhp_builtins::version`: php 8.5.14, the Homebrew build on
+//! reference php (`rhp_builtins::version`: php 8.6.1, the Homebrew build on
 //! macOS) for it, run the canonical way:
 //!
 //! - `php -n /absolute/path/NAME.php` (`RHP_PHP` names the php),
@@ -18,7 +18,7 @@
 //! reference build. The fixtures listed in `tests/golden/reference-only.txt`
 //! print facts of the reference build (its configuration, library versions
 //! and features); `--check --portable` skips them, for another build of php
-//! 8.5.14 such as CI's.
+//! 8.6.1 such as CI's.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -76,6 +76,46 @@ pub fn fixtures(dir: &Path) -> std::io::Result<Vec<Fixture>> {
     walk(dir, dir, &mut v)?;
     v.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(v)
+}
+
+/// The line of `out` that holds a path of one machine, if any: the checkout
+/// that `dir` (the golden directory) is in, or a home directory. Such an
+/// output fails in every other checkout and in CI, so it is never an
+/// expectation: the fixture must print the basename instead. A path with
+/// its slashes escaped (json_encode()) counts too.
+pub fn machine_path(out: &[u8], dir: &Path) -> Option<String> {
+    use std::os::unix::ffi::OsStrExt;
+    let mut plain = Vec::with_capacity(out.len());
+    for (i, &b) in out.iter().enumerate() {
+        if b != b'\\' || out.get(i + 1) != Some(&b'/') {
+            plain.push(b);
+        }
+    }
+    let out = &plain[..];
+    let checkout = dir.ancestors().nth(2).unwrap_or(dir);
+    let checkout = checkout.as_os_str().as_bytes();
+    // `/Users/NAME/` or `/home/NAME/` at `at`.
+    let is_home = |at: usize| {
+        [&b"/Users/"[..], b"/home/"].iter().any(|h| {
+            out[at..].strip_prefix(*h).is_some_and(|rest| {
+                let name = rest
+                    .iter()
+                    .take_while(|b| b.is_ascii_alphanumeric() || b"._-".contains(b))
+                    .count();
+                name > 0 && rest.get(name) == Some(&b'/')
+            })
+        })
+    };
+    // A checkout at the root ("/") would match every path.
+    let is_checkout = |at: usize| checkout.len() > 1 && out[at..].starts_with(checkout);
+    let at = (0..out.len()).find(|&i| out[i] == b'/' && (is_checkout(i) || is_home(i)))?;
+    let start = out[..at]
+        .iter()
+        .rposition(|&b| b == b'\n')
+        .map_or(0, |i| i + 1);
+    let len = out[at..].iter().position(|&b| b == b'\n');
+    let end = len.map_or(out.len(), |n| at + n);
+    Some(String::from_utf8_lossy(&out[start..end]).into_owned())
 }
 
 /// The names in `dir/reference-only.txt` (`#` starts a comment).
@@ -233,6 +273,13 @@ pub fn main(args: &[String]) -> ExitCode {
             }
         };
         let committed = std::fs::read(f.out()).ok();
+        if let Some(line) = machine_path(&stdout, &dir) {
+            failures.push(format!(
+                "{}: php prints a path of this machine (print the basename, see docs/testing.md): {line:?}",
+                f.name
+            ));
+            continue;
+        }
         if write {
             if committed.as_deref() != Some(&stdout[..]) {
                 if let Err(e) = std::fs::write(f.out(), &stdout) {
@@ -270,7 +317,7 @@ pub fn main(args: &[String]) -> ExitCode {
     }
 
     for f in &failures {
-        println!("  MISMATCH  {f}");
+        println!("  {}  {f}", if write { "REFUSED " } else { "MISMATCH" });
     }
     if write {
         println!(
@@ -302,3 +349,6 @@ fn collect_outs(dir: &Path, out: &mut Vec<PathBuf>) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

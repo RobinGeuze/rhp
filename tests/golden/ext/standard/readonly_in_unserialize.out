@@ -1,0 +1,16 @@
+Cannot modify readonly property R::$x
+object(R)#1 (2) {
+  ["x"]=>
+  int(2)
+  ["d"]=>
+  array(0) {
+  }
+}
+int(5)
+Cannot modify readonly property RD::$x
+object(RD)#1 (1) {
+  ["x"]=>
+  int(6)
+}
+int(5)
+Cannot modify readonly property RD::$x

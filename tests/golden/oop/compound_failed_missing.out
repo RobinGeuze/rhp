@@ -1,0 +1,128 @@
+$l += []: Unsupported operand types: null + array
+l=null [{"z":1,"r":[]},[1],{},{"u":null},null]
+$l .= new X: ts
+l=null [{"z":1,"r":[]},[1],{},{"u":null},null]
+$l %= 0: Modulo by zero
+l=null [{"z":1,"r":[]},[1],{},{"u":null},null]
+$l <<= -1: Bit shift by negative number
+l=null [{"z":1,"r":[]},[1],{},{"u":null},null]
+$l["a"]["b"][] += []: Unsupported operand types: null + array
+l={"a":{"b":[null]}} [{"z":1,"r":[]},[1],{},{"u":null},null]
+$l["a"]["b"][] .= new X: ts
+l={"a":{"b":[null]}} [{"z":1,"r":[]},[1],{},{"u":null},null]
+$l["a"]["b"][] %= 0: Modulo by zero
+l={"a":{"b":[null]}} [{"z":1,"r":[]},[1],{},{"u":null},null]
+$l["a"]["b"][] <<= -1: Bit shift by negative number
+l={"a":{"b":[null]}} [{"z":1,"r":[]},[1],{},{"u":null},null]
+$a["k"] += []: Unsupported operand types: null + array
+[{"z":1,"r":[],"k":null},[1],{},{"u":null},null]
+$a["k"] .= new X: ts
+[{"z":1,"r":[],"k":null},[1],{},{"u":null},null]
+$a["k"] %= 0: Modulo by zero
+[{"z":1,"r":[],"k":null},[1],{},{"u":null},null]
+$a["k"] <<= -1: Bit shift by negative number
+[{"z":1,"r":[],"k":null},[1],{},{"u":null},null]
+$a[] += []: Unsupported operand types: null + array
+[{"z":1,"r":[],"0":null},[1],{},{"u":null},null]
+$a[] .= new X: ts
+[{"z":1,"r":[],"0":null},[1],{},{"u":null},null]
+$a[] %= 0: Modulo by zero
+[{"z":1,"r":[],"0":null},[1],{},{"u":null},null]
+$a[] <<= -1: Bit shift by negative number
+[{"z":1,"r":[],"0":null},[1],{},{"u":null},null]
+$a["new"]["q"] += []: Unsupported operand types: null + array
+[{"z":1,"r":[],"new":{"q":null}},[1],{},{"u":null},null]
+$a["new"]["q"] .= new X: ts
+[{"z":1,"r":[],"new":{"q":null}},[1],{},{"u":null},null]
+$a["new"]["q"] %= 0: Modulo by zero
+[{"z":1,"r":[],"new":{"q":null}},[1],{},{"u":null},null]
+$a["new"]["q"] <<= -1: Bit shift by negative number
+[{"z":1,"r":[],"new":{"q":null}},[1],{},{"u":null},null]
+$a["r"]["q"] += []: Unsupported operand types: null + array
+[{"z":1,"r":{"q":null}},[1],{},{"u":null},null]
+$a["r"]["q"] .= new X: ts
+[{"z":1,"r":{"q":null}},[1],{},{"u":null},null]
+$a["r"]["q"] %= 0: Modulo by zero
+[{"z":1,"r":{"q":null}},[1],{},{"u":null},null]
+$a["r"]["q"] <<= -1: Bit shift by negative number
+[{"z":1,"r":{"q":null}},[1],{},{"u":null},null]
+$r["k"] += []: Unsupported operand types: null + array
+[{"z":1,"r":[]},{"0":1,"k":null},{},{"u":null},null]
+$r["k"] .= new X: ts
+[{"z":1,"r":[]},{"0":1,"k":null},{},{"u":null},null]
+$r["k"] %= 0: Modulo by zero
+[{"z":1,"r":[]},{"0":1,"k":null},{},{"u":null},null]
+$r["k"] <<= -1: Bit shift by negative number
+[{"z":1,"r":[]},{"0":1,"k":null},{},{"u":null},null]
+$o->p += []: Unsupported operand types: null + array
+[{"z":1,"r":[]},[1],{"p":null},{"u":null},null]
+$o->p .= new X: ts
+[{"z":1,"r":[]},[1],{"p":null},{"u":null},null]
+$o->p %= 0: Modulo by zero
+[{"z":1,"r":[]},[1],{"p":null},{"u":null},null]
+$o->p <<= -1: Bit shift by negative number
+[{"z":1,"r":[]},[1],{"p":null},{"u":null},null]
+$o->p["k"] += []: Unsupported operand types: null + array
+[{"z":1,"r":[]},[1],{"p":{"k":null}},{"u":null},null]
+$o->p["k"] .= new X: ts
+[{"z":1,"r":[]},[1],{"p":{"k":null}},{"u":null},null]
+$o->p["k"] %= 0: Modulo by zero
+[{"z":1,"r":[]},[1],{"p":{"k":null}},{"u":null},null]
+$o->p["k"] <<= -1: Bit shift by negative number
+[{"z":1,"r":[]},[1],{"p":{"k":null}},{"u":null},null]
+$t->n["k"] += []: Typed property T::$n must not be accessed before initialization
+[{"z":1,"r":[]},[1],{},{"u":null},null]
+$t->n["k"] .= new X: Typed property T::$n must not be accessed before initialization
+[{"z":1,"r":[]},[1],{},{"u":null},null]
+$t->n["k"] %= 0: Typed property T::$n must not be accessed before initialization
+[{"z":1,"r":[]},[1],{},{"u":null},null]
+$t->n["k"] <<= -1: Typed property T::$n must not be accessed before initialization
+[{"z":1,"r":[]},[1],{},{"u":null},null]
+$t->v += []: Unsupported operand types: null + array
+[{"z":1,"r":[]},[1],{},{"u":null,"v":null},null]
+$t->v .= new X: ts
+[{"z":1,"r":[]},[1],{},{"u":null,"v":null},null]
+$t->v %= 0: Modulo by zero
+[{"z":1,"r":[]},[1],{},{"u":null,"v":null},null]
+$t->v <<= -1: Bit shift by negative number
+[{"z":1,"r":[]},[1],{},{"u":null,"v":null},null]
+get x
+$g->x += []: Unsupported operand types: int + array
+[{"z":1,"r":[]},[1],{},{"u":null},null]
+get x
+$g->x .= new X: ts
+[{"z":1,"r":[]},[1],{},{"u":null},null]
+get x
+$g->x %= 0: Modulo by zero
+[{"z":1,"r":[]},[1],{},{"u":null},null]
+get x
+$g->x <<= -1: Bit shift by negative number
+[{"z":1,"r":[]},[1],{},{"u":null},null]
+get no
+$g->no += []: Unsupported operand types: null + array
+[{"z":1,"r":[]},[1],{},{"u":null},null]
+get no
+$g->no .= new X: ts
+[{"z":1,"r":[]},[1],{},{"u":null},null]
+get no
+$g->no %= 0: Modulo by zero
+[{"z":1,"r":[]},[1],{},{"u":null},null]
+get no
+$g->no <<= -1: Bit shift by negative number
+[{"z":1,"r":[]},[1],{},{"u":null},null]
+T::$s["k"] += []: Unsupported operand types: null + array
+[{"z":1,"r":[]},[1],{},{"u":null},{"k":null}]
+T::$s["k"] .= new X: ts
+[{"z":1,"r":[]},[1],{},{"u":null},{"k":null}]
+T::$s["k"] %= 0: Modulo by zero
+[{"z":1,"r":[]},[1],{},{"u":null},{"k":null}]
+T::$s["k"] <<= -1: Bit shift by negative number
+[{"z":1,"r":[]},[1],{},{"u":null},{"k":null}]
+$str["x"] += []: Unsupported operand types: null + array
+[{"z":1,"r":[]},[1],{},{"u":null},null]
+$str["x"] .= new X: ts
+[{"z":1,"r":[]},[1],{},{"u":null},null]
+$str["x"] %= 0: Modulo by zero
+[{"z":1,"r":[]},[1],{},{"u":null},null]
+$str["x"] <<= -1: Bit shift by negative number
+[{"z":1,"r":[]},[1],{},{"u":null},null]

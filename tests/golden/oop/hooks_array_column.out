@@ -16,4 +16,4 @@ array(1) {
   [10]=>
   int(1)
 }
-Error: Property A::$w is write-only
+Error: Cannot read from set-only virtual property A::$w

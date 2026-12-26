@@ -1,0 +1,213 @@
+array(7) {
+  ["k"]=>
+  int(1)
+  ["r1"]=>
+  string(3) "set"
+  ["r2"]=>
+  array(1) {
+    ["d"]=>
+    string(3) "set"
+  }
+  ["r3"]=>
+  string(4) "sset"
+  ["r4"]=>
+  string(4) "sset"
+  ["r5"]=>
+  string(4) "fset"
+  ["r6"]=>
+  string(4) "fset"
+}
+object(stdClass)#4 (1) {
+  ["p"]=>
+  string(4) "fset"
+}
+string(3) "set"
+array(2) {
+  ["q"]=>
+  array(3) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(2)
+    [2]=>
+    int(3)
+  }
+  ["w"]=>
+  array(2) {
+    [0]=>
+    int(8)
+    [1]=>
+    int(9)
+  }
+}
+[2 Undefined array key "none"]
+Named parameter $x overwrites previous argument
+array(11) {
+  ["k"]=>
+  int(1)
+  ["r1"]=>
+  string(3) "set"
+  ["r2"]=>
+  array(1) {
+    ["d"]=>
+    string(3) "set"
+  }
+  ["r3"]=>
+  string(4) "sset"
+  ["r4"]=>
+  string(4) "sset"
+  ["r5"]=>
+  string(4) "fset"
+  ["r6"]=>
+  string(4) "fset"
+  ["u1"]=>
+  string(3) "set"
+  ["u2"]=>
+  string(4) "fset"
+  ["va"]=>
+  string(3) "vaz"
+  ["dup"]=>
+  NULL
+}
+object(stdClass)#4 (3) {
+  ["p"]=>
+  string(4) "fset"
+  ["q"]=>
+  string(4) "fset"
+  ["vz"]=>
+  string(3) "vaz"
+}
+string(3) "set"
+[2 Undefined variable $und2]
+[2 Undefined array key "nokey"]
+[2 Undefined array key "nokey2"]
+[2 Undefined property: stdClass::$nop]
+[2 Undefined variable $und3]
+nomethod array(2) {
+  ["x"]=>
+  int(1)
+  ["z"]=>
+  NULL
+}
+array(11) {
+  [0]=>
+  string(1) "k"
+  [1]=>
+  string(2) "r1"
+  [2]=>
+  string(2) "r2"
+  [3]=>
+  string(2) "r3"
+  [4]=>
+  string(2) "r4"
+  [5]=>
+  string(2) "r5"
+  [6]=>
+  string(2) "r6"
+  [7]=>
+  string(2) "u1"
+  [8]=>
+  string(2) "u2"
+  [9]=>
+  string(2) "va"
+  [10]=>
+  string(3) "dup"
+}
+array(3) {
+  ["p"]=>
+  string(4) "fset"
+  ["q"]=>
+  string(4) "fset"
+  ["vz"]=>
+  string(3) "vaz"
+}
+[2 Undefined array key "pv"]
+array(14) {
+  ["k"]=>
+  int(1)
+  ["r1"]=>
+  string(3) "set"
+  ["r2"]=>
+  array(1) {
+    ["d"]=>
+    string(3) "set"
+  }
+  ["r3"]=>
+  string(4) "sset"
+  ["r4"]=>
+  string(4) "sset"
+  ["r5"]=>
+  string(4) "fset"
+  ["r6"]=>
+  string(4) "fset"
+  ["u1"]=>
+  string(3) "set"
+  ["u2"]=>
+  string(4) "fset"
+  ["va"]=>
+  string(3) "vaz"
+  ["dup"]=>
+  NULL
+  ["p1"]=>
+  string(3) "set"
+  ["p2"]=>
+  string(4) "fset"
+  ["p5"]=>
+  string(4) "fset"
+}
+object(stdClass)#4 (4) {
+  ["p"]=>
+  string(4) "fset"
+  ["q"]=>
+  string(4) "fset"
+  ["vz"]=>
+  string(3) "vaz"
+  ["pp"]=>
+  string(4) "sset"
+}
+string(4) "fset"
+string(4) "fset"
+int(5)
+string(3) "set"
+--- free
+s1~1
+|
+s2~2
+after2
+~3
+bool(true)
+~5
+~4
+bool(true)
+~6
+1
+~7
+2
+~8
+arg
+m
+~9
+cl
+~9
+~10
+s10
+~11
+arr
+~12
+12
+~13
+~14
+c14
+~15
+s16~16
+
+~17
+s18~18
+
+~19
+s
+s20~20
+
+anon
+end
+fin

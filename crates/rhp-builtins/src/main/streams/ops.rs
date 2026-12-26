@@ -2,39 +2,64 @@
 //! under a port of php's generic stream layer (main/streams/streams.c): the
 //! read buffer, the logical position, the eof flag, buffered seeks and
 //! forward-seek emulation. The VM keeps one per such stream resource (zip
-//! entries) and forwards fread/fgets/fseek/fstat/fclose to it.
+//! entries, gz and bz2 files, SQLite blobs) and forwards
+//! fread/fwrite/fgets/fseek/fflush/fstat/fclose to it.
+
+use rhp_values::Value;
 
 use crate::{Host, StatInfo, Thrown};
 
 /// php's default chunk size.
 const CHUNK: usize = 8192;
 
-/// `php_stream_ops`, for a stream with no write side worth having.
+/// `php_stream_ops`.
 pub trait StreamOps {
     /// `ops->label`: the meta data's `stream_type`.
     fn label(&self) -> &'static str;
     /// `ops->read`: fill `buf`, return the byte count or -1. Sets `*eof` as
-    /// php's ops set `stream->eof`; diagnostics go to `diags` (level,
-    /// message without the function prefix).
+    /// php's ops set `stream->eof`; php_error_docref()'s go to `diags`
+    /// (level, message without the function prefix), stream errors to
+    /// [`super::stream_errors::push`].
     fn read(&mut self, buf: &mut [u8], eof: &mut bool, diags: &mut Vec<(i64, String)>) -> isize;
-    /// `ops->write`.
+    /// `ops->write`: the bytes taken, or -1.
     fn write(&mut self, data: &[u8]) -> isize;
+    /// `ops->flush`: 0 when it succeeded.
+    fn flush(&mut self) -> i32 {
+        0
+    }
     /// Whether the ops have a `seek`.
     fn can_seek(&self) -> bool {
         false
     }
     /// `ops->seek` to an absolute offset (`SEEK_SET`) or relative to the
-    /// end: 0 and the new offset, or -1 and the offset after the failure.
-    fn seek(&mut self, _offset: i64, _whence: i32) -> (i32, i64) {
-        (-1, -1)
+    /// end: 0 or -1. The new offset goes to `newoffs`, the stream's
+    /// position, which a failure may set as well.
+    fn seek(&mut self, _offset: i64, _whence: i32, _newoffs: &mut i64) -> i32 {
+        -1
     }
     /// `ops->stat`.
     fn stat(&mut self) -> Option<StatInfo> {
         None
     }
     /// `ops->close(stream, 1)`. It may reach PHP (a zip archive closing
-    /// runs its callbacks); an exception from there is returned.
-    fn close(&mut self, host: &mut dyn Host) -> Result<(), Thrown>;
+    /// runs its callbacks); an exception from there is returned. Else whether
+    /// it returned 0, which is what `fclose` answers.
+    fn close(&mut self, host: &mut dyn Host) -> Result<bool, Thrown>;
+    /// Whether the close may reach PHP: such a stream closes at once when its
+    /// last reference goes, and with a host at the end of the request.
+    fn close_runs_code(&self) -> bool {
+        false
+    }
+    /// The stream under this one that `ops->set_option` hands the locking
+    /// and meta data options to (`php_gziop_set_option`).
+    fn inner(&self) -> Option<&Value> {
+        None
+    }
+    /// The library's last error, of a stream with functions that ask for it
+    /// (`bzerrno`).
+    fn error(&self) -> Option<i64> {
+        None
+    }
 }
 
 /// A `php_stream` over [`StreamOps`].
@@ -47,6 +72,10 @@ pub struct OpsStream {
     position: i64,
     /// `stream->eof`.
     eof: bool,
+    /// `PHP_STREAM_FLAG_NO_BUFFER`: reads go past the read buffer.
+    pub no_buffer: bool,
+    /// `PHP_STREAM_FLAG_WAS_WRITTEN`: closing flushes first.
+    was_written: bool,
     /// The mode it was opened with.
     pub mode: Vec<u8>,
     /// `stream->orig_path` (the meta data's `uri`).
@@ -54,8 +83,8 @@ pub struct OpsStream {
     /// `wrapper->wops->label` for a stream a wrapper opened; none for one a
     /// builtin made (`ZipArchive::getStream`).
     pub wrapper_label: Option<&'static str>,
-    /// Diagnostics the last operation raised, for the VM to report under
-    /// the running builtin.
+    /// The php_error_docref() diagnostics of the last operation, for the VM
+    /// to report under the running builtin.
     pub diags: Vec<(i64, String)>,
 }
 
@@ -68,10 +97,23 @@ impl OpsStream {
             writepos: 0,
             position: 0,
             eof: false,
+            no_buffer: false,
+            was_written: false,
             mode: mode.to_vec(),
             uri,
             wrapper_label: None,
             diags: Vec::new(),
+        }
+    }
+
+    /// The end of `php_stream_open_wrapper_ex`: a stream opened for append
+    /// asks where it starts.
+    pub fn opened_for_append(&mut self) {
+        if self.ops.can_seek() && self.mode.contains(&b'a') && self.position == 0 {
+            let mut at = 0;
+            if self.ops.seek(0, libc::SEEK_CUR, &mut at) == 0 {
+                self.position = at;
+            }
         }
     }
 
@@ -119,7 +161,7 @@ impl OpsStream {
         true
     }
 
-    /// `_php_stream_read`: at most `size` bytes, one fill (the stream is not
+    /// `php_stream_read`: at most `size` bytes, one read (the stream is not
     /// a plain file or memory stream). `None` is a failed read with nothing
     /// read before it.
     pub fn read(&mut self, size: usize) -> Option<Vec<u8>> {
@@ -128,7 +170,14 @@ impl OpsStream {
         out.extend_from_slice(&self.readbuf[self.readpos..self.readpos + n]);
         self.readpos += n;
         let size = size - n;
-        if size > 0 {
+        if size > 0 && self.no_buffer {
+            out.resize(n + size, 0);
+            let got = self.ops.read(&mut out[n..], &mut self.eof, &mut self.diags);
+            out.truncate(n + got.max(0) as usize);
+            if got < 0 && n == 0 {
+                return None;
+            }
+        } else if size > 0 {
             if self.fill(size) {
                 let n = (self.writepos - self.readpos).min(size);
                 out.extend_from_slice(&self.readbuf[self.readpos..self.readpos + n]);
@@ -144,11 +193,19 @@ impl OpsStream {
     /// `_php_stream_copy_to_mem` with `PHP_STREAM_COPY_ALL`: read until a
     /// read returns nothing.
     pub fn read_all(&mut self) -> Vec<u8> {
+        let size = self.ops.stat().map_or(0, |s| s.size as i64);
+        let mut buflen = CHUNK;
+        if size > 0 {
+            buflen += (size - self.position).max(0) as usize;
+        }
         let mut out = Vec::new();
         loop {
-            match self.read(CHUNK) {
+            match self.read(buflen - out.len()) {
                 Some(b) if !b.is_empty() => out.extend_from_slice(&b),
                 _ => break,
+            }
+            if out.len() + CHUNK / 4 >= buflen {
+                buflen += CHUNK;
             }
         }
         out
@@ -205,27 +262,52 @@ impl OpsStream {
         self.writepos == self.readpos && self.eof
     }
 
-    /// `_php_stream_write` without filters.
+    /// `php_stream_write_buffer`: `None` when nothing could be written.
     pub fn write(&mut self, data: &[u8]) -> Option<usize> {
         // A seekable stream's buffer is dropped (and the position kept) before
         // writing, as php does.
         if self.ops.can_seek() && self.readpos != self.writepos {
             self.readpos = 0;
             self.writepos = 0;
-            let _ = self.ops.seek(self.position, libc::SEEK_SET);
+            let at = self.position;
+            self.ops.seek(at, libc::SEEK_SET, &mut self.position);
         }
-        let n = self.ops.write(data);
-        if n < 0 {
-            return None;
+        let mut done = 0;
+        while done < data.len() {
+            let n = self.ops.write(&data[done..]);
+            if n <= 0 {
+                if done == 0 && n < 0 {
+                    self.was_written = true;
+                    return None;
+                }
+                break;
+            }
+            done += n as usize;
+            self.position += n as i64;
         }
+        self.was_written |= done > 0;
+        Some(done)
+    }
+
+    /// The VM wrote `n` bytes for the ops (`php://output`).
+    pub fn wrote(&mut self, n: usize) {
         self.position += n as i64;
-        Some(n as usize)
+    }
+
+    /// `php_stream_flush` after the write filters: whether it succeeded.
+    pub fn flush(&mut self) -> bool {
+        self.was_written = false;
+        self.ops.flush() == 0
     }
 
     /// `_php_stream_seek`: 0 or -1. The "does not support seeking" warning
     /// is the caller's.
     pub fn seek(&mut self, offset: i64, whence: i32) -> i32 {
-        let avail = (self.writepos - self.readpos) as i64;
+        let avail = if self.no_buffer {
+            0
+        } else {
+            (self.writepos - self.readpos) as i64
+        };
         match whence {
             libc::SEEK_CUR if offset > 0 && offset <= avail => {
                 self.readpos += offset as usize;
@@ -247,8 +329,7 @@ impl OpsStream {
                 libc::SEEK_SET if offset < 0 => return -1,
                 _ => (offset, whence),
             };
-            let (ret, pos) = self.ops.seek(offset, whence);
-            self.position = pos;
+            let ret = self.ops.seek(offset, whence, &mut self.position);
             if ret == 0 {
                 self.eof = false;
             }
@@ -281,9 +362,35 @@ impl OpsStream {
         self.ops.stat()
     }
 
-    /// `php_stream_free`'s `ops->close(stream, 1)`.
-    pub fn close(&mut self, host: &mut dyn Host) -> Result<(), Thrown> {
-        self.ops.close(host)
+    /// `php_stream_free`: what was written is flushed (always when the
+    /// stream had write filters), then `ops->close(stream, 1)`. Whether both
+    /// succeeded.
+    pub fn close(&mut self, host: &mut dyn Host, write_filters: bool) -> Result<bool, Thrown> {
+        let flushed = !(self.was_written || write_filters) || self.flush();
+        Ok(self.ops.close(host)? && flushed)
+    }
+
+    /// The stream that answers for locks and meta data ([`StreamOps::inner`]).
+    /// [`StreamOps::close_runs_code`].
+    pub fn close_runs_code(&self) -> bool {
+        self.ops.close_runs_code()
+    }
+
+    pub fn inner(&self) -> Option<&Value> {
+        self.ops.inner()
+    }
+
+    /// The unread part of the read buffer, which a filter layer takes over.
+    pub fn take_buffered(&mut self) -> Vec<u8> {
+        let b = self.readbuf[self.readpos..self.writepos].to_vec();
+        self.readpos = 0;
+        self.writepos = 0;
+        b
+    }
+
+    /// The library's last error ([`StreamOps::error`]).
+    pub fn error(&self) -> Option<i64> {
+        self.ops.error()
     }
 
     /// Take the diagnostics the last operation raised.

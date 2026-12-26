@@ -107,16 +107,42 @@ fn dictionary(
     }
 }
 
-fn long_option(options: Option<&Value>, name: &[u8], default: i64) -> i64 {
-    option(options, name).map_or(default, |v| conv::to_int(&v))
+/// `zlib_get_long_option`.
+fn long_option(
+    host: &mut dyn Host,
+    fname: &str,
+    options: Option<&Value>,
+    name: &str,
+    default: i64,
+) -> Result<i64, Thrown> {
+    let Some(v) = option(options, name.as_bytes()) else {
+        return Ok(default);
+    };
+    crate::zend::zpp::try_get_long(host, &v)?.ok_or_else(|| {
+        Thrown::type_error(format!(
+            "{fname}(): Argument #2 ($options) the value for option \"{name}\" must be of type int, {} given",
+            crate::zend::zpp::zval_value_name(host, &v)
+        ))
+    })
 }
 
-/// The `$options` argument: an array or an object (`H`), else a TypeError.
-fn options_arg(host: &dyn Host, args: &[Value], fname: &str) -> Result<Option<Value>, Thrown> {
-    match args.get(1).map(deref) {
-        None => Ok(None),
-        Some(v @ (Value::Array(_) | Value::Object(_))) => Ok(Some(v)),
-        Some(v) => Err(Thrown::type_error(format!(
+/// The `$options` argument: an array or, deprecated, an object (`A`), else a
+/// TypeError.
+fn options_arg(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Option<Value>, Thrown> {
+    let Some(v) = args.get(1).map(deref) else {
+        return Ok(None);
+    };
+    match v {
+        Value::Array(_) => Ok(Some(v)),
+        Value::Object(_) | Value::Closure(_) => {
+            let msg = format!(
+                "{fname}(): Passing an object for argument #2 $option to {fname}() is deprecated, \
+                 call get_object_vars() first instead"
+            );
+            host.emit_diagnostic(crate::E_DEPRECATED, &rhp_values::text::bytes(&msg))?;
+            Ok(Some(v))
+        }
+        v => Err(Thrown::type_error(format!(
             "{fname}(): Argument #2 ($options) must be of type array, {} given",
             crate::zend::zpp::zval_value_name(host, &v)
         ))),
@@ -178,7 +204,7 @@ fn flush_arg(args: &[Value], fname: &str) -> Result<i64, Thrown> {
 fn fn_inflate_init(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let encoding = args.first().map_or(0, |v| conv::to_int(&deref(v)));
     let options = options_arg(host, args, "inflate_init")?;
-    let window = long_option(options.as_ref(), b"window", 15);
+    let window = long_option(host, "inflate_init", options.as_ref(), "window", 15)?;
     if !(8..=15).contains(&window) {
         return Err(Thrown::error(
             "ValueError",
@@ -188,7 +214,7 @@ fn fn_inflate_init(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
     if ![ENCODING_RAW, ENCODING_GZIP, ENCODING_DEFLATE].contains(&encoding) {
         return Err(Thrown::error(
             "ValueError",
-            "Encoding mode must be ZLIB_ENCODING_RAW, ZLIB_ENCODING_GZIP or ZLIB_ENCODING_DEFLATE",
+            "inflate_init(): Argument #1 ($encoding) must be one of ZLIB_ENCODING_RAW, ZLIB_ENCODING_GZIP, or ZLIB_ENCODING_DEFLATE",
         ));
     }
     let mut dict = dictionary(host, "inflate_init", options.as_ref())?;
@@ -302,28 +328,34 @@ fn fn_deflate_init(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
     let encoding = args.first().map_or(0, |v| conv::to_int(&deref(v)));
     let options = options_arg(host, args, "deflate_init")?;
     let o = options.as_ref();
-    let level = long_option(o, b"level", -1);
+    let level = long_option(host, "deflate_init", o, "level", -1)?;
     if !(-1..=9).contains(&level) {
         return Err(Thrown::error(
             "ValueError",
             "deflate_init(): \"level\" option must be between -1 and 9",
         ));
     }
-    let memory = long_option(o, b"memory", 8);
+    let memory = long_option(host, "deflate_init", o, "memory", 8)?;
     if !(1..=9).contains(&memory) {
         return Err(Thrown::error(
             "ValueError",
             "deflate_init(): \"memory\" option must be between 1 and 9",
         ));
     }
-    let window = long_option(o, b"window", 15);
+    let window = long_option(host, "deflate_init", o, "window", 15)?;
     if !(8..=15).contains(&window) {
         return Err(Thrown::error(
             "ValueError",
             "deflate_init(): \"window\" option must be between 8 and 15",
         ));
     }
-    let strategy = long_option(o, b"strategy", z::Z_DEFAULT_STRATEGY as i64);
+    let strategy = long_option(
+        host,
+        "deflate_init",
+        o,
+        "strategy",
+        z::Z_DEFAULT_STRATEGY as i64,
+    )?;
     if ![
         z::Z_FILTERED,
         z::Z_HUFFMAN_ONLY,

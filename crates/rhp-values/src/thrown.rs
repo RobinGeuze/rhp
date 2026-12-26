@@ -10,6 +10,7 @@ pub enum Thrown {
     /// Throwable object lazily when caught). Catchable.
     Error {
         class: &'static str,
+        /// Any bytes, as [`crate::text`] writes them.
         message: String,
     },
     /// A user-thrown `Throwable` object (`throw $e`). Catchable.

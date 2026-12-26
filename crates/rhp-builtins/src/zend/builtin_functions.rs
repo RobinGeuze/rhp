@@ -10,7 +10,7 @@ use crate::const_modules::CONST_MODULES;
 use crate::ext::standard::string::find_subslice;
 use crate::func_modules::FUNC_MODULES;
 use crate::zend::exceptions::trace_to_string;
-use crate::zend::zpp::{arg_bytes, bool_param, str_param, zval_get_string, zval_value_name};
+use crate::zend::zpp::{arg_bytes, bool_param, str_param, zval_value_name};
 use crate::{ext, zend, Host, Thrown, E_DEPRECATED, E_WARNING};
 
 fn declared(host: &mut dyn Host, kind: &str) -> Result<Value, Thrown> {
@@ -73,23 +73,57 @@ fn fn_get_class_methods(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         _ => None,
     };
     let Some(class) = class else {
-        return Err(Thrown::type_error(format!(
-            "get_class_methods(): Argument #1 ($object_or_class) must be an object or a valid class name, {} given",
-            zval_value_name(host, &v)
-        )));
+        return Err(not_a_class(
+            host,
+            "get_class_methods",
+            "object_or_class",
+            "an object or a valid class name",
+            &v,
+        ));
     };
-    host.reflect_op(b"methods_visible", &[Value::str(class)])
+    let is_closure = class
+        .strip_prefix(b"\\")
+        .unwrap_or(&class)
+        .eq_ignore_ascii_case(b"Closure");
+    let mut names = host.reflect_op(b"methods_visible", &[Value::str(class)])?;
+    if let (true, Value::Array(a)) = (is_closure, &mut names) {
+        a.push(Value::str("__invoke"));
+    }
+    Ok(names)
+}
+
+/// zend_wrong_parameter_type_error for an expected class name: a string is
+/// quoted (up to a NUL), anything else named by its type.
+fn not_a_class(host: &dyn Host, func: &str, param: &str, want: &str, v: &Value) -> Thrown {
+    let given = match v {
+        Value::Str(s) => {
+            let s = s.as_bytes().split(|&b| b == 0).next().unwrap_or_default();
+            format!("\"{}\"", String::from_utf8_lossy(s))
+        }
+        _ => zval_value_name(host, v).to_string(),
+    };
+    Thrown::type_error(format!(
+        "{func}(): Argument #1 (${param}) must be {want}, {given} given"
+    ))
 }
 
 fn fn_get_class_vars(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    // zpp "C" (zend_parse_arg_class): try_convert_to_string in either
-    // mode, then a class lookup, else a TypeError.
-    let name = zval_get_string(host, &args[0])?;
+    // zpp "C" (zend_parse_arg_class): a string or, in coercive mode, a
+    // Stringable object, then a class lookup, else a TypeError.
+    let want = "a valid class name";
+    let v = match deref(&args[0]) {
+        v @ Value::Str(_) => v,
+        v @ Value::Object(_) if !host.arg_uses_strict_types() => {
+            match crate::zend::object_handlers::to_string(host, &v)? {
+                Some(s) => Value::str(s),
+                None => return Err(not_a_class(host, "get_class_vars", "class", want, &v)),
+            }
+        }
+        v => return Err(not_a_class(host, "get_class_vars", "class", want, &v)),
+    };
+    let name = conv::to_string_bytes(&v);
     if host.resolve_class_autoload(&name)?.is_none() {
-        return Err(Thrown::type_error(format!(
-            "get_class_vars(): Argument #1 ($class) must be a valid class name, {} given",
-            String::from_utf8_lossy(&name)
-        )));
+        return Err(not_a_class(host, "get_class_vars", "class", want, &v));
     }
     host.reflect_op(b"default_props", &[Value::str(name), Value::Bool(true)])
 }
@@ -128,11 +162,23 @@ fn constant_array(a: &PhpArray, seen: &mut Vec<*const ()>) -> Option<PhpArray> {
 
 fn fn_define(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let name = conv::to_string_bytes(&deref(&args[0]));
+    if args.len() == 3 {
+        host.emit_diagnostic(
+            E_DEPRECATED,
+            b"define(): Argument #3 ($case_insensitive) is ignored and treated as false since declaration of case-insensitive constants is no longer supported, passing the argument explicitly is unnecessary",
+        )?;
+    }
     if find_subslice(&name, b"::").is_some() {
         return Err(Thrown::error(
             "ValueError",
             "define(): Argument #1 ($constant_name) cannot be a class constant",
         ));
+    }
+    if args.get(2).is_some_and(|v| conv::to_bool(&deref(v))) {
+        host.emit_diagnostic(
+            E_WARNING,
+            b"define(): Argument #3 ($case_insensitive) is ignored since declaration of case-insensitive constants is no longer supported, this will be an error in PHP 9.0",
+        )?;
     }
     let mut value = deref(&args[1]).clone();
     if let Value::Array(a) = &value {
@@ -146,13 +192,14 @@ fn fn_define(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             }
         }
     }
-    if args.get(2).is_some_and(|v| conv::to_bool(&deref(v))) {
-        host.emit_diagnostic(
-            E_WARNING,
-            b"define(): Argument #3 ($case_insensitive) is ignored since declaration of case-insensitive constants is no longer supported",
-        )?;
-    }
-    if host.define_const(&name, value) {
+    // An exception from the error handler does not stop the declaration.
+    let notice = match const_name_deprecation(&const_key(&name)) {
+        Some(msg) => host.emit_diagnostic(E_DEPRECATED, &msg),
+        None => Ok(()),
+    };
+    let declared = host.define_const(&name, value);
+    notice?;
+    if declared {
         return Ok(Value::Bool(true));
     }
     host.emit_diagnostic(E_WARNING, &const_redefined_message(&name))?;
@@ -174,14 +221,38 @@ pub fn const_key(name: &[u8]) -> std::borrow::Cow<'_, [u8]> {
     }
 }
 
+/// The identifiers that are deprecated as a name, and since when: `name` is
+/// the table key of a class alias or a constant (zend_assert_valid_class_name,
+/// zend_register_constant).
+pub fn deprecated_identifier(name: &[u8]) -> Option<(&'static str, &'static str)> {
+    let namespaced = |id: &[u8]| {
+        name.strip_suffix(id)
+            .is_some_and(|ns| ns.last() == Some(&b'\\'))
+    };
+    if name == b"_" || namespaced(b"_") {
+        Some(("_", "8.4"))
+    } else if name.eq_ignore_ascii_case(b"let") || namespaced(b"let") {
+        Some(("let", "8.6"))
+    } else if name.eq_ignore_ascii_case(b"is") || namespaced(b"is") {
+        Some(("is", "8.6"))
+    } else {
+        None
+    }
+}
+
+/// zend_register_constant's deprecation of the constant table key `key`.
+pub fn const_name_deprecation(key: &[u8]) -> Option<Vec<u8>> {
+    let (name, _) = deprecated_identifier(key)?;
+    Some(format!("Calling a constant \"{name}\" is deprecated since 8.6").into_bytes())
+}
+
 /// zend_register_constant's warning for a name that is taken: the table
-/// key, printed as a C string.
+/// key.
 pub fn const_redefined_message(name: &[u8]) -> Vec<u8> {
     let key = const_key(name);
-    let shown = &key[..key.iter().position(|&b| b == 0).unwrap_or(key.len())];
     [
         b"Constant ".as_slice(),
-        shown,
+        &key,
         b" already defined, this will be an error in PHP 9",
     ]
     .concat()
@@ -213,10 +284,17 @@ pub(crate) fn resolve_const(
             Ok(Some(v))
         }
         None if silent => Ok(None),
-        None => Err(Thrown::error(
-            "Error",
-            format!("Undefined constant \"{}\"", String::from_utf8_lossy(name)),
-        )),
+        // (`%s`: a NUL ends the name.)
+        None => {
+            let shown = name.split(|&b| b == 0).next().unwrap_or_default();
+            Err(Thrown::error(
+                "Error",
+                format!(
+                    "Undefined constant \"{}\"",
+                    rhp_values::text::lossless(shown)
+                ),
+            ))
+        }
     }
 }
 
@@ -266,9 +344,11 @@ fn fn_get_class(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 /// Class name of an `is_a`/`is_subclass_of` subject: an object's class, or the
 /// string itself when `allow_string`.
-/// A string subject is looked up with autoloading (zend_lookup_class).
+/// A string subject is looked up with autoloading (zend_lookup_class);
+/// where strings are not allowed, one is deprecated.
 fn subject_class(
     host: &mut dyn Host,
+    func: &str,
     subject: &Value,
     allow_string: bool,
 ) -> Result<Option<Vec<u8>>, Thrown> {
@@ -278,6 +358,11 @@ fn subject_class(
         Value::Str(s) if allow_string => {
             host.resolve_class_autoload(s.as_bytes())?;
             Some(s.as_bytes().to_vec())
+        }
+        Value::Str(_) => {
+            let msg = format!("Calling {func}() with a string when $allow_string is false");
+            host.emit_diagnostic(E_DEPRECATED, &rhp_values::text::bytes(&msg))?;
+            None
         }
         _ => None,
     })
@@ -294,7 +379,7 @@ fn fn_is_a(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         .get(2)
         .map(|v| conv::to_bool(&deref(v)))
         .unwrap_or(false);
-    match subject_class(host, &subject, allow_string)? {
+    match subject_class(host, "is_a", &subject, allow_string)? {
         Some(n) => Ok(Value::Bool(host.reflect_is_a(&n, &target))),
         None => Ok(Value::Bool(false)),
     }
@@ -307,7 +392,7 @@ fn fn_is_subclass_of(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
         .get(2)
         .map(|v| conv::to_bool(&deref(v)))
         .unwrap_or(true);
-    match subject_class(host, &subject, allow_string)? {
+    match subject_class(host, "is_subclass_of", &subject, allow_string)? {
         Some(n) => {
             // Subtype but NOT the same class (is_subclass_of is exclusive;
             // an alias names the same class).
@@ -338,8 +423,12 @@ fn fn_get_parent_class(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
                     .class_parent_name(cid)
                     .map(Value::str)
                     .unwrap_or(Value::Bool(false))),
-                None => Err(Thrown::type_error(
-                    "get_parent_class(): Argument #1 ($object_or_class) must be an object or a valid class name, string given",
+                None => Err(not_a_class(
+                    host,
+                    "get_parent_class",
+                    "object_or_class",
+                    "an object or a valid class name",
+                    &v,
                 )),
             }
         }
@@ -355,10 +444,13 @@ fn fn_get_parent_class(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thr
                 .map(Value::str)
                 .unwrap_or(Value::Bool(false)))
         }
-        Some(other) => Err(Thrown::type_error(format!(
-            "get_parent_class(): Argument #1 ($object_or_class) must be an object or a valid class name, {} given",
-            zend::zpp::zval_value_name(host, &other)
-        ))),
+        Some(other) => Err(not_a_class(
+            host,
+            "get_parent_class",
+            "object_or_class",
+            "an object or a valid class name",
+            &other,
+        )),
     }
 }
 
@@ -479,11 +571,8 @@ fn fn_property_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
     let found = match deref(&args[0]) {
         // SimpleXML's has_property handler: a child element (or attribute)
         // of that name.
-        v @ Value::Object(_) if ext::simplexml::is_sxe_object(&v) => {
-            let mut cb = PhpArray::new();
-            cb.push(v.clone());
-            cb.push(Value::str("__isset"));
-            conv::to_bool(&host.call_callable(&Value::Array(cb), &[Value::str(prop)])?)
+        Value::Object(h) if ext::simplexml::is_sxe_object(&args[0]) => {
+            conv::to_bool(&host.call_method(&h, b"__isset", vec![Value::str(prop)])?)
         }
         Value::Object(h) => {
             let cid = h.borrow().class;
@@ -578,9 +667,10 @@ fn fn_get_object_vars(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
             Ok(Value::Array(arr))
         }
         Value::Closure(_) => Ok(Value::Array(PhpArray::new())),
-        _ => Err(Thrown::type_error(
-            "get_object_vars(): Argument #1 must be of type object",
-        )),
+        v => Err(Thrown::type_error(format!(
+            "get_object_vars(): Argument #1 ($object) must be of type object, {} given",
+            crate::zval_type_name(host, &v)
+        ))),
     }
 }
 
@@ -591,7 +681,7 @@ fn fn_get_mangled_object_vars(host: &mut dyn Host, args: &[Value]) -> Result<Val
         Value::Object(h) => {
             // ARRAY_CAST: no lazy initialization.
             let h = rhp_values::lazy_target(&h);
-            Ok(Value::Array(host.object_props_mangled(&h)))
+            Ok(Value::Array(host.object_props_dup(&h)))
         }
         v => Err(Thrown::type_error(format!(
             "get_mangled_object_vars(): Argument #1 ($object) must be of type object, {} given",
@@ -601,14 +691,14 @@ fn fn_get_mangled_object_vars(host: &mut dyn Host, args: &[Value]) -> Result<Val
 }
 
 /// Extensions this engine reports as loaded, under php's own module names and
-/// in php 8.5.8's `get_loaded_extensions()` order. These are the ones whose
+/// in php 8.6.1's `get_loaded_extensions()` order. These are the ones whose
 /// functions/classes rhp actually provides. Every one is a module
 /// (`registry::modules`); the test `modules_are_php_modules` lists the
 /// modules left out.
 pub(crate) const LOADED_EXTS: &[&str] = &[
     "Core",
     "date",
-    "lexbor",
+    "random",
     "openssl",
     "pcre",
     "sqlite3",
@@ -618,10 +708,11 @@ pub(crate) const LOADED_EXTS: &[&str] = &[
     "calendar",
     "ctype",
     "curl",
-    "json",
+    "lexbor",
+    "uri",
     #[cfg(feature = "mbstring-libmbfl")]
     "mbstring",
-    "SPL",
+    "session",
     "fileinfo",
     "filter",
     "gd",
@@ -630,26 +721,29 @@ pub(crate) const LOADED_EXTS: &[&str] = &[
     "hash",
     "iconv",
     "intl",
-    "session",
+    "json",
     "standard",
-    "libxml",
+    "SPL",
+    "mysqlnd",
+    "mysqli",
     // Built in but disabled (php's CLI default; the CGI harness runs php
     // with opcache.enable=0): the functions exist and report "not started".
     "Zend OPcache",
     "pcntl",
     "PDO",
+    "pdo_mysql",
     "pdo_sqlite",
     "Phar",
     "posix",
-    "random",
+    "libxml",
     "readline",
     "Reflection",
-    "exif",
+    "dom",
     "SimpleXML",
     "sockets",
     "sodium",
     "tokenizer",
-    "dom",
+    "exif",
     "xml",
     "xmlreader",
     "xmlwriter",
@@ -698,7 +792,7 @@ pub(crate) fn loaded_ext(name: &[u8]) -> Option<&'static str> {
 pub(crate) fn ext_version(ext: &str) -> &'static str {
     match ext {
         "dom" => crate::version::EXT_DOM,
-        "zip" => crate::version::EXT_ZIP,
+        "mysqlnd" => crate::version::EXT_MYSQLND,
         _ => crate::version::PHP_VERSION,
     }
 }
@@ -866,15 +960,9 @@ fn fn_debug_backtrace(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
     use rhp_values::ArrayKey as K;
     let options = args.first().map(|v| conv::to_int(&deref(v))).unwrap_or(1);
     let limit = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(0);
-    if let Some(Value::Array(t)) = host.backtrace(options & 1 != 0, options & 2 != 0) {
-        if limit <= 0 {
-            return Ok(Value::Array(t));
-        }
-        let mut out = PhpArray::new();
-        for v in t.values().take(limit as usize) {
-            out.push(v.clone());
-        }
-        return Ok(Value::Array(out));
+    let limit = usize::try_from(limit).unwrap_or(0);
+    if let Some(t) = host.backtrace(options & 1 != 0, options & 2 != 0, limit) {
+        return Ok(t);
     }
     let mut arr = PhpArray::new();
     for (func, class, file, line, this) in host.call_stack() {
@@ -901,16 +989,9 @@ fn fn_debug_backtrace(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
 fn fn_debug_print_backtrace(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let options = args.first().map(|v| conv::to_int(&deref(v))).unwrap_or(0);
     let limit = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(0);
-    if let Some(Value::Array(t)) = host.backtrace(false, options & 2 != 0) {
-        let mut frames = PhpArray::new();
-        for v in t.values().take(if limit > 0 {
-            limit as usize
-        } else {
-            usize::MAX
-        }) {
-            frames.push(v.clone());
-        }
-        let mut s = trace_to_string(host, &Value::Array(frames));
+    let limit = usize::try_from(limit).unwrap_or(0);
+    if let Some(t) = host.backtrace(false, options & 2 != 0, limit) {
+        let mut s = trace_to_string(host, &t);
         // Strip the trailing "#N {main}".
         if let Some(pos) = s.iter().rposition(|&b| b == b'#') {
             s.truncate(pos);
@@ -943,15 +1024,7 @@ fn fn_debug_print_backtrace(host: &mut dyn Host, args: &[Value]) -> Result<Value
     Ok(Value::Null)
 }
 
-/// EG(error_reporting): the `error_reporting` directive, E_ALL while unset
-/// (`@` lowers it to the fatal types while it runs).
-pub fn error_reporting_level(host: &dyn Host) -> i64 {
-    match host.ini_get(b"error_reporting") {
-        // OnUpdateErrorReporting: atoi.
-        Some(v) if !v.is_empty() => i64::from(crate::c_atoi(&v)),
-        _ => crate::E_ALL,
-    }
-}
+pub use crate::main::ini::error_reporting_level;
 
 /// What `@` leaves of error_reporting (php 8): the fatal types.
 pub const SILENCE_MASK: i64 = crate::E_ERROR
@@ -961,24 +1034,29 @@ pub const SILENCE_MASK: i64 = crate::E_ERROR
     | crate::E_RECOVERABLE_ERROR
     | crate::E_PARSE;
 
+/// zpp's `F!` of the two functions that set a handler.
+fn require_handler(host: &mut dyn Host, func: &str, h: &Value) -> Result<(), Thrown> {
+    let why = match h {
+        Value::Null => return Ok(()),
+        Value::Str(s) if !host.is_callable_value(h) => [
+            b"function \"",
+            s.as_bytes(),
+            b"\" not found or invalid function name",
+        ]
+        .concat(),
+        Value::Str(_) | Value::Array(_) | Value::Closure(_) | Value::Object(_) => return Ok(()),
+        _ => b"no array or string given".to_vec(),
+    };
+    let head = format!("{func}(): Argument #1 ($callback) must be a valid callback or null, ");
+    let msg = [head.into_bytes(), why].concat();
+    Err(crate::zend::zpp::error_bytes(host, "TypeError", &msg))
+}
+
 /// `set_error_handler(?callable $callback, int $error_levels = E_ALL)`:
 /// returns the previous handler (or null).
 fn fn_set_handler(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let h = deref(&args[0]);
-    let why = match &h {
-        Value::Null => None,
-        Value::Str(s) if !host.is_callable_value(&h) => Some(format!(
-            "function \"{}\" not found or invalid function name",
-            String::from_utf8_lossy(s.as_bytes())
-        )),
-        Value::Str(_) | Value::Array(_) | Value::Closure(_) | Value::Object(_) => None,
-        _ => Some("no array or string given".to_string()),
-    };
-    if let Some(why) = why {
-        return Err(Thrown::type_error(format!(
-            "set_error_handler(): Argument #1 ($callback) must be a valid callback or null, {why}"
-        )));
-    }
+    require_handler(host, "set_error_handler", &h)?;
     let mask = args
         .get(1)
         .map(|v| conv::to_int(&deref(v)))
@@ -989,20 +1067,7 @@ fn fn_set_handler(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
 /// `set_exception_handler(?callable $callback)`: returns the previous handler.
 fn fn_set_exception_handler(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let h = deref(&args[0]);
-    let why = match &h {
-        Value::Null => None,
-        Value::Str(s) if !host.is_callable_value(&h) => Some(format!(
-            "function \"{}\" not found or invalid function name",
-            String::from_utf8_lossy(s.as_bytes())
-        )),
-        Value::Str(_) | Value::Array(_) | Value::Closure(_) | Value::Object(_) => None,
-        _ => Some("no array or string given".to_string()),
-    };
-    if let Some(why) = why {
-        return Err(Thrown::type_error(format!(
-            "set_exception_handler(): Argument #1 ($callback) must be a valid callback or null, {why}"
-        )));
-    }
+    require_handler(host, "set_exception_handler", &h)?;
     Ok(host.set_exception_handler(h))
 }
 
@@ -1042,7 +1107,7 @@ fn fn_trigger_error(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
 /// `error_reporting(?int $error_level = null): int`: the old level; sets a
 /// new one when given.
 fn fn_error_reporting(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let old = error_reporting_level(host);
+    let old = error_reporting_level();
     let new = crate::zend::zpp::int_or_null_param(host, args, 0, "error_reporting", "error_level")?;
     if let Some(n) = new {
         if n != old {
@@ -1066,10 +1131,41 @@ fn fn_class_alias(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
         Some(id) => Ok(Value::Bool(host.class_alias(id, &alias)?)),
         None => {
             let msg = format!("Class \"{}\" not found", String::from_utf8_lossy(&class));
-            host.emit_diagnostic(E_WARNING, msg.as_bytes())?;
+            host.emit_diagnostic(E_WARNING, &rhp_values::text::bytes(&msg))?;
             Ok(Value::Bool(false))
         }
     }
+}
+
+/// The names of [`CONST_MODULES`], and those a module registers on this
+/// platform only (the table is a macOS php's: Linux has AF_PACKET), each
+/// after the one registered before it.
+pub(crate) fn module_constants() -> &'static [(&'static str, Vec<String>)] {
+    const PLATFORM: &[&str] = &["pcntl", "posix", "sockets"];
+    static NAMES: std::sync::OnceLock<Vec<(&'static str, Vec<String>)>> =
+        std::sync::OnceLock::new();
+    NAMES.get_or_init(|| {
+        CONST_MODULES
+            .iter()
+            .map(|(module, names)| {
+                let mut names: Vec<String> = names.split(' ').map(str::to_owned).collect();
+                let md = crate::registry::modules()
+                    .iter()
+                    .find(|md| md.name == *module && PLATFORM.contains(module));
+                let mut at = 0;
+                for (k, _) in md.map(|md| (md.constants)()).unwrap_or_default() {
+                    at = match names.iter().position(|n| *n == *k) {
+                        Some(i) => i + 1,
+                        None => {
+                            names.insert(at, k.to_string());
+                            at + 1
+                        }
+                    };
+                }
+                (*module, names)
+            })
+            .collect()
+    })
 }
 
 fn fn_get_defined_constants(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -1081,10 +1177,10 @@ fn fn_get_defined_constants(host: &mut dyn Host, args: &[Value]) -> Result<Value
     // Constants a module registers at run time (ext/session's SID) come
     // last in its category.
     const RUNTIME: &[(&str, &str)] = &[("session", "SID")];
-    for (module, names) in CONST_MODULES {
+    for (module, names) in module_constants() {
         let mut cat = PhpArray::new();
         let late = RUNTIME.iter().filter(|(m, _)| m == module).map(|(_, n)| *n);
-        for name in names.split(' ').chain(late) {
+        for name in names.iter().map(String::as_str).chain(late) {
             if is_user(name.as_bytes()) {
                 continue;
             }

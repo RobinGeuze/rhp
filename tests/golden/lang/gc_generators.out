@@ -1,0 +1,40 @@
+~C collected a Closure's generator
+~C collected a finished one
+~C collected next(...) in a variable
+~C collected next(...)()
+~C collected an array in a variable
+~C collected an array
+~C collected a name
+~C collected the method
+~C F collected the generator is the first root
+F ~C collected the same after a loop
+0 at first
+0 made
+1 current()
+0 next()
+1 a loop
+1 a loop left
+[4]
+int(2)
+ArgumentCountError: Generator::send() expects exactly 1 argument, 0 given
+#0 gc_generators.php(87): Generator->send()
+#1 gc_generators.php(82): {closure:gc_generators.php:87}()
+#2 gc_generators.php(87): attempt(Object(Closure))
+#3 {main}
+#0 [internal function]: trace()
+#1 gc_generators.php(88): Generator->throw(Object(Exception))
+#2 gc_generators.php(82): {closure:gc_generators.php:88}()
+#3 gc_generators.php(88): attempt(Object(Closure))
+Exception: x
+#0 gc_generators.php(82): {closure:gc_generators.php:88}()
+#1 gc_generators.php(88): attempt(Object(Closure))
+#2 {main}
+TypeError: Generator::throw(): Argument #1 ($exception) must be of type Throwable, int given
+#0 gc_generators.php(89): Generator->throw(5)
+#1 gc_generators.php(82): {closure:gc_generators.php:89}()
+#2 gc_generators.php(89): attempt(Object(Closure))
+#3 {main}
+Error: Call to undefined method Generator::nope()
+#0 gc_generators.php(82): {closure:gc_generators.php:90}()
+#1 gc_generators.php(90): attempt(Object(Closure))
+#2 {main}

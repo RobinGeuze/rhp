@@ -113,7 +113,7 @@ Exception: Unserialization of 'SimpleXMLElement' is not allowed
 <a x="1"><b>2</b></a>
 <?xml version="1.0"?>
 <a><b>2</b></a>
-E2: SimpleXMLElement::asXML(/nonexistent-dir/x.xml): Failed to open stream: No such file or directory
+E2: SimpleXMLElement::asXML(): Failed to open stream: No such file or directory
 bool(false)
 string(1) "s"
 Error: Object of class stdClass could not be converted to string

@@ -2,7 +2,7 @@
 //! zend_rebuild_symbol_table builds it): what extract(), compact() and
 //! get_defined_vars() see. A function's variables are its compiled slots
 //! (CVs, in compile order) followed by the variables created by name
-//! (`Frame::dyn_vars`); the global scope's is the global symbol table.
+//! (`Rare::dyn_vars`); the global scope's is the global symbol table.
 //! Frames that never use it pay nothing.
 
 use std::cell::RefCell;
@@ -44,7 +44,7 @@ impl Vm {
 
     /// The frame that owns `top`'s variables: an include or eval frame runs
     /// in its includer's scope.
-    fn scope_owner(&self, mut top: usize) -> usize {
+    pub(crate) fn scope_owner(&self, mut top: usize) -> usize {
         while !self.stack[top].global_scope {
             match self.stack[top].include_caller() {
                 Some(c) => top = c,
@@ -92,7 +92,7 @@ impl Vm {
             };
             out.insert(ArrayKey::from_php_str(name), v);
         }
-        for (name, cell) in f.dyn_vars.iter() {
+        for (name, cell) in f.dyn_vars() {
             if cell.borrow().is_undef() {
                 continue;
             }

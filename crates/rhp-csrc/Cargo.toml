@@ -5,7 +5,7 @@ edition.workspace = true
 version.workspace = true
 publish.workspace = true
 # Our Rust, shim and glue: MIT OR Apache-2.0 (shim/ follows php-src's header
-# API: Zend-2.0, PHP-3.01). Vendored (see NOTICE): php-src (PHP-3.01),
+# API: Zend-2.0, PHP-3.01). Vendored (see NOTICE): php-src and uriparser (BSD-3-Clause),
 # libavifinfo and libmagic (BSD-2-Clause), php's printf (shim/php_printf.c: Apache-1.0 parts), crypt_freesec (BSD-3-Clause), crypt_blowfish
 # and crypt_sha256/512 (public domain), timelib and php_http_parser (MIT), lexbor (Apache-2.0), argon2 (CC0-1.0 OR Apache-2.0; Thomas Pornin's code
 # in src/encoding.c is CC0-1.0 only), Scott E. Lee's calendar C (LicenseRef-SDN-Calendar).
@@ -17,7 +17,7 @@ build = "build.rs"
 # One feature per vendored library. fileinfo: php's libmagic and its
 # compiled magic database (about 10 MB of the binary).
 # cli_server: sapi/cli's HTTP parser and mime type table (rhp -S).
-default = ["crypt", "argon2", "timelib", "avifinfo", "fileinfo", "cli_server", "lexbor", "calendar"]
+default = ["crypt", "argon2", "timelib", "avifinfo", "fileinfo", "cli_server", "lexbor", "calendar", "uriparser"]
 crypt = []
 argon2 = []
 timelib = []
@@ -25,9 +25,11 @@ avifinfo = []
 fileinfo = []
 cli_server = []
 # lexbor, which ext/lexbor bundles: ext/dom's HTML5 parser, encodings and
-# CSS selector parser.
+# CSS selector parser, and ext/uri's WHATWG URLs.
 lexbor = []
 calendar = []
+# uriparser, which ext/uri bundles: RFC 3986 URIs.
+uriparser = []
 
 [dependencies]
 # memory_limit accounting for the shim's allocator (src/lib.rs).

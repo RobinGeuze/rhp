@@ -4,6 +4,7 @@
 use rhp_builtins::zend::object_handlers::CastTarget;
 use rhp_builtins::Host;
 use rhp_bytecode::{FunctionProto, Pc};
+use rhp_values::text::lossless;
 use rhp_values::{conv, ArrayKey, ClassId, PhpStr, Thrown, Value};
 use std::rc::Rc;
 
@@ -151,61 +152,75 @@ impl Vm {
         })
     }
 
-    /// [`Vm::coerce_stringable`] over a just-bound frame's passed parameters.
-    pub(crate) fn coerce_stringable_args(
+    /// [`Vm::coerce_stringable`] for passed parameter `i` of a call that is
+    /// being bound: its `__toString` runs in the callee's frame.
+    #[cold]
+    #[inline(never)]
+    fn coerce_stringable_param(
         &mut self,
-        proto: &FunctionProto,
+        proto: &std::rc::Rc<FunctionProto>,
         frame: &mut Frame,
-        caller: Option<bool>,
+        i: usize,
         ctx: Option<ClassId>,
     ) -> Result<(), Thrown> {
-        let strict = caller.unwrap_or(false);
-        if strict {
+        let p = &proto.params[i];
+        let Some(ty) = &p.type_hint else {
+            return Ok(());
+        };
+        let cv = p.cv as usize;
+        if p.variadic && !p.by_ref {
+            // `string ...$xs`: each collected argument.
+            let Value::Array(a) = &frame.regs[cv] else {
+                return Ok(());
+            };
+            let mut a = a.clone();
+            let keys: Vec<ArrayKey> = a.iter().map(|(k, _)| k.clone()).collect();
+            for k in keys {
+                let cur = a.get(&k).cloned().unwrap_or(Value::Null);
+                if matches!(cur, Value::Object(_)) {
+                    let v = self
+                        .in_callee(proto, frame, |vm| vm.coerce_stringable(cur, ty, false, ctx))?;
+                    a.insert(k, v);
+                    // (What fails later shows this one converted.)
+                    frame.regs[cv] = Value::Array(a.clone());
+                }
+            }
             return Ok(());
         }
-        for (i, p) in proto.params.iter().enumerate() {
-            let Some(ty) = &p.type_hint else { continue };
-            if p.variadic && !p.by_ref {
-                // `string ...$xs`: each collected argument.
-                let Value::Array(a) = &frame.regs[p.cv as usize] else {
-                    continue;
-                };
-                if !a.iter().any(|(_, v)| matches!(v, Value::Object(_))) {
-                    continue;
-                }
-                let mut a = a.clone();
-                let keys: Vec<ArrayKey> = a.iter().map(|(k, _)| k.clone()).collect();
-                for k in keys {
-                    let cur = a.get(&k).cloned().unwrap_or(Value::Null);
-                    if matches!(cur, Value::Object(_)) {
-                        let v = self.coerce_stringable(cur, ty, false, ctx)?;
-                        a.insert(k, v);
-                    }
-                }
-                frame.regs[p.cv as usize] = Value::Array(a);
-                continue;
-            }
-            if p.variadic || i >= frame.argc || (i < 64 && frame.holes & (1u64 << i) != 0) {
-                continue;
-            }
-            if p.by_ref {
-                // the referenced value is converted in place
-                if let Value::Ref(rc) = &frame.regs[p.cv as usize] {
-                    let rc = rc.clone();
-                    let cur = rc.borrow().clone();
-                    if matches!(cur, Value::Object(_)) {
-                        let v = self.coerce_stringable(cur, ty, false, ctx)?;
-                        *rc.borrow_mut() = v;
-                    }
-                }
-                continue;
-            }
-            let cur = frame.regs[p.cv as usize].clone();
-            if matches!(cur, Value::Object(_)) {
-                frame.regs[p.cv as usize] = self.coerce_stringable(cur, ty, false, ctx)?;
-            }
+        // (By reference, the referenced value is converted in place.)
+        let cell = match &frame.regs[cv] {
+            Value::Ref(rc) if p.by_ref => Some(rc.clone()),
+            _ => None,
+        };
+        let cur = match &cell {
+            Some(rc) => rc.borrow().clone(),
+            None => frame.regs[cv].clone(),
+        };
+        let v = self.in_callee(proto, frame, |vm| vm.coerce_stringable(cur, ty, false, ctx))?;
+        match cell {
+            Some(rc) => *rc.borrow_mut() = v,
+            None => frame.regs[cv] = v,
         }
         Ok(())
+    }
+
+    /// Run `f` with the call being bound on the stack: an internal
+    /// function parses its arguments in its own frame, which a trace shows.
+    #[cold]
+    #[inline(never)]
+    fn in_callee<R>(
+        &mut self,
+        proto: &std::rc::Rc<FunctionProto>,
+        frame: &mut Frame,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let mut pushed = Frame::new(proto.clone(), frame.unit, rhp_bytecode::Reg::MAX);
+        std::mem::swap(&mut pushed, frame);
+        self.stack.push(pushed);
+        let r = f(self);
+        let mut popped = self.stack.pop().expect("pushed frame");
+        std::mem::swap(&mut popped, frame);
+        r
     }
 
     /// Enforce declared parameter types on a just-bound frame (php's
@@ -214,7 +229,7 @@ impl Vm {
     /// a call made by a builtin (coercive, and the error has no call site).
     pub(crate) fn check_arg_types(
         &mut self,
-        proto: &FunctionProto,
+        proto: &std::rc::Rc<FunctionProto>,
         frame: &mut Frame,
         caller: Option<bool>,
         ctx: Option<ClassId>,
@@ -222,13 +237,28 @@ impl Vm {
         let strict = caller.unwrap_or(false);
         for (i, p) in proto.params.iter().enumerate() {
             let Some(ty) = &p.type_hint else { continue };
+            if !strict
+                && ty.kinds.contains(&rhp_bytecode::TypeKind::String)
+                && match &frame.regs[p.cv as usize] {
+                    Value::Object(_) => true,
+                    Value::Ref(rc) => p.by_ref && matches!(&*rc.borrow(), Value::Object(_)),
+                    Value::Array(a) => {
+                        p.variadic && a.iter().any(|(_, v)| matches!(v, Value::Object(_)))
+                    }
+                    _ => false,
+                }
+                && (p.variadic || frame.passed(i))
+            {
+                self.coerce_stringable_param(proto, frame, i, ctx)
+                    .map_err(|t| (i, t))?;
+            }
             if p.variadic {
                 self.check_variadic_types(proto, frame, i, caller, ctx)
                     .map_err(|t| (i, t))?;
                 continue;
             }
             // A defaulted (not passed) param is trusted.
-            if i >= frame.argc || (i < 64 && frame.holes & (1u64 << i) != 0) {
+            if !frame.passed(i) {
                 continue;
             }
             // A by-reference parameter is checked on the referenced value,
@@ -289,12 +319,22 @@ impl Vm {
                         (!proto.is_internal())
                             .then(|| (proto.debug.file.as_bytes().to_vec(), p.line as i64))
                     };
-                    if let Err(t) = self.coercion_diag_at(&cur, &coerced, at) {
+                    let raised = if proto.is_internal() {
+                        self.in_callee(proto, frame, |vm| vm.coercion_diag(&cur, &coerced))
+                    } else {
+                        self.coercion_diag_at(&cur, &coerced, at)
+                    };
+                    if let Err(t) = raised {
                         return Err((i, t));
                     }
                     match &frame.regs[p.cv as usize] {
                         Value::Ref(rc) if p.by_ref => *rc.borrow_mut() = coerced,
-                        _ => frame.regs[p.cv as usize] = coerced,
+                        _ => {
+                            if proto.is_internal() {
+                                keep_as_passed(frame, i, cur, &coerced, ty);
+                            }
+                            frame.regs[p.cv as usize] = coerced;
+                        }
                     }
                 }
                 // A prelude (built-in) function takes null for a scalar
@@ -308,22 +348,22 @@ impl Vm {
                 {
                     let (tname, zero) = prelude_null_coercion(ty).unwrap();
                     let fname = self.func_display_name(proto, ctx);
-                    let pname = String::from_utf8_lossy(proto.names[p.name as usize].as_bytes())
-                        .into_owned();
+                    let pname = lossless(proto.names[p.name as usize].as_bytes()).into_owned();
                     let msg = format!(
                         "{fname}(): Passing null to parameter #{} (${pname}) of type {tname} is deprecated",
                         i + 1
                     );
-                    if let Err(t) = self.diag(rhp_builtins::E_DEPRECATED, &msg) {
+                    let raised = self
+                        .in_callee(proto, frame, |vm| vm.diag(rhp_builtins::E_DEPRECATED, &msg));
+                    if let Err(t) = raised {
                         return Err((i, t));
                     }
+                    keep_as_passed(frame, i, cur, &zero, ty);
                     frame.regs[p.cv as usize] = zero;
                 }
                 Err(()) => {
-                    let label = format!(
-                        " (${})",
-                        String::from_utf8_lossy(proto.names[p.name as usize].as_bytes())
-                    );
+                    let label =
+                        format!(" (${})", lossless(proto.names[p.name as usize].as_bytes()));
                     // Z_PARAM_FUNC's own error (zend_wrong_callback_error).
                     if proto.flags.contains(rhp_bytecode::ProtoFlags::ZPP_CALLABLE)
                         && ty.kinds.contains(&rhp_bytecode::TypeKind::Callable)
@@ -331,18 +371,15 @@ impl Vm {
                         let why =
                             not_callable.unwrap_or_else(|| b"no array or string given".to_vec());
                         let null = if ty.nullable { " or null" } else { "" };
-                        let e = Thrown::type_error(format!(
-                            "{}(): Argument #{}{label} must be a valid callback{null}, {}",
-                            self.func_c_name(proto, ctx),
+                        let head = format!(
+                            "{}(): Argument #{}{label} must be a valid callback{null}, ",
+                            self.func_display_name(proto, ctx),
                             i + 1,
-                            String::from_utf8_lossy(&why)
-                        ));
+                        );
+                        let e = rhp_builtins::NotCallable(why).type_error(self, &head);
                         return Err((i, e));
                     }
-                    return Err((
-                        i,
-                        self.arg_type_error(proto, frame, i, &label, &cur, caller, ctx),
-                    ));
+                    return Err((i, self.arg_type_error(proto, frame, i, &label, &cur, ctx)));
                 }
             }
         }
@@ -364,28 +401,28 @@ impl Vm {
         i: usize,
         label: &str,
         cur: &Value,
-        caller: Option<bool>,
         ctx: Option<ClassId>,
     ) -> Thrown {
         let p = &proto.params[i.min(proto.params.len() - 1)];
         let ty = p.type_hint.as_ref().expect("typed parameter");
-        let site = caller
-            .filter(|_| !proto.is_internal())
-            .and_then(|_| self.user_call_site())
-            .map(|(file, line)| {
-                format!(
-                    ", called in {} on line {}",
-                    String::from_utf8_lossy(&file),
-                    line
-                )
-            });
+        let site = (!proto.is_internal())
+            .then(|| self.user_call_site())
+            .flatten()
+            .map(|(file, line)| format!(", called in {} on line {}", lossless(&file), line));
+        let fname = self.func_display_name(proto, ctx);
+        let own = proto
+            .is_internal()
+            .then(|| lossless(proto.names[p.name as usize].as_bytes()))
+            .and_then(|p| rhp_bytecode::signatures::zpp_type_of(&fname, &p));
         Thrown::error(
             "TypeError",
             format!(
-                "{}(): Argument #{}{label} must be of type {}, {} given{}",
-                self.func_c_name(proto, ctx),
+                "{fname}(): Argument #{}{label} must be of type {}, {} given{}",
                 i + 1,
-                self.type_string_resolved(ty, ctx, frame.called_class),
+                own.map_or_else(
+                    || self.type_string_resolved(ty, ctx, frame.called_class),
+                    str::to_owned,
+                ),
                 rhp_builtins::zval_value_name(self, &deref(cur)),
                 site.unwrap_or_default(),
             ),
@@ -447,7 +484,7 @@ impl Vm {
                         ArrayKey::Str(_) => i + positional,
                         ArrayKey::Int(_) => i + n,
                     };
-                    return Err(self.arg_type_error(proto, frame, at, "", &cur, caller, ctx));
+                    return Err(self.arg_type_error(proto, frame, at, "", &cur, ctx));
                 }
             }
         }
@@ -463,7 +500,7 @@ impl Vm {
             let v = v.clone();
             let cv = self.stack[top].proto.params[index as usize].cv;
             self.stack[top].regs[cv as usize] = v;
-            self.stack[top].pc = target as usize;
+            self.stack[top].set_pc(target as usize);
         }
     }
 
@@ -509,12 +546,12 @@ impl Vm {
                 Ok(())
             }
             Err(()) => {
-                let fname = self.func_c_name(&proto, ctx);
-                let pname = String::from_utf8_lossy(proto.names[p.name as usize].as_bytes());
+                let fname = self.func_display_name(&proto, ctx);
+                let pname = lossless(proto.names[p.name as usize].as_bytes());
                 let site = if from_user && !self.is_internal_frame(top - 1) {
                     format!(
                         ", called in {} on line {}",
-                        String::from_utf8_lossy(&self.current_file(top - 1)),
+                        lossless(&self.current_file(top - 1)),
                         self.current_line(top - 1)
                     )
                 } else {
@@ -552,7 +589,7 @@ impl Vm {
         let ctx = self.stack[top].defining_class;
         let msg = if ty.kinds.contains(&K::Never) {
             // zend_verify_never_error.
-            let fname = self.func_c_name(proto, ctx);
+            let fname = self.func_display_name(proto, ctx);
             let what = if ctx.is_some() { "method" } else { "function" };
             format!("{fname}(): never-returning {what} must not implicitly return")
         } else {
@@ -748,6 +785,10 @@ impl Vm {
                 self.coercion_diag(&v, &coerced)?;
                 Ok(coerced)
             }
+            // A built-in class's get hook stands for php's read_property
+            // handler, whose value no type is checked against (a legacy
+            // document's node may give a node of the modern API).
+            Err(()) if proto.is_internal() && proto.name.as_bytes().starts_with(b"$") => Ok(v),
             Err(()) => {
                 let fname = self.func_display_name(proto, ctx);
                 let called = self.stack[top].called_class;
@@ -799,8 +840,11 @@ impl Vm {
         called: Option<ClassId>,
     ) -> String {
         use rhp_bytecode::TypeKind as K;
-        let cname =
-            |c: ClassId| String::from_utf8_lossy(self.class(c).name.as_bytes()).into_owned();
+        // resolve_class_name cuts an anonymous class's name at the NUL.
+        let cname = |c: ClassId| {
+            let name = crate::errors::c_name(self.class(c).name.as_bytes());
+            lossless(name).into_owned()
+        };
         let has = |k: &K| ty.kinds.contains(k);
         if has(&K::Mixed) {
             return "mixed".into();
@@ -808,7 +852,7 @@ impl Vm {
         let mut parts: Vec<String> = Vec::new();
         for k in &ty.kinds {
             match k {
-                K::Named(n) => parts.push(String::from_utf8_lossy(n.as_bytes()).into_owned()),
+                K::Named(n) => parts.push(lossless(n.as_bytes()).into_owned()),
                 K::SelfType => parts.push(scope.map(cname).unwrap_or_else(|| "self".into())),
                 K::Parent => parts.push(
                     scope
@@ -823,7 +867,7 @@ impl Vm {
         interleave_groups(&mut parts, dnf_group_strings(ty), &ty.group_pos);
         if has(&K::StaticType) {
             let name = match (scope, called) {
-                (Some(_), Some(c)) => cname(c),
+                (Some(_), Some(c)) => self.class_name_lossy(c),
                 _ => "static".into(),
             };
             parts.push(name);
@@ -950,7 +994,7 @@ impl Vm {
                 "Error",
                 format!(
                     "Object of class {} could not be converted to string",
-                    String::from_utf8_lossy(self.class(cls).name.as_bytes())
+                    lossless(self.class(cls).name.as_bytes())
                 ),
             ));
         }
@@ -1160,6 +1204,21 @@ fn weak_scalar_coerce(d: &Value, ty: &rhp_bytecode::TypeHint) -> Option<Value> {
     None
 }
 
+/// What zend_verify_weak_scalar_type_hint makes of IS_UNDEF (the result of
+/// an operator that threw): the zero of an int or float type. Its string
+/// and bool conversions fail while an exception is pending.
+pub(crate) fn undef_coerced(ty: &rhp_bytecode::TypeHint) -> Option<Value> {
+    use rhp_bytecode::TypeKind as K;
+    let has = |want: fn(&K) -> bool| ty.kinds.iter().any(want);
+    if has(|k| matches!(k, K::Int | K::Mixed)) {
+        Some(Value::Int(0))
+    } else if has(|k| matches!(k, K::Float)) {
+        Some(Value::Float(0.0))
+    } else {
+        None
+    }
+}
+
 /// The `(A&B)` members of a DNF type, as php prints them.
 fn dnf_group_strings(ty: &rhp_bytecode::TypeHint) -> Vec<String> {
     ty.groups
@@ -1167,7 +1226,7 @@ fn dnf_group_strings(ty: &rhp_bytecode::TypeHint) -> Vec<String> {
         .map(|g| {
             let names: Vec<String> = g
                 .iter()
-                .map(|n| String::from_utf8_lossy(n.as_bytes()).into_owned())
+                .map(|n| lossless(n.as_bytes()).into_owned())
                 .collect();
             format!("({})", names.join("&"))
         })
@@ -1183,6 +1242,23 @@ pub(crate) fn interleave_groups<T>(classes: &mut Vec<T>, groups: Vec<T>, pos: &[
     }
 }
 
+/// zpp parses an int, float or bool parameter into a C variable, so a trace
+/// shows the argument as it was passed; a number (`int|float`) and a string
+/// it converts in place.
+fn keep_as_passed(
+    frame: &mut Frame,
+    i: usize,
+    passed: Value,
+    coerced: &Value,
+    ty: &rhp_bytecode::TypeHint,
+) {
+    use rhp_bytecode::TypeKind as K;
+    let number = ty.kinds.contains(&K::Int) && ty.kinds.contains(&K::Float);
+    if !number && matches!(coerced, Value::Int(_) | Value::Float(_) | Value::Bool(_)) {
+        frame.rare.make().as_passed.push((i, passed));
+    }
+}
+
 /// The type name and zero value a null argument coerces to for a scalar
 /// parameter of an internal function, or `None` when the type accepts null
 /// or is not a single scalar (unions print in php's own order).
@@ -1195,16 +1271,17 @@ fn prelude_null_coercion(ty: &rhp_bytecode::TypeHint) -> Option<(String, Value)>
     if let [K::Int, K::Float] | [K::Float, K::Int] = ty.kinds[..] {
         return Some(("int|float".into(), Value::Int(0)));
     }
+    // Z_PARAM_STR_OR_LONG
+    if let [K::Int, K::String] | [K::String, K::Int] = ty.kinds[..] {
+        return Some(("string|int".into(), Value::Int(0)));
+    }
     // Z_PARAM_OBJ_OR_STR / Z_PARAM_OBJ_OF_CLASS_OR_STR
     match &ty.kinds[..] {
         [K::Object, K::String] | [K::String, K::Object] => {
             return Some(("object|string".into(), Value::str("")));
         }
         [K::Named(c), K::String] | [K::String, K::Named(c)] => {
-            return Some((
-                format!("{}|string", String::from_utf8_lossy(c.as_bytes())),
-                Value::str(""),
-            ));
+            return Some((format!("{}|string", lossless(c.as_bytes())), Value::str("")));
         }
         _ => {}
     }

@@ -92,6 +92,9 @@ struct State {
     /// outlive the request (outside its memory), with the JIT state they
     /// were compiled with.
     cache: IndexMap<Vec<u8>, Rc<Regex>, rustc_hash::FxBuildHasher>,
+    /// `char_tables`: pcre2_maketables' result by the locale name it was
+    /// made in. A compiled pattern refers to its tables.
+    char_tables: Vec<(Vec<u8>, *const u8)>,
 }
 
 impl State {
@@ -118,6 +121,7 @@ impl State {
             jit_stack,
             jit: false,
             cache: IndexMap::default(),
+            char_tables: Vec::new(),
         };
         s.defaults();
         s
@@ -137,6 +141,25 @@ impl State {
 
     fn set_recursion_limit(&mut self, v: i64) {
         unsafe { pcre2_set_depth_limit_8(self.mctx, v as u32) };
+    }
+
+    /// The character tables of the locale setlocale() gave LC_CTYPE; NULL,
+    /// PCRE2's own, in the locale a request starts in.
+    fn tables(&mut self) -> *const u8 {
+        crate::ext::standard::string::with_ctype_string(|locale| {
+            let Some(l) = locale else {
+                return ptr::null();
+            };
+            if let Some((_, t)) = self.char_tables.iter().find(|(n, _)| n == l) {
+                return *t;
+            }
+            // SAFETY: NULL general context = malloc; reads the C library's
+            // locale.
+            let t = unsafe { pcre2_maketables_8(ptr::null_mut()) };
+            assert!(!t.is_null(), "PCRE2 character table allocation failed");
+            mem::uncounted(|| self.char_tables.push((l.to_vec(), t)));
+            t
+        })
     }
 
     /// OnUpdateJit: the JIT stack is attached only while pcre.jit is on.
@@ -160,6 +183,9 @@ impl Drop for State {
             pcre2_compile_context_free_8(self.cctx);
             if !self.jit_stack.is_null() {
                 pcre2_jit_stack_free_8(self.jit_stack);
+            }
+            for (_, t) in &self.char_tables {
+                pcre2_maketables_free_8(ptr::null_mut(), *t);
             }
         }
     }
@@ -330,11 +356,14 @@ impl Regex {
         extra_options: u32,
         jit_issue: &mut Option<JitIssue>,
     ) -> Result<Regex, CompileError> {
-        let (cctx, jit) = STATE.with(|s| {
-            let s = s.borrow();
-            (s.cctx, s.jit)
+        let (cctx, jit, tables) = STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            (s.cctx, s.jit, s.tables())
         });
-        unsafe { pcre2_set_compile_extra_options_8(cctx, extra_options) };
+        unsafe {
+            pcre2_set_character_tables_8(cctx, tables);
+            pcre2_set_compile_extra_options_8(cctx, extra_options);
+        }
         let mut re = Self::compile_with(body, options, cctx)?;
         re.php_ctx = true;
         // In-pattern verbs such as (*UTF) can enable PCRE2_UTF, in which \C

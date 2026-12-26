@@ -1,0 +1,68 @@
+array(1) {
+  ["p"]=>
+  int(1)
+}
+bool(false)
+int(0)
+array(1) {
+  ["p"]=>
+  int(1)
+}
+bool(false)
+int(2)
+TypeError: get_class_vars(): Argument #1 ($class) must be a valid class name, "Nope" given
+bool(false)
+int(2)
+TypeError: get_class_vars(): Argument #1 ($class) must be a valid class name, "Nope" given
+TypeError: get_parent_class(): Argument #1 ($object_or_class) must be an object or a valid class name, "Nope" given
+TypeError: get_class_methods(): Argument #1 ($object_or_class) must be an object or a valid class name, "Nope" given
+TypeError: get_class_vars(): Argument #1 ($class) must be a valid class name, "" given
+TypeError: get_parent_class(): Argument #1 ($object_or_class) must be an object or a valid class name, "" given
+TypeError: get_class_methods(): Argument #1 ($object_or_class) must be an object or a valid class name, "" given
+TypeError: get_class_vars(): Argument #1 ($class) must be a valid class name, "A" given
+TypeError: get_parent_class(): Argument #1 ($object_or_class) must be an object or a valid class name, "A" given
+TypeError: get_class_methods(): Argument #1 ($object_or_class) must be an object or a valid class name, "A" given
+TypeError: get_class_vars(): Argument #1 ($class) must be a valid class name, int given
+TypeError: get_parent_class(): Argument #1 ($object_or_class) must be an object or a valid class name, int given
+TypeError: get_class_methods(): Argument #1 ($object_or_class) must be an object or a valid class name, int given
+TypeError: get_class_vars(): Argument #1 ($class) must be a valid class name, float given
+TypeError: get_parent_class(): Argument #1 ($object_or_class) must be an object or a valid class name, float given
+TypeError: get_class_methods(): Argument #1 ($object_or_class) must be an object or a valid class name, float given
+TypeError: get_class_vars(): Argument #1 ($class) must be a valid class name, true given
+TypeError: get_parent_class(): Argument #1 ($object_or_class) must be an object or a valid class name, true given
+TypeError: get_class_methods(): Argument #1 ($object_or_class) must be an object or a valid class name, true given
+TypeError: get_class_vars(): Argument #1 ($class) must be a valid class name, null given
+TypeError: get_parent_class(): Argument #1 ($object_or_class) must be an object or a valid class name, null given
+TypeError: get_class_methods(): Argument #1 ($object_or_class) must be an object or a valid class name, null given
+TypeError: get_class_vars(): Argument #1 ($class) must be a valid class name, array given
+TypeError: get_parent_class(): Argument #1 ($object_or_class) must be an object or a valid class name, array given
+TypeError: get_class_methods(): Argument #1 ($object_or_class) must be an object or a valid class name, array given
+TypeError: get_class_vars(): Argument #1 ($class) must be a valid class name, B given
+string(1) "A"
+int(0)
+TypeError: get_class_vars(): Argument #1 ($class) must be a valid class name, Closure given
+bool(false)
+int(6)
+TypeError: simplexml_load_string(): Argument #2 ($class_name) must be a class name derived from SimpleXMLElement or null, "A" given
+TypeError: simplexml_load_string(): Argument #2 ($class_name) must be a class name derived from SimpleXMLElement or null, "Nope" given
+TypeError: simplexml_load_string(): Argument #2 ($class_name) must be a valid class name or null, int given
+object(SimpleXMLElement)#5 (0) {
+}
+
+Deprecated: Calling is_a() with a string when $allow_string is false in class_name_arguments.php on line 17
+bool(false)
+bool(true)
+
+Deprecated: Calling is_a() with a string when $allow_string is false in class_name_arguments.php on line 19
+bool(false)
+bool(true)
+bool(false)
+bool(true)
+
+Deprecated: Calling is_subclass_of() with a string when $allow_string is false in class_name_arguments.php on line 23
+bool(false)
+bool(true)
+__invoke bind bindTo call fromCallable getCurrent
+ArgumentCountError: Internal function array_merge() does not accept named variadic arguments
+ArgumentCountError: Internal function max() does not accept named variadic arguments
+ArgumentCountError: Internal function sprintf() does not accept named variadic arguments

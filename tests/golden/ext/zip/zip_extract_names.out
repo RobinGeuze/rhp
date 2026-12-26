@@ -1,0 +1,56 @@
+a: true ["a"]
+a/b: true ["a/","a/b"]
+a../b: true ["b"]
+v1./readme: true ["readme"]
+.../h: true ["h"]
+x/v1./y/z: true ["y/","y/z"]
+v1./w./k: true ["k"]
+g/../: true []
+g/..: [2] ZipArchive::extractTo(): Failed to open stream: Is a directory
+false []
+g/../h: true ["h"]
+./c: true ["c"]
+a/./f: true ["a/","a/f"]
+d//e: true ["d/","d/e"]
+d//: true ["d/"]
+dir/: true ["dir/"]
+dir/.: true ["dir"]
+dir/./: true ["dir/"]
+../up: true ["up"]
+../../up: true ["up"]
+../a/../up: true ["up"]
+a/../../b: true ["b"]
+a/../../../b: true ["b"]
+a/b/../../../../c: true ["c"]
+../../: [2] ZipArchive::extractTo(): Failed to open stream: Is a directory
+false []
+..: [2] ZipArchive::extractTo(): Failed to open stream: Is a directory
+false []
+x/..: [2] ZipArchive::extractTo(): Failed to open stream: Is a directory
+false []
+x/../..: [2] ZipArchive::extractTo(): Failed to open stream: Is a directory
+false []
+x/../../y/..: [2] ZipArchive::extractTo(): Failed to open stream: Is a directory
+false []
+.: [2] ZipArchive::extractTo(): Failed to open stream: Is a directory
+false []
+./: true []
+/: [2] ZipArchive::extractTo(): Failed to open stream: Is a directory
+false []
+//: [2] ZipArchive::extractTo(): Failed to open stream: Is a directory
+false []
+/abs: true ["abs"]
+/abs/../../q: true ["q"]
+/v1./r: true ["v1./","v1./r"]
+/..: [2] ZipArchive::extractTo(): Failed to open stream: Is a directory
+false []
+e/.: true ["e"]
+a/..b/c: true ["a/","a/..b/","a/..b/c"]
+a/b../c: true ["c"]
+..a/b: true ["..a/","..a/b"]
+...: true ["..."]
+./../a: true ["a"]
+.././../a: true ["a"]
+long: false []
+long: false []
+[]

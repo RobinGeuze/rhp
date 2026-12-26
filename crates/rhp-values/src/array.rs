@@ -300,9 +300,9 @@ impl Clone for ArrayData {
                 out.data = alloc_block(hash_layout(self.size()));
                 out.index_mut().fill(EMPTY);
                 let holes = self.count as usize != used;
-                // One past the previous live position: iterators on the
-                // holes before an element move with it, the pointer only
-                // when on it (zend_array_dup_elements).
+                // One past the previous live position: the iterators and the
+                // pointer on the holes before an element move with it
+                // (zend_array_dup_elements).
                 let mut from = 0usize;
                 for (idx, p) in b.iter().enumerate() {
                     if matches!(p.val, Value::Undef) {
@@ -310,7 +310,7 @@ impl Clone for ArrayData {
                     }
                     let to = out.used as usize;
                     if holes && to != idx {
-                        if self.pos as usize == idx {
+                        if pos as usize > to && pos as usize <= idx {
                             pos = to as u32;
                         }
                         if let Some(it) = &mut iters {
@@ -329,6 +329,12 @@ impl Clone for ArrayData {
                     };
                     out.push_bucket(bucket);
                 }
+                // Iterators past the end find what is appended next.
+                if let (true, Some(it)) = (holes, &mut iters) {
+                    for e in it.iter_mut().filter(|e| e.1 == used) {
+                        e.1 = out.used as usize;
+                    }
+                }
             }
         }
         out.pos = pos;
@@ -343,7 +349,7 @@ impl Drop for ArrayData {
         for v in self.values() {
             gc::possible_root(v);
         }
-        self.free_table();
+        crate::stack::deep(|| self.free_table());
     }
 }
 

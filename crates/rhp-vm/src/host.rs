@@ -1579,10 +1579,15 @@ impl Host for Vm {
             "stream"
         };
         let v = self.make_stream(StreamState::Fd(stream), ty);
-        if let Some(s) = res_id(&v).and_then(|id| self.streams.record_mut(id)) {
-            s.nonblocking = !blocked;
-            s.ctx = ctx.as_ref().and_then(res_id);
-            s.ctx_hold = ctx.filter(|c| matches!(c, Value::Resource(_)));
+        if let Some(id) = res_id(&v) {
+            if let Some(s) = self.streams.record_mut(id) {
+                s.nonblocking = !blocked;
+            }
+            if let Some(ctx) = ctx {
+                if let Some(c) = res_id(&ctx) {
+                    self.streams.set_context(id, c, Some(ctx));
+                }
+            }
         }
         Some(v)
     }
@@ -1621,7 +1626,7 @@ impl Host for Vm {
         }
         // php_stream_context_alloc, attached to the stream
         let c = self.create_stream_context(Value::Array(PhpArray::new()));
-        self.streams.record_mut(id)?.ctx = Some(res_id(&c)?);
+        self.streams.set_context(id, res_id(&c)?, None);
         Some(c)
     }
 
@@ -3435,9 +3440,9 @@ impl Vm {
         if self
             .streams
             .record(id)
-            .is_some_and(|s| s.data_url.is_some())
+            .is_some_and(|s| s.data_url.is_some() || matches!(s.state, StreamState::Dir { .. }))
         {
-            // php_stream_rfc2397_ops has no write
+            // php_stream_rfc2397_ops and the directory ops have no write
             if data.is_empty() {
                 return Some(0);
             }

@@ -209,7 +209,9 @@ fn compile_program(
     {
         // The diagnostics raised before the error, for the SAPI to show.
         let line = compile_error_line();
-        diags.retain(|d| d.2 <= line);
+        if !cx.at_end.get() {
+            diags.retain(|d| d.2 <= line);
+        }
         COMPILE_ERROR_DIAGS.with(|d| *d.borrow_mut() = diags);
     }
     r
@@ -324,9 +326,11 @@ fn compile_file(
     for line in hrh::scan(flat, &|o| cx.line_of(o)) {
         cx.diag_at_line(rhp_values::E_DEPRECATED, line, hrh::MESSAGE.to_string());
     }
+    // (pass_two of the main script runs after everything was compiled.)
+    let main = c.finish().inspect_err(|_| cx.at_end.set(true))?;
     let compile_diags = cx.take_diags();
     let mut prog = Program {
-        main: Rc::new(c.finish()?),
+        main: Rc::new(main),
         functions,
         classes,
         closures,

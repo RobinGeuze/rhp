@@ -52,3 +52,5 @@ arg partial_static_coalesce.inc
 arg partial_variable.inc
 arg diagnostics_before.inc
 arg namespace_after_code.inc
+arg goto_undefined_label.inc
+arg goto_in_function.inc

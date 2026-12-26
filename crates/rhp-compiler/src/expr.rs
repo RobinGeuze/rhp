@@ -5,7 +5,7 @@ use crate::parse::cst::{
     Construct, Expression, Identifier, Literal, MagicConstant, Node, Statement, StringPart,
     UnaryPrefixOperator, Variable,
 };
-use rhp_bytecode::{ClassRef, CmpKind, IncludeKind, Instr, Reg};
+use rhp_bytecode::{ClassRef, CmpKind, IncludeKind, Instr, Reg, VarFetch};
 use rhp_values::{Thrown, Value};
 
 use crate::assign::{as_reference, check_globals_write, is_globals_var};
@@ -1233,7 +1233,11 @@ impl ProtoBuilder<'_> {
                 let n = this.alloc_temp();
                 this.emit(Instr::LoadConst { dst: n, k });
                 let dst = this.alloc_temp();
-                this.emit(Instr::FetchVarVar { dst, name: n });
+                this.emit(Instr::FetchVarVar {
+                    dst,
+                    name: n,
+                    mode: VarFetch::Read,
+                });
                 dst
             } else {
                 this.cv(name)

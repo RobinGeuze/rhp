@@ -192,6 +192,15 @@ fn deep_within_ends_at_its_share() {
     let (one, eight) = (levels(1), levels(8));
     assert!(one > 0 && eight > 4 * one, "{one} {eight}");
     assert_eq!((bounds().limit, bounds().spent), (own.limit, 0));
+    // What php runs without the native stack goes on in a small one.
+    fn ahead(share: usize) -> usize {
+        let pad = std::hint::black_box([0u8; 512]);
+        if overflowed() {
+            return pad[0] as usize;
+        }
+        1 + crate::stack::deep_ahead(share, || ahead(share))
+    }
+    assert!(ahead(1) > 4 * one, "{one} {}", ahead(1));
     // No stack is allowed at all.
     set_bounds(Bounds { limit: base, ..own });
     assert_eq!(levels(8), 0);

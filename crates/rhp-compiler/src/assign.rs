@@ -4,7 +4,7 @@ use crate::parse::cst::{
     Access, ArrayElement, AssignmentOperator, ClassLikeMemberSelector, Expression,
     UnaryPrefixOperator, Variable,
 };
-use rhp_bytecode::{ClassRef, Instr, NIdx, Reg};
+use rhp_bytecode::{ClassRef, Instr, NIdx, Reg, VarFetch};
 use rhp_values::Thrown;
 
 use crate::builder::ProtoBuilder;
@@ -1326,9 +1326,10 @@ impl ProtoBuilder<'_> {
             }
             LvalRoot::VarVar(name) => {
                 let t = self.alloc_temp();
-                self.emit(Instr::FetchVarVarIs {
+                self.emit(Instr::FetchVarVar {
                     dst: t,
                     name: *name,
+                    mode: VarFetch::Is,
                 });
                 t
             }

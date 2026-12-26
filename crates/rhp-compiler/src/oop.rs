@@ -3,7 +3,7 @@
 use crate::assign::{CursorStep, LvalRoot};
 use crate::parse::cst::{Access, ClassLikeMemberSelector, Expression, Variable};
 use mago_span::HasSpan;
-use rhp_bytecode::{ClassRef, Instr, NIdx, Reg};
+use rhp_bytecode::{ClassRef, Instr, NIdx, Reg, VarFetch};
 use rhp_values::{Thrown, Value};
 
 use crate::assign::is_globals_var;
@@ -238,7 +238,11 @@ impl ProtoBuilder<'_> {
             other => {
                 let name = self.var_name_reg(other)?;
                 let dst = self.alloc_temp();
-                self.emit(Instr::FetchVarVar { dst, name });
+                self.emit(Instr::FetchVarVar {
+                    dst,
+                    name,
+                    mode: VarFetch::Read,
+                });
                 Ok(dst)
             }
         }
@@ -427,7 +431,11 @@ impl ProtoBuilder<'_> {
                 name = quiet;
             }
             let dst = self.alloc_temp();
-            self.emit(Instr::FetchVarVarIs { dst, name });
+            self.emit(Instr::FetchVarVar {
+                dst,
+                name,
+                mode: VarFetch::Isset,
+            });
             return Ok(dst);
         }
         self.compile_quiet(e)
@@ -500,13 +508,18 @@ impl ProtoBuilder<'_> {
                 Ok(dst)
             }
             Expression::Variable(v @ (Variable::Indirect(_) | Variable::Nested(_))) => {
-                let name = self.var_name_reg(v)?;
-                let dst = self.alloc_temp();
-                self.emit(Instr::FetchVarVarIs { dst, name });
-                Ok(dst)
+                self.fetch_var_var(v, VarFetch::Is)
             }
             _ => self.compile_expr(e),
         }
+    }
+
+    /// The value of the variable variable `v`, fetched for `mode`.
+    fn fetch_var_var(&mut self, v: &Variable, mode: VarFetch) -> Result<Reg, Thrown> {
+        let name = self.var_name_reg(v)?;
+        let dst = self.alloc_temp();
+        self.emit(Instr::FetchVarVar { dst, name, mode });
+        Ok(dst)
     }
 
     /// The object of a property write: a property access or ArrayAccess
@@ -567,6 +580,9 @@ impl ProtoBuilder<'_> {
                 });
                 Ok(root)
             }
+            Expression::Variable(v @ (Variable::Indirect(_) | Variable::Nested(_))) => {
+                Ok(LvalRoot::VarVar(self.var_name_reg(v)?))
+            }
             _ if memoized => Ok(LvalRoot::Cv(self.compile_quiet(e)?)),
             _ => Ok(LvalRoot::Cv(self.compile_expr(e)?)),
         }
@@ -593,7 +609,11 @@ impl ProtoBuilder<'_> {
                         name,
                         write: true,
                     },
-                    LvalRoot::VarVar(name) => Instr::FetchVarVar { dst, name },
+                    LvalRoot::VarVar(name) => Instr::FetchVarVar {
+                        dst,
+                        name,
+                        mode: VarFetch::Write,
+                    },
                     LvalRoot::Global(name) => Instr::FetchGlobal {
                         dst,
                         name,
@@ -674,8 +694,8 @@ impl ProtoBuilder<'_> {
             Expression::Access(Access::StaticProperty(spa)) => self.static_prop_object(spa),
             // (`$GLOBALS['x']`: BP_VAR_UNSET, no warning.)
             Expression::ArrayAccess(_) => self.compile_quiet(e),
-            Expression::Variable(Variable::Indirect(_) | Variable::Nested(_)) => {
-                self.compile_quiet(e)
+            Expression::Variable(v @ (Variable::Indirect(_) | Variable::Nested(_))) => {
+                self.fetch_var_var(v, VarFetch::Unset)
             }
             Expression::Variable(Variable::Direct(d)) if is_superglobal(strip_dollar(d.name)) => {
                 let src = self.cv(strip_dollar(d.name));

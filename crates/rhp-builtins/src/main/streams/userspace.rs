@@ -1605,14 +1605,13 @@ impl UserStream {
         if let Some(z) = name.iter().position(|&b| b == 0) {
             name.truncate(z);
         }
-        self.position += 1;
+        self.position += super::DIRENT;
         Some(name)
     }
 
-    /// `rewinddir`: the dir ops' seek.
+    /// `rewinddir`: the dir ops' seek, which leaves the position.
     pub fn rewinddir(&mut self, host: &mut dyn Host) {
         let _ = self.op_seek(host, 0, libc::SEEK_SET);
-        self.position = 0;
         self.eof = false;
     }
 

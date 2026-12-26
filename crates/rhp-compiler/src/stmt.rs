@@ -445,12 +445,39 @@ impl ProtoBuilder<'_> {
         line: u32,
         at: u32,
     ) -> Result<(), Thrown> {
+        // ZEND_VERIFY_RETURN_TYPE reads the variable before RETURN_BY_REF
+        // makes it a reference, and once more when a loop was freed.
+        if let Some(cv) = self.verified_variable(value) {
+            self.emit(Instr::CheckCv { cv });
+            let checked = self.code.len();
+            self.emit_loop_frees();
+            if self.code.len() != checked {
+                self.emit(Instr::CheckCv { cv });
+            }
+            let (src, kind) = self.return_ref_operand(value)?;
+            self.return_deprecations(value, at);
+            self.check_return(value, line)?;
+            self.emit(Instr::RetRef { src, kind });
+            return Ok(());
+        }
         let (src, kind) = self.return_ref_operand(value)?;
         self.return_deprecations(value, at);
         self.check_return(value, line)?;
         self.emit_loop_frees();
         self.emit(Instr::RetRef { src, kind });
         Ok(())
+    }
+
+    /// The variable whose type a `return` of `value` checks: php checks none
+    /// for mixed. (`$this` and the superglobals are no compiled variables.)
+    fn verified_variable(&mut self, value: Option<&Expression>) -> Option<Reg> {
+        let Expression::Variable(Variable::Direct(d)) = crate::util::unparen(value?) else {
+            return None;
+        };
+        let name = strip_dollar(d.name);
+        let ty = self.ret_type.as_ref()?;
+        let plain = name != b"this" && !crate::util::is_superglobal(name);
+        (plain && !ty.kinds.contains(&rhp_bytecode::TypeKind::Mixed)).then(|| self.cv(name))
     }
 
     /// The operand of a by-reference `return` and its `RET_REF_*` kind.
@@ -464,7 +491,9 @@ impl ProtoBuilder<'_> {
         };
         let bare = crate::util::unparen(e);
         self.check_no_short_circuit(bare)?;
-        Ok(if is_variable(bare) {
+        Ok(if crate::assign::is_globals_var(bare) {
+            (self.compile_expr(e)?, RET_REF_VAR)
+        } else if is_variable(bare) {
             (self.compile_ref_source(bare)?, RET_REF_VAR)
         } else if is_call(bare) {
             (self.compile_expr(e)?, RET_REF_FUNC)

@@ -3003,6 +3003,28 @@ impl Vm {
         (arr, len): (Reg, Reg),
         skip: u32,
     ) -> Result<(), Thrown> {
+        let r = self.sliced_args(top, arr, len, skip as usize);
+        // FREE_OP2, FREE_OP1: temporaries go before the call.
+        self.free_operand(top, len);
+        self.free_operand(top, arr);
+        self.reg_set(top, dst, Value::Array(r?));
+        Ok(())
+    }
+
+    /// Drop the temporary in register `r`; a variable stays.
+    fn free_operand(&mut self, top: usize, r: Reg) {
+        if r >= self.stack[top].proto.num_cvs {
+            drop(self.take_args(top, r));
+        }
+    }
+
+    fn sliced_args(
+        &mut self,
+        top: usize,
+        arr: Reg,
+        len: Reg,
+        skip: usize,
+    ) -> Result<PhpArray, Thrown> {
         let a = match self.reg_r(top, arr)? {
             Value::Array(a) => a,
             v => {
@@ -3012,7 +3034,6 @@ impl Vm {
                 )))
             }
         };
-        let skip = skip as usize;
         let rest = a.len() as i64 - skip as i64;
         let mut n = match self.reg_r(top, len)? {
             Value::Int(n) => n,
@@ -3035,8 +3056,7 @@ impl Vm {
         for (_, v) in a.iter().skip(skip).take(n.clamp(0, rest.max(0)) as usize) {
             out.push(v.clone());
         }
-        self.reg_set(top, dst, Value::Array(out));
-        Ok(())
+        Ok(out)
     }
 
     /// php's `zend_handle_named_arg` + `zend_handle_undef_args`: place named

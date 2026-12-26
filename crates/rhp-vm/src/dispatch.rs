@@ -342,7 +342,10 @@ impl Vm {
                     v => v.is_undef(),
                 },
                 Some(Err(cell)) => cell.borrow().is_undef(),
-                None => vname != b"this",
+                None if vname == b"this" => {
+                    return Err(Thrown::error("Error", "Cannot unset $this"));
+                }
+                None => true,
             }
         };
         if absent {
@@ -754,7 +757,7 @@ impl Vm {
         name: Reg,
     ) -> Result<(), Thrown> {
         let cls = self.resolve_class_autoload(top, class)?;
-        let pname = conv::to_string_bytes(&self.reg_get(top, name));
+        let pname = conv::to_string_bytes(&self.reg_r(top, name)?);
         let v = match self.class(cls).static_props.get(&pname[..]) {
             Some(sp) if self.static_prop_accessible(self.stack[top].defining_class, sp) => {
                 match deref(&sp.cell.borrow()) {
@@ -2615,11 +2618,8 @@ impl Vm {
                     Instr::LvalVarVarRw { name } => self.lval_var_var(top, name, true)?,
                     Instr::BindVarVarRef { name, src } => self.bind_var_var_ref(top, name, src)?,
                     Instr::UnsetVarVar { name } => self.unset_var_var(top, name)?,
-                    Instr::FetchVarVarIs { dst, name } => {
-                        self.fetch_var_var(top, dst, name, true)?
-                    }
-                    Instr::FetchVarVar { dst, name } => {
-                        self.fetch_var_var(top, dst, name, false)?
+                    Instr::FetchVarVar { dst, name, mode } => {
+                        self.fetch_var_var(top, dst, name, mode)?
                     }
                     Instr::FetchStaticPropDyn {
                         dst,

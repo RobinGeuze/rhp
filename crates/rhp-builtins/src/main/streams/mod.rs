@@ -19,6 +19,14 @@ pub mod stream_errors;
 pub mod userspace;
 pub mod xp_socket;
 
+/// The size of a `php_stream_dirent` (char[MAXPATHLEN] and d_type), which php
+/// reads per directory entry.
+pub const DIRENT: i64 = if cfg!(target_os = "macos") {
+    1025
+} else {
+    4097
+};
+
 /// A stat result for a stream URL: the convenience flags plus every field of
 /// php's `stat()` array (`dev` … `blocks`).
 #[derive(Clone, Default, Debug)]

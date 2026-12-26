@@ -1251,16 +1251,12 @@ pub enum Instr {
         class: ClassRef,
         name: Reg,
     },
-    /// `$$name` / `${expr}` read: the current scope's variable of that name
-    /// ("Undefined variable" warning and null when it does not exist).
+    /// The value of `$$name` / `${expr}`: the current scope's variable of
+    /// that name.
     FetchVarVar {
         dst: Reg,
         name: Reg,
-    },
-    /// [`Instr::FetchVarVar`] for isset/empty/`??`: no warning.
-    FetchVarVarIs {
-        dst: Reg,
-        name: Reg,
+        mode: VarFetch,
     },
     /// Cursor root: the current scope's variable named by register `name`
     /// (created on write), for `$$name = v`, `${expr}[] = v`, ….
@@ -2241,6 +2237,23 @@ pub enum ConstInitProto {
 
 /// [`Instr::CallParentHook`]'s `argc` for a packed arguments array.
 pub const PACKED_ARGS: u16 = u16::MAX;
+
+/// What [`Instr::FetchVarVar`] fetches a variable for: it decides about one
+/// that does not exist, and about `$this`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VarFetch {
+    /// BP_VAR_R: the "Undefined variable" warning and null.
+    Read,
+    /// BP_VAR_IS, below which something is looked for: null.
+    Is,
+    /// The operand itself of isset() or empty() (ZEND_ISSET_ISEMPTY_VAR),
+    /// which looks in the symbol table only: `$this` is not there.
+    Isset,
+    /// BP_VAR_W: it is created, as null. `$this` can't be written.
+    Write,
+    /// BP_VAR_UNSET: null. `$this` can't be unset.
+    Unset,
+}
 
 /// `RetRef::kind`: a variable fetched for writing (always a reference).
 pub const RET_REF_VAR: u8 = 0;

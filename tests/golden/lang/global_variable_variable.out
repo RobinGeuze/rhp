@@ -1,0 +1,17 @@
+[5: Undefined variable $a]
+[5: Undefined variable $a]
+1
+[5: Undefined variable $u]
+[5: Undefined variable $b]
+[5: Undefined variable $b]
+[5: Array to string conversion]
+[5: Array to string conversion]
+int(5)
+top
+[8: Undefined variable $q]
+[8: Undefined variable $q]
+NULL
+end
+Cannot re-assign $this
+Cannot re-assign $this
+string(4) "_GET"

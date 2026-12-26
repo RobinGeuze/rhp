@@ -35,6 +35,8 @@ fn label_of_path(vm: &Vm, name: &str, args: &[Value]) -> Option<&'static str> {
 #[derive(Default)]
 pub(crate) struct StreamTable {
     open: FxHashMap<u32, Stream>,
+    /// How many of them have the context of an id.
+    ctx_uses: FxHashMap<u32, u32>,
     /// Where the next stream error comes from.
     source: Source,
     /// The builtin whose errors are being reported, with its arguments, when
@@ -91,6 +93,7 @@ pub(crate) struct Stream {
     /// A `data:` (RFC 2397) stream's metadata, mode and uri.
     pub(crate) data_url: Option<(Value, Vec<u8>, Vec<u8>)>,
     /// The stream's context resource id (php's `stream->ctx`).
+    /// ([`StreamTable::set_context`] counts it.)
     pub(crate) ctx: Option<u32>,
     /// The context resource value the stream holds a reference to
     /// (php's GC_ADDREF in php_stream_context_set).
@@ -147,7 +150,31 @@ impl StreamTable {
     }
 
     pub(crate) fn remove(&mut self, id: &u32) -> Option<Stream> {
-        self.open.remove(id)
+        let s = self.open.remove(id)?;
+        if let Some(ctx) = s.ctx {
+            if let Some(n) = self.ctx_uses.get_mut(&ctx) {
+                *n -= 1;
+                if *n == 0 {
+                    self.ctx_uses.remove(&ctx);
+                }
+            }
+        }
+        Some(s)
+    }
+
+    /// Whether an open stream has the context `id`.
+    pub(crate) fn uses_context(&self, id: u32) -> bool {
+        self.ctx_uses.contains_key(&id)
+    }
+
+    /// php_stream_context_set for stream `id`, which has none yet. `hold`:
+    /// the context's resource.
+    pub(crate) fn set_context(&mut self, id: u32, ctx: u32, hold: Option<Value>) {
+        if let Some(s) = self.open.get_mut(&id).filter(|s| s.ctx.is_none()) {
+            s.ctx = Some(ctx);
+            s.ctx_hold = hold;
+            *self.ctx_uses.entry(ctx).or_insert(0) += 1;
+        }
     }
 
     pub(crate) fn contains_key(&self, id: &u32) -> bool {
@@ -187,20 +214,12 @@ impl StreamTable {
     }
 }
 
-/// The size of a `php_stream_dirent` (char[MAXPATHLEN] and d_type), which php
-/// reads per directory entry.
-const DIRENT: i64 = if cfg!(target_os = "macos") {
-    1025
-} else {
-    4097
-};
-
 /// php_stream_readdir of a directory's snapshot.
 pub(crate) fn next_entry(entries: &[Vec<u8>], pos: &mut usize, at: &mut i64) -> Option<Vec<u8>> {
     let e = entries.get(*pos).cloned();
     if e.is_some() {
         *pos += 1;
-        *at += DIRENT;
+        *at += builtins::main::streams::DIRENT;
     }
     e
 }
@@ -444,7 +463,7 @@ impl Vm {
                 .resource_list
                 .get(&id)
                 .is_some_and(|ws| ws.iter().any(|w| w.strong_count() > 0))
-            || self.streams.open.values().any(|s| s.ctx == Some(id))
+            || self.streams.uses_context(id)
         {
             return;
         }
@@ -805,11 +824,8 @@ impl Vm {
         if id == self.default_context || !self.is_stream_context(ctx) {
             return;
         }
-        if let Some(s) = res_id(stream).and_then(|s| self.streams.record_mut(s)) {
-            if s.ctx.is_none() {
-                s.ctx = id;
-                s.ctx_hold = Some(ctx.clone());
-            }
+        if let (Some(s), Some(id)) = (res_id(stream), id) {
+            self.streams.set_context(s, id, Some(ctx.clone()));
         }
     }
 
@@ -1045,10 +1061,7 @@ impl Vm {
             .stream_contexts
             .keys()
             .copied()
-            .filter(|id| {
-                Some(*id) == self.default_context
-                    || self.streams.open.values().any(|s| s.ctx == Some(*id))
-            })
+            .filter(|id| Some(*id) == self.default_context || self.streams.uses_context(*id))
             .collect();
         for id in held {
             out.entry(id).or_insert_with(|| {

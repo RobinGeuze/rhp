@@ -82,7 +82,8 @@ pub fn deep_within<R>(share: usize, f: impl FnOnce() -> R) -> R {
 }
 
 /// [`deep_within`] around code that has another in it with a smaller share:
-/// this one is to move first.
+/// this one is to move first. (php runs it without the native stack: its
+/// share does not shrink with a small one.)
 #[inline(always)]
 pub fn deep_ahead<R>(share: usize, f: impl FnOnce() -> R) -> R {
     deep_from(RED_ZONE / 4, share, f)
@@ -113,7 +114,10 @@ fn deep_from<R>(ahead: usize, share: usize, f: impl FnOnce() -> R) -> R {
 #[inline(never)]
 fn deep_near<R>(ahead: usize, share: usize, f: impl FnOnce() -> R) -> R {
     let b = bounds();
-    let allowed = b.base.saturating_sub(b.limit);
+    let mut allowed = b.base.saturating_sub(b.limit);
+    if ahead > 0 {
+        allowed = allowed.max(SEGMENT);
+    }
     let low = nest_low(&b);
     let here = position();
     if here < low + ahead {

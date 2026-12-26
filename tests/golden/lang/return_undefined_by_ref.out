@@ -1,0 +1,37 @@
+a
+NULL
+d
+H 8: Undefined variable $x
+NULL
+d1
+H 9: Undefined variable $x
+d3
+d4
+H 11: Undefined variable $x
+d5
+d6
+d7
+fin
+d8
+H 15: Undefined variable $x
+H 15: Undefined variable $x
+d9
+da
+H 17: Undefined variable $x
+da(): Return value must be of type int, null returned
+db
+H 18: Undefined variable $x
+dc
+H 19: Undefined variable $x
+dd
+H 20: Only variable references should be returned by reference
+de
+df
+H 22: Undefined variable $c
+g
+H 23: Undefined variable $x
+H 23: Undefined variable $x
+24
+no
+array
+array

@@ -97,6 +97,8 @@ pub(crate) struct FileCtx<'s> {
     /// of `cond_classes[0]`.
     pub(crate) num_top_classes: u32,
     /// The earliest compile error (source offset, line, message) recorded by
+    /// The compile error came after the whole file was compiled.
+    pub(crate) at_end: std::cell::Cell<bool>,
     /// [`FileCtx::fatal`].
     pub(crate) fatal: RefCell<Option<(u32, u32, String)>>,
     /// Diagnostics php raises while compiling (`Program::compile_diags`),
@@ -170,6 +172,7 @@ impl<'s> FileCtx<'s> {
             anon_classes: RefCell::new(Vec::new()),
             cond_classes: RefCell::new(Vec::new()),
             num_top_classes: 0,
+            at_end: Default::default(),
             fatal: RefCell::new(None),
             compile_diags: RefCell::new(Vec::new()),
             scan_diags: RefCell::new(Vec::new()),

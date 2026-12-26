@@ -111,7 +111,7 @@ pub(crate) fn reset_state() {
 /// current one. `false`, and nothing changed, when it isn't a directory.
 pub fn set_cwd(dir: &[u8]) -> bool {
     // As in `chdir`, the opened directory says its own name.
-    let fd = with_at(dir, |at, c| open_dir(at, c)).flatten();
+    let fd = with_at(dir, open_dir).flatten();
     if let Some((path, fd)) = fd.and_then(|fd| Some((fd_path(&fd)?, fd))) {
         CWD.with(|c| *c.borrow_mut() = Some(Cwd { path, fd: Some(fd) }));
         return true;

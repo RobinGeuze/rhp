@@ -5306,8 +5306,9 @@ impl Vm {
         self.diag(builtins::E_WARNING, &msg)
     }
 
-    /// `FeFetch` over an array into variables that hold no reference:
-    /// ZEND_FE_FETCH_R's straight line, and with a key.
+    /// `FeFetch` over an array into variables, those that hold a reference no
+    /// typed property is bound to included: ZEND_FE_FETCH_R's straight line,
+    /// and with a key.
     ///
     /// # Safety
     /// `regs` is the register file of the running frame, whose body is
@@ -5328,9 +5329,8 @@ impl Vm {
         let Some((p, k, v)) = a.data().element_from(*at as usize) else {
             return FeStep::End;
         };
-        if matches!(*regs.add(val as usize), Value::Ref(_))
-            || (key != Reg::MAX && matches!(*regs.add(key as usize), Value::Ref(_)))
-        {
+        let checked = |r: Reg| matches!(*regs.add(r as usize), Value::Ref(_));
+        if !self.typed_refs.is_empty() && (checked(val) || (key != Reg::MAX && checked(key))) {
             return FeStep::Other;
         }
         *at = p as i64 + 1;
@@ -5349,14 +5349,16 @@ impl Vm {
         FeStep::Element
     }
 
-    /// Put `v` in the variable at `slot`, which holds no reference.
+    /// Put `v` in the variable at `slot`, or what it refers to.
     ///
     /// # Safety
     /// It is a variable of the running frame, whose body is `proto`.
     #[inline(always)]
     unsafe fn put_cv(&mut self, proto: &FunctionProto, slot: *mut Value, v: Value) {
-        debug_assert!(!matches!(*slot, Value::Ref(_)));
-        let old = std::ptr::replace(slot, v);
+        let old = match &*slot {
+            Value::Ref(rc) => rc.replace(v),
+            _ => std::ptr::replace(slot, v),
+        };
         match old {
             Value::Str(s) => drop(s),
             old if is_scalar(&old) => std::mem::forget(old),

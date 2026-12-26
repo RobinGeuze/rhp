@@ -1,0 +1,15 @@
+011 1"two""two" 23.53.5 3nullnull 4[4][4] 
+2 4 4 [2,4,4]
+a=1 b=2 c=str d=3 ~1 ~2 
+~3 
+["x","x"]["y","y"]
+[1,1][[2,3],[2,3]][4,4]
+2 4 4 [2,4,4]
+a=1 b=2 c=str d=3 ~1 ~2 
+~3 
+["x","x"]["y","y"]
+[1,1][[2,3],[2,3]][4,4]
+{"int":1,"str":"0"}{"int":2,"str":"1"}{"int":3,"str":"k"}
+{"int":5,"str":"0"}Cannot assign string to reference held by property T::$int of type int
+turn turn ~last 
+end

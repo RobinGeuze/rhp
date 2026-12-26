@@ -12,6 +12,37 @@ use crate::fold::const_eq;
 use crate::names::NameKind;
 use crate::util::{compile_error, is_superglobal};
 
+/// Where the values of a pool are, once it is too long to look through at
+/// each addition (a class map has tens of thousands of strings).
+#[derive(Default)]
+pub(crate) struct PoolIndex(HashMap<PoolKey, u32>);
+
+#[derive(PartialEq, Eq, Hash)]
+enum PoolKey {
+    Null,
+    Bool(bool),
+    Int(i64),
+    Float(u64),
+    Str(PhpStr),
+}
+
+impl PoolKey {
+    /// `None`: a value equal to no other ([`const_eq`]).
+    fn of(v: &Value) -> Option<PoolKey> {
+        Some(match v {
+            Value::Null => PoolKey::Null,
+            Value::Bool(b) => PoolKey::Bool(*b),
+            Value::Int(n) => PoolKey::Int(*n),
+            Value::Float(f) => PoolKey::Float(f.to_bits()),
+            Value::Str(s) => PoolKey::Str(s.clone()),
+            _ => return None,
+        })
+    }
+}
+
+/// Pools up to this length are looked through.
+const SHORT_POOL: usize = 32;
+
 /// The sends into an argument window, for the call that takes it.
 pub(crate) struct PendingSends {
     pub(crate) base: Reg,
@@ -50,7 +81,9 @@ pub(crate) struct ProtoBuilder<'c> {
     pub(crate) closure_qual: Option<Vec<u8>>,
     pub(crate) code: Vec<Instr>,
     pub(crate) consts: Vec<Value>,
+    const_index: PoolIndex,
     pub(crate) names: Vec<PhpStr>,
+    name_index: PoolIndex,
     pub(crate) cv_map: Vec<Vec<u8>>, // index = Reg, value = variable name bytes
     pub(crate) exception_table: Vec<rhp_bytecode::ExRegion>,
     /// Per enclosing try-with-finally: positions of pending-return jump
@@ -203,7 +236,9 @@ impl<'c> ProtoBuilder<'c> {
             closure_qual: None,
             code: Vec::new(),
             consts: Vec::new(),
+            const_index: PoolIndex::default(),
             names: Vec::new(),
+            name_index: PoolIndex::default(),
             cv_map: Vec::new(),
             exception_table: Vec::new(),
             finally_rets: Vec::new(),
@@ -580,12 +615,25 @@ impl<'c> ProtoBuilder<'c> {
     }
 
     pub(crate) fn intern_name(&mut self, bytes: &[u8]) -> NIdx {
-        if let Some(i) = self.names.iter().position(|n| n.as_bytes() == bytes) {
-            return i as NIdx;
+        if self.names.len() <= SHORT_POOL {
+            if let Some(i) = self.names.iter().position(|n| n.as_bytes() == bytes) {
+                return i as NIdx;
+            }
+            self.names.push(PhpStr::from_bytes(bytes));
+            return self.names.len() as NIdx - 1;
         }
-        let i = self.names.len() as NIdx;
-        self.names.push(PhpStr::from_bytes(bytes));
-        i
+        let index = &mut self.name_index.0;
+        if index.is_empty() {
+            let known = self.names.iter().enumerate();
+            index.extend(known.map(|(i, n)| (PoolKey::Str(n.clone()), i as u32)));
+        }
+        let name = PhpStr::from_bytes(bytes);
+        let next = self.names.len() as u32;
+        let i = *index.entry(PoolKey::Str(name.clone())).or_insert(next);
+        if i == next {
+            self.names.push(name);
+        }
+        i as NIdx
     }
 
     /// Intern an optional global-fallback name, or `NO_NAME` when there is none.
@@ -707,11 +755,26 @@ impl<'c> ProtoBuilder<'c> {
     }
 
     pub(crate) fn intern_const(&mut self, v: Value) -> CIdx {
-        if let Some(i) = self.consts.iter().position(|c| const_eq(c, &v)) {
-            return i as CIdx;
+        if self.consts.len() <= SHORT_POOL {
+            if let Some(i) = self.consts.iter().position(|c| const_eq(c, &v)) {
+                return i as CIdx;
+            }
+            self.consts.push(v);
+            return self.consts.len() as CIdx - 1;
         }
-        let i = self.consts.len() as CIdx;
-        self.consts.push(v);
-        i
+        let index = &mut self.const_index.0;
+        if index.is_empty() {
+            let known = self.consts.iter().enumerate();
+            index.extend(known.filter_map(|(i, c)| Some((PoolKey::of(c)?, i as u32))));
+        }
+        let next = self.consts.len() as u32;
+        let i = match PoolKey::of(&v) {
+            Some(k) => *index.entry(k).or_insert(next),
+            None => next,
+        };
+        if i == next {
+            self.consts.push(v);
+        }
+        i as CIdx
     }
 }

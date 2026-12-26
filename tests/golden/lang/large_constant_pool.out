@@ -1,0 +1,29 @@
+60 e82a1d06a617c55569e34039f1d692e4
+int(1)
+string(1) "1"
+float(1)
+bool(true)
+NULL
+string(0) ""
+float(0)
+float(-0)
+int(0)
+string(1) "0"
+bool(false)
+int(45)
+string(2) "45"
+float(45)
+string(2) "k3"
+string(2) "v3"
+string(2) "K3"
+float(NAN)
+float(1)
+int(1)
+string(1) "1"
+float(-0)
+float(0)
+NULL
+bool(true)
+bool(false)
+044 990 not set
+0upper 46

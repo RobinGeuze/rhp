@@ -14,7 +14,7 @@ under `php -n` and `rhp -n`, and the growth of the process is compared.
 growth between the 200th and the last job is compared.
 
 --server: `-S` without opcache serves a page that includes a class map of
-1.5 MB and 300 classes, and its growth between the 10th and the 40th request
+1.5 MB and 300 classes, and its growth between the 40th and the 240th request
 is compared.
 
 The limit is relative to php's own growth: twice as much, and at least
@@ -44,6 +44,9 @@ WORKER = HERE / "laravel-ecosystem-13"
 FLOOR = 1200
 COLLECTED = {"cycle", "closure-cycle"}
 COLLECTED_FLOOR = 10000
+# The system hands the large blocks of a request back when it likes: up to
+# 9 MB either way, however many requests. A leak of 80 KB a request is over.
+SERVER_FLOOR = 16000
 TRIES = 3
 ROUNDS = 20000
 
@@ -51,7 +54,8 @@ ROUNDS = 20000
 def limit(name, php):
     """The growth in KB that is allowed when php grew by `php` KB."""
     php = max(php, 0)  # one that gave memory back
-    return max(2 * php, php + (COLLECTED_FLOOR if name in COLLECTED else FLOOR))
+    floor = SERVER_FLOOR if name == "server" else COLLECTED_FLOOR if name in COLLECTED else FLOOR
+    return max(2 * php, php + floor)
 
 
 def rounds_of(row, rounds):
@@ -87,7 +91,7 @@ def worker(engine):
 
 
 def server(engine):
-    """The growth from the 10th request to the 40th."""
+    """The growth from the 40th request to the 240th."""
     with tempfile.TemporaryDirectory(prefix="rhp-memory-") as tmp:
         root = Path(tmp)
         (root / "map.php").write_text(
@@ -116,12 +120,12 @@ def server(engine):
                 except OSError:
                     time.sleep(0.05)
             size = {}
-            for n in range(1, 41):
+            for n in range(1, 241):
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=60) as r:
                     if (body := r.read()) != b"18000x7":
                         sys.exit(f"{engine}: the page is {body[:2000]!r}")
                 size[n] = int(run(["ps", "-o", "rss=", "-p", str(p.pid)]))
-            return size[40] - size[10]
+            return size[240] - size[40]
         finally:
             p.terminate()
             p.wait()

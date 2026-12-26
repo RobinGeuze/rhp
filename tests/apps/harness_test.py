@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Unit tests of tools.py's, composer_diff.py's and console.py's comparison helpers.
+"""Unit tests of the harnesses' helpers: tools.py, composer_diff.py, console.py,
+mysql_apps.py, memory.py and apps.py.
 
     python3 tests/apps/harness_test.py
 """
@@ -16,8 +17,10 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ in the tree
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import apps  # noqa: E402
 import composer_diff  # noqa: E402
 import console  # noqa: E402
+import memory  # noqa: E402
 import mysql_apps  # noqa: E402
 import tools  # noqa: E402
 from version_gap import VersionGap  # noqa: E402
@@ -297,6 +300,40 @@ class MysqlWire(unittest.TestCase):
     def test_commands(self):
         self.assertEqual(mysql_apps.describe(b"\x03SELECT 1"), "QUERY SELECT 1")
         self.assertEqual(mysql_apps.describe(b"\x19\1\0\0\0"), "STMT_CLOSE \x01\\0\\0\\0")
+
+
+class Memory(unittest.TestCase):
+    def test_limit(self):
+        self.assertEqual(memory.limit(100), 100 + memory.FLOOR)
+        self.assertEqual(memory.limit(10000), 20000)
+        self.assertEqual(memory.limit(-7000), memory.FLOOR)
+
+    def check(self, *sizes):
+        sizes = iter(sizes)
+        with contextlib.redirect_stdout(None):
+            return memory.check("row", lambda _: next(sizes), "php", "rhp")
+
+    def test_a_leak_stays_over(self):
+        self.assertFalse(self.check(30, 44000, 30, 44000, 30, 44000))
+
+    def test_noise_is_measured_again(self):
+        self.assertTrue(self.check(30, 9000, 30, 40))
+
+
+class Matrix(unittest.TestCase):
+    APPS = [
+        {"name": "small"},
+        {"name": "big", "pr_passes": ["server"], "pr_console": False},
+        {"name": "huge", "nightly": True},
+    ]
+
+    def test_pull_requests(self):
+        got = [(e["app"], e["passes"], e["console"]) for e in apps.matrix(self.APPS, False)]
+        self.assertEqual(got, [("small", "--pass default", True), ("big", "--pass server", False)])
+
+    def test_nightly(self):
+        got = [(e["app"], e["passes"], e["console"]) for e in apps.matrix(self.APPS, True)]
+        self.assertEqual(got, [("small", "", True), ("big", "", True), ("huge", "", True)])
 
 
 if __name__ == "__main__":

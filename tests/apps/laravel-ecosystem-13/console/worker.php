@@ -19,10 +19,10 @@ section('queued', DB::table('jobs')->count());
 $done = 0;
 Event::listen(JobProcessed::class, function () use (&$done) {
     $done++;
-    // For memory.py, which asks for it.
+    // The process's size in KB, for memory.py, which asks for it.
     if ($done % 100 === 0 && ($to = getenv('RHP_MEMORY_LOG'))) {
         gc_collect_cycles();
-        file_put_contents($to, "$done ".memory_get_usage()."\n", FILE_APPEND);
+        file_put_contents($to, "$done ".(int) shell_exec('ps -o rss= -p '.getmypid())."\n", FILE_APPEND);
     }
 });
 Event::listen(JobExceptionOccurred::class, fn ($e) => section('failed', $e->exception->getMessage()));

@@ -18,31 +18,16 @@ have, which the top-level README lists under its test table.
 
 | # | What | Breaks | Effort | Priority |
 |---|---|---|---|---|
-| 1 | Writing executable phars | building or changing a `.phar`, `composer self-update` | high | low |
-| 2 | ArrayObject over an object: protected names, `[]`, sorting | a dynamic property beside a protected one; integer keys in the object | med | low |
-| 3 | Typed class constants: no autoload in the check | a redeclaration that names a class not loaded yet | low | low |
-| 4 | `unserialize()` references to typed properties | the type is not enforced through the reference | low | low |
-| 5 | Resetting a lazy object during `foreach` over it | an Error php throws; the loop may not end | low | low |
-| 6 | Cycles through generators made from closures | freed at the end, not by `gc_collect_cycles()` | med | low |
-| 7 | open_basedir in SplFileInfo's stat methods | the exception's text, or a warning instead of it | low | low |
-| 8 | A user stream wrapper's `$context` | visibility, readonly | low | low |
-| 9 | Attributes: names and texts | a deprecation's text, `ReflectionAttribute::__toString()` | low | low |
-| 10 | `memory_get_usage()` | the absolute number | n/a | low |
+| 1 | ArrayObject over an object: protected names, `[]`, sorting | a dynamic property beside a protected one; integer keys in the object | med | low |
+| 2 | Typed class constants: no autoload in the check | a redeclaration that names a class not loaded yet | low | low |
+| 3 | Resetting a lazy object during `foreach` over it | an Error php throws; the loop may not end | low | low |
+| 4 | Cycles through generators made from closures | freed at the end, not by `gc_collect_cycles()` | med | low |
+| 5 | open_basedir in SplFileInfo's stat methods | the exception's text, or a warning instead of it | low | low |
+| 6 | A user stream wrapper's `$context` | visibility, readonly | low | low |
+| 7 | Attributes: names and texts | a deprecation's text, `ReflectionAttribute::__toString()` | low | low |
+| 8 | `memory_get_usage()` | the absolute number | n/a | low |
 
-## 1. Phar: no writing of executable phars
-
-- **Now:** `ext/phar/` reads native, tar and zip archives, gz and bzip2
-  entries included, and checks every signature type. `PharData` writes tar
-  and zip archives. With `phar.readonly=0`, creating a `.phar`, or
-  `addFromString()`, `setStub()`, `delete()` and `setMetadata()` on one, throws
-  "phar error: writing "x.phar" is not supported" (or "creating archive ...
-  is not supported"). Opening a file of a native phar through `phar://` for
-  writing fails. `unlink("phar://...")` fails, in a `PharData` archive too,
-  and `Phar::mount()` is not there.
-- **Full impl:** a writer for the native format (stub, manifest, data,
-  signature) and the write half of the `phar://` wrapper.
-
-## 2. ArrayObject / ArrayIterator over an object: what the property table cannot hold
+## 1. ArrayObject / ArrayIterator over an object: what the property table cannot hold
 
 - **Now:** the storage is the object's property table itself
   (`ext/spl/array.rs`, after spl_array.c), as in php.
@@ -56,7 +41,7 @@ have, which the top-level README lists under its test table.
 - **Full impl:** protected properties under their mangled name, and integer
   keys, in `PropTable`. php 8.5 deprecated an object as the backing array.
 
-## 3. Typed class constant compatibility: no autoload
+## 2. Typed class constant compatibility: no autoload
 
 - **Now:** linking checks a redeclared typed constant with a port of
   zend_perform_covariant_type_check in `vm/const_link.rs`. A check that
@@ -65,22 +50,14 @@ have, which the top-level README lists under its test table.
 - **Full impl:** autoload the classes an unresolved check needs, as linking
   methods does.
 
-## 4. Typed references made by `unserialize()`
-
-`O:1:"U":2:{s:1:"i";i:5;s:1:"r";R:2;}`, with `public int $i`, makes `$r` a
-reference to `$i`. php records the typed property as a source of the
-reference, so `$u->r = 'str'` throws "Cannot assign string to reference held
-by property U::$i of type int". rhp assigns it. References made with `&` are
-checked (value-model.md §4).
-
-## 5. Lazy objects
+## 3. Lazy objects
 
 `resetAsLazyGhost()` on an object a running `foreach` iterates throws "Can not
 reset an object during property iteration" in php; rhp resets it and goes on
 with the reset object. A by-value loop starts at the first property again, so
 one that resets on every pass never ends.
 
-## 6. Cycles through generators
+## 4. Cycles through generators
 
 `$o->g = (function () use ($o) { yield 1; })()`: a generator made from a
 closure that captures the object holding it, or is bound to it, is not
@@ -90,7 +67,7 @@ call. The same cycle through a generator function's or closure's parameter is
 collected, but counted lower when the function is a closure or the generator's
 current key or value is part of the cycle (1 where php returns 2 or 3).
 
-## 7. open_basedir in SplFileInfo
+## 5. open_basedir in SplFileInfo
 
 Outside open_basedir, php's stat methods of `SplFileInfo` throw "open_basedir
 restriction in effect". In rhp `getSize()`, `getPerms()`, `getMTime()` and the
@@ -98,14 +75,14 @@ other getters throw "stat failed for ..." (`getType()`: "Lstat failed"), and
 `isFile()`, `isReadable()` and the other `is*()` warn as `is_file()` does. `openFile()`, `SplFileObject`,
 `DirectoryIterator` and `CURLFile` uploads agree.
 
-## 8. User stream wrappers: `$context`
+## 6. User stream wrappers: `$context`
 
 The `context` property is written without php's visibility and readonly
 checks: a wrapper that declares it `private`, `protected` or `readonly` gets
 the resource where php throws "Cannot access private property W::$context" or "Cannot modify protected(set) readonly property W::$context
 from global scope".
 
-## 9. Attributes
+## 7. Attributes
 
 - `#[\Deprecated]` on a `__call` / `__callStatic` reached directly
   (`$o->__call('x', [])`) names the method after the first argument, as the
@@ -113,10 +90,8 @@ from global scope".
 - `ReflectionAttribute::__toString()` prints a constant php substitutes at
   compile time (`K::Y` of a class declared earlier in the file,
   `PHP_INT_SIZE`, `E_ALL | 1`) as the expression, not its value.
-- `stdClass` and `__PHP_Incomplete_Class` do not list their
-  `#[\AllowDynamicProperties]` in Reflection.
 
-## 10. `memory_get_usage()`
+## 8. `memory_get_usage()`
 
 rhp counts its own allocations the way php's allocator would (sapi.md,
 *Memory*), so growth agrees roughly and limits work, but the number a script

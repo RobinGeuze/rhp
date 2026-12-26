@@ -166,5 +166,6 @@ pub fn request_activate(host: &mut dyn Host) -> Result<(), Thrown> {
 pub fn request_deactivate(host: &mut dyn Host) -> Result<(), Thrown> {
     let r = ext::session::rshutdown(host);
     ext::standard::rshutdown(host);
+    ext::phar::rshutdown();
     r
 }

@@ -327,7 +327,9 @@ impl Vm {
         // are freed after the stream closed.
         let had_throw = self.pending_throw.is_some();
         // (read before the close: what it raises is reported on the stream)
+        // (at the end of the request no builtin runs that would report it)
         let matters = stream_errors::pending()
+            || self.closing_resources
             || self.streams.record(id).is_some_and(|r| {
                 r.ctx.is_some() || r.filters.is_some() || matches!(r.state, StreamState::User(_))
             });

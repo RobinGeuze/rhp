@@ -903,6 +903,14 @@ impl Vm {
             }
         }
         self.forget_destructibles();
+        // (streams that only those objects held close with them, before the
+        // modules' RSHUTDOWN)
+        if let Err(t) = self.reap_dropped_streams() {
+            self.enter_shutdown_scope();
+            if let Some(c) = on_throw(self, t)? {
+                status = c;
+            }
+        }
         // 3. php_output_end_all: finalize each buffer into the one below it
         // (an exception from a handler is fatal here).
         self.enter_shutdown_scope();

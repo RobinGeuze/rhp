@@ -198,6 +198,16 @@ pub(crate) fn reset_progress(host: &mut dyn Host, ctx: &Value) {
     }
 }
 
+/// The context `id`, which had a notifier, is freed.
+pub fn context_freed(host: &mut dyn Host, id: u32) {
+    if let Some(p) = host
+        .module_state("stream_notifier_progress", || Box::<Progress>::default())
+        .and_then(|st| st.downcast_mut::<Progress>())
+    {
+        p.0.remove(&id);
+    }
+}
+
 /// `php_stream_notify_progress_init`.
 pub(crate) fn progress_init(
     host: &mut dyn Host,

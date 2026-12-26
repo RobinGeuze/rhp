@@ -453,6 +453,9 @@ impl Vm {
         for v in options.iter().chain(&notifier) {
             self.note_drop(v);
         }
+        if notifier.is_some() {
+            builtins::ext::standard::http_fopen_wrapper::context_freed(self, id);
+        }
         if self.watched_contexts.remove(&id) {
             self.filtered_streams = self.filtered_streams.saturating_sub(1);
         }

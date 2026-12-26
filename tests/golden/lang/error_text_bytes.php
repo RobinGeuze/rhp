@@ -1,6 +1,6 @@
 <?php
 // A name or value in an error text keeps its bytes, UTF-8 or not.
-function t($f) { try { var_dump($f()); } catch (Throwable $e) { echo get_class($e), ": ", bin2hex($e->getMessage()), "\n"; } }
+function t($f) { try { var_dump($f()); } catch (Throwable $e) { echo get_class($e), ": ", bin2hex(str_replace(__DIR__, '', $e->getMessage())), "\n"; } }
 set_error_handler(function ($no, $msg) { echo "[$no] ", bin2hex($msg), "\n"; return true; });
 $b = "a\xff\xc3\xa9\xf4\x8f\xbe\x80";
 t(fn() => $b());

@@ -4,6 +4,7 @@
     python3 tests/apps/mysql_apps.py list
     python3 tests/apps/mysql_apps.py setup [APP...]
     python3 tests/apps/mysql_apps.py console [APP...] [--write-known] [-- OPTIONS]
+    python3 tests/apps/mysql_apps.py requests [APP...] [--write-known] [-- OPTIONS]
 
 `setup` puts each app together in target/apps-mysql/<app>/ (the base app's
 files, those of mysql/<app>/ on top, the pinned downloads, composer install)
@@ -13,6 +14,13 @@ starts from the same database, filled once by php; what the command left in
 the database (`@db`) and what it sent to the server (`@wire`) are compared
 like files it wrote; and a command with `fresh = true` starts from an empty
 database. The ratchet is mysql/<app>/known-passing-console.txt.
+
+`requests` is `apps.py diff` (`rhp-difftest app` has the options): the base's
+requests.toml and mysql/<app>/requests.toml through php-cgi and rhp --cgi.
+Both engines start from the same database, and what the corpus left in it is
+compared as the written file `@database`. The ratchet is
+mysql/<app>/known-passing-requests.txt. (`state APP dump|load` is the command
+the harness calls for that.)
 
 The server:
   RHP_MYSQL_HOST, RHP_MYSQL_PORT   its address (default 127.0.0.1, 3306)
@@ -46,6 +54,8 @@ import console  # noqa: E402
 REPO = HERE.parent.parent
 OVERLAYS = HERE / "mysql"
 BUILT = REPO / "target" / "apps-mysql"
+# Files of mysql/<app>/ that go after the base's file of that name.
+APPENDED = ("console.toml", "requests.toml")
 USER, PASSWORD = "rhp_app", "rhp-app-pw"
 
 
@@ -58,6 +68,7 @@ def load():
         a["dir"] = str(BUILT / a["name"])
         a["known_dir"] = str(OVERLAYS / a["name"])
         a["console"] = b["console"]
+        a["docroot"], a["front_controller"] = b["docroot"], b["front_controller"]
         a["download"] = [d for d in b.get("download", []) if d["to"] in a["downloads"]]
         if len(a["download"]) != len(a["downloads"]):
             sys.exit(f"mysql/apps.toml: {a['name']}: unknown download")
@@ -103,6 +114,13 @@ class Database:
     def restore(self, sql):
         self.fresh()
         client("mysql", self.name, stdin=b"SET autocommit=0;\n" + sql + b"\nCOMMIT;\n")
+
+    def state(self):
+        """Its tables as SQL in a fixed order: to compare and to fill it from."""
+        return client(
+            "mysqldump", "--skip-extended-insert", "--skip-comments", "--order-by-primary", "--single-transaction",
+            "--routines", "--hex-blob", self.name,
+        )  # fmt: skip
 
     def text(self):
         """Its tables, one line for each row, in the order of the keys. (A
@@ -286,12 +304,20 @@ def build(a):
             console.remove(p)
     for src in (base, over):
         for rel in tracked(src):
-            if rel.name.startswith("known-") or (src == over and str(rel) == "console.toml"):
+            if rel.name.startswith("known-") or (src == over and str(rel) in APPENDED):
                 continue
             (d / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src / rel, d / rel)
-    with open(d / "console.toml", "a") as f:
-        f.write("\n" + (over / "console.toml").read_text())
+    corpus = (d / "requests.toml").read_text()
+    for id in a.get("without", []):
+        # (A table ends at the blank or comment line before the next.)
+        corpus, n = re.subn(rf'(?m)^\[\[request\]\]\nid = "{re.escape(id)}"\n(?:[^\n#]+\n)*', "", corpus)
+        if n != 1:
+            sys.exit(f"mysql/apps.toml: {a['name']}: no request {id}")
+    (d / "requests.toml").write_text(corpus)
+    for name in APPENDED:
+        with open(d / name, "a") as f:
+            f.write("\n" + (over / name).read_text())
     base_apps.download(a, d)
     if a["install"]:
         base_apps.run(a["install"], d)
@@ -307,11 +333,55 @@ def cmd_setup(apps):
         build(a)
 
 
+def cmd_requests(apps, write_known, extra):
+    exe = os.environ.get("RHP_DIFFTEST") or str(REPO / "target/release/rhp-difftest")
+    php = os.environ.get("RHP_PHP", "php")
+    # The manifest `rhp-difftest app` finds the built apps with.
+    manifest = BUILT / "apps.toml"
+    manifest.write_text("".join(
+        f'[[app]]\nname = "{a["name"]}"\ndocroot = "{a["docroot"]}"\nfront_controller = "{a["front_controller"]}"\n\n'
+        for a in load()
+    ))
+    failed = []
+    for a in apps:
+        # The app connects to a port of its own, which this one passes on.
+        recorder = Recorder(a["port"])
+        Database(a["database"]).fresh()
+        p = subprocess.run(
+            [php, "-n", *shlex.split(a["setup"])], cwd=a["dir"], stdin=subprocess.DEVNULL, capture_output=True,
+            env={"PATH": os.environ["PATH"], "HOME": a["dir"], "TZ": "UTC", "LANG": "C"},
+        )  # fmt: skip
+        if p.returncode:
+            sys.exit(f"[{a['name']}] setup failed:\n{(p.stdout + p.stderr).decode(errors='replace')}")
+        known = Path(a["known_dir"]) / "known-passing-requests.txt"
+        # (Split on spaces by the harness, so relative to its directory.)
+        state = f"{sys.executable} tests/apps/mysql_apps.py state {a['name']}"
+        cmd = [exe, "app", a["name"], "--manifest", str(manifest), "--database", state,
+               "--write-known" if write_known else "--check-known", str(known), *extra]  # fmt: skip
+        print(f"[{a['name']}] $ {shlex.join(cmd)}", flush=True)
+        if subprocess.run(cmd, cwd=REPO).returncode:
+            failed.append(a["name"])
+        recorder.take()
+    if failed:
+        sys.exit(f"request diff on MySQL failed for: {', '.join(failed)}")
+
+
+def cmd_state(app, what):
+    db = Database(app["database"])
+    if what == "dump":
+        sys.stdout.buffer.write(db.state())
+    else:
+        db.restore(sys.stdin.buffer.read())
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__)
         return
     sub, rest, extra = argv[0], argv[1:], []
+    if sub == "state":
+        app, what = rest
+        return cmd_state(base_apps.select(load(), [app])[0], what)
     if "--" in rest:
         i = rest.index("--")
         rest, extra = rest[:i], rest[i + 1 :]
@@ -322,6 +392,8 @@ def main(argv):
         cmd_setup(apps)
     elif sub == "console":
         console.main(apps, (["--write-known"] if "--write-known" in rest else []) + extra)
+    elif sub == "requests":
+        cmd_requests(apps, "--write-known" in rest, extra)
     else:
         sys.exit(f"unknown command {sub!r}; see --help")
 

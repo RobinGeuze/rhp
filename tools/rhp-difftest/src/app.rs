@@ -499,6 +499,63 @@ fn take_snapshot(root: &Path, state: &[String]) -> Snapshot {
     snap
 }
 
+/// The app's database on a server (`--database <cmd>`): state like the state
+/// dirs. `<cmd> dump` prints it as SQL text, which `<cmd> load` takes on stdin
+/// to fill the database anew. A pass starts from the text of the pristine
+/// state, and the text an engine leaves is a written file named `@database`.
+struct Database(Vec<String>);
+
+const DATABASE_FILE: &str = "@database";
+
+impl Database {
+    fn run(&self, what: &str, input: &[u8]) -> Result<Vec<u8>, String> {
+        let fail = |e: &dyn std::fmt::Display| format!("{} {what}: {e}", self.0.join(" "));
+        let mut child = Command::new(&self.0[0])
+            .args(&self.0[1..])
+            .arg(what)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| fail(&e))?;
+        let mut stdin = child.stdin.take().expect("piped");
+        let input = input.to_vec();
+        // (A thread: neither side may wait for the other's pipe.)
+        let writer = std::thread::spawn(move || {
+            let _ = stdin.write_all(&input);
+        });
+        let out = child.wait_with_output().map_err(|e| fail(&e))?;
+        let _ = writer.join();
+        if !out.status.success() {
+            return Err(fail(&out.status));
+        }
+        Ok(out.stdout)
+    }
+}
+
+/// [`take_snapshot`] with the database, when the app has one.
+fn snapshot(root: &Path, state: &[String], db: Option<&Database>) -> Result<Snapshot, String> {
+    let mut snap = take_snapshot(root, state);
+    if let Some(db) = db {
+        let text = db.run("dump", b"")?;
+        snap.files.insert(DATABASE_FILE.into(), (text, None));
+    }
+    Ok(snap)
+}
+
+/// [`restore_snapshot`] with the database, when the app has one.
+fn restore(
+    root: &Path,
+    state: &[String],
+    db: Option<&Database>,
+    snap: &Snapshot,
+) -> Result<(), String> {
+    restore_snapshot(root, state, snap).map_err(|e| format!("restoring app state: {e}"))?;
+    if let (Some(db), Some((text, _))) = (db, snap.files.get(Path::new(DATABASE_FILE))) {
+        db.run("load", text)?;
+    }
+    Ok(())
+}
+
 /// Put the state dirs back exactly as `snap` has them (mtimes included:
 /// Blade and Twig decide freshness by them).
 fn restore_snapshot(root: &Path, state: &[String], snap: &Snapshot) -> std::io::Result<()> {
@@ -514,6 +571,9 @@ fn restore_snapshot(root: &Path, state: &[String], snap: &Snapshot) -> std::io::
         fs::create_dir_all(root.join(d))?;
     }
     for (rel, (data, mtime)) in &snap.files {
+        if rel == Path::new(DATABASE_FILE) {
+            continue;
+        }
         let p = root.join(rel);
         if let Some(parent) = p.parent() {
             fs::create_dir_all(parent)?;
@@ -1546,6 +1606,9 @@ app path, and compares the normalized responses and written files.
   --check-known <file>   exit 1 if a listed request id is not SAME (one app only)
   --write-known <file>   write the SAME request ids (one app only)
   --out <dir>            write each engine's normalized responses + a diff summary
+  --database <cmd>       the app's database, on a server, is state too: `<cmd> dump`
+                         prints it as SQL, `<cmd> load` fills it from stdin
+                         (tests/apps/mysql_apps.py); compared under @files
   --pass <name>          run only this pass of the corpus (repeatable; default:
                          every pass: `default` and the corpus `[[pass]]` tables)
   --verbose              log every request as it runs
@@ -1562,6 +1625,8 @@ struct Opts {
     out: Option<PathBuf>,
     /// `--pass`: run only these passes (default: all).
     passes: Vec<String>,
+    /// `--database <cmd>`: see [`Database`].
+    database: Option<String>,
     verbose: bool,
 }
 
@@ -1576,6 +1641,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
         write_known: None,
         out: None,
         passes: Vec::new(),
+        database: None,
         verbose: false,
     };
     let mut it = args.iter();
@@ -1598,6 +1664,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
             "--write-known" => o.write_known = Some(val()?.into()),
             "--out" => o.out = Some(val()?.into()),
             "--pass" => o.passes.push(val()?),
+            "--database" => o.database = Some(val()?),
             "--verbose" | "-v" => o.verbose = true,
             "-h" | "--help" => return Err(String::new()),
             s if s.starts_with('-') => return Err(format!("unknown option {s:?}")),
@@ -1730,7 +1797,13 @@ fn run_app(o: &Opts, target: &str, php_cgi: &Path, candidate: &[String]) -> Resu
     let gap = version_gap(version_pair.as_ref());
 
     // The app as found, put back at the end whatever happens in between.
-    let original = take_snapshot(&app.root, &corpus.state);
+    let database = o
+        .database
+        .as_deref()
+        .map(|c| Database(c.split_whitespace().map(String::from).collect()))
+        .filter(|d| !d.0.is_empty());
+    let database = database.as_ref();
+    let original = snapshot(&app.root, &corpus.state, database)?;
     let ctx = PassCtx {
         o,
         app: &app,
@@ -1740,6 +1813,7 @@ fn run_app(o: &Opts, target: &str, php_cgi: &Path, candidate: &[String]) -> Resu
         timeout,
         version_pair: version_pair.clone(),
         original: &original,
+        database,
     };
     let mut results = Vec::new();
     let mut failure = None;
@@ -1755,12 +1829,12 @@ fn run_app(o: &Opts, target: &str, php_cgi: &Path, candidate: &[String]) -> Resu
             }
         }
     }
-    let restored = restore_snapshot(&app.root, &corpus.state, &original);
+    let restored = restore(&app.root, &corpus.state, database, &original);
     let _ = fs::remove_dir_all(&scratch);
     if let Some(e) = failure {
         return Err(e);
     }
-    restored.map_err(|e| format!("restoring the app's original state: {e}"))?;
+    restored?;
 
     let verdicts: Vec<&Verdict> = results.iter().flat_map(|r| &r.verdicts).collect();
     let same = verdicts.iter().filter(|v| v.same).count();
@@ -1856,6 +1930,7 @@ struct PassCtx<'a> {
     version_pair: Option<(String, String)>,
     /// The state as the run found it; each pass starts from it.
     original: &'a Snapshot,
+    database: Option<&'a Database>,
 }
 
 struct PassResult {
@@ -1870,7 +1945,7 @@ struct PassResult {
 fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
     let (app, corpus) = (c.app, c.corpus);
     let io = |e: std::io::Error| format!("restoring app state: {e}");
-    restore_snapshot(&app.root, &corpus.state, c.original).map_err(io)?;
+    restore(&app.root, &corpus.state, c.database, c.original)?;
     if pass.warmup == Warmup::Corpus {
         for d in &corpus.warmup_clear {
             let p = app.root.join(d);
@@ -1901,12 +1976,12 @@ fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
             fs::create_dir_all(&p).map_err(io)?;
         }
     }
-    let pristine = take_snapshot(&app.root, &corpus.state);
+    let pristine = snapshot(&app.root, &corpus.state, c.database)?;
     let mut runs = Vec::new();
     for engine in [c.reference, c.cand] {
-        restore_snapshot(&app.root, &corpus.state, &pristine).map_err(io)?;
+        restore(&app.root, &corpus.state, c.database, &pristine)?;
         let responses = run_corpus(app, corpus, pass, engine, false, c.timeout, c.o.verbose);
-        let after = take_snapshot(&app.root, &corpus.state);
+        let after = snapshot(&app.root, &corpus.state, c.database)?;
         runs.push(EngineRun {
             responses,
             written: written_files(&pristine, &after),

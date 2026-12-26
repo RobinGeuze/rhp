@@ -1,0 +1,10 @@
+
+# --- on MySQL (appended to ../../wordpress-7.2/requests.toml by mysql_apps.py) ---
+# The same requests, with wpdb on mysqli instead of the SQLite drop-in.
+
+# The login's session token, inside a string that mysqldump escapes.
+[[mask]]
+name = "db-session-token-escaped"
+pattern = 's:64:\\"[0-9a-f]{64}\\"'
+replace = 's:64:\"<SESSION>\"'
+in = ["files"]

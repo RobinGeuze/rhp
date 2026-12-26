@@ -8,6 +8,7 @@
 #              is appended to the base's)
 #   base       the app of ../apps.toml
 #   downloads  the base's downloads (by `to`) this one needs
+#   without    ids of the base's requests that make no sense here
 #   database   its database; `rhp_app` may do anything in rhp_app_*
 #   port       part of the output, so fixed
 #   install    how to install vendor/
@@ -17,6 +18,7 @@
 name = "wordpress-7.2"
 base = "wordpress-7.2"
 downloads = ["wordpress", "wp-cli.phar"]
+without = ["admin-sqlite"]
 database = "rhp_app_wp"
 port = 43316
 install = ""

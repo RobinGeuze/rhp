@@ -251,6 +251,40 @@ fn snapshot_restore_round_trips() {
 }
 
 #[test]
+fn a_database_is_state() {
+    let dir = std::env::temp_dir().join(format!("rhp-app-db-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("var")).unwrap();
+    // The "server" is a file outside the state dirs.
+    let script = dir.join("db.sh");
+    fs::write(
+        &script,
+        "case $1 in dump) cat \"$0.sql\";; load) cat > \"$0.sql\";; esac\n",
+    )
+    .unwrap();
+    let sql = dir.join("db.sh.sql");
+    let db = Database(vec!["sh".into(), script.to_string_lossy().into_owned()]);
+    let state = vec!["var".to_string()];
+    // (More than a pipe holds.)
+    let before = "INSERT 1;\n".repeat(20_000);
+    fs::write(&sql, &before).unwrap();
+    let snap = snapshot(&dir, &state, Some(&db)).unwrap();
+    fs::write(&sql, "INSERT 2;\n").unwrap();
+    let after = snapshot(&dir, &state, Some(&db)).unwrap();
+    let w = written_files(&snap, &after);
+    assert_eq!(
+        w.into_iter().collect::<Vec<_>>(),
+        [(PathBuf::from("@database"), Some(b"INSERT 2;\n".to_vec()))]
+    );
+    restore(&dir, &state, Some(&db), &snap).unwrap();
+    assert_eq!(fs::read_to_string(&sql).unwrap(), before);
+    assert!(!dir.join("@database").exists());
+    let broken = Database(vec!["false".into()]);
+    assert!(snapshot(&dir, &state, Some(&broken)).is_err());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_php_path_runs_that_script() {
     let dir = std::env::temp_dir().join(format!("rhp-app-script-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);

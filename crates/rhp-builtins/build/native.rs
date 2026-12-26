@@ -80,7 +80,7 @@ pub struct Lib {
 // (libssl, libcrypto), is left to that link: one copy of each library.
 
 const XSLT_INSTALL: &str = "macOS: the Command Line Tools SDK (xcode-select --install); \
-                            Debian/Ubuntu: apt install pkg-config libxslt1-dev libgcrypt20-dev";
+                            Debian/Ubuntu: apt install pkg-config libxslt1-dev";
 
 /// Every library rhp-builtins links.
 pub const LIBS: &[Lib] = &[
@@ -100,8 +100,8 @@ pub const LIBS: &[Lib] = &[
     },
     // ext/xsl: libexslt and libxslt before the libxml2 they call, which is
     // the one ext/libxml links. php takes both from the OS on macOS.
-    // libexslt.a's crypto functions need libgcrypt (Libs.private), which is
-    // LGPL and stays dynamic. MIT.
+    // Debian and Ubuntu ship them as shared libraries only, which load the
+    // shared libxml2: so libxml2 is dynamic there too. MIT.
     Lib {
         name: "LIBEXSLT",
         pkg: "libexslt",
@@ -113,7 +113,7 @@ pub const LIBS: &[Lib] = &[
         macros: &["LIBEXSLT_DOTTED_VERSION", "LIBEXSLT_VERSION"],
         version: &["LIBEXSLT_DOTTED_VERSION"],
         macos: Mode::Dynamic("an OS library with no static archive (/usr/lib)"),
-        linux: Mode::Static,
+        linux: Mode::Dynamic("libxslt1-dev has no static archive"),
         install: XSLT_INSTALL,
     },
     Lib {
@@ -127,7 +127,7 @@ pub const LIBS: &[Lib] = &[
         macros: &["LIBXSLT_DOTTED_VERSION", "LIBXSLT_VERSION"],
         version: &["LIBXSLT_DOTTED_VERSION"],
         macos: Mode::Dynamic("an OS library with no static archive (/usr/lib)"),
-        linux: Mode::Static,
+        linux: Mode::Dynamic("libxslt1-dev has no static archive"),
         install: XSLT_INSTALL,
     },
     // php takes libxml2 from the OS on macOS (/usr/lib/libxml2.2.dylib);
@@ -143,7 +143,7 @@ pub const LIBS: &[Lib] = &[
         macros: &[],
         version: &["LIBXML_DOTTED_VERSION"],
         macos: Mode::Dynamic("an OS library with no static archive (/usr/lib)"),
-        linux: Mode::Static,
+        linux: Mode::Dynamic("libxslt.so loads it, and there must be one copy"),
         install: "macOS: the Command Line Tools SDK (xcode-select --install); \
                   Debian/Ubuntu: apt install pkg-config libxml2-dev",
     },

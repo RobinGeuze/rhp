@@ -95,28 +95,19 @@ fn tree_mirrors_match_the_headers() {
     assert_eq!(c.to_vec(), rust);
 }
 
-/// This test binary is linked straight from the crate, not through the
-/// rlib, so it shows whether the build helper's static link holds.
+/// libxslt.so loads libxml2.so and works on ext/dom's trees, so the process
+/// has one copy of libxml2 (docs/design/libraries.md).
+#[cfg(target_os = "linux")]
 #[test]
-fn libxml2_is_linked_statically() {
-    if env!("RHP_LIBXML2_LINK_MODE") != "static" {
-        return;
-    }
+fn libxslt_shares_our_libxml2() {
     assert!(!super::super::loaded_version().is_empty());
-    let exe = std::env::current_exe().unwrap();
-    let tool = if cfg!(target_os = "macos") {
-        ("otool", vec!["-L"])
-    } else {
-        ("ldd", vec![])
-    };
-    let Ok(out) = std::process::Command::new(tool.0)
-        .args(&tool.1)
-        .arg(&exe)
-        .output()
-    else {
-        return;
-    };
-    let deps = String::from_utf8_lossy(&out.stdout);
-    assert!(out.status.success(), "{} failed: {deps}", tool.0);
-    assert!(!deps.contains("libxml2"), "{deps}");
+    let maps = std::fs::read_to_string("/proc/self/maps").unwrap();
+    let copies: std::collections::BTreeSet<&str> = maps
+        .lines()
+        .filter_map(|l| l.split_whitespace().nth(5))
+        .filter(|p| p.contains("/libxml2.so"))
+        .collect();
+    assert_eq!(copies.len(), 1, "{copies:?}");
+    assert_eq!(env!("RHP_LIBXML2_LINK_MODE"), "dynamic");
+    assert_eq!(env!("RHP_LIBXSLT_LINK_MODE"), "dynamic");
 }

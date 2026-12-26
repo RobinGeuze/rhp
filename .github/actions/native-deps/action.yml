@@ -23,7 +23,7 @@ runs:
       env:
         PHP_BIN: ${{ inputs.php }}
       run: |
-        # PCRE2 (libpcre2-8.a), libxml2 (libxml2.a), ICU (libicu*.a),
+        # PCRE2 (libpcre2-8.a), ICU (libicu*.a),
         # OpenSSL (libcrypto.a, libssl.a) and libcurl (libcurl.a), linked
         # statically. Ubuntu's libcrypto.a also needs its Libs.private, which
         # libssl-dev does not pull in: -l:libjitterentropy.a -lz -lzstd.
@@ -34,14 +34,14 @@ runs:
         # libzip and libgmp (LGPL) are linked dynamically: libzip-dev ships no
         # static archive. libgd too: its codecs have no complete static set.
         # libedit (readline) is linked dynamically, as php does.
-        # libxslt and libexslt (libxslt.a, libexslt.a) are linked statically;
-        # libexslt.a's libgcrypt (LGPL) dynamically.
+        # libxslt1-dev ships no static archives; its libxslt.so loads
+        # libxml2.so, so libxml2 is linked dynamically as well.
         sudo apt-get update -q
         sudo apt-get install -y --no-install-recommends \
           pkg-config \
           libpcre2-dev \
           libxml2-dev \
-          libxslt1-dev libgcrypt20-dev \
+          libxslt1-dev \
           libicu-dev \
           libssl-dev \
           libjitterentropy3-dev \
@@ -70,8 +70,6 @@ runs:
         }
         # shellcheck disable=SC2016 # PHP code, not shell
         compare pcre2 libpcre2-8 'echo strtok(PCRE_VERSION, " ");'
-        # shellcheck disable=SC2016
-        compare libxml2 libxml-2.0 '$v = (int) LIBXML_LOADED_VERSION; echo intdiv($v, 10000), ".", intdiv($v, 100) % 100, ".", $v % 100;'
         # ICU has no source build here: its release must be the distro's.
         if [ -n "$php" ]; then
           have="$(pkg-config --modversion icu-uc)"
@@ -119,7 +117,16 @@ runs:
             echo "::error::$php links oniguruma $onig_want, but the distro's libonig-dev is $onig_have; rhp links the distro's"
             exit 1
           fi
-          # libxslt has no source build here either.
+          # libxml2 and libxslt have no source build here either: libxslt.so
+          # loads the distro's libxml2.so.
+          # shellcheck disable=SC2016
+          xml_want="$("$php" -n -r '$v = (int) LIBXML_LOADED_VERSION; echo intdiv($v, 10000), ".", intdiv($v, 100) % 100, ".", $v % 100;')"
+          xml_have="$(pkg-config --modversion libxml-2.0)"
+          echo "libxml2: the distro has $xml_have; $php links $xml_want"
+          if [ "$xml_want" != "$xml_have" ]; then
+            echo "::error::$php links libxml2 $xml_want, but the distro's libxml2-dev is $xml_have; rhp links the distro's"
+            exit 1
+          fi
           # shellcheck disable=SC2016
           xslt_want="$("$php" -n -r 'echo defined("LIBXSLT_DOTTED_VERSION") ? LIBXSLT_DOTTED_VERSION : "";')"
           xslt_have="$(pkg-config --modversion libxslt)"

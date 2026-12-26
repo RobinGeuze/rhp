@@ -760,7 +760,7 @@ for a particular purpose.
 ------------------------------------------------------------------------------
 
 The libxml2 rhp links: the macOS SDK's /usr/lib/libxml2.2.dylib, linked
-dynamically; libxml2-dev's libxml2.a on Debian/Ubuntu, linked statically.
+dynamically; the distro's libxml2.so on Debian/Ubuntu, linked dynamically.
 
 Except where otherwise noted in the source code (e.g. the files dict.c and
 list.c, which are covered by a similar licence but with different Copyright
@@ -3232,8 +3232,8 @@ Some files are also Copyright (C) 2018 and 2025, Sebastian Pipping
 ------------------------------------------------------------------------------
 
 The libxslt php's xsl extension links: the macOS SDK's
-/usr/lib/libxslt.1.dylib, linked dynamically; libxslt1-dev's libxslt.a on
-Debian/Ubuntu, linked statically. ext/xsl calls it; rhp contains no code from
+/usr/lib/libxslt.1.dylib, linked dynamically; the distro's libxslt.so on
+Debian/Ubuntu, linked dynamically. ext/xsl calls it; rhp contains no code from
 it.
 
  Copyright (C) 2001-2002 Daniel Veillard.  All Rights Reserved.
@@ -3265,9 +3265,7 @@ Software without prior written authorization from him.
 ------------------------------------------------------------------------------
 
 Part of libxslt: the macOS SDK's /usr/lib/libexslt.0.dylib, linked
-dynamically; libxslt1-dev's libexslt.a on Debian/Ubuntu, linked statically.
-Its crypto functions there call libgcrypt (LGPL-2.1-or-later), which is
-linked dynamically: the distro's libgcrypt.so.
+dynamically; the distro's libexslt.so on Debian/Ubuntu, linked dynamically.
 
  Copyright (C) 2001-2002 Thomas Broyer, Charlie Bozeman and Daniel Veillard.
  All Rights Reserved.

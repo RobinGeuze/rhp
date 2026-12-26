@@ -48,7 +48,7 @@ Status: policy (Phase L). It replaces the "pure-Rust by default" stance of
 | Kind | Linked | Examples |
 |---|---|---|
 | Code rhp compiles: php-src C, frozen vendored libraries | static | php-src's crypt C, timelib, libavifinfo, lexbor, uriparser, argon2 (in `rhp-csrc`); libmbfl and php_unicode.c (in `rhp-mbfl-sys`, LGPL) |
-| A third-party library whose static archive is the build php links | static | PCRE2, ICU, OpenSSL, libcurl, libsqlite3, libsodium, libxml2, libxslt and libexslt on Linux, oniguruma on macOS |
+| A third-party library whose static archive is the build php links | static | PCRE2, ICU, OpenSSL, libcurl, libsqlite3, libsodium, oniguruma on macOS |
 | The listed exceptions below | dynamic | |
 
 A static archive is "the build php links" when it comes from the same package
@@ -65,7 +65,11 @@ rather than linking dynamically quietly.
   glibc's iconv.
 - Libraries with no static archive of php's version: libzip (Homebrew's
   libzip and Debian/Ubuntu's libzip-dev ship only the shared library),
-  oniguruma on Linux (libonig-dev ships only libonig.so).
+  oniguruma on Linux (libonig-dev ships only libonig.so), libxslt and
+  libexslt on Linux (libxslt1-dev ships only the shared libraries).
+- libxml2 on Linux, although libxml2-dev has an archive: libxslt.so loads
+  libxml2.so, and ext/xsl hands libxslt the trees ext/dom made, so there
+  must be one copy of libxml2 in the process. php links it dynamically too.
 - libgd, whose codec libraries have no complete set of static archives
   (libavif with aom, dav1d, rav1e and SVT-AV1; libheif, libtiff and
   fontconfig on Debian/Ubuntu). php's `--with-external-gd` loads the shared
@@ -111,8 +115,8 @@ Today rhp-builtins links:
 | Library | macOS | Debian/Ubuntu |
 |---|---|---|
 | PCRE2 (libpcre2-8) | static, Homebrew pcre2 | static, libpcre2-dev (CI: php's release, see below) |
-| libxml2 | dynamic, the SDK's /usr/lib/libxml2.2.dylib (php's; found with `xcrun --show-sdk-path`) | static, libxml2-dev (CI: php's release, see below) |
-| libxslt, libexslt (ext/xsl) | dynamic, the SDK's /usr/lib/libxslt.1.dylib and libexslt.0.dylib (php's) | static, libxslt1-dev, calling the libxml2 above; libexslt's libgcrypt (LGPL) dynamic, libgcrypt20-dev |
+| libxml2 | dynamic, the SDK's /usr/lib/libxml2.2.dylib (php's; found with `xcrun --show-sdk-path`) | dynamic, libxml2-dev (the copy libxslt.so loads; php's) |
+| libxslt, libexslt (ext/xsl) | dynamic, the SDK's /usr/lib/libxslt.1.dylib and libexslt.0.dylib (php's) | dynamic, libxslt1-dev, calling the libxml2 above |
 | ICU (libicui18n, libicuuc, libicudata) | static, Homebrew icu4c@79 (keg-only; php's formula) | static, libicu-dev (CI: 78.2, the release php links) |
 | OpenSSL (libcrypto, libssl) | static, Homebrew openssl@4 | static, libssl-dev |
 | zlib (via libz-sys; also crc32, adler32) | dynamic, /usr/lib/libz | dynamic, zlib1g |
@@ -245,21 +249,19 @@ next to the distro's 10.46, outside dpkg. It becomes the copy php loads once
 `ldconfig` runs, so the setup-php action runs `ldconfig` straight away. The
 native-deps action then compares the PCRE2 and libxml2 versions php reports
 (`PCRE_VERSION`, `LIBXML_LOADED_VERSION`) with the distro's `-dev` packages.
-ICU has no source build: when php's `INTL_ICU_VERSION` is not the distro's
-libicu-dev, the job fails. For PCRE2 or libxml2 that differ,
-`build-from-source.sh` builds php's release from the upstream tarball,
-checked against `.github/actions/native-deps/sha256sums` (PCRE2: the
-checksums Homebrew's formula pins; libxml2: GNOME's published ones), static
-only, and points `PKG_CONFIG_PATH` at it. libxml2 is
-configured like Debian/Ubuntu's build where that changes parsing (zlib on,
-ICU off). A release with no recorded checksum fails the job; add its
-checksum.
+ICU and libxml2 have no source build: when php's `INTL_ICU_VERSION` is not
+the distro's libicu-dev, or its libxml2 not libxml2-dev's, the job fails. For
+a PCRE2 that differs, `build-from-source.sh` builds php's release from the
+upstream tarball, checked against `.github/actions/native-deps/sha256sums`
+(the checksums Homebrew's formula pins), static only, and points
+`PKG_CONFIG_PATH` at it. A release with no recorded checksum fails the job;
+add its checksum.
 The `php` input names a php that is not the one on PATH (the nightly
 sanitizer build uses php-src's bundled PCRE2).
 `otool -L target/release/rhp` (or `ldd`) shows no libpcre2, libicu, libssl,
-libcrypto or libcurl (and on Linux no libxml2); `nm` shows the `pcre2_*` and
+libcrypto or libcurl; `nm` shows the `pcre2_*` and
 `curl_*` symbols. rhp-builtins' `pcre2_is_linked_statically`,
-`libxml2_is_linked_statically`, `icu_is_linked_statically`,
+`icu_is_linked_statically`,
 `openssl_is_linked_statically`, `oniguruma_is_linked_statically` and `libcurl_is_linked_statically` tests
 check its own test binary, which is linked straight from the crate. The last
 also requires `curl_version_info()` to report the version of the curl.h rhp

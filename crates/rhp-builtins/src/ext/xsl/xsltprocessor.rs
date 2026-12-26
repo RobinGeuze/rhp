@@ -543,6 +543,7 @@ fn run(
         );
         return (ptr::null_mut(), r.err());
     }
+    unsafe { sys::rhp_xsl_keep_stripped(ctxt, doc) };
     ffi::with_host_keep(cx.host, &cx.fname, || unsafe {
         ffi::set_stop(move || sys::rhp_xsl_ctxt_stop(ctxt));
         sys::xsltApplyStylesheetUser(style, doc, ptr::null_mut(), ptr::null(), f, ctxt)
@@ -628,7 +629,7 @@ fn transform_to_uri(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, 
     let intern = intern(this);
     let docp = arg(args, 0);
     let uri = zpp::path_param(cx.host, args, 1, &cx.fname, "uri")?;
-    let (newdocp, thrown) = apply_stylesheet(cx, this, &intern, &docp)?;
+    let (newdocp, mut thrown) = apply_stylesheet(cx, this, &intern, &docp)?;
     let newdocp = OwnedDoc(newdocp);
     if thrown.as_ref().is_some_and(|t| !t.is_catchable()) {
         return Err(thrown.expect("checked"));
@@ -637,12 +638,20 @@ fn transform_to_uri(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, 
     if !newdocp.0.is_null() {
         let uri = cs(&uri);
         let sheet = intern.ptr.get();
+        // The streams see the exception that is pending: no user wrapper
+        // runs, and what does not open says nothing.
+        let raised = thrown.is_some();
+        if let Some(t) = thrown.take() {
+            cx.host.set_pending_throw(t);
+        }
         let (r, t) = ffi::with_host_keep(cx.host, &cx.fname, || unsafe {
             sys::xsltSaveResultToFilename(uri.as_ptr().cast(), newdocp.0, sheet, 0)
         });
-        if let (None, Some(t)) = (&thrown, t) {
-            return Err(t);
-        }
+        thrown = if raised {
+            cx.host.take_pending_throw().or(t)
+        } else {
+            t
+        };
         ret = r;
     }
     match thrown {
@@ -730,9 +739,40 @@ fn store_parameter(intern: &XslObject, key: Vec<u8>, value: Vec<u8>) {
     }
 }
 
+/// setParameter()'s $name: Z_PARAM_ARRAY_HT_OR_STR.
+fn array_or_string(cx: &mut Cx, v: Value) -> Result<Value, Thrown> {
+    let strict = cx.host.caller_strict_types();
+    match &v {
+        Value::Array(_) | Value::Str(_) => return Ok(v),
+        Value::Null if !strict => {
+            let msg = format!(
+                "{}(): Passing null to parameter #2 ($name) of type array|string is deprecated",
+                cx.fname
+            );
+            cx.host
+                .emit_diagnostic(crate::E_DEPRECATED, &rhp_values::text::bytes(&msg))?;
+            return Ok(Value::str(""));
+        }
+        Value::Bool(_) | Value::Int(_) | Value::Float(_) if !strict => {
+            return zpp::zval_get_string(cx.host, &v).map(Value::str);
+        }
+        Value::Object(_) if !strict => {
+            if let Some(s) = object_handlers::to_string(cx.host, &v)? {
+                return Ok(Value::str(s));
+            }
+        }
+        _ => {}
+    }
+    let given = format!(
+        "must be of type array|string, {} given",
+        zpp::zval_value_name(cx.host, &v)
+    );
+    Err(arg_error(cx, "TypeError", 2, "name", &given))
+}
+
 fn set_parameter(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
     let namespace = zpp::path_param(cx.host, args, 0, &cx.fname, "namespace")?;
-    let name = arg(args, 1);
+    let name = array_or_string(cx, arg(args, 1))?;
     let value = match arg(args, 2) {
         Value::Null => None,
         _ => Some(zpp::path_param(cx.host, args, 2, &cx.fname, "value")?),

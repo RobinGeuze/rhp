@@ -48,6 +48,27 @@ foreach ([false, true] as $clone) foreach ($modes as $name => $f) foreach ($bodi
 }
 $p = new XSLTProcessor;
 foreach (['<a/>', '<xsl:stylesheet ' . XSL . '><xsl:template match="["/></xsl:stylesheet>', '<xsl:stylesheet ' . XSL . '><xsl:include href="none"/></xsl:stylesheet>'] as $bad) { $p->importStylesheet(doc($bad)); try { $p->transformToXml(doc('<r/>')); } catch (Error) {} }
+// xsl:strip-space takes blank text nodes out of the source document: those
+// that objects hold stay with them.
+foreach ([false, true] as $clone) foreach (['dom', 'modern'] as $kind) {
+    $xml = "<r> <i>\n<j> </j> x </i> <k xml:space='preserve'> </k> </r>";
+    $d = $kind === 'dom' ? doc($xml) : Dom\XMLDocument::createFromString($xml);
+    $x = $kind === 'dom' ? new DOMXPath($d) : new Dom\XPath($d);
+    $held = iterator_to_array($x->query('//text()'), false);
+    $children = $d->documentElement->childNodes;
+    $second = $children->item(2);
+    $first = $children->item(0);
+    $p = new XSLTProcessor;
+    $p->cloneDocument = $clone;
+    $p->registerPHPFunctions($modes);
+    $p->importStylesheet(sheet('<xsl:strip-space elements="r j"/><xsl:template match="/"><o><xsl:value-of select="php:function(\'keep\', //text())"/></o></xsl:template>'));
+    $p->transformToXml($d);
+    $p->transformToDoc($d);
+    foreach ([...$held, ...$kept, ...$children, $children->item(1), $children->item(2), $second, $first] as $n) { if ($n) { echo $n->nodeValue, $n->parentNode?->nodeName, $n->nextSibling?->nodeName; } }
+    $d->documentElement->appendChild($first);
+    unset($d, $x, $children, $p);
+    foreach ([...$held, ...$kept] as $n) { echo $n->nodeValue, $n->ownerDocument?->nodeName; }
+}
 $kept = [];
 gc_collect_cycles();
 ob_end_clean();

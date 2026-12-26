@@ -291,6 +291,16 @@ impl Callbacks {
                     .map(|(_, v)| v),
             ),
         };
+        // zend_call_function does nothing with an exception pending. (What a
+        // registered function that threw leaves on libxml2's stack in php,
+        // nothing, ends the evaluation.)
+        if ffi::exception_pending() && (mode == Mode::All || cb.is_some()) {
+            if mode == Mode::Set {
+                ffi::end_calls();
+            }
+            push(ctxt, unsafe { sys::xmlXPathNewString(c"".as_ptr().cast()) });
+            return Ok(());
+        }
         let retval = match mode {
             Mode::None => return Err(Thrown::error("Error", "No callbacks were registered")),
             Mode::All => {
@@ -307,7 +317,10 @@ impl Callbacks {
                 cx.host.call_callable(&f, params)?
             }
             Mode::Set => match cb {
-                Some(cb) => cx.host.call_callable(&cb, params)?,
+                Some(cb) => cx
+                    .host
+                    .call_callable(&cb, params)
+                    .inspect_err(|_| ffi::end_calls())?,
                 None => {
                     return Err(Thrown::error(
                         "Error",
@@ -508,7 +521,7 @@ fn call_function(
     call: impl FnOnce(&mut Cx) -> Result<(), Thrown>,
 ) {
     ffi::guard((), || {
-        if ffi::aborted() {
+        if ffi::aborted() && !ffi::exception_pending() {
             clean_argument_stack(ctxt, nargs);
             push(ctxt, unsafe { sys::xmlXPathNewString(c"".as_ptr().cast()) });
             return;
@@ -520,8 +533,16 @@ fn call_function(
                 quiet: false,
                 lazy_fname: false,
             };
-            call(&mut cx)
+            Ok(call(&mut cx))
         });
+        let ok = match ok {
+            Some(Ok(())) => Some(()),
+            Some(Err(t)) => {
+                ffi::chain(t);
+                None
+            }
+            None => None,
+        };
         if ok.is_none() {
             push(ctxt, unsafe { sys::xmlXPathNewString(c"".as_ptr().cast()) });
         }

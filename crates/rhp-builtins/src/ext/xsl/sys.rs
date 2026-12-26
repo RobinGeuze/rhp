@@ -86,6 +86,7 @@ extern "C" {
         max_vars: c_int,
     );
     pub fn rhp_xsl_ctxt_stop(ctxt: *mut xsltTransformContext);
+    pub fn rhp_xsl_keep_stripped(ctxt: *mut xsltTransformContext, doc: *mut XmlDoc);
     pub fn rhp_xsl_main_doc(ctxt: *mut xmlXPathParserContext) -> *mut XmlDoc;
     pub fn rhp_xsl_set_security_prefs(
         ctxt: *mut xsltTransformContext,

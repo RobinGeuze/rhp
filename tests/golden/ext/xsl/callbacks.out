@@ -1,0 +1,71 @@
+-- a callback threw: where the result goes says nothing
+called
+Exception: e1
+called
+Exception: e2
+called
+Exception: e3
+called
+
+Warning: XSLTProcessor::transformToUri(): URI must not contain percent-encoded NUL bytes in callbacks.php on line 27
+Exception: e4
+called
+Exception: e5
+-- each call of a function nobody registered
+Error: No callbacks were registered
+Error: No callbacks were registered
+Error: No callback handler "nobody" registered
+Error: No callback handler "nobody" registered
+called
+Exception: e6
+Error: No callback handler "nobody" registered
+Error: No callback handler "nobody" registered
+-- arguments
+TypeError: XSLTProcessor::registerPHPFunctionNS(): Argument #3 ($callable) must be a valid callback, function "nosuch" not found or invalid function name
+TypeError: XSLTProcessor::registerPHPFunctionNS(): Argument #3 ($callable) must be a valid callback, class "X" not found
+TypeError: XSLTProcessor::registerPHPFunctionNS(): Argument #3 ($callable) must be a valid callback, array callback must have exactly two members
+TypeError: XSLTProcessor::registerPHPFunctionNS(): Argument #3 ($callable) must be a valid callback, no array or string given
+TypeError: XSLTProcessor::registerPHPFunctionNS(): Argument #3 ($callable) must be a valid callback, cannot access private method C::m()
+TypeError: XSLTProcessor::registerPHPFunctionNS(): Argument #3 ($callable) must be a valid callback, no array or string given
+
+Deprecated: XSLTProcessor::setParameter(): Passing null to parameter #2 ($name) of type array|string is deprecated in callbacks.php on line 47
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+TypeError: XSLTProcessor::setParameter(): Argument #2 ($name) must be of type array|string, stdClass given
+TypeError: XSLTProcessor::setParameter(): Argument #2 ($name) must be of type array|string, resource given
+string(1) "v"
+string(1) "v"
+string(1) "v"
+string(1) "v"
+string(1) "v"
+
+Deprecated: XSLTProcessor::setParameter(): Passing null to parameter #2 ($name) of type array|string is deprecated in callbacks.php on line 49
+ValueError: XSLTProcessor::setParameter(): Argument #3 ($value) cannot be null when argument #2 ($name) is a string
+ArgumentCountError: XSLTProcessor::setParameter() expects at least 2 arguments, 0 given
+Method [ <internal:xsl> public method setParameter ] {
+
+  - Parameters [3] {
+    Parameter #0 [ <required> string $namespace ]
+    Parameter #1 [ <required> array|string $name ]
+    Parameter #2 [ <optional> ?string $value = null ]
+  }
+  - Tentative return [ bool ]
+}
+Method [ <internal:xsl> public method registerPHPFunctionNS ] {
+
+  - Parameters [3] {
+    Parameter #0 [ <required> string $namespaceURI ]
+    Parameter #1 [ <required> string $name ]
+    Parameter #2 [ <required> callable $callable ]
+  }
+  - Return [ void ]
+}
+-- strip-space
+int(5)
+string(1) "3"
+int(5)
+string(1) "c"
+<r><a> <b/>t </a><c xml:space="preserve"> </c></r>

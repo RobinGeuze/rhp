@@ -17,6 +17,7 @@
 #include <libxslt/transform.h>
 #include <libxslt/extensions.h>
 #include <libxslt/security.h>
+#include <libxslt/imports.h>
 #include <libexslt/exslt.h>
 
 /* ext/libxml/shim.c: php_libxml_error_handler_va and php_libxml_ctx_error */
@@ -112,6 +113,41 @@ xmlDocPtr rhp_xsl_main_doc(xmlXPathParserContextPtr ctxt)
 {
 	xsltTransformContextPtr transform_ctxt = (xsltTransformContextPtr) ctxt->context->extra;
 	return transform_ctxt->document->doc;
+}
+
+/* xsltApplyStripSpaces frees the blank text nodes that xsl:strip-space names,
+ * also those php objects stand for (`_private`): php then reads freed memory.
+ * Take the latter out of the tree first; their objects own them from then
+ * on, as after a remove(). */
+void rhp_xsl_keep_stripped(xsltTransformContextPtr ctxt, xmlDocPtr doc)
+{
+	xmlNodePtr root = xmlDocGetRootElement(doc);
+	xmlNodePtr current = root;
+	if (root == NULL || !xsltNeedElemSpaceHandling(ctxt)) {
+		return;
+	}
+	while (current != NULL) {
+		if (current->type == XML_ELEMENT_NODE && current->children != NULL) {
+			if (xsltFindElemSpaceHandling(ctxt, current)) {
+				xmlNodePtr child = current->children;
+				while (child != NULL) {
+					xmlNodePtr next = child->next;
+					if (child->type == XML_TEXT_NODE && child->_private != NULL && xsltIsBlank(child->content)) {
+						xmlUnlinkNode(child);
+					}
+					child = next;
+				}
+			}
+			if (current->children != NULL) {
+				current = current->children;
+				continue;
+			}
+		}
+		while (current != root && current->next == NULL) {
+			current = current->parent;
+		}
+		current = current == root ? NULL : current->next;
+	}
 }
 
 /* End a transformation early (`exit` in a callback). */

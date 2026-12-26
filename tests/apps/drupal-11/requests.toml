@@ -40,7 +40,7 @@ replace = "$1<RANDOM>"
 # How long ago something happened, and the time in the form of a new node.
 [[mask]]
 name = "age"
-pattern = '\b\d+ min(?:utes?)? \d+ sec(?:onds?)?|\b\d+ hours? \d+ min(?:utes?)?|\b\d+ (?:sec(?:onds?)?\b|(?:min(?:ute)?|hour)s?(?=(?:</em>)? ago))'
+pattern = '\b\d+ min(?:utes?)? \d+ sec(?:onds?)?|\b\d+ hours? \d+ min(?:utes?)?|\b\d+ (?:sec(?:onds?)?\b|(?:min(?:ute)?|hour)s?(?=(?:</em>)? ago|\s*</td>))'
 replace = "<AGE>"
 
 [[mask]]

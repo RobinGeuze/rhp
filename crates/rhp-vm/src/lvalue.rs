@@ -13,6 +13,7 @@ use rhp_values::{
 };
 
 use crate::classes::PropRes;
+use crate::own_store::array_cell;
 use crate::{classes, deref, scope, Vm};
 
 /// The open cursor's steps: inline for the usual few, so an element
@@ -4418,6 +4419,9 @@ impl Vm {
     /// object on its way is left to the cursor path, with nothing written.
     #[inline(never)]
     fn assign_lval_path(&mut self, top: usize, proto: &FunctionProto, src: Reg, dst: Reg) -> bool {
+        if src < proto.num_cvs && !self.has_diag_key() && self.assign_itself(top, proto, src, dst) {
+            return true;
+        }
         let Some(mut val) = self.assigned_value(top, src) else {
             return false;
         };
@@ -4431,6 +4435,26 @@ impl Vm {
             return false;
         }
         self.assign_lval_done(top, proto, dst, res, val);
+        true
+    }
+
+    /// [`Vm::store_in_itself`] as an `AssignLval`.
+    #[inline(always)]
+    pub(crate) fn assign_itself(
+        &mut self,
+        top: usize,
+        proto: &FunctionProto,
+        src: Reg,
+        dst: Reg,
+    ) -> bool {
+        let Some(own) = array_cell(&self.stack[top].regs[src as usize]) else {
+            return false;
+        };
+        let Some(old) = self.store_in_itself(top, src, own) else {
+            return false;
+        };
+        let res = (dst != src).then(|| self.reg_get(top, src));
+        self.assign_lval_done(top, proto, dst, res, old);
         true
     }
 

@@ -176,6 +176,8 @@ pub struct State {
     /// destructor a collection called.
     flags: ManuallyDrop<RefCell<Vec<u8>>>,
     buf: ManuallyDrop<RefCell<Buf>>,
+    /// Arrays that were stored in themselves without a reference between.
+    own_arrays: ManuallyDrop<RefCell<Vec<Weak<ArrayData>>>>,
 }
 
 thread_local! {
@@ -208,6 +210,7 @@ thread_local! {
                 by_addr: FxHashMap::with_hasher(rustc_hash::FxBuildHasher),
                 deferred: Vec::new(),
             })),
+            own_arrays: ManuallyDrop::new(RefCell::new(Vec::new())),
         }
     };
 }
@@ -1013,10 +1016,40 @@ pub fn free_all(left: Vec<Value>) {
         for s in take_nodes() {
             todo.extend(s.upgrade());
         }
+        for a in with(|st| std::mem::take(&mut *st.own_arrays.borrow_mut())) {
+            if let Some(a) = a.upgrade() {
+                todo.extend(free_own_array(&a));
+            }
+        }
         if todo.is_empty() {
             break;
         }
     }
+}
+
+/// `a` was made one of the values it holds itself (`$t = &$a; $a[] = $t`):
+/// nothing but [`free_own_array`] can free such an array.
+pub fn note_own_array(a: &Rc<ArrayData>) {
+    with(|st| {
+        let mut own = st.own_arrays.borrow_mut();
+        if own.len() >= 64 && own.len().is_power_of_two() {
+            own.retain(|w| w.strong_count() != 0);
+        }
+        own.push(Rc::downgrade(a));
+    });
+}
+
+/// Whether the request made any such array.
+pub fn has_own_arrays() -> bool {
+    with(|st| !st.own_arrays.borrow().is_empty())
+}
+
+/// Take out what the garbage array `a` holds. (Of no array that anything
+/// alive refers to.)
+pub fn free_own_array(a: &Rc<ArrayData>) -> Vec<Value> {
+    // SAFETY: a garbage array; nobody is reading it.
+    let d = unsafe { &mut *Rc::as_ptr(a).cast_mut() };
+    d.take_entries().into_iter().map(|(_, v)| v).collect()
 }
 
 /// Whether `v` may be part of a cycle.
@@ -1142,7 +1175,11 @@ pub fn reset() {
             b.buf_size = DEFAULT_BUF_SIZE;
             b.by_handle.clear();
             b.by_addr.clear();
-            (slots, deferred)
+            (
+                slots,
+                deferred,
+                std::mem::take(&mut *st.own_arrays.borrow_mut()),
+            )
         });
         crate::mem::uncounted(|| drop(old));
     });

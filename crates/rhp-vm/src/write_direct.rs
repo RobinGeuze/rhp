@@ -68,6 +68,13 @@ fn swap_elem(a: &mut PhpArray, key: Option<ArrayKey>, val: &mut Value) -> Option
     Some(())
 }
 
+/// Whether `v`, read through a reference, is the array `a` itself, which may
+/// become its own element (`own_store`).
+#[inline(always)]
+fn is_array(v: &Value, a: &PhpArray) -> bool {
+    matches!(v, Value::Array(v) if v.data_ptr() == a.data_ptr())
+}
+
 /// `s .= tail`; false, with nothing done: the general path has to.
 #[inline(always)]
 fn append_to(s: &mut PhpStr, tail: &[u8]) -> bool {
@@ -170,9 +177,15 @@ impl Vm {
                 v => v.clone(),
             }
         };
+        let by_ref = matches!(*source, Value::Ref(_));
         let res = (dst != src && !dead(after, dst)).then(|| val.clone());
         if self
-            .with_array(top, regs, cv, name, |a| swap_elem(a, key, &mut val))
+            .with_array(top, regs, cv, name, |a| {
+                if by_ref && is_array(&val, a) {
+                    return None;
+                }
+                swap_elem(a, key, &mut val)
+            })
             .is_none()
         {
             if moves {
@@ -250,6 +263,9 @@ impl Vm {
                         Last::Key(r) => Some(key_of(&*regs.add(r as usize))?),
                         Last::Append => None,
                     };
+                    if matches!(*regs.add(src as usize), Value::Ref(_)) && is_array(&val, a) {
+                        return None;
+                    }
                     swap_elem(a, key, &mut val)?;
                 }
                 _ => return None,

@@ -134,29 +134,20 @@ fn fn_get_included_files(host: &mut dyn Host, _args: &[Value]) -> Result<Value, 
 
 /// copy_constant_array: an array without references, or None when it
 /// contains itself (validate_constant_array_argument).
-fn constant_array(a: &PhpArray, seen: &mut Vec<*const ()>) -> Option<PhpArray> {
+fn constant_array(a: &PhpArray, seen: &mut Vec<usize>) -> Option<PhpArray> {
+    if seen.contains(&a.data_ptr()) {
+        return None;
+    }
+    seen.push(a.data_ptr());
     let mut out = PhpArray::new();
     for (k, v) in a.iter() {
-        let v = match v {
-            Value::Ref(r) => {
-                let p = std::rc::Rc::as_ptr(r) as *const ();
-                if seen.contains(&p) {
-                    return None;
-                }
-                seen.push(p);
-                let inner = r.borrow().clone();
-                let v = match &inner {
-                    Value::Array(a) => Value::Array(constant_array(a, seen)?),
-                    other => other.clone(),
-                };
-                seen.pop();
-                v
-            }
-            Value::Array(a) => Value::Array(constant_array(a, seen)?),
-            other => other.clone(),
+        let v = match deref(v) {
+            Value::Array(a) => Value::Array(constant_array(&a, seen)?),
+            other => other,
         };
-        out.insert(k.clone(), v);
+        out.insert(k, v);
     }
+    seen.pop();
     Some(out)
 }
 

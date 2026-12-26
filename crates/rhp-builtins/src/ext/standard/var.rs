@@ -1315,6 +1315,12 @@ impl Serializer {
                 out.extend_from_slice(format!("a:{}:{{", a.len()).as_bytes());
                 for (k, val) in a.iter() {
                     serialize_key(out, &k);
+                    // (An array that holds itself, not through a reference.)
+                    if matches!(val, Value::Array(e) if e.data_ptr() == a.data_ptr()) {
+                        self.add_var_hash(val);
+                        out.extend_from_slice(b"N;");
+                        continue;
+                    }
                     self.nested(host, out, val)?;
                 }
                 out.push(b'}');

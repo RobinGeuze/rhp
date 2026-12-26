@@ -43,6 +43,7 @@ mod lvalue;
 mod memory;
 mod opcache;
 mod output;
+mod own_store;
 mod partial;
 mod props;
 mod reflect;

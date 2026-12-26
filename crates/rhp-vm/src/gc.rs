@@ -755,6 +755,20 @@ impl Vm {
             }
         }
         drop(holds);
+        if gc::has_own_arrays() {
+            // An array in a cycle without a reference: nothing frees it.
+            for n in g
+                .nodes
+                .iter()
+                .filter(|n| !n.black && !n.kept && n.collected)
+            {
+                if let GNode::Arr(w) = &n.n {
+                    if let Some(a) = w.upgrade() {
+                        drop(gc::free_own_array(&a));
+                    }
+                }
+            }
+        }
         drop(g);
         *free_ns += t.elapsed().as_nanos() as u64;
         self.collect_released_now()?;

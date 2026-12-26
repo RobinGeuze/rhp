@@ -2898,6 +2898,11 @@ impl Vm {
                             self.reg_set(top, dst, Value::Null);
                             continue 'frame;
                         }
+                        if src < proto.num_cvs && operands.is_none() {
+                            if self.assign_itself(top, proto, src, dst) {
+                                continue 'frame;
+                            }
+                        }
                         let mut steps = std::mem::take(&mut self.cursor_steps);
                         let undef_src =
                             self.stack[top].regs[src as usize].is_undef() && src < proto.num_cvs;

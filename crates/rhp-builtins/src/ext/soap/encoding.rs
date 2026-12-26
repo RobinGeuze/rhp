@@ -814,7 +814,7 @@ unsafe fn to_xml_user(
 ) -> R<Node> {
     let mut ret: Node = std::ptr::null_mut();
     if let Some(cb) = e.map.as_ref().and_then(|m| m.to_xml.clone()) {
-        let r = call_typemap(host, &cb, data.v.clone(), "to_xml")?;
+        let r = call_typemap(host, &cb, data.v.clone())?;
         if let Value::Str(s) = crate::deref(&r) {
             if let Some(doc) = soap_xml_parse_memory(host, s.as_bytes())? {
                 // Skip a DOCTYPE or processing instruction before the root.
@@ -836,10 +836,19 @@ unsafe fn to_xml_user(
 }
 
 /// call_user_function() with a typemap's callback.
-fn call_typemap(host: &mut dyn Host, cb: &Value, arg: Value, which: &str) -> R<Value> {
-    if host.check_callable(cb)?.is_some() {
-        let msg = format!("Encoding: Error calling {which} callback");
-        return Err(soap_error(host, msg.as_bytes()));
+fn call_typemap(host: &mut dyn Host, cb: &Value, arg: Value) -> R<Value> {
+    if host.has_pending_throw() {
+        return Ok(Value::Null);
+    }
+    if let Some(why) = host.check_callable(cb)? {
+        let name = crate::ext::libxml::io::callable_name(host, cb);
+        return Err(Thrown::error(
+            "Error",
+            format!(
+                "Invalid callback {}, {why}",
+                rhp_values::text::lossless(&name)
+            ),
+        ));
     }
     host.call_callable(cb, &[arg])
 }
@@ -859,7 +868,7 @@ unsafe fn to_zval_user(host: &mut dyn Host, e: &EncodePtr, node: Node) -> R<Valu
     let copy = xmlCopyNode(node, 1);
     let s = dump_node(copy);
     xmlFreeNode(copy);
-    let r = call_typemap(host, &cb, Value::str(s), "from_xml")?;
+    let r = call_typemap(host, &cb, Value::str(s))?;
     Ok(crate::deref(&r))
 }
 
@@ -1033,14 +1042,24 @@ pub(super) fn take_raised<T>(host: &mut dyn Host, r: R<T>) -> R<T> {
 
 const NOT_BACKED: &str = "Non-backed enums have no default serialization";
 
+/// get_serialization_string_from_zval. An object without a string is an
+/// empty one here, too: the rest is encoded with the exception pending.
 fn get_serialization_string(host: &mut dyn Host, v: &Value) -> R<Vec<u8>> {
-    match enum_value(host, v) {
+    let r = match enum_value(host, v) {
         Some(None) => {
             raise_value_error(host, NOT_BACKED);
-            Ok(Vec::new())
+            return Ok(Vec::new());
         }
         Some(Some(v)) => crate::zend::zpp::zval_get_string(host, &v),
+        None if matches!(v, Value::Object(_)) && host.has_pending_throw() => Ok(Vec::new()),
         None => crate::zend::zpp::zval_get_string(host, v),
+    };
+    match r {
+        Err(t) if t.is_catchable() => {
+            host.set_pending_throw(t);
+            Ok(Vec::new())
+        }
+        r => r,
     }
 }
 
@@ -1310,10 +1329,16 @@ fn get_zval_property(host: &mut dyn Host, object: &Value, name: &[u8]) -> R<Opti
                 }
             }
             let v = if hooked && host.class_has_property(class, name) {
+                if host.has_pending_throw() {
+                    return Ok(None);
+                }
                 let class = host.class_name(class).unwrap_or_default();
                 host.reflect_get_prop(object, &class, name)?
             } else if host.object_prop_exists_as(object, name) {
                 host.object_prop(object, name)
+            } else if host.has_pending_throw() {
+                // (magic methods do not run then)
+                None
             } else if host.class_has_method(class, b"__get") {
                 let set = if host.class_has_method(class, b"__isset") {
                     let set = host.call_method(h, b"__isset", vec![Value::str(name)])?;
@@ -1971,18 +1996,31 @@ fn model_array_element(model: &ContentModel) -> Option<SdlTypePtr> {
     }
 }
 
-/// The property table of an object as `(array)` shows it: (name without its
-/// class, value).
-fn object_table(host: &mut dyn Host, v: &Value) -> Vec<(Option<Vec<u8>>, Value)> {
+/// What php's `get_properties` of an object answers (a lazy one is
+/// initialized): (name without its class, value).
+fn object_table(host: &mut dyn Host, v: &Value) -> R<Vec<(Option<Vec<u8>>, Value)>> {
     let Value::Object(h) = v else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
-    host.object_props_mangled(h)
+    let h = &host.lazy_props_object(h)?;
+    let sxe = crate::ext::simplexml::is_sxe_object(v);
+    let own = if sxe || object_handlers::handlers_of(host, v).is_some_and(|t| t.foreach_properties)
+    {
+        let purpose = object_handlers::PropPurpose::ArrayCast;
+        object_handlers::properties_for(host, h, purpose)?
+    } else {
+        None
+    };
+    // The keys of a property table are strings, also "5"; those of a
+    // SimpleXMLElement's children may be integers.
+    let table = own.unwrap_or_else(|| host.object_props_mangled(h));
+    Ok(table
         .iter()
         .filter(|(_, v)| !matches!(v, Value::Undef))
         .map(|(k, v)| {
             let name = match k {
-                ArrayKey::Int(_) => None,
+                ArrayKey::Int(_) if sxe => None,
+                ArrayKey::Int(n) => Some(n.to_string().into_bytes()),
                 ArrayKey::Str(k) => {
                     // zend_unmangle_property_name
                     let k = k.as_bytes();
@@ -1998,7 +2036,7 @@ fn object_table(host: &mut dyn Host, v: &Value) -> Vec<(Option<Vec<u8>>, Value)>
             };
             (name, v.clone())
         })
-        .collect()
+        .collect())
 }
 
 unsafe fn to_xml_object(
@@ -2037,7 +2075,7 @@ unsafe fn to_xml_object(
                     (k, Data::slot(v))
                 })
                 .collect(),
-            v => object_table(host, v)
+            v => object_table(host, v)?
                 .into_iter()
                 .map(|(k, v)| (k, Data::temp(v)))
                 .collect(),

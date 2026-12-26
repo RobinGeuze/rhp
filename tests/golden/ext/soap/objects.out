@@ -1,0 +1,63 @@
+simplexml: <ns1:f><param0 xsi:type="SOAP-ENC:Struct"><@attributes xsi:type="ns2:Map"><item><key xsi:type="xsd:string">z</key><value xsi:type="xsd:string">1</value></item></@attributes><b SOAP-ENC:arrayType="xsd:string[2]" xsi:type="SOAP-ENC:Array"><item xsi:type="xsd:string">1</item><item xsi:type="xsd:string">2</item></b><c xsi:type="SOAP-ENC:Struct"><d xsi:type="SOAP-ENC:Struct"/></c></param0></ns1:f>
+elements: <ns1:f><param0 xsi:type="SOAP-ENC:Struct"><BOGUS xsi:type="xsd:string">1</BOGUS><BOGUS xsi:type="xsd:string">2</BOGUS></param0></ns1:f>
+ghost: init
+<ns1:f><param0 xsi:type="SOAP-ENC:Struct"><x xsi:type="xsd:int">1</x><y xsi:type="xsd:int">2</y></param0></ns1:f>
+proxy: init
+<ns1:f><param0 xsi:type="SOAP-ENC:Struct"><x xsi:type="xsd:int">5</x><y xsi:type="xsd:int">6</y></param0></ns1:f>
+broken: Exception: no init
+numbers: <ns1:f><param0 xsi:type="SOAP-ENC:Struct"><0 xsi:type="xsd:int">1</0><b xsi:type="xsd:int">2</b><7 xsi:type="xsd:int">3</7></param0></ns1:f>
+dynamic: <ns1:f><param0 xsi:type="SOAP-ENC:Struct"><z xsi:type="xsd:int">1</z><5 xsi:type="xsd:string">five</5><a-b xsi:type="xsd:int">2</a-b></param0></ns1:f>
+array: <ns1:f><param0 xsi:type="ns2:Map"><item><key xsi:type="xsd:int">5</key><value xsi:type="xsd:string">x</value></item><item><key xsi:type="xsd:string">a</key><value xsi:type="xsd:int">1</value></item></param0></ns1:f>
+interval: <ns1:f><param0 xsi:type="SOAP-ENC:Struct"><y xsi:type="xsd:int">0</y><m xsi:type="xsd:int">0</m><d xsi:type="xsd:int">1</d><h xsi:type="xsd:int">0</h><i xsi:type="xsd:int">0</i><s xsi:type="xsd:int">0</s><f xsi:type="xsd:float">0</f><invert xsi:type="xsd:int">0</invert><days xsi:type="xsd:boolean">false</days><from_string xsi:type="xsd:boolean">false</from_string></param0></ns1:f>
+-- lists
+base64Binary 0: 
+Warning: Array to string conversion in objects.php on line 41
+<ns1:f><p>QXJyYXk=</p></ns1:f>
+base64Binary 1: 
+Warning: Array to string conversion in objects.php on line 41
+Error: Object of class stdClass could not be converted to string
+base64Binary 2: [string]
+Warning: Array to string conversion in objects.php on line 41
+Exception: string
+base64Binary 3: <ns1:f><p>YQ== Mi41 MQ==</p></ns1:f>
+hexBinary 0: 
+Warning: Array to string conversion in objects.php on line 41
+<ns1:f><p>4172726179</p></ns1:f>
+hexBinary 1: 
+Warning: Array to string conversion in objects.php on line 41
+Error: Object of class stdClass could not be converted to string
+hexBinary 2: [string]
+Warning: Array to string conversion in objects.php on line 41
+Exception: string
+hexBinary 3: <ns1:f><p>61 322E35 31</p></ns1:f>
+string 0: 
+Warning: Array to string conversion in objects.php on line 41
+<ns1:f><p>Array</p></ns1:f>
+string 1: 
+Warning: Array to string conversion in objects.php on line 41
+Error: Object of class stdClass could not be converted to string
+string 2: [string]
+Warning: Array to string conversion in objects.php on line 41
+Exception: string
+string 3: <ns1:f><p>a 2.5 1</p></ns1:f>
+-- a struct after what threw
+magic: [isset a][get a][string]
+Warning: Uncaught Exception: string in objects.php:38
+Stack trace:
+#0 [internal function]: Throws->__toString()
+#1 objects.php(47): SoapClient->__call('f', Array)
+#2 objects.php(14): {closure:objects.php:47}()
+#3 objects.php(47): attempt('magic', Object(Closure))
+#4 {main}
+  thrown in objects.php on line 38
+SoapFault: SOAP-ERROR: Encoding: object has no 'b' property
+-- typemaps
+to_xml: Error: Invalid callback nosuch, function "nosuch" not found or invalid function name
+to_xml of a WSDL: Error: Invalid callback nosuch, function "nosuch" not found or invalid function name
+to_xml: Error: Invalid callback Hidden::m, cannot access private method Hidden::m()
+to_xml of a WSDL: Error: Invalid callback Hidden::m, cannot access private method Hidden::m()
+to_xml: Error: Invalid callback Hidden::n, class Hidden does not have a method "n"
+to_xml of a WSDL: Error: Invalid callback Hidden::n, class Hidden does not have a method "n"
+-- a server without a constructor
+no class: TypeError: SoapServer::setClass(): Argument #1 ($class) must be a valid class name, "nosuch" given
+class: Error: Cannot fetch SoapServer object

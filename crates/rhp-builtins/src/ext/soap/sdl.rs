@@ -977,7 +977,9 @@ pub(crate) fn get_sdl(
 ) -> R<SdlPtr> {
     let mut uri = z(uri).into_bytes();
     if !uri.contains(&b':') && !uri.starts_with(b"/") {
-        match crate::zend::virtual_cwd::realpath_strict(&uri) {
+        // (VCWD_REALPATH() of an empty path is the current directory)
+        let path = if uri.is_empty() { &b"."[..] } else { &uri };
+        match crate::zend::virtual_cwd::realpath_strict(path) {
             Some(full) => uri = full,
             None => cache_wsdl = WSDL_CACHE_NONE,
         }

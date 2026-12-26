@@ -414,6 +414,16 @@ fn error(host: &mut dyn Host, msg: &[u8]) -> Thrown {
     });
     if let Some(client) = client {
         if is_a(host, &client, "SoapClient") && throws(&client) {
+            // zend_error reports an exception that is pending first.
+            match host.take_pending_throw() {
+                Some(t) if t.is_catchable() => {
+                    if let Some(t) = host.exception_error(t, crate::E_WARNING) {
+                        return t;
+                    }
+                }
+                Some(t) => return t,
+                None => {}
+            }
             let code = with(|g| g.error_code.get()).unwrap_or("Client");
             return match add_soap_fault(host, &client, Some(code), Some(msg)) {
                 Ok(Value::Object(h)) => Thrown::Object(h),

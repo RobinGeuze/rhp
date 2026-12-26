@@ -3662,21 +3662,44 @@ impl Vm {
         // By-ref builtins (sort/array_push/preg_match/…) need their by-reference
         // positions kept as the `Value::Ref` the call site built, so they can
         // write back to the caller's variable. Other args deref to plain values.
-        let mut args = self.builtin_window(top, sig, base, argc);
+        let args = self.builtin_window(top, sig, base, argc);
+        if self.cuf_caller.is_some() {
+            return self.call_user_func(top, builtin, sig, args, frameless, icall);
+        }
+        // A moved-in object or array dies when the call returns: check for
+        // released destructible objects then, as a register overwrite would.
+        if self.release_pending() {
+            self.note_builtin_args(top, &args);
+        }
+        let strict = self.stack[top].proto.strict_types;
+        self.call_direct = true;
+        self.run_builtin_sig(builtin, sig, args, &[], frameless, icall, strict)
+    }
+
+    /// [`Vm::call_builtin`] for `call_user_func` and `call_user_func_array`.
+    /// (Apart: the frame of every other call is smaller without it.)
+    #[inline(never)]
+    fn call_user_func(
+        &mut self,
+        top: usize,
+        builtin: &'static builtins::Builtin,
+        sig: Option<&'static rhp_bytecode::signatures::Func>,
+        mut args: Vec<Value>,
+        frameless: bool,
+        icall: bool,
+    ) -> Result<Value, Thrown> {
         // ZEND_INIT_USER_CALL: the callback is what is called, not an
         // argument, and goes after them.
-        let callback = if self.cuf_caller.is_some() && self.release_pending() {
+        let callback = if self.release_pending() {
             args.first()
                 .filter(|v| !crate::dispatch::is_scalar(v))
                 .cloned()
         } else {
             None
         };
-        if self.cuf_caller.is_some() && (self.cuf_checked || self.cuf_direct) {
+        if self.cuf_checked || self.cuf_direct {
             self.take_cuf_args(builtin.name, &mut args);
         }
-        // A moved-in object or array dies when the call returns: check for
-        // released destructible objects then, as a register overwrite would.
         if self.release_pending() {
             self.note_builtin_args(top, &args);
         }

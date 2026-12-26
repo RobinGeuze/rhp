@@ -169,8 +169,9 @@ def cmd_lock(suites):
         ignore = [a for a in shlex.split(s["install"]) if a.startswith("--ignore-platform")]
         sh([composer, "update", "--no-install", "--no-scripts", "--no-plugins", "--no-interaction", "--no-progress",
             *ignore], d)
-        (HERE / s["name"]).mkdir(exist_ok=True)
-        shutil.copyfile(d / "composer.lock", HERE / s["name"] / "composer.lock")
+        dest = HERE / s.get("base", s["name"])
+        dest.mkdir(exist_ok=True)
+        shutil.copyfile(d / "composer.lock", dest / "composer.lock")
 
 
 def cmd_setup(suites):

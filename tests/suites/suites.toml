@@ -367,8 +367,8 @@ overlay = ["composer.lock"]
 install = "composer install --no-interaction --no-progress --no-scripts --no-plugins --ignore-platform-req=php"
 phpunit = "vendor/bin/phpunit"
 # Secf5w4Test fills a cache of 1048576 rows with `if (!isset($this->p[$k]))
-# $this->p[$k] = ...`, which copies the array each time under rhp: it takes
-# php half a second and rhp hours. Take it back in when that is fixed.
+# $this->p[$k] = ...`, which copies the array each time under rhp: php needs
+# half a second, rhp does not finish in 15 minutes. Take it back in when that is fixed.
 args = ["--do-not-cache-result", "--exclude-filter", "Secf5w4Test"]
 parts = ["all"]
 timeout = 1500

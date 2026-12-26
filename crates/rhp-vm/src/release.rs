@@ -83,6 +83,11 @@ enum Step {
 /// Objects put off together from which on the list is searched once for all.
 const MANY: usize = 256;
 
+/// Shared values a walk keeps count of. (A big array of objects that others
+/// hold too should not take much longer to drop.) The list is searched for
+/// what is released of the others.
+const MANY_SHARED: usize = 2048;
+
 /// List entries scans may look at before they are rationed.
 const SCAN_FREE: usize = 1 << 20;
 
@@ -154,6 +159,10 @@ impl Walk<'_> {
         }
         if self.seen.len() < self.seen.inline_size() {
             self.seen.push(Seen { ptr, n: 1 });
+            return 1;
+        }
+        if self.more.len() >= MANY_SHARED && !self.more.contains_key(&ptr) {
+            self.opaque = true;
             return 1;
         }
         let more = &mut self.more;
@@ -365,7 +374,7 @@ impl Walk<'_> {
             // (Less the list's.)
             if self.met(Rc::as_ptr(h).cast(), n - 1) == n - 1 {
                 self.put(Due::Object(Rc::as_ptr(h).cast()));
-            } else {
+            } else if self.held.len() < MANY_SHARED {
                 let at = self.held_from + self.held.len();
                 if self.held.len() < self.held.capacity() {
                     self.held.push(Rc::downgrade(h));

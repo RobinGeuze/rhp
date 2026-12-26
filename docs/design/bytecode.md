@@ -1233,10 +1233,12 @@ register borrow and `&mut self`.
 > may come back to where it started (`$n->child->parent->list[] = 1`). A returning frame whose every value has more
 > handles than the frame could hold frees nothing and is not followed
 > (`Vm::release_frame_held`). Code that can't see what it drops sets
-> `Vm::dtor_check`, which scans the whole list. The walk has no limit: what it
+> `Vm::dtor_check`, which scans the whole list. What the walk
 > follows is freed next, which takes as long. Shared values count as freed once
-> it has met every handle to them; only a value that is borrowed, or native
-> state without `get_gc`, asks for a scan. `ObjectHandlers::free_order` is for
+> it has met every handle to them (it counts up to 2048 of them); a value that is
+> borrowed, native state without `get_gc` and more shared values ask for a scan.
+> An object that something else still holds, itself due, is noted as
+> `Due::Later`: the last thing to let go of it is what frees it. `ObjectHandlers::free_order` is for
 > classes whose `free_obj` does not go through the elements as rhp stores them.
 > What the engine calls between instructions (an exception handler, a shutdown
 > function, an autoloader) is called through `Vm::call_and_release`, so that an

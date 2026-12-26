@@ -737,6 +737,7 @@ pub(crate) const LOADED_EXTS: &[&str] = &[
     "session",
     "fileinfo",
     "filter",
+    "ftp",
     "gd",
     "gettext",
     "gmp",

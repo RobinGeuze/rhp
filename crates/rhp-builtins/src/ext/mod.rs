@@ -14,6 +14,7 @@ pub mod dom;
 pub mod exif;
 pub mod fileinfo;
 pub mod filter;
+pub mod ftp;
 pub mod gd;
 pub mod gettext;
 pub mod gmp;
@@ -60,6 +61,7 @@ pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::Cla
         curl::CLASSES,
         dom::CLASSES,
         fileinfo::CLASSES,
+        ftp::CLASSES,
         gd::CLASSES,
         gmp::CLASSES,
         openssl::CLASSES,
@@ -169,6 +171,16 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             functions: ctype::register,
             constants: no_constants,
             prelude_php: "",
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "ftp",
+            cli_only: false,
+            functions: ftp::register,
+            constants: ftp::constants,
+            prelude_php: ftp::PRELUDE_PHP,
             wrappers: no_wrappers,
             reset: no_state,
             object_freed: None,

@@ -43,6 +43,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("ext/exif", "exif"),
     ("ext/fileinfo", "fileinfo"),
     ("ext/filter", "filter"),
+    ("ext/ftp", "ftp"),
     ("ext/gd", "gd"),
     ("ext/gettext", "gettext"),
     ("ext/gmp", "gmp"),

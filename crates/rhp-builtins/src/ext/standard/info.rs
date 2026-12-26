@@ -767,6 +767,10 @@ fn static_minfo(e: &str) -> Option<Vec<(&'static str, String)>> {
                 s(rhp_csrc::uriparser::version()),
             ),
         ],
+        "ftp" => vec![
+            ("FTP support", s("enabled")),
+            ("FTPS support", s("enabled")),
+        ],
         "gettext" => vec![("GetText Support", s("enabled"))],
         "sockets" => vec![("Sockets Support", s("enabled"))],
         "sodium" => crate::ext::sodium::info_rows(),

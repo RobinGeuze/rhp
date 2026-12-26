@@ -12,6 +12,7 @@
 #   docroot           web document root
 #   front_controller  the script every request is routed to
 #   console           the console entry point (`php <console> --version`)
+#   console_version   what to give it instead of --version
 #   install           how to install vendor/ (never runs composer scripts: some
 #                     need a database or network services)
 #   setup             commands run with php after install, in order
@@ -214,6 +215,38 @@ smoke = [
     "GET /admin 403",
     "GET /nope 404",
 ]
+
+# MediaWiki on SQLite with its bundled extensions: a parser of its own in
+# regular expressions (and Parsoid, on the DOM), PHP code generated from Less,
+# minified JavaScript, diffs. setup.php installs it and imports pages.xml.
+[[app]]
+name = "mediawiki-1.47"
+pr_passes = ["server"]
+pr_console = false
+framework = "mediawiki"
+version = "1.47.2"
+docroot = "w"
+front_controller = "w/index.php"
+router = false
+console = "w/maintenance/run.php"
+console_version = "version"
+setup = ["php setup.php"]
+lint = ["w"]
+known_refused = "known-refused.txt"
+known_requests = "known-passing-requests.txt"
+console_list = "console.toml"
+known_console = "known-passing-console.txt"
+smoke = [
+    "GET /index.php?title=Main_Page 200",
+    "GET /index.php?title=Wikitext 200",
+    "GET /index.php?title=Nope 404",
+    "GET /api.php?action=query&meta=siteinfo&format=json 200",
+    "GET /rest.php/v1/page/Wikitext/html 200",
+]
+[[app.download]]
+url = "https://releases.wikimedia.org/mediawiki/1.47/mediawiki-1.47.2.tar.gz"
+sha256 = "9fd4405e6bd85611dbf77c54863d5fe1c41980258a436ed1770b04c862ff8a87"
+to = "w"
 
 # A WooCommerce store on the same WordPress, with ACF and Yoast SEO: setup
 # reuses the wordpress-7.2 fixture's installation, then activates the plugins

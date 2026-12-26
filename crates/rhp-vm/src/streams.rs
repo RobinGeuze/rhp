@@ -454,7 +454,7 @@ impl Vm {
             self.note_drop(v);
         }
         if notifier.is_some() {
-            builtins::ext::standard::http_fopen_wrapper::context_freed(self, id);
+            builtins::http_fopen_wrapper::context_freed(self, id);
         }
         if self.watched_contexts.remove(&id) {
             self.filtered_streams = self.filtered_streams.saturating_sub(1);

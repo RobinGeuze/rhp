@@ -14,7 +14,7 @@ the nightly workflow `suites-nightly.yml` runs every suite.
 | `twig-3`, `php-parser-5`, `uuid-4`, `dompdf-3`, `psr7-2`, `guzzle-7`, `monolog-3`, `phpmyadmin-5.2` | the library's own suite, from a clone at the tag | in `suites.toml` | one, `all` |
 | `carbon-3`, `doctrine-dbal-4`, `doctrine-orm-3` | the same (Doctrine on SQLite in memory) | in `suites.toml` | one, `all` |
 | `doctrine-dbal-4-mysql`, `doctrine-orm-3-mysql` | the same clones on a MySQL server | as their `base` | `pdo_mysql` and `mysqli` |
-| `phpspreadsheet-5` | the same, without one class that does not end under rhp (`suites.toml` says why) | 5.13.0 | one, `all` |
+| `phpspreadsheet-5` | the same | 5.13.0 | one, `all` |
 
 ## What is committed
 

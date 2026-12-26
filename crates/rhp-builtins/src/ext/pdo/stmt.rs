@@ -28,6 +28,8 @@ pub(crate) static STMT_HANDLERS: ObjectHandlers = ObjectHandlers {
 pub(crate) static ROW_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_properties_for: Some(row_get_properties_for),
     dimension: Some(&ROW_DIMS),
+    unset_property: Some(row_prop_delete),
+    has_property: Some(row_prop_exists),
     ..ObjectHandlers::OPAQUE
 };
 
@@ -366,7 +368,7 @@ pub(crate) fn copy_to_mem(cx: &mut Cx, v: &Value) -> Option<Vec<u8>> {
     }
     let mut all = Vec::new();
     while let Some(chunk) = cx.host.stream_read(v, 8192) {
-        if chunk.is_empty() {
+        if chunk.is_empty() || !rhp_values::mem::grow_buffer(&mut all, chunk.len()) {
             break;
         }
         all.extend_from_slice(&chunk);
@@ -1945,9 +1947,10 @@ fn row_read(host: &mut dyn Host, row: &Row, name: &Value) -> Result<Option<Value
         Value::Int(i) => Some(*i),
         other => {
             let s = conv::to_string_bytes(other);
-            match ArrayKey::from_bytes(&s) {
-                ArrayKey::Int(i) => Some(i),
-                ArrayKey::Str(_) => {
+            // is_numeric_str_function
+            match conv::numeric_string(&s) {
+                Some(conv::Num::Int(i)) => Some(i),
+                _ => {
                     let cols = stmt.columns.borrow();
                     cols.as_ref()
                         .and_then(|c| c.iter().position(|c| c.name.as_bytes() == s))
@@ -1960,6 +1963,35 @@ fn row_read(host: &mut dyn Host, row: &Row, name: &Value) -> Result<Option<Value
         Some(c) if c >= 0 && c < n => Ok(Some(fetch_value(&mut cx, stmt, c, None)?)),
         _ => Ok(None),
     }
+}
+
+/// row_prop_delete, of the declared `queryString`
+fn row_prop_delete(_: &mut dyn Host, _: &ObjectHandle, _: &[u8]) -> Result<(), Thrown> {
+    Err(Thrown::error("Error", "Cannot unset PDORow property"))
+}
+
+/// row_prop_exists, of the declared `queryString`: it looks at the columns
+/// only.
+fn row_prop_exists(
+    host: &mut dyn Host,
+    h: &ObjectHandle,
+    name: &[u8],
+    check_empty: bool,
+) -> Result<Option<bool>, Thrown> {
+    row_dim_exists(host, h, &Value::str(name), check_empty).map(Some)
+}
+
+/// property_exists() of a PDORow's column: has_property with
+/// ZEND_PROPERTY_EXISTS, which the handler takes for a check of its value.
+/// `None` when `v` is no PDORow.
+pub(crate) fn row_column_exists(
+    host: &mut dyn Host,
+    v: &Value,
+    name: &[u8],
+) -> Option<Result<bool, Thrown>> {
+    let h = object_handlers::object_of(v)?;
+    row_of(&h)?;
+    Some(row_dim_exists(host, &h, &Value::str(name), true))
 }
 
 /// `__pdo_row($op, $this, $name)`: PDORow's property handlers (0 read,
@@ -1993,6 +2025,14 @@ pub(super) fn fn_pdo_row(host: &mut dyn Host, args: &[Value]) -> Result<Value, T
     }
 }
 
+/// An integer offset, or the name zval_try_get_string makes of another.
+fn row_offset(host: &mut dyn Host, off: &Value) -> Result<Value, Thrown> {
+    Ok(match deref(off) {
+        v @ (Value::Int(_) | Value::Str(_)) => v,
+        v => Value::str(crate::zend::zpp::zval_get_string(host, &v)?),
+    })
+}
+
 fn row_dim_read(
     host: &mut dyn Host,
     h: &ObjectHandle,
@@ -2005,7 +2045,12 @@ fn row_dim_read(
     let Some(row) = row_of(h) else {
         return Ok(Some(Value::Null));
     };
-    Ok(Some(row_read(host, &row, off)?.unwrap_or(Value::Null)))
+    // (a name is read as the property)
+    let off = row_offset(host, off)?;
+    if matches!(&off, Value::Str(s) if s.as_bytes() == b"queryString") {
+        return Ok(Some(Value::str(row.stmt.query_string.borrow().clone())));
+    }
+    Ok(Some(row_read(host, &row, &off)?.unwrap_or(Value::Null)))
 }
 
 fn row_dim_write(
@@ -2033,12 +2078,13 @@ fn row_dim_exists(
     let Some(row) = row_of(h) else {
         return Ok(false);
     };
+    let off = row_offset(host, off)?;
     if let Value::Int(c) = off {
         if !check_empty {
-            return Ok(*c >= 0 && *c < row.stmt.column_count.get() as i64);
+            return Ok(c >= 0 && c < row.stmt.column_count.get() as i64);
         }
     }
-    Ok(match row_read(host, &row, off)? {
+    Ok(match row_read(host, &row, &off)? {
         None => false,
         Some(v) if check_empty => conv::to_bool(&v),
         Some(v) => !matches!(v, Value::Null),

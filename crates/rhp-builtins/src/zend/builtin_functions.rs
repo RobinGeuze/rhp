@@ -221,6 +221,17 @@ pub fn const_key(name: &[u8]) -> std::borrow::Cow<'_, [u8]> {
     }
 }
 
+/// The name an internal constant in a namespace was registered with
+/// (`Dom\INDEX_SIZE_ERR`), from any spelling of it.
+pub fn declared_const_name(name: &[u8]) -> Option<&'static str> {
+    if !name.contains(&b'\\') {
+        return None;
+    }
+    let key = const_key(name);
+    let mut names = CONST_MODULES.iter().flat_map(|(_, n)| n.split(' '));
+    names.find(|n| n.contains('\\') && const_key(n.as_bytes()) == key)
+}
+
 /// The identifiers that are deprecated as a name, and since when: `name` is
 /// the table key of a class alias or a constant (zend_assert_valid_class_name,
 /// zend_register_constant).
@@ -580,6 +591,10 @@ fn fn_property_exists(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thro
             // property reachable and set from the calling scope.
             host.class_has_property(cid, &prop)
                 || internal_declared_property(host, cid, &prop)
+                || match ext::pdo::stmt::row_column_exists(host, &args[0], &prop) {
+                    Some(found) => found?,
+                    None => false,
+                }
                 || host.object_prop_exists(&Value::Object(h.clone()), &prop)
         }
         Value::Str(s) => host

@@ -12,7 +12,7 @@ use rhp_builtins::main::streams::filter::{
 };
 use rhp_builtins::main::streams::stream_errors::{Code, StreamError, NO_WRAPPER, OF_STREAM};
 use rhp_values::ops::deref;
-use rhp_values::{ArrayKey, Thrown, Value};
+use rhp_values::{mem, ArrayKey, Thrown, Value};
 
 use crate::streams::{res_id, StreamState};
 use crate::Vm;
@@ -696,7 +696,11 @@ impl Vm {
                     break;
                 }
                 let l = self.layer_mut(id)?;
-                let more = l.take(size - out.len());
+                let n = l.avail().min(size - out.len());
+                if !mem::grow_buffer(&mut out, n) {
+                    break;
+                }
+                let more = l.take(n);
                 out.extend_from_slice(&more);
                 more.len()
             };
@@ -730,7 +734,10 @@ impl Vm {
         let mut out = Vec::new();
         loop {
             match self.read_layered(res, id, buflen - out.len()) {
-                Some(d) if !d.is_empty() => out.extend_from_slice(&d),
+                Some(d) if out.is_empty() && !d.is_empty() => out = d,
+                Some(d) if !d.is_empty() && mem::grow_buffer(&mut out, d.len()) => {
+                    out.extend_from_slice(&d)
+                }
                 // a failed first read is an error (include fails)
                 None if out.is_empty() => return None,
                 _ => break,
@@ -787,13 +794,16 @@ impl Vm {
                     Some(i) => (i + 1, true),
                     None => (window.len(), false),
                 };
+                if !mem::grow_buffer(&mut out, n) {
+                    break;
+                }
                 let part = l.take(n);
                 l.position += part.len() as i64;
                 out.extend_from_slice(&part);
                 if done || max.is_some_and(|m| out.len() >= m) {
                     break;
                 }
-            } else if l.eof {
+            } else if l.eof || mem::has_oom() {
                 break;
             } else {
                 if l.read.is_empty() && memory {
@@ -1572,6 +1582,9 @@ impl Vm {
             // (the plain files opener of an include looks for one again)
             && (self.include_docref.is_none() || self.no_wrapper_for(url))
         {
+            builtins::main::fopen_wrappers::check_queued(url, true);
+            None
+        } else if !self.may_open_plain(url) {
             None
         } else {
             self.open_options = options;
@@ -1640,6 +1653,16 @@ impl Vm {
                 true
             }
         }
+    }
+
+    /// The plain files opener's open_basedir check, when `url` is a local
+    /// path.
+    fn may_open_plain(&self, url: &[u8]) -> bool {
+        use builtins::main::streams;
+        let local = streams::split_scheme(url).0 == b"file"
+            && !streams::is_data_url(url)
+            && streams::userspace::locate(self, url).is_none();
+        !local || builtins::main::fopen_wrappers::check_queued(streams::file_path(url), true)
     }
 
     /// Whether an include of php://filter may read `url`: a URL wrapper

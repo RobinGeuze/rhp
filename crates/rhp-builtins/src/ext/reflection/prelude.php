@@ -1374,7 +1374,7 @@ class ReflectionExtension implements Reflector {
     public function getVersion(): ?string { $v = phpversion($this->name); return $v === false ? null : $v; }
     // The zend_module_dep lists of php-src's modules (rhp's reported ones).
     private static function __deps(): array { return [
-        'mbstring' => ['pcre' => 'Required'], 'SPL' => ['json' => 'Required'], 'uri' => ['lexbor' => 'Required'],
+        'mbstring' => ['pcre' => 'Required'], 'SPL' => ['json' => 'Required'], 'uri' => ['lexbor' => 'Required'], 'sodium' => ['standard' => 'Required'],
         'standard' => ['random' => 'Required', 'uri' => 'Required', 'session' => 'Optional'], 'libxml' => ['standard' => 'Required'],
         'PDO' => ['spl' => 'Required'], 'pdo_sqlite' => ['pdo' => 'Required'],
         'mysqlnd' => ['standard' => 'Required'], 'mysqli' => ['spl' => 'Required', 'mysqlnd' => 'Required'],

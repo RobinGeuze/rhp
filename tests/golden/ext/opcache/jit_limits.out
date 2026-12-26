@@ -1,0 +1,148 @@
+opcache.jit_max_recursive_returns=-1: [2] Invalid "opcache.jit_max_recursive_returns" setting. Should be between 0 and 4
+bool(false)
+string(1) "2"
+opcache.jit_max_recursive_returns=0: bool(true)
+string(1) "0"
+opcache.jit_max_recursive_returns=3: bool(true)
+string(1) "3"
+opcache.jit_max_recursive_returns=5x: [2] Invalid "opcache.jit_max_recursive_returns" setting. Invalid quantity "5x": unknown multiplier "x", interpreting as "5" for backwards compatibility
+[2] Invalid "opcache.jit_max_recursive_returns" setting. Should be between 0 and 4
+bool(false)
+string(1) "3"
+opcache.jit_max_recursive_returns=10: [2] Invalid "opcache.jit_max_recursive_returns" setting. Should be between 0 and 4
+bool(false)
+string(1) "3"
+opcache.jit_max_recursive_returns=256: [2] Invalid "opcache.jit_max_recursive_returns" setting. Should be between 0 and 4
+bool(false)
+string(1) "3"
+opcache.jit_max_recursive_returns=2000: [2] Invalid "opcache.jit_max_recursive_returns" setting. Should be between 0 and 4
+bool(false)
+string(1) "3"
+opcache.jit_max_recursive_calls=-1: [2] Invalid "opcache.jit_max_recursive_calls" setting. Should be between 1 and 10
+bool(false)
+string(1) "2"
+opcache.jit_max_recursive_calls=0: [2] Invalid "opcache.jit_max_recursive_calls" setting. Should be between 1 and 10
+bool(false)
+string(1) "2"
+opcache.jit_max_recursive_calls=3: bool(true)
+string(1) "3"
+opcache.jit_max_recursive_calls=5x: [2] Invalid "opcache.jit_max_recursive_calls" setting. Invalid quantity "5x": unknown multiplier "x", interpreting as "5" for backwards compatibility
+bool(true)
+string(2) "5x"
+opcache.jit_max_recursive_calls=10: [2] Invalid "opcache.jit_max_recursive_calls" setting. Should be between 1 and 10
+bool(false)
+string(2) "5x"
+opcache.jit_max_recursive_calls=256: [2] Invalid "opcache.jit_max_recursive_calls" setting. Should be between 1 and 10
+bool(false)
+string(2) "5x"
+opcache.jit_max_recursive_calls=2000: [2] Invalid "opcache.jit_max_recursive_calls" setting. Should be between 1 and 10
+bool(false)
+string(2) "5x"
+opcache.jit_max_loop_unrolls=-1: [2] Invalid "opcache.jit_max_loop_unrolls" setting. Should be between 1 and 10
+bool(false)
+string(1) "8"
+opcache.jit_max_loop_unrolls=0: [2] Invalid "opcache.jit_max_loop_unrolls" setting. Should be between 1 and 10
+bool(false)
+string(1) "8"
+opcache.jit_max_loop_unrolls=3: bool(true)
+string(1) "3"
+opcache.jit_max_loop_unrolls=5x: [2] Invalid "opcache.jit_max_loop_unrolls" setting. Invalid quantity "5x": unknown multiplier "x", interpreting as "5" for backwards compatibility
+bool(true)
+string(2) "5x"
+opcache.jit_max_loop_unrolls=10: [2] Invalid "opcache.jit_max_loop_unrolls" setting. Should be between 1 and 10
+bool(false)
+string(2) "5x"
+opcache.jit_max_loop_unrolls=256: [2] Invalid "opcache.jit_max_loop_unrolls" setting. Should be between 1 and 10
+bool(false)
+string(2) "5x"
+opcache.jit_max_loop_unrolls=2000: [2] Invalid "opcache.jit_max_loop_unrolls" setting. Should be between 1 and 10
+bool(false)
+string(2) "5x"
+opcache.jit_max_trace_length=-1: [2] Invalid "opcache.jit_max_trace_length" setting. Should be between 4 and 1024
+bool(false)
+string(4) "1024"
+opcache.jit_max_trace_length=0: [2] Invalid "opcache.jit_max_trace_length" setting. Should be between 4 and 1024
+bool(false)
+string(4) "1024"
+opcache.jit_max_trace_length=3: [2] Invalid "opcache.jit_max_trace_length" setting. Should be between 4 and 1024
+bool(false)
+string(4) "1024"
+opcache.jit_max_trace_length=5x: [2] Invalid "opcache.jit_max_trace_length" setting. Invalid quantity "5x": unknown multiplier "x", interpreting as "5" for backwards compatibility
+bool(true)
+string(2) "5x"
+opcache.jit_max_trace_length=10: bool(true)
+string(2) "10"
+opcache.jit_max_trace_length=256: bool(true)
+string(3) "256"
+opcache.jit_max_trace_length=2000: [2] Invalid "opcache.jit_max_trace_length" setting. Should be between 4 and 1024
+bool(false)
+string(3) "256"
+opcache.jit_max_polymorphic_calls=-1: bool(true)
+string(2) "-1"
+opcache.jit_max_polymorphic_calls=0: bool(true)
+string(1) "0"
+opcache.jit_max_polymorphic_calls=3: bool(true)
+string(1) "3"
+opcache.jit_max_polymorphic_calls=5x: [2] Invalid "opcache.jit_max_polymorphic_calls" setting. Invalid quantity "5x": unknown multiplier "x", interpreting as "5" for backwards compatibility
+bool(true)
+string(2) "5x"
+opcache.jit_max_polymorphic_calls=10: bool(true)
+string(2) "10"
+opcache.jit_max_polymorphic_calls=256: bool(true)
+string(3) "256"
+opcache.jit_max_polymorphic_calls=2000: bool(true)
+string(4) "2000"
+opcache.jit_hot_side_exit=-1: [2] Invalid "opcache.jit_hot_side_exit" setting; using default value instead. Should be between 0 and 255
+bool(false)
+string(1) "8"
+opcache.jit_hot_side_exit=0: bool(true)
+string(1) "0"
+opcache.jit_hot_side_exit=3: bool(true)
+string(1) "3"
+opcache.jit_hot_side_exit=5x: [2] Invalid "opcache.jit_hot_side_exit" setting. Invalid quantity "5x": unknown multiplier "x", interpreting as "5" for backwards compatibility
+bool(true)
+string(2) "5x"
+opcache.jit_hot_side_exit=10: bool(true)
+string(2) "10"
+opcache.jit_hot_side_exit=256: [2] Invalid "opcache.jit_hot_side_exit" setting; using default value instead. Should be between 0 and 255
+bool(false)
+string(2) "10"
+opcache.jit_hot_side_exit=2000: [2] Invalid "opcache.jit_hot_side_exit" setting; using default value instead. Should be between 0 and 255
+bool(false)
+string(2) "10"
+opcache.jit_blacklist_root_trace=-1: [2] Invalid "opcache.jit_blacklist_root_trace" setting; using default value instead. Should be between 0 and 255
+bool(false)
+string(2) "16"
+opcache.jit_blacklist_root_trace=0: bool(true)
+string(1) "0"
+opcache.jit_blacklist_root_trace=3: bool(true)
+string(1) "3"
+opcache.jit_blacklist_root_trace=5x: [2] Invalid "opcache.jit_blacklist_root_trace" setting. Invalid quantity "5x": unknown multiplier "x", interpreting as "5" for backwards compatibility
+bool(true)
+string(2) "5x"
+opcache.jit_blacklist_root_trace=10: bool(true)
+string(2) "10"
+opcache.jit_blacklist_root_trace=256: [2] Invalid "opcache.jit_blacklist_root_trace" setting; using default value instead. Should be between 0 and 255
+bool(false)
+string(2) "10"
+opcache.jit_blacklist_root_trace=2000: [2] Invalid "opcache.jit_blacklist_root_trace" setting; using default value instead. Should be between 0 and 255
+bool(false)
+string(2) "10"
+opcache.jit_blacklist_side_trace=-1: [2] Invalid "opcache.jit_blacklist_side_trace" setting; using default value instead. Should be between 0 and 255
+bool(false)
+string(1) "8"
+opcache.jit_blacklist_side_trace=0: bool(true)
+string(1) "0"
+opcache.jit_blacklist_side_trace=3: bool(true)
+string(1) "3"
+opcache.jit_blacklist_side_trace=5x: [2] Invalid "opcache.jit_blacklist_side_trace" setting. Invalid quantity "5x": unknown multiplier "x", interpreting as "5" for backwards compatibility
+bool(true)
+string(2) "5x"
+opcache.jit_blacklist_side_trace=10: bool(true)
+string(2) "10"
+opcache.jit_blacklist_side_trace=256: [2] Invalid "opcache.jit_blacklist_side_trace" setting; using default value instead. Should be between 0 and 255
+bool(false)
+string(2) "10"
+opcache.jit_blacklist_side_trace=2000: [2] Invalid "opcache.jit_blacklist_side_trace" setting; using default value instead. Should be between 0 and 255
+bool(false)
+string(2) "10"

@@ -468,6 +468,16 @@ pub trait Host {
         args: &[Value],
         named: Vec<(rhp_values::PhpStr, Value)>,
     ) -> Result<Value, Thrown>;
+    /// [`Host::call_callable`] for arguments nobody else holds
+    /// (`zend_fcall_info`'s `consumed_args`): the callback changes them
+    /// without a copy.
+    fn call_callable_consumed(
+        &mut self,
+        callable: &Value,
+        args: Vec<Value>,
+    ) -> Result<Value, Thrown> {
+        self.call_callable(callable, &args)
+    }
 
     /// [`Host::call_callable`] forwarding the caller's called scope to a
     /// static method (`forward_static_call`).

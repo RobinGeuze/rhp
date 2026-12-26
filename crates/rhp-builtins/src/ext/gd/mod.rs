@@ -20,6 +20,7 @@ use std::rc::Rc;
 use rhp_values::{ArrayKey, ObjectHandle, PhpArray, Value};
 
 use crate::ext::libxml::ffi;
+use crate::host::NO_CONTEXT;
 use crate::zend::object_handlers::{self, ClassHandlers, CloneObj, ObjectHandlers};
 use crate::zend::zpp::{self, deref};
 use crate::{Host, StreamKind, Thrown};
@@ -522,7 +523,7 @@ fn output_context(
                     "{f}(): Argument #{n} (${p}) must not contain null bytes"
                 )));
             }
-            let res = open_stream(host, f, s.as_bytes(), b"wb", &Value::Null, false)?;
+            let res = open_stream(host, f, s.as_bytes(), b"wb", &NO_CONTEXT, false)?;
             Ok(res.map(|res| Out::new(Sink::Stream { res, close: true })))
         }
         other => Err(Thrown::type_error(format!(
@@ -800,36 +801,32 @@ fn read_n(host: &mut dyn Host, res: &Value, want: usize) -> (Vec<u8>, bool) {
 fn fn_imageloadfont(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "imageloadfont";
     let file = zpp::path_param(host, args, 0, f, "filename")?;
-    let Some(res) = open_stream(host, f, &file, b"rb", &Value::Null, false)? else {
+    let Some(res) = open_stream(host, f, &file, b"rb", &NO_CONTEXT, false)? else {
         return Ok(Value::Bool(false));
     };
     let fail = |host: &mut dyn Host, msg: &str| -> Result<Value, Thrown> {
+        // (a failed read has its notice first)
+        let warned = crate::flush_stream_diags(host, f).and_then(|()| crate::warn(host, f, msg));
         host.stream_close(&res);
-        crate::warn(host, f, msg)?;
-        Ok(Value::Bool(false))
+        warned.map(|()| Value::Bool(false))
     };
     const HDR: usize = 16;
     let (hdr, ok) = read_n(host, &res, HDR);
     if !ok {
-        let eof = host.stream_eof(&res);
-        host.stream_close(&res);
-        crate::warn(
-            host,
-            f,
-            if eof {
-                "End of file while reading header"
-            } else {
-                "Error while reading header"
-            },
-        )?;
-        return Ok(Value::Bool(false));
+        let msg = if host.stream_eof(&res) {
+            "End of file while reading header"
+        } else {
+            "Error while reading header"
+        };
+        return fail(host, msg);
     }
     let word = |i: usize| i32::from_ne_bytes([hdr[i], hdr[i + 1], hdr[i + 2], hdr[i + 3]]);
     let (mut nchars, offset, mut w, mut h) = (word(0), word(4), word(8), word(12));
     let pos = host.stream_tell(&res).unwrap_or(0);
-    host.stream_seek(&res, 0, libc::SEEK_END);
+    use crate::ext::standard::file::stream_seek;
+    stream_seek(host, f, &res, 0, libc::SEEK_END)?;
     let body_size_check = (host.stream_tell(&res).unwrap_or(0) - HDR as i64) as i32;
-    host.stream_seek(&res, pos, libc::SEEK_SET);
+    stream_seek(host, f, &res, pos, libc::SEEK_SET)?;
     let check = |host: &mut dyn Host, nchars: i32, w: i32, h: i32| -> Result<bool, Thrown> {
         Ok(overflow2(host, f, nchars, h)? || overflow2(host, f, nchars.wrapping_mul(h), w)?)
     };
@@ -851,18 +848,12 @@ fn fn_imageloadfont(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     }
     let (mut data, ok) = read_n(host, &res, body_size as usize);
     if !ok {
-        let eof = host.stream_eof(&res);
-        host.stream_close(&res);
-        crate::warn(
-            host,
-            f,
-            if eof {
-                "End of file while reading body"
-            } else {
-                "Error while reading body"
-            },
-        )?;
-        return Ok(Value::Bool(false));
+        let msg = if host.stream_eof(&res) {
+            "End of file while reading body"
+        } else {
+            "Error while reading body"
+        };
+        return fail(host, msg);
     }
     host.stream_close(&res);
     let font = Box::new(sys::GdFont {
@@ -1164,7 +1155,7 @@ fn create_from(
         }
         part = (x as c_int, y as c_int, w as c_int, h as c_int);
     }
-    let Some(res) = open_stream(host, f, &file, b"rb", &Value::Null, false)? else {
+    let Some(res) = open_stream(host, f, &file, b"rb", &NO_CONTEXT, false)? else {
         return Ok(Value::Bool(false));
     };
     let im = load_image(host, f, kind, &file, part, &res);
@@ -1614,7 +1605,7 @@ fn fn_imagexbm(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let fg = lng_or_null(host, args, 2, f, "foreground_color")?;
     let mut out = match &file {
         Some(path) => {
-            let Some(res) = open_stream(host, f, path, b"wb", &Value::Null, false)? else {
+            let Some(res) = open_stream(host, f, path, b"wb", &NO_CONTEXT, false)? else {
                 return Ok(Value::Bool(false));
             };
             Out::new(Sink::Stream { res, close: true })

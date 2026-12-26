@@ -113,6 +113,12 @@ fn fn_ext(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                     .find(|(m, _)| *m == md.name)
                     .map_or("", |(_, names)| names);
                 let mut rows = (md.constants)();
+                for (k, _) in &mut rows {
+                    use crate::zend::builtin_functions::declared_const_name;
+                    if let Some(name) = declared_const_name(k.as_bytes()) {
+                        *k = name;
+                    }
+                }
                 rows.sort_by_cached_key(|(k, _)| {
                     order
                         .split(' ')
@@ -120,6 +126,8 @@ fn fn_ext(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                         .unwrap_or(usize::MAX)
                 });
                 for (k, v) in rows {
+                    // (STDIN and its like hold what the request opened)
+                    let v = host.get_const(k.as_bytes()).unwrap_or(v);
                     out.insert(rhp_values::ArrayKey::from_bytes(k.as_bytes()), v);
                 }
             }

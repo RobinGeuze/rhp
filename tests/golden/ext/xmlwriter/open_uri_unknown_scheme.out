@@ -1,0 +1,16 @@
+[2] XMLWriter::openUri(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] XMLWriter::openUri(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] XMLWriter::openUri(): Failed to open stream: No such file or directory
+[2] XMLWriter::openUri(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] XMLWriter::openUri(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] XMLWriter::openUri(): Failed to open stream: No such file or directory
+[2] XMLWriter::openUri(): xmlNewTextWriterFilename : cannot open uri
+bool(false)
+[2] xmlwriter_open_uri(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] xmlwriter_open_uri(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] xmlwriter_open_uri(): Failed to open stream: No such file or directory
+[2] xmlwriter_open_uri(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] xmlwriter_open_uri(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+[2] xmlwriter_open_uri(): Failed to open stream: No such file or directory
+[2] xmlwriter_open_uri(): xmlNewTextWriterFilename : cannot open uri
+bool(false)

@@ -486,7 +486,10 @@ impl Vm {
                     {
                         s(&name.to_ascii_uppercase())
                     }
-                    None => s(&name),
+                    None => {
+                        use rhp_builtins::zend::builtin_functions::declared_const_name;
+                        declared_const_name(&name).map_or_else(|| s(&name), |n| s(n.as_bytes()))
+                    }
                 });
                 out.push(match user.and_then(|i| self.user_const_files[i].as_ref()) {
                     Some(f) => s(f),
@@ -3000,8 +3003,14 @@ impl Vm {
     fn enum_builtin_info(&self, cid: ClassId, name: &'static str) -> Value {
         let cname = self.classes[cid as usize].name.clone();
         let mut a = PhpArray::new();
-        // Registered with no module (zend_enum_register_funcs).
-        put(&mut a, "ext", Value::Bool(false));
+        // zend_enum_register_funcs: the module being started, none for a
+        // user's enum.
+        let ext = self.class_extension(cid);
+        put(
+            &mut a,
+            "ext",
+            ext.map_or(Value::Bool(false), |x| s(x.as_bytes())),
+        );
         put(&mut a, "name", s(name.as_bytes()));
         put(&mut a, "short", s(name.as_bytes()));
         put(&mut a, "ns", s(b""));

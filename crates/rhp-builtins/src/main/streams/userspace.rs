@@ -10,7 +10,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use rhp_values::{conv, ArrayKey, PhpArray, Thrown, Value};
+use rhp_values::{conv, mem, ArrayKey, PhpArray, Thrown, Value};
 
 use super::stream_errors::{self, Code, StreamError, NO_WRAPPER};
 use super::{StatInfo, StreamWrapper};
@@ -40,6 +40,9 @@ pub const IS_URL: i64 = 1;
 pub const USE_PATH: i64 = 1;
 pub const REPORT_ERRORS: i64 = 8;
 pub const MUST_SEEK: i64 = 16;
+/// `STREAM_USE_URL` and `STREAM_ONLY_GET_HEADERS`, of get_headers().
+pub const USE_URL: i64 = 0x100;
+pub const ONLY_GET_HEADERS: i64 = 0x200;
 pub const WILL_CAST: i64 = 32;
 pub const STREAM_OPEN_FOR_INCLUDE: i64 = 0x80;
 // url_stat flags
@@ -1273,6 +1276,9 @@ impl UserStream {
                         done = true;
                     }
                 }
+                if !mem::grow_buffer(&mut out, cpysz) {
+                    break;
+                }
                 out.extend_from_slice(&chunk[..cpysz]);
                 self.position += cpysz as i64;
                 self.readpos += cpysz;
@@ -1282,7 +1288,7 @@ impl UserStream {
                 if done {
                     break;
                 }
-            } else if self.eof {
+            } else if self.eof || mem::has_oom() {
                 break;
             } else {
                 let toread = match maxlen {
@@ -1547,7 +1553,7 @@ impl UserStream {
         let min_room = CHUNK / 4;
         loop {
             let b = match self.read(host, buflen - out.len()) {
-                Some(b) if !b.is_empty() => b,
+                Some(b) if !b.is_empty() && mem::grow_buffer(&mut out, b.len()) => b,
                 _ => break,
             };
             out.extend_from_slice(&b);

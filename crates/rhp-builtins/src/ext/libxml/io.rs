@@ -121,11 +121,15 @@ fn open_wrapper(
             && resolved.get(7).is_some_and(|&c| c != b'/')
             && resolved.get(6) == Some(&b'/')
         {
-            let msg = format!(
-                "Remote host file access not supported, {}",
-                String::from_utf8_lossy(&resolved)
-            );
-            crate::warn(h, &fname, &msg)?;
+            // (reported by the open)
+            crate::ext::standard::file::open_stream(
+                h,
+                &fname,
+                &resolved,
+                mode,
+                &Value::Null,
+                false,
+            )?;
             return Ok(None);
         }
         let mut i = 5 + if localhost { 11 } else { 0 } + 1;
@@ -138,45 +142,50 @@ fn open_wrapper(
     };
     // Only fail quietly when a stat says the file is not there: libxml2
     // probes for files (DTDs) whose absence is no error.
-    // The plain url_stat (quiet) and opener both run open_basedir.
-    if plain && crate::main::fopen_wrappers::active() {
-        if read_only {
-            if !crate::main::fopen_wrappers::check(h, &fname, &path, false)? {
-                return Ok(None);
-            }
-        } else if !crate::main::fopen_wrappers::check_open(h, &fname, &path)? {
+    if read_only {
+        if !has_url_stat(h, &fname, &path, plain)? {
             return Ok(None);
         }
+    } else if !plain {
+        crate::locate_url(h, &fname, &path)?;
     }
-    if read_only && plain && h.stream_stat(&path).is_none() {
-        return Ok(None);
-    }
-    // php_libxml_get_stream_context: without libxml's own context the open
-    // uses (and first allocates) the default one.
+    // php_libxml_get_stream_context: libxml's own context, else the default.
     let ctx = super::stream_context().unwrap_or(Value::Null);
     if matches!(ctx, Value::Null) {
         h.default_stream_context();
     }
-    let is_data = crate::main::streams::is_data_url(&path)
-        && crate::main::streams::userspace::locate(h, &path).is_none();
-    let opened = if is_data && !crate::main::streams::userspace::ini_on(h, b"allow_url_fopen") {
-        crate::url_refused(h, &fname, &path, "allow_url_fopen")?;
-        None
-    } else if crate::ext::standard::http_fopen_wrapper::is_url_stream(&path) {
-        crate::ext::standard::http_fopen_wrapper::open(h, &fname, &path, mode, &ctx, false)?
-    } else {
-        crate::main::streams::clear_errno();
-        let opened = h.stream_open_ctx(&path, mode, &ctx);
-        if opened.is_none() {
-            crate::open_failed(h, &fname, &path)?;
-        }
-        opened
-    };
+    let opened = crate::ext::standard::file::open_stream(h, &fname, &path, mode, &ctx, false)?;
     // Prevent from closing this by fclose().
     if let Some(res) = &opened {
         h.stream_no_fclose(res, true);
     }
     Ok(opened)
+}
+
+/// Whether the quiet url_stat of `path`'s wrapper finds it; true for a
+/// wrapper without one (of those built in, only plain files, ftp and phar
+/// have it).
+fn has_url_stat(h: &mut dyn Host, fname: &str, path: &[u8], plain: bool) -> Result<bool, Thrown> {
+    use crate::ext::standard::ftp_fopen_wrapper as ftp;
+    use crate::main::fopen_wrappers::check;
+    use crate::main::streams::{split_scheme, sys_stat, userspace as us, Located};
+    if let Some((w, _)) = us::locate(h, path) {
+        return Ok(us::url_stat(h, &w, path, us::URL_STAT_QUIET, None).is_some());
+    }
+    if plain {
+        return Ok(check(h, fname, path, false)? && h.stream_stat(path).is_some());
+    }
+    match crate::locate_url(h, fname, path)? {
+        Located::Wrapper(u) if ftp::is_ftp(&u) => {
+            Ok(ftp::url_stat(h, fname, &u, &Value::Null)?.is_some())
+        }
+        Located::Wrapper(u) if split_scheme(&u).0.eq_ignore_ascii_case(b"phar") => {
+            Ok(h.stream_stat(&u).is_some())
+        }
+        // (the plain url_stat of the whole path)
+        Located::Unknown(_) => Ok(check(h, fname, path, false)? && sys_stat(path, false).is_some()),
+        _ => Ok(true),
+    }
 }
 
 fn open_read(filename: &[u8]) -> Option<Value> {

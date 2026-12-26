@@ -365,13 +365,25 @@ fn fn_get_headers(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
             )))
         }
     };
-    if crate::main::streams::is_data_url(&url) {
+    if url.is_empty() {
+        return Err(Thrown::error("ValueError", "Path must not be empty"));
+    }
+    use crate::main::streams::userspace;
+    let user = userspace::locate(host, &url).map(|(w, _)| w.is_url);
+    if user == Some(false) {
+        crate::warn(host, fname, "This function may only be used against URLs")?;
+        return Ok(Value::Bool(false));
+    }
+    if user.is_some()
+        || crate::main::streams::is_data_url(&url)
+        || crate::ext::standard::ftp_fopen_wrapper::is_ftp(&url)
+    {
         // a URL wrapper whose stream has no header array
-        match host.stream_open(&url, b"r") {
-            Some(res) => {
-                host.stream_close(&res);
-            }
-            None => crate::open_failed(host, fname, &url)?,
+        host.stream_set_open_options(userspace::USE_URL | userspace::ONLY_GET_HEADERS);
+        let res = super::file::open_stream(host, fname, &url, b"r", &ctx, false);
+        host.stream_set_open_options(0);
+        if let Some(res) = res? {
+            host.stream_close(&res);
         }
         return Ok(Value::Bool(false));
     }

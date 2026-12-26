@@ -77,9 +77,15 @@ fn log_write(ty: i32, msg: &[u8]) {
         let _ = write!(line, "[{}] ", unsafe { libc::getpid() });
     }
     let _ = write!(line, "[{t}] ");
-    line.extend_from_slice(msg);
+    line.extend_from_slice(cstr(msg));
     line.push(b'\n');
     let _ = std::io::stderr().write_all(&line);
+}
+
+/// What C's `%s` prints: up to the first NUL byte (which the name of an
+/// anonymous class holds).
+fn cstr(s: &[u8]) -> &[u8] {
+    s.split(|&b| b == 0).next().unwrap_or(s)
 }
 
 fn logf(ty: i32, msg: impl AsRef<[u8]>) {
@@ -561,7 +567,7 @@ fn log_response(
     }
     if let Some((_, msg, file, lineno)) = fatal {
         line.extend_from_slice(b" - ");
-        line.extend_from_slice(msg);
+        line.extend_from_slice(cstr(msg));
         line.extend_from_slice(b" in ");
         line.extend_from_slice(file);
         let _ = write!(line, " on line {lineno}");

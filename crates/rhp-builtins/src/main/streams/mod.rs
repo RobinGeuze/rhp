@@ -844,6 +844,9 @@ impl LocalFile {
                 break;
             }
             let more = self.take(len - out.len());
+            if !rhp_values::mem::grow_buffer(&mut out, more.len()) {
+                break;
+            }
             out.extend_from_slice(&more);
         }
         if out.is_empty() && self.failed {
@@ -897,6 +900,9 @@ impl LocalFile {
                 n = n.min(m - out.len());
             }
             let found_nl = eol.is_some_and(|i| i < n);
+            if !rhp_values::mem::grow_buffer(&mut out, n) {
+                break;
+            }
             let more = self.take(n);
             out.extend_from_slice(&more);
             if found_nl {

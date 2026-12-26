@@ -30,6 +30,7 @@ interface DateTimeInterface {
     public function getTimestamp();
     public function getMicrosecond(): int;
     public function diff(DateTimeInterface $targetObject, bool $absolute = false);
+    #[\Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup();
     public function __serialize(): array;
     public function __unserialize(array $data): void;

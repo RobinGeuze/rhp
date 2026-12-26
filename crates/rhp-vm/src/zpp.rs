@@ -10,6 +10,28 @@ use rhp_values::{conv, fmt, ArrayKey, Thrown, Value};
 
 use crate::{deref, Vm};
 
+/// The error of the first path in `args` that holds a NUL byte. (The
+/// builtin reports it; needed here only when a later argument fails.)
+#[cold]
+fn path_error(
+    name: &str,
+    sig: Option<&'static rhp_bytecode::signatures::Func>,
+    args: &[Value],
+) -> Option<Thrown> {
+    let i = sig?.params.iter().zip(args).position(|(p, a)| {
+        p.flags & rhp_bytecode::signatures::PATH != 0
+            && matches!(a, Value::Str(s) if s.as_bytes().contains(&0))
+    })?;
+    Some(Thrown::error(
+        "ValueError",
+        format!(
+            "{name}(): Argument #{} (${}) must not contain any null bytes",
+            i + 1,
+            sig?.params[i].name
+        ),
+    ))
+}
+
 impl Vm {
     /// zpp's checks on a builtin's scalar / array typed parameters (from
     /// php's stubs), in the caller's typing mode (`strict`): each argument
@@ -148,8 +170,14 @@ impl Vm {
                 if user && !sp.by_ref && matches!(args[i], Value::Ref(_)) {
                     args[i] = deref(&args[i]);
                 }
+                // (php parses in order: a path before it with a NUL byte
+                // fails first)
+                let first =
+                    |e: Thrown, args: &[Value]| path_error(name, sig, &args[..i]).unwrap_or(e);
                 if sp.kind == Zpp::Callable {
-                    self.zpp_callable(name, sp, i, &args[i])?;
+                    if let Err(e) = self.zpp_callable(name, sp, i, &args[i]) {
+                        return Err(first(e, args));
+                    }
                     continue;
                 }
                 let got = if sp.by_ref {
@@ -164,9 +192,11 @@ impl Vm {
                         _ => Got::Keep,
                     }
                 } else if user && i < prefix {
-                    self.zpp_arg(name, sp, i, &args[i], strict)?
+                    self.zpp_arg(name, sp, i, &args[i], strict)
+                        .map_err(|e| first(e, args))?
                 } else if user {
-                    self.zpp_generic_arg(name, sp, i, &args[i], strict)?
+                    self.zpp_generic_arg(name, sp, i, &args[i], strict)
+                        .map_err(|e| first(e, args))?
                 } else {
                     self.zpp_object_arg(sp, &args[i], false)?
                 };
@@ -191,6 +221,9 @@ impl Vm {
                         }
                     }
                     Got::Fail => {
+                        if let Some(e) = path_error(name, sig, &args[..i]) {
+                            return Err(e);
+                        }
                         let given = rhp_builtins::zval_value_name(self, &deref(&args[i]));
                         let ty = sp.kind.expected(sp.nullable).unwrap_or(sp.ty);
                         return Err(Thrown::type_error(format!(

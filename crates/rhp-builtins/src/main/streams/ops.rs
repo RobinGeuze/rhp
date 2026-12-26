@@ -5,7 +5,7 @@
 //! entries, gz and bz2 files, SQLite blobs) and forwards
 //! fread/fwrite/fgets/fseek/fflush/fstat/fclose to it.
 
-use rhp_values::Value;
+use rhp_values::{mem, Value};
 
 use crate::{Host, StatInfo, Thrown};
 
@@ -196,7 +196,9 @@ impl OpsStream {
         let mut out = Vec::new();
         loop {
             match self.read(buflen - out.len()) {
-                Some(b) if !b.is_empty() => out.extend_from_slice(&b),
+                Some(b) if !b.is_empty() && mem::grow_buffer(&mut out, b.len()) => {
+                    out.extend_from_slice(&b)
+                }
                 _ => break,
             }
             if out.len() + CHUNK / 4 >= buflen {
@@ -238,7 +240,7 @@ impl OpsStream {
                 if done {
                     break;
                 }
-            } else if self.eof {
+            } else if self.eof || mem::has_oom() {
                 break;
             } else {
                 let toread = left.map_or(CHUNK, |l| l.min(CHUNK));

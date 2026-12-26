@@ -1,0 +1,102 @@
+TOP/out.txt
+  [2] file_get_contents(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] file_get_contents(): Failed to open stream: Operation not permitted
+  [2] fopen(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] fopen(): Failed to open stream: Operation not permitted
+  [2] copy(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+bool(false)
+bool(false)
+bool(false)
+file://TOP/out.txt
+  [2] file_get_contents(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] file_get_contents(): Failed to open stream: Operation not permitted
+  [2] fopen(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] fopen(): Failed to open stream: Operation not permitted
+  [2] copy(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] copy(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] copy(): Failed to open stream: Operation not permitted
+bool(false)
+bool(false)
+bool(false)
+php://filter/read=string.toupper/resource=TOP/out.txt
+  [2] file_get_contents(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] file_get_contents(): Failed to open stream: operation failed
+  [2] fopen(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] fopen(): Failed to open stream: operation failed
+  [2] copy(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] copy(): Failed to open stream: operation failed
+bool(false)
+bool(false)
+bool(false)
+php://filter/read=string.toupper/resource=file://TOP/out.txt
+  [2] file_get_contents(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] file_get_contents(): Failed to open stream: operation failed
+  [2] fopen(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] fopen(): Failed to open stream: operation failed
+  [2] copy(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] copy(): Failed to open stream: operation failed
+bool(false)
+bool(false)
+bool(false)
+php://filter/read=string.toupper/resource=../out.txt
+  [2] file_get_contents(): open_basedir restriction in effect. File(../out.txt) is not within the allowed path(s): (TOP/in)
+  [2] file_get_contents(): Failed to open stream: operation failed
+  [2] fopen(): open_basedir restriction in effect. File(../out.txt) is not within the allowed path(s): (TOP/in)
+  [2] fopen(): Failed to open stream: operation failed
+  [2] copy(): open_basedir restriction in effect. File(../out.txt) is not within the allowed path(s): (TOP/in)
+  [2] copy(): Failed to open stream: operation failed
+bool(false)
+bool(false)
+bool(false)
+php://filter/read=string.toupper/resource=php://filter/read=string.toupper/resource=TOP/out.txt
+  [2] file_get_contents(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] file_get_contents(): Failed to open stream: operation failed
+  [2] fopen(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] fopen(): Failed to open stream: operation failed
+  [2] copy(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] copy(): Failed to open stream: operation failed
+bool(false)
+bool(false)
+bool(false)
+php://filter/resource=TOP/out.txt
+  [2] file_get_contents(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] file_get_contents(): Failed to open stream: operation failed
+  [2] fopen(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] fopen(): Failed to open stream: operation failed
+  [2] copy(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] copy(): Failed to open stream: operation failed
+bool(false)
+bool(false)
+bool(false)
+php://filter/read=string.toupper/resource=in.txt
+string(5) "FINE
+"
+bool(true)
+bool(true)
+php://filter/read=string.toupper/resource=nowhere/x
+  [2] file_get_contents(): Failed to open stream: operation failed
+  [2] fopen(): Failed to open stream: operation failed
+  [2] copy(): Failed to open stream: operation failed
+bool(false)
+bool(false)
+bool(false)
+php://filter/read=string.toupper/resource=foo://x/y
+  [2] file_get_contents(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+  [2] file_get_contents(): Failed to open stream: operation failed
+  [2] fopen(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+  [2] fopen(): Failed to open stream: operation failed
+  [2] copy(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+  [2] copy(): Failed to open stream: operation failed
+bool(false)
+bool(false)
+bool(false)
+written
+  [2] file_put_contents(): open_basedir restriction in effect. File(TOP/new.txt) is not within the allowed path(s): (TOP/in)
+  [2] file_put_contents(): Failed to open stream: operation failed
+bool(false)
+  [2] exif_read_data(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] exif_read_data(): Unable to open file
+  [2] exif_thumbnail(): open_basedir restriction in effect. File(TOP/out.txt) is not within the allowed path(s): (TOP/in)
+  [2] exif_thumbnail(): Unable to open file
+bool(false)
+bool(false)

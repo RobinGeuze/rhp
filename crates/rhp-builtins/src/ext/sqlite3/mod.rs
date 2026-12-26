@@ -360,21 +360,7 @@ fn not_initialised(class: &str) -> Thrown {
 
 /// zend_throw_exception(ce, message, code): no constructor runs.
 fn exception(host: &mut dyn Host, class: &[u8], message: &str, code: i64) -> Thrown {
-    let obj = match host.reflect_new_instance(class, Vec::new(), false) {
-        Ok(o) => o,
-        Err(t) => return t,
-    };
-    let r = (|| {
-        host.reflect_set_prop(&obj, b"Exception", b"message", Value::str(message))?;
-        host.reflect_set_prop(&obj, b"Exception", b"code", Value::Int(code))
-    })();
-    if let Err(t) = r {
-        return t;
-    }
-    match obj {
-        Value::Object(h) => Thrown::Object(h),
-        _ => Thrown::error("Exception", message.to_string()),
-    }
+    crate::zend::exceptions::exception_with_code(host, class, b"Exception", message, code)
 }
 
 /// php_sqlite3_error: a SQLite3Exception in exception mode, else a warning.

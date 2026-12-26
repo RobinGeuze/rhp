@@ -304,16 +304,18 @@ impl<'s> Ex<'s> {
     /// zend_ast_export_ns_name_or_expression: anything but a name or a
     /// variable is parenthesized.
     fn ns_name_or_expr(&mut self, e: &Expression, indent: usize) {
+        // `(NAME)` is a constant, not a class name.
+        let constant = matches!(e, Expression::Parenthesized(_));
         let e = unparen(e);
         let name = matches!(
             e,
             Expression::Identifier(_)
-                | Expression::ConstantAccess(_)
                 | Expression::Self_(_)
                 | Expression::Static(_)
                 | Expression::Parent(_)
                 | Expression::Variable(_)
-        ) || self.zval_of(e).is_some();
+        ) || matches!(e, Expression::ConstantAccess(_)) && !constant
+            || self.zval_of(e).is_some();
         if name {
             self.ns_name(e, indent);
         } else {

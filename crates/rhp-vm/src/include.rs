@@ -268,6 +268,7 @@ impl Vm {
         self.last_error = Some((64, message.as_bytes().to_vec(), file.to_vec(), line));
         self.display_error_trace(64, "Fatal error", message.as_bytes(), file, line, &trace);
         self.destructibles.clear();
+        self.unclean_shutdown = true;
     }
 
     /// The main script failed to parse: php reports the uncaught `class`
@@ -883,7 +884,7 @@ impl Vm {
                 let mut read = || {
                     opened.set(true);
                     let mut src = Vec::new();
-                    let _ = std::io::Read::read_to_end(&mut f, &mut src);
+                    let _ = rhp_values::mem::read_to_end(&mut f, &mut src);
                     src
                 };
                 self.opcache_compile(
@@ -979,12 +980,12 @@ impl Vm {
                 continue;
             };
             let real_path = std::ffi::OsStr::from_bytes(&real);
-            // php_resolve_path stops at the first name that resolves; a
-            // directory then fails to open.
+            // php_resolve_path stops at the first name that resolves; an
+            // include then opens regular files only (_php_stream_fopen).
             let f = std::fs::File::open(real_path)
                 .inspect_err(builtins::main::streams::note_io_err)
                 .ok()
-                .filter(|f| !f.metadata().is_ok_and(|m| m.is_dir()));
+                .filter(|f| f.metadata().map_or(true, |m| m.is_file()));
             return f.map(|f| (real, IncludeSource::File(f)));
         }
         None

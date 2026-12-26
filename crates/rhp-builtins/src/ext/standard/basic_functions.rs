@@ -7,6 +7,7 @@ use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
 use crate::ext::standard::array::as_array;
 use crate::ext::standard::pageinfo::script_stat;
+use crate::host::NO_CONTEXT;
 use crate::main::ini::{
     alter_ini_entry, ini_apply, ini_default_value, ini_parse_uquantity, ini_value, module_loaded,
     INI, INI_STARTUP, STARTUP_DIAGS,
@@ -860,12 +861,8 @@ fn fn_error_log(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             if path.is_empty() {
                 return Err(Thrown::error("ValueError", "Path must not be empty"));
             }
-            let Some(url) = crate::locate_for_open(host, "error_log", &path)? else {
-                return Ok(Value::Bool(false));
-            };
-            crate::main::streams::clear_errno();
-            let Some(res) = host.stream_open(&url, b"a") else {
-                crate::open_failed(host, "error_log", &path)?;
+            use crate::ext::standard::file::open_stream;
+            let Some(res) = open_stream(host, "error_log", &path, b"a", &NO_CONTEXT, false)? else {
                 return Ok(Value::Bool(false));
             };
             let n = host.stream_write(&res, &msg);
@@ -1813,7 +1810,7 @@ fn read_source(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Option<V
         return Err(Thrown::error("ValueError", "Path must not be empty"));
     }
     if path == b"php://stdin" && STDIN_IS_SCRIPT.load(std::sync::atomic::Ordering::Relaxed) {
-        return ext::standard::md5::read_file_for_hash(host, fname, path);
+        return ext::standard::md5::read_file(host, fname, path);
     }
     ext::standard::file::read_for_zend(host, fname, path)
 }

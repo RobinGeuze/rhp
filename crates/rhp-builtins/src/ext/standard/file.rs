@@ -123,20 +123,46 @@ pub(crate) fn fopen_as(host: &mut dyn Host, fname: &str, args: &[Value]) -> Resu
             )));
         }
     }
-    if builtin_http(host, &path) {
-        return Ok(crate::ext::standard::http_fopen_wrapper::open_arg(
-            host,
-            fname,
-            &path,
-            &mode,
-            args.get(3),
-        )?
-        .unwrap_or(Value::Bool(false)));
-    }
     let ctx = args.get(3).map(deref).unwrap_or(Value::Null);
     let use_path = args.get(2).is_some_and(|v| conv::to_bool(&deref(v)));
     let opened = open_stream(host, fname, &path, &mode, &ctx, use_path)?;
     Ok(opened.unwrap_or(Value::Bool(false)))
+}
+
+/// `php_stream_open_wrapper(path, "rb", REPORT_ERRORS)`: no context, not
+/// even the default one.
+pub(crate) fn open_wrapper(
+    host: &mut dyn Host,
+    fname: &str,
+    path: &[u8],
+) -> Result<Option<Value>, Thrown> {
+    if path.is_empty() {
+        return Err(Thrown::error("ValueError", "Path must not be empty"));
+    }
+    open_stream(host, fname, path, b"rb", &crate::host::NO_CONTEXT, false)
+}
+
+/// `php_stream_locate_url_wrapper(path, NULL, 0)`: whether the wrapper is
+/// `is_url`, or `None` when there is none to use. Without REPORT_ERRORS only
+/// an unknown scheme is told, and a URL allow_url_fopen forbids has none.
+pub(crate) fn locate_is_url(
+    host: &mut dyn Host,
+    fname: &str,
+    path: &[u8],
+) -> Result<Option<bool>, Thrown> {
+    use crate::main::streams::{userspace as us, Located};
+    let is_url = match us::locate(host, path) {
+        Some((w, _)) => w.is_url,
+        None => match crate::locate_url(host, fname, path)? {
+            Located::RemoteHost => return Ok(None),
+            Located::Plain(_) | Located::Unknown(_) => false,
+            Located::Wrapper(_) => {
+                crate::ext::standard::http_fopen_wrapper::is_url_stream(path)
+                    || crate::main::streams::is_data_url(path)
+            }
+        },
+    };
+    Ok((!is_url || us::ini_on(host, b"allow_url_fopen")).then_some(is_url))
 }
 
 /// Run `f`, whose open gets USE_PATH with `$use_include_path`.
@@ -153,6 +179,8 @@ fn with_use_path<R>(host: &mut dyn Host, on: bool, f: impl FnOnce(&mut dyn Host)
 /// `php_stream_open_wrapper_ex(path, mode, [USE_PATH |] REPORT_ERRORS)`
 /// from builtin `fname`: with USE_PATH a plain file opens at its
 /// php_resolve_path result when there is one; failures are reported.
+/// Every builtin that opens a path goes through here (or `gz_stream::
+/// open_quietly` without REPORT_ERRORS), URLs of any wrapper included.
 pub(crate) fn open_stream(
     host: &mut dyn Host,
     fname: &str,
@@ -161,6 +189,15 @@ pub(crate) fn open_stream(
     ctx: &Value,
     use_path: bool,
 ) -> Result<Option<Value>, Thrown> {
+    use crate::ext::standard::http_fopen_wrapper;
+    if builtin_http(host, path) {
+        return if matches!(ctx, Value::Bool(_)) {
+            // (`NO_CONTEXT`)
+            http_fopen_wrapper::open_without_context(host, fname, path, mode)
+        } else {
+            http_fopen_wrapper::open_arg(host, fname, path, mode, Some(ctx))
+        };
+    }
     let path_to_open = if use_path {
         crate::locate_url(host, fname, path)?;
         include_path_target(host, path)
@@ -287,7 +324,7 @@ pub(crate) fn read_for_zend(
         Some(t) if split_scheme(&t).0 == b"file" && !is_url => {
             // (an include opens regular files only)
             if crate::main::streams::sys_stat(crate::main::streams::file_path(&t), false)
-                .is_some_and(|s| s.is_dir)
+                .is_some_and(|s| !s.is_regular)
             {
                 host.consume_resource_ids(1);
                 crate::main::streams::set_errno(libc::ENOENT);
@@ -307,14 +344,14 @@ pub(crate) fn read_for_zend(
                 return Ok(Some(data));
             }
             host.stream_set_open_options(us::USE_PATH | us::STREAM_OPEN_FOR_INCLUDE | 0x10000);
-            let Some(s) = open_wrapper(host, fname, &target, b"rb", &Value::Null)? else {
+            let Some(s) = open_stream(host, fname, &target, b"rb", &Value::Null, false)? else {
                 return Ok(None);
             };
             // zend_stream_fixup: a failed read fails the file
             let mut data = Some(Vec::new());
             while let Some(d) = &mut data {
                 match host.stream_read(&s, 8192) {
-                    Some(b) if b.is_empty() => break,
+                    Some(b) if b.is_empty() || !rhp_values::mem::grow_buffer(d, b.len()) => break,
                     Some(b) => d.extend_from_slice(&b),
                     None => data = None,
                 }
@@ -1068,14 +1105,14 @@ fn copy_file_ctx(
             return Ok(copied);
         }
     }
-    let Some(src) = open_wrapper(host, fname, from, b"rb", ctx)? else {
+    let Some(src) = open_stream(host, fname, from, b"rb", ctx, false)? else {
         return Ok(false);
     };
     if to.is_empty() {
         host.stream_close(&src);
         return Err(empty());
     }
-    let dst = match open_wrapper(host, fname, to, b"wb", ctx) {
+    let dst = match open_stream(host, fname, to, b"wb", ctx, false) {
         Ok(Some(dst)) => dst,
         r => {
             host.stream_close(&src);
@@ -1106,6 +1143,9 @@ fn stat_path(
         return Ok(us::url_stat(host, &w, &p, flags, ctx));
     }
     let Some(local) = serves_plain(host, fname, path)? else {
+        if ftp::is_ftp(path) {
+            return ftp::url_stat(host, fname, path, ctx);
+        }
         return Ok(host.stream_stat(path));
     };
     // (the url_stat of a path outside open_basedir fails)
@@ -1113,26 +1153,6 @@ fn stat_path(
         return Ok(None);
     }
     Ok(crate::main::streams::sys_stat(&local, false))
-}
-
-/// [`open_stream`] with the http and ftp wrappers' own openers.
-pub(crate) fn open_wrapper(
-    host: &mut dyn Host,
-    fname: &str,
-    path: &[u8],
-    mode: &[u8],
-    ctx: &Value,
-) -> Result<Option<Value>, Thrown> {
-    if builtin_http(host, path) {
-        return crate::ext::standard::http_fopen_wrapper::open_arg(
-            host,
-            fname,
-            path,
-            mode,
-            Some(ctx),
-        );
-    }
-    open_stream(host, fname, path, mode, ctx, false)
 }
 
 /// copy() from one local file to another through the default `file://`
@@ -1161,6 +1181,11 @@ fn copy_plain_files(
             .is_some_and(|w| w.as_any().is::<FileWrapper>())
     {
         return Ok(None);
+    }
+    // (a file:// source passed copy()'s own check of the string as given)
+    if !crate::main::fopen_wrappers::check_open(host, fname, crate::main::streams::file_path(from))?
+    {
+        return Ok(Some(false));
     }
     let Some(mut src) = LocalFile::open(from, b"rb") else {
         crate::open_failed(host, fname, from)?;
@@ -1996,6 +2021,10 @@ fn file_get_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
             return Ok(Value::str(part));
         }
     }
+    // A device or a FIFO: only as far as asked for.
+    if (offset != 0 || maxlen.is_some()) && is_special_file(&url) {
+        return get_contents_via_stream(host, &url, &Value::Null, offset, maxlen);
+    }
     crate::main::streams::clear_errno();
     match host.stream_get_contents(&url) {
         Some(bytes) => {
@@ -2028,10 +2057,10 @@ fn file_get_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
         None => {
             if crate::main::streams::last_errno() == Some(libc::EISDIR) {
                 host.consume_resource_ids(1);
-                // _php_stream_copy_to_mem: a buffer of what is left plus a
-                // step, or chunks for a small $length
+                // _php_stream_copy_to_mem: a small $length at once, else a
+                // buffer of what is left plus a step
                 let count = match maxlen {
-                    Some(m) if m < 4 * 8192 => 8192,
+                    Some(m) if m < 4 * 8192 => m as i64,
                     _ => {
                         use std::os::unix::ffi::OsStrExt;
                         let path = crate::main::streams::file_path(&url);
@@ -2119,21 +2148,42 @@ fn get_contents_via_stream(
             return Ok(Value::Bool(false));
         }
     }
-    let data = match maxlen {
-        None => host.stream_read(&res, -1).unwrap_or_default(),
-        Some(max) => {
-            let mut out = Vec::new();
-            while out.len() < max && !host.stream_eof(&res) {
-                match host.stream_read(&res, (max - out.len()) as i64) {
-                    Some(b) if !b.is_empty() => out.extend_from_slice(&b),
-                    _ => break,
-                }
-            }
-            out
-        }
-    };
+    let data = copy_to_mem(host, &res, maxlen);
     host.stream_close(&res);
     Ok(Value::str(data))
+}
+
+/// `php_stream_copy_to_mem` (`None`: PHP_STREAM_COPY_ALL): one read returns
+/// what a pipe, a socket or a wrapper has at once, so read on to `maxlen`
+/// bytes or the end. Empty when nothing was read.
+pub(crate) fn copy_to_mem(host: &mut dyn Host, res: &Value, maxlen: Option<usize>) -> Vec<u8> {
+    const CHUNK: usize = 8192;
+    let Some(max) = maxlen else {
+        return host.stream_read(res, -1).unwrap_or_default();
+    };
+    let small = max < 4 * CHUNK;
+    // (only a user wrapper can tell the size of the reads)
+    let user = !small && crate::main::streams::userspace::with(host, res, |_, _| ()).is_some();
+    let mut room = max;
+    if user {
+        let size = host.stream_fstat(res).map_or(0, |s| s.size as i64);
+        let left = (size - host.stream_tell(res).unwrap_or(0)).max(0);
+        room = max.min(CHUNK + if size > 0 { left as usize } else { 0 });
+    }
+    let mut out = Vec::new();
+    while out.len() < max && !(small && host.stream_eof(res)) {
+        match host.stream_read(res, (room - out.len()) as i64) {
+            Some(b) if out.is_empty() && b.len() == max => return b,
+            Some(b) if !b.is_empty() && rhp_values::mem::grow_buffer(&mut out, b.len()) => {
+                out.extend_from_slice(&b);
+            }
+            _ => break,
+        }
+        if out.len() + CHUNK / 4 >= room {
+            room = max.min(room.saturating_add(CHUNK));
+        }
+    }
+    out
 }
 
 /// A whole-stream read through a wrapper's own opener (`zip://`), with the
@@ -2173,6 +2223,14 @@ fn plain_path(url: &[u8]) -> Option<std::borrow::Cow<'_, std::path::Path>> {
         )),
         _ => None,
     }
+}
+
+/// Whether `url` is a local path that is neither a regular file nor a
+/// directory.
+fn is_special_file(url: &[u8]) -> bool {
+    plain_path(url)
+        .and_then(|p| std::fs::metadata(p).ok())
+        .is_some_and(|m| !m.is_file() && !m.is_dir())
 }
 
 /// php_stream_copy_to_mem's first block for a plain file: the size left
@@ -2282,18 +2340,7 @@ fn fn_file_put_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     if path.is_empty() {
         return Err(Thrown::error("ValueError", "Path must not be empty"));
     }
-    let stream = if builtin_http(host, &path) {
-        // (http refuses to write, ftp uploads)
-        crate::ext::standard::http_fopen_wrapper::open_arg(
-            host,
-            "file_put_contents",
-            &path,
-            mode,
-            args.get(3),
-        )?
-    } else {
-        open_stream(host, "file_put_contents", &path, mode, &ctx, flags & 1 != 0)?
-    };
+    let stream = open_stream(host, "file_put_contents", &path, mode, &ctx, flags & 1 != 0)?;
     let Some(stream) = stream else {
         return Ok(Value::Bool(false));
     };

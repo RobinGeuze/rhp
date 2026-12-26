@@ -41,6 +41,9 @@ pub const ST: u16 = 64;
 pub const NUL: u16 = 128;
 /// `#[\SensitiveParameter]`: a trace shows a SensitiveParameterValue.
 pub const SENS: u16 = 256;
+/// php's C body parses it as a path (`Z_PARAM_PATH`, `p`): a string that
+/// holds no NUL byte.
+pub const PATH: u16 = 512;
 
 impl Param {
     pub fn by_ref(&self) -> bool {
@@ -312,6 +315,19 @@ pub fn class(name: &[u8]) -> Option<&'static Class> {
     t.binary_search_by(|r| cmp_ci(r.name.as_bytes(), name))
         .ok()
         .map(|i| &t[i])
+}
+
+/// The declared type of built-in class constant `class::name`, as
+/// Reflection prints it (`None`: untyped, or not in the stubs).
+pub fn class_const_type(class: &[u8], name: &[u8]) -> Option<&'static str> {
+    let class = strip_ns(class);
+    let t = table::CLASS_CONSTS;
+    let lo = t.partition_point(|r| cmp_ci(r.0.as_bytes(), class) == Ordering::Less);
+    t[lo..]
+        .iter()
+        .take_while(|r| cmp_ci(r.0.as_bytes(), class) == Ordering::Equal)
+        .find(|r| r.2.binary_search_by(|n| n.as_bytes().cmp(name)).is_ok())
+        .map(|r| r.1)
 }
 
 /// The stub signature of method `class::name` as declared on `class`

@@ -685,13 +685,90 @@ fn fn_hash_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if is_directory(host, "hash_file", &path)? {
         return Ok(Value::Bool(false));
     }
-    let Some(data) = crate::ext::standard::md5::read_file_for_hash(host, "hash_file", &path)?
-    else {
+    let Some(stream) = open_file(host, "hash_file", &path)? else {
         return Ok(Value::Bool(false));
     };
-    let init = hash_options(host, "hash_file", &algo, args.get(3))?;
-    let raw = digest_init(&algo, &data, init.as_ref()).unwrap_or_default();
+    let init = match hash_options(host, "hash_file", &algo, args.get(3)) {
+        Ok(init) => init,
+        Err(t) => {
+            host.stream_close(&stream);
+            return Err(t);
+        }
+    };
+    let mut state = FileHash::new(&algo, init);
+    if !hash_stream(host, "hash_file", &stream, &mut state)? {
+        return Ok(Value::Bool(false));
+    }
+    let raw = state.finish(&algo);
     Ok(Value::str(if binary { raw } else { to_hex(&raw) }))
+}
+
+/// A hash over a file's chunks.
+enum FileHash {
+    Context(Box<dyn context::Context>),
+    Xxh3(Box<xxhash_rust::xxh3::Xxh3>),
+    /// xxh3 with a secret: the crate's stream takes one of a fixed length
+    /// only, so the data is kept.
+    Kept(Vec<u8>, Option<Init>),
+}
+
+impl FileHash {
+    fn new(algo: &[u8], init: Option<Init>) -> FileHash {
+        let seed = match &init {
+            Some(Init::Secret(_)) => return FileHash::Kept(Vec::new(), init),
+            Some(Init::Seed(n)) => *n,
+            None => 0,
+        };
+        match context::new(algo, seed) {
+            Some(c) => FileHash::Context(c),
+            None => FileHash::Xxh3(Box::new(xxhash_rust::xxh3::Xxh3::with_seed(seed as u64))),
+        }
+    }
+
+    fn update(&mut self, b: &[u8]) {
+        match self {
+            FileHash::Context(c) => c.update(b),
+            FileHash::Xxh3(x) => x.update(b),
+            FileHash::Kept(data, _) => {
+                if rhp_values::mem::grow_buffer(data, b.len()) {
+                    data.extend_from_slice(b);
+                }
+            }
+        }
+    }
+
+    fn finish(self, algo: &[u8]) -> Vec<u8> {
+        match self {
+            FileHash::Context(mut c) => c.finish(),
+            FileHash::Xxh3(x) if algo == b"xxh3" => x.digest().to_be_bytes().to_vec(),
+            FileHash::Xxh3(x) => x.digest128().to_be_bytes().to_vec(),
+            FileHash::Kept(data, init) => {
+                digest_init(algo, &data, init.as_ref()).unwrap_or_default()
+            }
+        }
+    }
+}
+
+/// `php_stream_open_wrapper_ex(path, "rb", REPORT_ERRORS, NULL,
+/// FG(default_context))`: the default context if there is one already.
+fn open_file(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Option<Value>, Thrown> {
+    if path.is_empty() {
+        return Err(Thrown::error("ValueError", "Path must not be empty"));
+    }
+    crate::ext::standard::file::open_stream(host, fname, path, b"rb", &Value::Null, false)
+}
+
+/// Feed `stream` to `state` and close it: whether no read failed.
+fn hash_stream(
+    host: &mut dyn Host,
+    fname: &str,
+    stream: &Value,
+    state: &mut FileHash,
+) -> Result<bool, Thrown> {
+    let ok = crate::ext::standard::md5::read_chunks(host, stream, &mut |b| state.update(b));
+    crate::flush_stream_diags(host, fname)?;
+    host.stream_close(stream);
+    Ok(ok)
 }
 
 /// `__hash_init_options($algo, $options)`: hash_init's reading of
@@ -1066,10 +1143,22 @@ fn fn_hash_hmac_file(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     if is_directory(host, "hash_hmac_file", &path)? {
         return Ok(Value::Bool(false));
     }
-    let data = crate::ext::standard::md5::read_file_for_hash(host, "hash_hmac_file", &path)?;
-    let Some(raw) = data.and_then(|d| hmac(&algo, &key, &d)) else {
+    let Some(stream) = open_file(host, "hash_hmac_file", &path)? else {
         return Ok(Value::Bool(false));
     };
+    let block = hmac_block_size(&algo).unwrap_or(64);
+    let Some(k) = Wiped::key(block, &key, |k| digest(&algo, k)) else {
+        return Ok(Value::Bool(false));
+    };
+    let mut inner = FileHash::new(&algo, None);
+    inner.update(&k.pad(0x36, 0).0);
+    if !hash_stream(host, "hash_hmac_file", &stream, &mut inner)? {
+        return Ok(Value::Bool(false));
+    }
+    let mut outer = FileHash::new(&algo, None);
+    outer.update(&k.pad(0x5c, 0).0);
+    outer.update(&inner.finish(&algo));
+    let raw = outer.finish(&algo);
     Ok(Value::str(if as_bool(args.get(3)) {
         raw
     } else {

@@ -191,6 +191,8 @@ impl Vm {
             .find(|&i| !self.stack[i].proto.is_internal() && !self.is_const_expr_frame(i))
         {
             None if self.sapi.startup => (b"Unknown".to_vec(), 0),
+            // After a fatal error's bailout no code is running.
+            _ if self.unclean_shutdown && !self.in_shutdown_scope => (b"Unknown".to_vec(), 0),
             None => match self.fiber_resumer_site() {
                 Some((_, _, true)) => (b"Unknown".to_vec(), 0),
                 Some((file, line, false)) => (file, line as i64),
@@ -1159,6 +1161,23 @@ impl Vm {
             }
             m.extend_from_slice(&tail);
             self.log_error(ty, &m);
+        }
+        if !matches!(mode, DisplayErrors::Off) && ini_bool(&ini(self, b"xmlrpc_errors")) {
+            let code = builtins::c_atol(&ini(self, b"xmlrpc_error_number"));
+            let mut m = format!(
+                "<?xml version=\"1.0\"?><methodResponse><fault><value><struct><member>\
+                 <name>faultCode</name><value><int>{code}</int></value></member><member>\
+                 <name>faultString</name><value><string>{label}:"
+            )
+            .into_bytes();
+            m.extend_from_slice(message);
+            // (without the newline that ends the other forms)
+            m.extend_from_slice(&tail[..tail.len() - 1]);
+            m.extend_from_slice(
+                b"</string></value></member></struct></value></fault></methodResponse>",
+            );
+            self.write_out(&m);
+            return;
         }
         let html = ini_bool(&ini(self, b"html_errors"));
         if html && !matches!(mode, DisplayErrors::Off) {

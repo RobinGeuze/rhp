@@ -124,7 +124,7 @@ Kinds:
 | `ext/mysqlnd/statistics.rs` | `GLOBAL_STATS` (`mysqlnd_global_stats`), `COLLECT` (`mysqlnd.collect_statistics`, from `GLOBALS`) | thread (php: process) | — |
 | `ext/mysqlnd/alloc.rs` | `COLLECT` (`mysqlnd.collect_memory_statistics`, from `GLOBALS`) | thread | — |
 | `ext/sockets` | `LAST_ERROR` (`socket_last_error`) | request (php: per worker) | `sockets::reset_state` |
-| `ext/session` | `PS` (php's `PS()` globals: status, id, save handler and its open file, user handler callables, `$_SESSION`'s reference; set up on first use, as RINIT would have) | request | `session::reset_state` (RSHUTDOWN, `session::rshutdown`, writes the session first) |
+| `ext/session` | `PS` (php's `PS()` globals: status, id, save handler and its open file, user handler callables, `$_SESSION`'s reference, `in_rfc1867_update`; an upload's progress uses it before RINIT and starts it over; set up on first use, as RINIT would have) | request | `session::reset_state` (RSHUTDOWN, `session::rshutdown`, writes the session first) |
 | `ext/session` | `FRAMES` (session calls in progress: the origin their diagnostics name, the exception they hold) | call | emptied as each call returns |
 
 `ERRORS` and the sockets `LAST_ERROR` are module globals php never resets

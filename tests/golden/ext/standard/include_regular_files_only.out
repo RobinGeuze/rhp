@@ -1,0 +1,48 @@
+--- 0
+[2] include(): Failed to open stream
+[2] include(): Failed opening '/dev/null' for inclusion
+bool(false)
+[2] include_once(): Failed to open stream
+[2] include_once(): Failed opening '/dev/null' for inclusion
+bool(false)
+[2] require(): Failed to open stream
+Error: Failed opening required '/dev/null'
+[2] highlight_file(): Failed to open stream
+[2] highlight_file(): Failed opening '/dev/null' for highlighting
+bool(false)
+[2] php_strip_whitespace(): Failed to open stream
+string(0) ""
+[2] parse_ini_file(): Failed to open stream
+bool(false)
+--- 1
+[2] include(): Failed to open stream
+[2] include(): Failed opening 'file:///dev/zero' for inclusion
+bool(false)
+[2] include_once(): Failed to open stream
+[2] include_once(): Failed opening 'file:///dev/zero' for inclusion
+bool(false)
+[2] require(): Failed to open stream
+Error: Failed opening required 'file:///dev/zero'
+[2] highlight_file(): Failed to open stream
+[2] highlight_file(): Failed opening 'file:///dev/zero' for highlighting
+bool(false)
+[2] php_strip_whitespace(): Failed to open stream
+string(0) ""
+[2] parse_ini_file(): Failed to open stream
+bool(false)
+--- 2
+[2] include(): Failed to open stream
+[2] include(): Failed opening 'DIR' for inclusion
+bool(false)
+[2] include_once(): Failed to open stream
+[2] include_once(): Failed opening 'DIR' for inclusion
+bool(false)
+[2] require(): Failed to open stream
+Error: Failed opening required 'DIR'
+[2] highlight_file(): Failed to open stream
+[2] highlight_file(): Failed opening 'DIR' for highlighting
+bool(false)
+[2] php_strip_whitespace(): Failed to open stream
+string(0) ""
+[2] parse_ini_file(): Failed to open stream
+bool(false)

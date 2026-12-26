@@ -1130,7 +1130,8 @@ fn fn_array_reduce(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
     let cb = &args[1];
     let mut acc = args.get(2).map(deref).unwrap_or(Value::Null);
     for v in a.values() {
-        acc = host.call_callable(cb, &[acc, v.clone()])?;
+        // (the callback has the only reference to what it returned last)
+        acc = host.call_callable_consumed(cb, vec![acc, v.clone()])?;
     }
     Ok(acc)
 }

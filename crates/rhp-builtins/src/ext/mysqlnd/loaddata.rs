@@ -9,25 +9,20 @@ use super::enum_n_def::*;
 use super::protocol_frame_codec::HEADER_SIZE;
 use super::structs::*;
 use super::wireprotocol::send_command_handle_response;
-use crate::ext::standard::file::{builtin_http, open_stream};
-use crate::ext::standard::http_fopen_wrapper;
+use crate::ext::standard::file::open_stream;
 use crate::ext::zlib::gz_stream::open_quietly;
 use crate::host::NO_CONTEXT;
-use crate::main::streams::userspace::ini_on;
 
 /// `php_stream_open_wrapper(fname, "rb", REPORT_ERRORS)` and
 /// `php_stream_copy_to_mem`.
 pub(super) fn read_file(cx: &mut Cx, fname: &[u8]) -> Option<Vec<u8>> {
-    let r = if !builtin_http(cx.host, fname) {
-        open_stream(cx.host, cx.fname, fname, b"rb", &NO_CONTEXT, false)
-    } else if !ini_on(cx.host, b"allow_url_fopen") {
-        crate::url_refused(cx.host, cx.fname, fname, "allow_url_fopen").map(|()| None)
-    } else {
-        http_fopen_wrapper::open(cx.host, cx.fname, fname, b"rb", &Value::Null, false)
-    };
+    let r = open_stream(cx.host, cx.fname, fname, b"rb", &NO_CONTEXT, false);
     let stream = cx.hold(r)??;
     let mut out = Vec::new();
     while let Some(b) = cx.host.stream_read(&stream, 8192).filter(|b| !b.is_empty()) {
+        if !rhp_values::mem::grow_buffer(&mut out, b.len()) {
+            break;
+        }
         out.extend_from_slice(&b);
     }
     cx.host.stream_close(&stream);

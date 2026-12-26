@@ -56,6 +56,16 @@ pub(crate) fn script_encoding_list() -> Option<Vec<Enc>> {
     parse_encoding_list_raw(&v).ok().filter(|l| !l.is_empty())
 }
 
+/// zend_multibyte_set_script_encoding_by_string: whether the list is taken;
+/// if not, the warning about it, if any.
+pub(crate) fn check_script_encoding(v: &[u8]) -> Result<(), Option<String>> {
+    match parse_encoding_list_raw(v) {
+        Ok(list) if list.is_empty() => Err(None),
+        Ok(_) => Ok(()),
+        Err(item) => Err(Some(settings::invalid_encoding_text(&item))),
+    }
+}
+
 /// php_mb_zend_encoding_detector over `list`.
 pub(crate) fn detect_script_encoding(src: &[u8], list: &[Enc]) -> Option<Enc> {
     if list.len() == 1 && list[0] == encodings::pass() {

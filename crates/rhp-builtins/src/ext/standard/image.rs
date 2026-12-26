@@ -7,6 +7,7 @@
 use rhp_values::ops::deref;
 use rhp_values::{conv, PhpArray, Value};
 
+use crate::host::NO_CONTEXT;
 use crate::main::streams::stream_errors::{self, Code, StreamError, NO_WRAPPER};
 use crate::{Host, Thrown};
 
@@ -1114,40 +1115,47 @@ fn open_path(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<Option<Val
             .is_some_and(|w| w.has_stream_opener());
     let res = if via_stream {
         host.stream_set_open_options(crate::main::streams::userspace::MUST_SEEK);
-        let Some(res) = host.stream_open_ctx(path, b"rb", &Value::Null) else {
+        let Some(res) = host.stream_open_ctx(path, b"rb", &NO_CONTEXT) else {
             crate::open_failed(host, fname, path)?;
             return Ok(None);
         };
         res
     } else {
-        let res = super::file::fopen_as(host, fname, &[Value::str(path), Value::str("rb")])?;
-        if !matches!(res, Value::Resource(_)) {
+        let Some(res) = super::file::open_wrapper(host, fname, path)? else {
             return Ok(None);
-        }
+        };
         res
     };
-    // php_stream_make_seekable: a stream whose ops have no seek is copied to
-    // a temporary one. (Plain files, pipes too, and user streams have one.)
+    if let Some(res) = make_seekable(host, res) {
+        return Ok(Some(res));
+    }
+    let msg = [b"could not make seekable - ", path].concat();
+    let e = StreamError::warning(Code::MakeSeekableFailed, NO_WRAPPER, msg);
+    stream_errors::add(host, fname, e)?;
+    Ok(None)
+}
+
+/// php_stream_make_seekable: a stream whose ops have no seek is copied to a
+/// temporary one. (Plain files, pipes too, and user streams have one.)
+/// `None` when the copy failed.
+pub(crate) fn make_seekable(host: &mut dyn Host, res: Value) -> Option<Value> {
     let seeks = host
         .stream_meta(&res)
         .is_none_or(|m| m.seekable || m.wrapper_type == "user-space" || m.stream_type == "STDIO");
     if seeks {
-        return Ok(Some(res));
+        return Some(res);
     }
     let Some(temp) = host.stream_open(b"php://temp", b"w+b") else {
-        return Ok(Some(res));
+        return Some(res);
     };
     let copied = super::streamsfuncs::copy_to_stream(host, &res, &temp, None).0;
     host.stream_close(&res);
     if copied {
         host.stream_rewind(&temp);
-        return Ok(Some(temp));
+        return Some(temp);
     }
     host.stream_close(&temp);
-    let msg = [b"could not make seekable - ", path].concat();
-    let e = StreamError::warning(Code::MakeSeekableFailed, NO_WRAPPER, msg);
-    stream_errors::add(host, fname, e)?;
-    Ok(None)
+    None
 }
 
 fn fn_getimagesize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

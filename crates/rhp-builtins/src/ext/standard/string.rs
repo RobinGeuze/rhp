@@ -1383,7 +1383,12 @@ fn fn_str_split(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         ));
     }
     let n = n as usize;
-    let mut out = PhpArray::new();
+    // (array_init_size: the table at once)
+    let count = s.len().div_ceil(n);
+    if !rhp_values::mem::reserve_packed_array(count) {
+        return Ok(Value::Null);
+    }
+    let mut out = PhpArray::with_capacity(count);
     // php 8.2+: an empty subject yields an empty array.
     for chunk in s.chunks(n) {
         out.push(Value::str(chunk));

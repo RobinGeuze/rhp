@@ -675,6 +675,9 @@ impl FdStream {
                 break;
             }
             let want = limit - out.len();
+            if !rhp_values::mem::grow_buffer(&mut out, self.rbuf.len().min(want)) {
+                break;
+            }
             out.extend(self.take(want));
         }
         out
@@ -695,7 +698,10 @@ impl FdStream {
                     return Some(self.take(c));
                 }
             }
-            if self.eof || !matches!(self.fill(CHUNK), Fill::Data) {
+            if self.eof
+                || !rhp_values::mem::grow_buffer(&mut self.rbuf, CHUNK)
+                || !matches!(self.fill(CHUNK), Fill::Data)
+            {
                 if self.rbuf.is_empty() {
                     return None;
                 }

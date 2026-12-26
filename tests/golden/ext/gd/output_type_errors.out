@@ -1,0 +1,19 @@
+TypeError: imagegd(): Argument #2 ($file) must be of type ?string, array given
+TypeError: imagegd(): Argument #2 ($file) must be of type ?string, stdClass given
+TypeError: imagegd2(): Argument #2 ($file) must be of type ?string, array given
+TypeError: imagegd2(): Argument #2 ($file) must be of type ?string, stdClass given
+TypeError: imagepng(): Argument #2 ($file) must be a file name or a stream resource, array given
+TypeError: imagepng(): Argument #2 ($file) must be a file name or a stream resource, stdClass given
+TypeError: imagepng(): Argument #2 ($file) must not contain null bytes
+TypeError: imagejpeg(): Argument #2 ($file) must be a file name or a stream resource, array given
+TypeError: imagejpeg(): Argument #2 ($file) must be a file name or a stream resource, stdClass given
+TypeError: imagejpeg(): Argument #2 ($file) must not contain null bytes
+TypeError: imagewbmp(): Argument #2 ($file) must be a file name or a stream resource, array given
+TypeError: imagewbmp(): Argument #2 ($file) must be a file name or a stream resource, stdClass given
+TypeError: imagewbmp(): Argument #2 ($file) must not contain null bytes
+TypeError: imagexbm(): Argument #2 ($filename) must be of type ?string, array given
+TypeError: imagexbm(): Argument #2 ($filename) must be of type ?string, stdClass given
+ValueError: imagexbm(): Argument #2 ($filename) must not contain any null bytes
+TypeError: imagebmp(): Argument #2 ($file) must be a file name or a stream resource, array given
+TypeError: imagebmp(): Argument #2 ($file) must be a file name or a stream resource, stdClass given
+TypeError: imagebmp(): Argument #2 ($file) must not contain null bytes

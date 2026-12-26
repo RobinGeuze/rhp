@@ -105,15 +105,19 @@ pub(crate) fn open_quietly(
             located,
             streams::Located::Plain(_) | streams::Located::Unknown(_)
         );
-        let target = match located {
+        let target = match &located {
             streams::Located::Plain(_) => Some(path.to_vec()),
-            streams::Located::Wrapper(p) => Some(p),
+            streams::Located::Wrapper(p) => Some(p.clone()),
             streams::Located::Unknown(_) => Some(crate::zend::virtual_cwd::expand_local(path)),
             streams::Located::RemoteHost => None,
         };
-        let allowed = |t: &Vec<u8>| {
-            !plain || crate::main::fopen_wrappers::check_queued(streams::file_path(t), true)
+        // (an unknown scheme's path is named as given)
+        let named = match located {
+            streams::Located::Unknown(_) => path,
+            _ => streams::file_path(path),
         };
+        let allowed =
+            |_: &Vec<u8>| !plain || crate::main::fopen_wrappers::check_queued(named, true);
         Ok(target
             .filter(allowed)
             .and_then(|t| host.stream_open_ctx(&t, mode, ctx)))
@@ -173,7 +177,7 @@ fn rest_in_temp_file(host: &mut dyn Host, res: &Value) -> Option<OwnedFd> {
     let mut data = Vec::new();
     loop {
         match host.stream_read(res, 8192) {
-            Some(b) if b.is_empty() => break,
+            Some(b) if b.is_empty() || !rhp_values::mem::grow_buffer(&mut data, b.len()) => break,
             Some(b) => data.extend_from_slice(&b),
             // (_php_stream_copy_to_stream_ex: only a failed first read fails)
             None if data.is_empty() => return None,

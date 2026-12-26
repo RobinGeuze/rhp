@@ -463,7 +463,7 @@ reference over an array, the reference FE_RESET_RW keeps: the loop goes on
 over it when the variable is rebound (`foreach ($v as &$v)`).
 `keycv` = `Reg::MAX` means "no key target".
 ```
-FeReset    { arr_reg, pos_reg, src, end }            start; empty/non-iterable (warns) -> Jmp end
+FeReset    { arr_reg, pos_reg, src, end }            start, with an Iterator's rewind() and first valid(); empty/non-iterable (warns) -> Jmp end
 FeFetch    { arr_reg, pos_reg, keycv, valcv, end }    bind next key?/value, or Jmp end
 FeResetRef { arr_cv, pos_reg, end }                   by-ref: make arr_cv a Ref (held in pos_reg+1), separate, add an iterator
 FeFetchRef { arr_cv, pos_reg, keycv, valcv, end }     promote the next element of the held array to Ref, bind valcv to it
@@ -714,6 +714,7 @@ its body's array, so an instruction reaches its site without a lookup.
 - Only what depends on the key and the scope alone is remembered: not a call
   that `__call` answers, a generator's method, a class held in a variable, or
   a trait's static method called on the trait (deprecated each time).
+- `InitMethod` and `InitStatic` (§2.6) use the site of their call.
 - A property read's site holds the object's class, the scope and the slot; a
   store's the same with a `PropTarget`: the slot, what guards it (`readonly`, a
   set visibility) and the type as a mask of value kinds with the classes last
@@ -910,7 +911,19 @@ and `array_map` call a partial application directly, with its placeholder
 replaced (`partial_apply`), and make no Closure.
 
 `InitUserCall { callee, name }` is INIT_USER_CALL: `call_user_func` refuses
-its callback before the other arguments run.
+its callback before the other arguments run. `InitMethod` / `InitMethodDyn`
+and `InitStatic` / `InitStaticDyn` are INIT_METHOD_CALL and
+INIT_STATIC_METHOD_CALL: the method is looked up, and a missing or hidden one
+refused, before the arguments run. They only check: the call looks the method
+up again, normally on their shared site. The compiler leaves them out when
+the arguments only read (`only_reads`), where no program can tell.
+
+`FunctionProto::arg_ranges` has, for each call, the instructions that compute
+its arguments and the registers these and the callee are in. An exception
+there frees the operands of what failed, then the arguments of the calls not
+made yet, innermost call first and each followed by its callee
+(cleanup_unfinished_calls), then the other temporaries
+(`Vm::free_try_temps`).
 
 The line of an instruction is php's CG(zend_lineno): compiling an
 expression sets `ProtoBuilder::cur_line` to its AST node's line and leaves
@@ -1214,10 +1227,21 @@ register borrow and `&mut self`.
 > method too) the arguments, the unused result, then `$this`
 > (`Vm::release_unused_internal`). A write or
 > unset by path keeps what it replaced until its borrows are over, then notes
-> it (`Vm::note_replaced`). A returning frame whose every value has more
+> it (`Vm::note_replaced`). The path is walked part by part, a new part at each
+> object or reference below its start, with no borrow held across parts: a path
+> may come back to where it started (`$n->child->parent->list[] = 1`). A returning frame whose every value has more
 > handles than the frame could hold frees nothing and is not followed
 > (`Vm::release_frame_held`). Code that can't see what it drops sets
-> `Vm::dtor_check`, which scans the whole list.
+> `Vm::dtor_check`, which scans the whole list. The walk has no limit: what it
+> follows is freed next, which takes as long. Shared values count as freed once
+> it has met every handle to them; only a value that is borrowed, or native
+> state without `get_gc`, asks for a scan. `ObjectHandlers::free_order` is for
+> classes whose `free_obj` does not go through the elements as rhp stores them.
+> What the engine calls between instructions (an exception handler, a shutdown
+> function, an autoloader) is called through `Vm::call_and_release`, so that an
+> exception of a destructor there is one of the call. An object that the
+> shutdown sequence destructs stays until the end of the request, even when its
+> destructor let go of it (zend_objects_store_call_destructors).
 > A builtin that lets go of a value it kept from an earlier call (a replaced
 > callback or option) does so with `Host::values_released`; one given an object
 > with native handlers always counts as such, since an extension may keep the

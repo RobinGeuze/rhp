@@ -1110,8 +1110,12 @@ unsafe fn realloc_class(ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u
     }
     // The system knows a listed class's blocks by the class's size.
     let from = old.map_or(layout, class_layout);
-    let to = new.map_or(new_size, |n| class_layout(n).size());
-    let p = System.realloc(ptr, from, to);
+    let to = new.map_or(new_layout, class_layout);
+    let p = if MOVES && resized_much(from.size(), to.size()) {
+        realloc_moved(ptr, from, to)
+    } else {
+        System.realloc(ptr, from, to.size())
+    };
     if !p.is_null() {
         CountingAlloc::count(|s| s.on_realloc(layout.size(), new_size));
     }
@@ -1122,17 +1126,19 @@ unsafe fn realloc_class(ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u
 /// leaves a region of another size each time in its cache of free ones: a
 /// server that fills the same buffers for every request grew by a few MB
 /// with each, up to hundreds.
-const MOVE_LARGE: bool = cfg!(target_os = "macos");
+const MOVES: bool = cfg!(target_os = "macos");
 
 /// Whether a large block goes from `old` to `new` bytes as a buffer does that
-/// doubles, or is cut to its size at the end.
+/// doubles, or is cut to its size at the end. And whether a smaller one is cut
+/// by an eighth or more: macOS's realloc leaves it as it is down to half its
+/// size, which kept a quarter of the memory of compiled code.
 fn resized_much(old: usize, new: usize) -> bool {
-    old.max(new) >= 1 << 20 && (new < old || new / 5 >= old / 4)
+    old.max(new) >= 1 << 20 && (new < old || new / 5 >= old / 4) || new <= old - old / 8
 }
 
 /// `realloc` to another block, so that the system can use the old one again.
 #[inline(never)]
-unsafe fn move_large(ptr: *mut u8, old: Layout, new: Layout) -> *mut u8 {
+unsafe fn realloc_moved(ptr: *mut u8, old: Layout, new: Layout) -> *mut u8 {
     let p = System.alloc(new);
     if !p.is_null() {
         std::ptr::copy_nonoverlapping(ptr, p, old.size().min(new.size()));
@@ -1211,8 +1217,8 @@ unsafe impl GlobalAlloc for CountingAlloc {
         if old.is_some() || new.is_some() {
             return realloc_class(ptr, layout, new_size);
         }
-        let p = if MOVE_LARGE && resized_much(layout.size(), new_size) {
-            move_large(ptr, layout, new_layout)
+        let p = if MOVES && resized_much(layout.size(), new_size) {
+            realloc_moved(ptr, layout, new_layout)
         } else {
             System.realloc(ptr, layout, new_size)
         };

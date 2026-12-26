@@ -777,10 +777,10 @@ like php's per-opline slot; another string with the same hash is
 confirmed against the name the class's own table stores, and then becomes
 the entry's string. So nothing in it can outlive what it names, and
 memory_get_usage() does not see it (the tables are allocated uncounted).
-The tables are two-way (a key whose slot is taken goes to the
-neighbouring slot), so a property read from inside and outside its class
-in one loop can't evict itself on every pass when the two keys share a
-slot. A class's method table has room for all its methods (twice their
+The tables are four-way (a key whose slot is taken goes to one of the
+three next to it), and the slot comes from the name's hash alone: a scope's
+class id would make it depend on how many classes the program declared
+before, and so on luck which reads of a loop evict each other. A class's method table has room for all its methods (twice their
 number, up to 1024 slots), as php caches per call site.
 Property and class-name entries name other classes, so they are flushed
 when a class whose linking failed is removed and its id is reused. `resolve_prop_at` and
@@ -811,7 +811,8 @@ fetch of an evaluated, accessible, undeprecated user constant other than
 an enum case is read directly too (`class_const_plain`), and so is a
 static property of an initialized class other than a trait that the
 scope may access (`static_prop_plain`: FETCH_STATIC_PROP_R/IS and the
-cursor root of `self::$a[...] = v`).
+cursor root of `self::$a[...] = v`). `unset($a[$k])` and `unset($o->p[$k])`
+remove an element of such an array without a cursor (`unset_direct`).
 
 `lval .= v` with a string that only its place holds, and a string, number,
 bool or null as `v`, extends the string there: `FetchLvalRw` does the work of
@@ -1153,6 +1154,26 @@ register borrow and `&mut self`.
 > order. Each way on from an instruction that may have made one of those due
 > (`stay!`, the end of the match, the outer loop) looks at them again.
 >
+> Some arms do the work of the instructions after theirs too, when nothing in
+> between can be seen, and jump behind them (`jump!`):
+>
+> - `Assign`, `AssignOp` and the like: the `ClearTemps` of the statement, when
+>   no temporary has anything to release.
+> - A `=== literal` takes the literal from the table (`identical!`).
+> - `FeFetch` over an array writes the variables of a plain
+>   `foreach ($a as $k => $v)` (`fe_fetch_direct`).
+> - A fetch of an array that the next instructions only read an element of
+>   (`$this->a[$k][$j]`, `isset($a[$k][$j])`, `??`) finds that element in place
+>   (`set_read!`, `dims_in_place`, `isset_in_place`). Each temporary on the way
+>   is read once, so no array has to be put in one and counted. A missing key
+>   outside `isset`, another container or key and anything to report are left
+>   to the instructions themselves.
+>
+> The skipped instructions keep their place in the code, and other ways in
+> still run them. `oom_tick` has to tell such a step from a jump, where php
+> looks at its interrupt flag: `follows` (`memory.rs`) knows the instructions
+> that may be taken together. A new one goes there as well.
+>
 > **Direct calls** (`direct.rs`). A call whose site knows its target skips the
 > general path (`push_user_frame`, `push_method_frame`, `do_return`):
 >
@@ -1164,9 +1185,11 @@ register borrow and `&mut self`.
 >   its conversions, errors and notices. One conversion is made here, in the
 >   arguments' order as php does it: an int for a float parameter, or, called
 >   from coercive code, for a string one. A returned int is treated the same.
-> - Functions with by-reference or variadic parameters or superglobals,
->   generators and those with `#[Deprecated]` or `#[NoDiscard]` have no direct
->   form (`Shape::of`).
+> - Generators and functions with `#[Deprecated]` or `#[NoDiscard]` have no
+>   direct form (`Shape::of`). By-reference parameters, variadic ones,
+>   arguments beyond the parameters and superglobals in the body do, on a way
+>   of their own (`args_fit_mixed`, `enter_mixed`, `Shape::globals`), so that
+>   the others pay one test for them.
 > - Functions and methods of the prelude have one, unless they check something
 >   before zpp (`BEFORE_ZPP`) or have parameters only the prelude may pass.
 >   The number of arguments is then checked against php's own signature. Their
@@ -1220,16 +1243,18 @@ register borrow and `&mut self`.
 > - A suspended fiber's registers are walked by the cycle collector, but php
 >   does not look at an internal function's arguments there. So
 >   `fiber_gc_values` leaves the windows of running builtins out.
-> - Never on the window (`OnWindow::of`): deprecated functions, by-reference
->   arguments, `USER_CALL`, `CT_BOUND`, `CHECKED` and `RESULT_UNUSED` calls,
+> - An argument by reference has to be one, with a value behind it that zpp
+>   keeps when the parameter has a type (`OnWindow::refs`).
+> - Never on the window (`OnWindow::of`): deprecated functions,
+>   `USER_CALL`, `CT_BOUND`, `CHECKED` and `RESULT_UNUSED` calls,
 >   parameters that want an open stream or a class name,
->   and `implode`, `strtr` and `array_key_exists`.
+>   and `implode` with one argument.
 > - A call by the prelude runs on the window too, without a frame in traces;
 >   the engine's helpers, which have no signature, take every kind of value.
 > - What can be due when the builtin returns (an exception, a memory limit
 >   crossing, a timeout, a signal) is one test; `builtin_returns` then does it
 >   in php's order, for both paths.
-> - `strlen`, `count`, `ord` and the `is_*` checks answer the plain case (a
+> - `strlen`, `count`, `ord`, `array_key_exists` and the `is_*` checks answer the plain case (a
 >   string, an array, ...) before any of this, in the inner loop
 >   (`Vm::plain_answer`), unless something is due or freeing the argument may
 >   run a destructor.

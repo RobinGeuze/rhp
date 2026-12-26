@@ -4543,7 +4543,10 @@ pub(crate) fn is_helper_function(name: &[u8]) -> bool {
 
 /// Whether `name` is a builtin visible to user code (not an engine helper).
 pub(crate) fn user_visible_builtin(name: &[u8]) -> bool {
-    !is_helper_function(name) && builtins::lookup(&lossless(name)).is_some()
+    !is_helper_function(name)
+        && crate::classes::with_lc(name, |n| {
+            std::str::from_utf8(n).is_ok_and(|n| builtins::lookup_lc(n).is_some())
+        })
 }
 
 /// "Call to undefined function NAME()" with the name as written at the call

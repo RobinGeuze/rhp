@@ -90,6 +90,13 @@ fn fn_is_callable(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
             _ => return Ok(Value::Bool(false)),
         }
     }
+    // A function's name, or some text: no reason why not is needed.
+    if let Value::Str(s) = &v {
+        if !s.contains(&b':') {
+            let name = s.strip_prefix(b"\\").unwrap_or(s);
+            return Ok(Value::Bool(host.function_exists(name)));
+        }
+    }
     Ok(Value::Bool(host.check_callable(&v)?.is_none()))
 }
 

@@ -2812,7 +2812,8 @@ impl Host for Vm {
     }
 
     fn function_exists(&self, name: &[u8]) -> bool {
-        self.fn_names.contains_key(&name.to_ascii_lowercase()) || user_visible_builtin(name)
+        crate::classes::with_lc(name, |n| self.fn_names.contains_key(n))
+            || user_visible_builtin(name)
     }
 
     fn internal_function_exists(&self, name: &[u8]) -> bool {

@@ -1954,19 +1954,16 @@ impl Vm {
 
                     Instr::Echo { src } => {
                         let v = self.reg_r(top, src)?;
-                        let bytes = self.to_string_vm(&v)?;
-                        self.echo_out(&bytes)?;
+                        self.echo_value(&v)?;
                         drop(v);
                         self.free_tmp(top, proto.num_cvs, src);
                     }
                     Instr::EchoConst { k } => {
-                        let bytes = conv::to_string_bytes(&proto.consts[k as usize]);
-                        self.echo_out(&bytes)?;
+                        self.echo_value(&proto.consts[k as usize])?;
                     }
                     Instr::Print { dst, src } => {
                         let v = self.reg_r(top, src)?;
-                        let bytes = self.to_string_vm(&v)?;
-                        self.echo_out(&bytes)?;
+                        self.echo_value(&v)?;
                         drop(v);
                         self.free_tmp(top, proto.num_cvs, src);
                         self.reg_set(top, dst, Value::Int(1));
@@ -4612,6 +4609,15 @@ impl Vm {
             Some(t) => Err(t),
             None => Ok(()),
         }
+    }
+
+    /// Print `v`, a string as it is.
+    fn echo_value(&mut self, v: &Value) -> Result<(), Thrown> {
+        if let Value::Str(s) = v {
+            return self.echo_out(s.as_bytes());
+        }
+        let bytes = self.to_string_vm(v)?;
+        self.echo_out(&bytes)
     }
 
     /// zend_register_constant's refusal: the name is a defined constant,

@@ -2121,7 +2121,8 @@ impl Vm {
         else {
             return false;
         };
-        pe.name.as_bytes().starts_with(b"__") && self.is_prelude_class(pe.declaring_class)
+        crate::calls::is_engine_slot_name(pe.name.as_bytes())
+            && self.is_prelude_class(pe.declaring_class)
     }
 
     /// `CloneObj` (ZEND_CLONE): `clone` the value in `src` into `dst`, then

@@ -1285,6 +1285,30 @@ impl Vm {
         line: i64,
         trace: &[u8],
     ) {
+        use builtins::soap::{self, ErrorCb};
+        let soap = soap::error_cb(self, ty);
+        if soap == ErrorCb::Default {
+            return self.show_error(ty, label, message, (file, line), trace, true);
+        }
+        if soap == ErrorCb::Log {
+            let fault = soap::fault_of_error(self, ty, message);
+            self.show_error(ty, label, message, (file, line), trace, false);
+            if let Some(fault) = fault {
+                soap::send_fault(self, &fault);
+            }
+        }
+    }
+
+    /// php_error_cb's logging and display (the latter only with `display`).
+    fn show_error(
+        &mut self,
+        ty: i64,
+        label: &str,
+        message: &[u8],
+        (file, line): (&[u8], i64),
+        trace: &[u8],
+        display: bool,
+    ) {
         use builtins::{E_COMPILE_ERROR, E_CORE_ERROR, E_ERROR, E_PARSE, E_RECOVERABLE_ERROR};
         let fatal = E_ERROR
             | E_PARSE
@@ -1292,7 +1316,7 @@ impl Vm {
             | E_COMPILE_ERROR
             | builtins::E_USER_ERROR
             | E_RECOVERABLE_ERROR;
-        if ty & fatal != 0 {
+        if ty & fatal != 0 && display {
             // php_error_cb's bailout: a 200 becomes a 500 when nothing shows.
             self.fatal_status();
         }
@@ -1302,7 +1326,7 @@ impl Vm {
         let ini = |vm: &Self, n: &[u8]| vm.ini_get(n).unwrap_or_default();
         let log = self.sapi.diag_part != 2 && ini_bool(&ini(self, b"log_errors"));
         let mut mode = display_errors_mode(&ini(self, b"display_errors"));
-        if self.sapi.diag_part == 1 {
+        if self.sapi.diag_part == 1 || !display {
             mode = DisplayErrors::Off;
         }
         if matches!(mode, DisplayErrors::Stderr)

@@ -1224,7 +1224,7 @@ impl Vm {
         }
         for (n, st) in own {
             // A prelude class's `__` state slots are engine-internal.
-            if internal && n.as_bytes().starts_with(b"__") {
+            if internal && crate::calls::is_engine_slot_name(n.as_bytes()) {
                 continue;
             }
             if !out.iter().any(|(x, _, _)| *x == n) {

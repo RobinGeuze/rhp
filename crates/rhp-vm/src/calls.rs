@@ -4699,7 +4699,22 @@ pub(crate) fn dyn_method_name(v: &Value) -> Result<Vec<u8>, Thrown> {
     }
 }
 
-/// A `__`-prefixed method name that is not one of php's magic methods.
+/// Whether a prelude class's property `name` is the engine's own: a
+/// `__`-prefixed one, but for ext/soap's.
+pub(crate) fn is_engine_slot_name(name: &[u8]) -> bool {
+    const PHP: &[&[u8]] = &[
+        b"__default_headers",
+        b"__soap_fault",
+        b"__last_request",
+        b"__last_response",
+        b"__last_request_headers",
+        b"__last_response_headers",
+    ];
+    name.starts_with(b"__") && !PHP.contains(&name)
+}
+
+/// A `__`-prefixed method name that is not one of php's magic methods, nor
+/// one of ext/soap's.
 pub(crate) fn is_engine_helper_name(name: &[u8]) -> bool {
     const MAGIC: &[&[u8]] = &[
         b"__construct",
@@ -4719,6 +4734,19 @@ pub(crate) fn is_engine_helper_name(name: &[u8]) -> bool {
         b"__set_state",
         b"__clone",
         b"__debuginfo",
+        // SoapClient, SoapServer
+        b"__soapcall",
+        b"__dorequest",
+        b"__getfunctions",
+        b"__gettypes",
+        b"__getlastrequest",
+        b"__getlastresponse",
+        b"__getlastrequestheaders",
+        b"__getlastresponseheaders",
+        b"__setcookie",
+        b"__getcookies",
+        b"__setsoapheaders",
+        b"__setlocation",
     ];
     let lc = name.to_ascii_lowercase();
     lc.starts_with(b"__") && !MAGIC.contains(&lc.as_slice())

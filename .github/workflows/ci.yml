@@ -493,12 +493,16 @@ jobs:
       # (apps-nightly.yml).
       - name: Known requests still answer like php-cgi
         run: python3 tests/apps/apps.py diff ${{ matrix.app }} -- ${{ matrix.passes }} --out target/apps-diff
+      # (a tarball: the names of masked files hold < and >)
+      - name: Pack what both engines answered
+        if: failure() && hashFiles('target/apps-diff/**') != ''
+        run: tar -czf apps-diff.tar.gz -C target apps-diff
       - name: Keep what both engines answered
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: diff-${{ matrix.app }}
-          path: target/apps-diff
+          path: apps-diff.tar.gz
           if-no-files-found: ignore
           retention-days: 7
       # The console battery (console.toml) under php -n and rhp -n: fails

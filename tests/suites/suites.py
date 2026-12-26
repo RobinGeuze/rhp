@@ -400,6 +400,8 @@ def run_part(s, d, eng, part, out):
         "WP_PHP_BINARY": shlex.join(eng),
         **s.get("env", {}),
     }
+    if "PHP_INI_SCAN_DIR" in os.environ:  # the extensions CI leaves php
+        env["PHP_INI_SCAN_DIR"] = os.environ["PHP_INI_SCAN_DIR"]
     config = ["-c", str(mysql_config(s, d, part).relative_to(d))] if "mysql" in s else []
     argv = [*eng, s["phpunit"], *s.get("args", []), *config, *shlex.split(s.get("part_args", "").format(part=part)),
             "--log-teamcity", str(tc), "--log-junit", str(junit)]

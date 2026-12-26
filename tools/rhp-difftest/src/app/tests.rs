@@ -516,6 +516,8 @@ fn blobs_of_text_are_readable_in_a_dump() {
         m("VALUES(1,X'733a323a2241220a00',X'ff00',X'');"),
         "VALUES(1,X's:2:\"A\"\\n\\u{0}',X'ff00',X'');"
     );
+    // sqlite3 3.54 writes a small x.
+    assert_eq!(m("(x'4869',x'ff00',x'')"), "(X'Hi',X'ff00',X'')");
 }
 
 #[test]

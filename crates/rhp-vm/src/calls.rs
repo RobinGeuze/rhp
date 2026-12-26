@@ -170,7 +170,7 @@ const UNCOUNTED_CTORS: &[&str] = &[
 /// The native stack nested runs may take, in stacks of php's size: a level
 /// (a callback, a magic method, a getIterator()) needs up to 11 times what
 /// php's does.
-pub(crate) const NESTED_SHARE: usize = 12;
+pub(crate) const NESTED_SHARE: usize = if cfg!(debug_assertions) { 36 } else { 12 };
 
 /// [`NESTED_SHARE`] of call_user_func(), call_user_func_array() and `$f()`,
 /// which php nests up to its memory limit.

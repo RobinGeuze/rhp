@@ -2,7 +2,7 @@
 // ext/ftp against a server this test plays: what php-src's own server.inc
 // does not do (active mode, IPv6, TLS data connections, broken answers,
 // callbacks that throw, connections freed in the middle).
-set_error_handler(function ($no, $msg) { echo "  [$no] ", preg_replace(['/(?<=invalid failed: ).*|(?<=SSL_read on shutdown: ).*/', '/^(\w+\(\): )(Connection|Operation) timed out/'], ['TEXT', '$1timed out'], $msg), "\n"; return true; });
+set_error_handler(function ($no, $msg) { echo "  [$no] ", preg_replace(['/(?<=invalid failed: ).*|(?<=SSL_read on shutdown: ).*|(?<=in progress \()\d+|(?<=\(127,0,0,1,)\d+,\d+/', '/^(\w+\(\): )(Connection|Operation) timed out/'], ['TEXT', '$1timed out'], $msg), "\n"; return true; });
 
 $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
 $csr = openssl_csr_new(['commonName' => 'localhost'], $key);
@@ -209,6 +209,16 @@ $f = ftp_ssl_connect('127.0.0.1', $port, 5);
 attempt(fn() => ftp_login($f, 'me', 'secret'));
 attempt(fn() => ftp_nlist($f, '.'));
 ftp_close($f);
+
+echo "-- nobody listens where the server says\n";
+$closed = stream_socket_server('tcp://127.0.0.1:0');
+$n = (int) substr(strrchr(stream_socket_get_name($closed, false), ':'), 1);
+fclose($closed);
+$f = ftp_connect('127.0.0.1', serve('127.0.0.1', ['PASV' => '227 (127,0,0,1,' . ($n >> 8) . ',' . ($n & 255) . ")\r\n"]), 5);
+ftp_login($f, 'me', 'secret');
+ftp_pasv($f, true);
+attempt(fn() => ftp_nlist($f, '.'));
+attempt(fn() => ftp_fget($f, mem(), 'a'));
 
 echo "-- freed while TLS is on, and the server says no goodbye\n";
 function connected() { global $cert; $f = ftp_ssl_connect('127.0.0.1', serve('127.0.0.1', ['cut' => 1], $cert), 5); ftp_login($f, 'me', 'secret'); return $f; }

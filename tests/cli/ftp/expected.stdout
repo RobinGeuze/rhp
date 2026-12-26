@@ -318,6 +318,12 @@ array(2) {
   [1]=>
   string(3) "big"
 }
+-- nobody listens where the server says
+  [2] ftp_nlist(): php_connect_nonb() failed: Operation now in progress (TEXT)
+bool(false)
+  [2] ftp_fget(): php_connect_nonb() failed: Operation now in progress (TEXT)
+  [2] ftp_fget(): (127,0,0,1,TEXT)
+bool(false)
 -- freed while TLS is on, and the server says no goodbye
 leaving
   [2] main(): SSL_read on shutdown: TEXT

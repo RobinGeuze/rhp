@@ -206,6 +206,10 @@ pub fn compiled(host: &mut dyn Host, path: &[u8], main: bool) -> Option<Compiled
     }
     let phar = globals().ok()?;
     phar.sync();
+    compiled_in(&phar, path, main)
+}
+
+fn compiled_in(phar: &Phar, path: &[u8], main: bool) -> Option<Compiled> {
     let archive = phar.open_filename(path, None, false).ok()?;
     let (stubbed, packed) = {
         let p = archive.borrow();
@@ -256,9 +260,12 @@ fn map_phar(host: &mut dyn Host, phar: &Phar, alias: Option<&[u8]>) -> Result<()
         .ok_or("cannot initialize a phar outside of PHP execution")?;
     // (php asks whether __COMPILER_HALT_OFFSET__ is defined)
     let halts = || {
-        let mut code = match Stream::open(&path) {
-            Some(fp) => fp.read_some(0, fp.len()),
-            None => host.stream_get_contents(&path).unwrap_or_default(),
+        // What ran is the stub, not the bytes of a tar or zip archive.
+        let ran = has_marker(&path).then(|| compiled_in(phar, &path, false));
+        let mut code = match (ran.flatten(), Stream::open(&path)) {
+            (Some(Compiled::Code(code)), _) => code,
+            (_, Some(fp)) => fp.read_some(0, fp.len()),
+            _ => host.stream_get_contents(&path).unwrap_or_default(),
         };
         code.truncate(native::end_of_stub(&code).unwrap_or(code.len()));
         let halts = |t: &Tok| t.id == T_HALT_COMPILER;

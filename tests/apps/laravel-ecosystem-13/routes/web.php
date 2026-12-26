@@ -16,9 +16,11 @@ Route::view('/', 'home');
 Route::view('/posts', 'posts');
 Route::view('/home', 'home')->middleware('auth')->name('home');
 
-// A PDF's objects are compressed; uncompressed, they can be compared.
-Route::get('/pdf', fn () => Pdf::setOption(['compress' => 0])
-    ->loadView('invoice', ['posts' => Post::orderBy('id')->limit(40)->get()])->stream('invoice.pdf'));
+// Uncompressed, so that its objects can be compared.
+Route::get('/pdf', fn () => response(
+    Pdf::loadView('invoice', ['posts' => Post::orderBy('id')->limit(40)->get()])->output(['compress' => 0]),
+    200, ['Content-Type' => 'application/pdf'],
+));
 
 Route::get('/csv', fn () => Excel::download(new PostsExport, 'posts.csv'));
 

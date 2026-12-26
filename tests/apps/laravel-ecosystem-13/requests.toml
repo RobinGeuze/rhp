@@ -78,6 +78,21 @@ pattern = '(?:\$2)?y(?:\$12)?\$(?:[.A-Za-z0-9]|\\*/){53}'
 replace = "<BCRYPT>"
 in = ["files"]
 
+# The hash as Telescope logs it: put into the query's text by a preg_replace,
+# which takes the hash's "$2", "$12" and a salt's leading digits for groups.
+[[mask]]
+name = "bcrypt-binding"
+pattern = "(new@example\\.com'', '')[^']+"
+replace = "$1<BCRYPT>"
+in = ["files"]
+
+# The first use of a token touches updated_at when its second is over.
+[[mask]]
+name = "token-touched"
+pattern = '("last_used_at":"[^"]+"),"updated_at":"[^"]+"'
+replace = "$1"
+in = ["files"]
+
 # Personal access tokens are stored hashed.
 [[mask]]
 name = "token-hash"
@@ -99,7 +114,7 @@ replace = "/ID[<ID>]"
 # What Telescope measures: durations and memory.
 [[mask]]
 name = "telescope-measures"
-pattern = '("(?:time|duration|memory)":)"?[\d.,]+"?'
+pattern = '("(?:time|duration|memory)":)(?:"[\d.,]+"|\d+(?:\.\d+)?)'
 replace = "$1<N>"
 in = ["body", "files"]
 

@@ -712,7 +712,10 @@ impl Vm {
     ) -> PhpArray {
         let mut free = Vec::new();
         let mut out =
-            self.build_trace_part(provide_object, ignore_args, skip_last, true, &mut free);
+            self.build_trace_part(provide_object, ignore_args, skip_last, true, limit, &mut free);
+        if limit != 0 && out.len() - free.len() == limit {
+            return out;
+        }
         if self.active_fiber.is_some() {
             self.fiber_trace_tail(&mut out, provide_object, ignore_args);
         }
@@ -733,13 +736,15 @@ impl Vm {
 
     /// The trace frames of the running stack; `innermost`: it is the
     /// running context's (not a fiber resumer's below it). `free` gets the
-    /// positions of the frameless calls, which `$limit` does not count.
+    /// positions of the frameless calls, which `limit` (0: none) does not
+    /// count.
     pub(crate) fn build_trace_part(
         &self,
         provide_object: bool,
         ignore_args: bool,
         skip_last: bool,
         innermost: bool,
+        limit: usize,
         free: &mut Vec<usize>,
     ) -> PhpArray {
         let mut skip_native = skip_last;
@@ -768,6 +773,7 @@ impl Vm {
             keys[i].clone()
         };
         let file_of = |i: usize| Value::Str(self.stack[i].proto.debug.file.clone());
+        let full = |out: &PhpArray, free: &[usize]| limit != 0 && out.len() - free.len() >= limit;
         let mut out = PhpArray::new();
         // zend_fetch_debug_backtrace under a filename override: the real
         // execution point, when it differs, as a `[constant expression]`
@@ -793,6 +799,9 @@ impl Vm {
         // added, the argument an include frame shows.
         let mut include_file: Option<Value> = None;
         for i in (0..self.stack.len()).rev() {
+            if full(&out, free) {
+                return out;
+            }
             // A builtin the engine called with no frame running (a shutdown
             // function) shows as `[internal function]`.
             let no_frame = self.stack[i]
@@ -857,6 +866,9 @@ impl Vm {
                         free.push(out.len());
                     }
                     out.push(Value::Array(e));
+                    if full(&out, free) {
+                        return out;
+                    }
                 }
             }
             skip_native = false;

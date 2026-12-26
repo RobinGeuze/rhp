@@ -15,6 +15,14 @@ builtin = "now-epoch"
 name = "now-datetime"
 builtin = "now-datetime"
 
+# The expiry of a transient that lasts seconds: after a short run, within a
+# long one.
+[[mask]]
+name = "short-transient"
+pattern = "('_(?:site_)?transient_timeout_[^']*',')<NOW\\+short>"
+replace = '\1<NOW>'
+in = ["files"]
+
 # Times with microseconds (cache versions, action-scheduler's lock).
 [[mask]]
 name = "microtime"

@@ -1,0 +1,76 @@
+SoapClient [false,true,false,true] __construct __call __soapCall __getFunctions __getTypes __getLastRequest __getLastResponse __getLastRequestHeaders __getLastResponseHeaders __doRequest __setCookie __getCookies __setSoapHeaders __setLocation
+SoapServer [false,true,false,true] __construct fault addSoapHeader setPersistence setClass setObject getFunctions addFunction handle __getLastResponse
+SoapFault [false,true,false,true] __construct __toString __wakeup getMessage getCode getFile getLine getTrace getPrevious getTraceAsString
+SoapVar [true,true,false,true] __construct
+Soap\Url [false,true,true,true] 
+Soap\Sdl [false,true,true,true] 
+url: Error: Cannot directly construct Soap\Url
+sdl: Error: Cannot directly construct Soap\Sdl
+clone: Error: Trying to clone an uncloneable object of class SoapClient
+header: ValueError: SoapHeader::__construct(): Argument #1 ($namespace) must not be empty
+header: ValueError: SoapHeader::__construct(): Argument #2 ($name) must not be empty
+header: ValueError: SoapHeader::__construct(): Argument #5 ($actor) must be longer than 2 characters
+header: ValueError: SoapHeader::__construct(): Argument #5 ($actor) must be one of SOAP_ACTOR_NEXT, SOAP_ACTOR_NONE, or SOAP_ACTOR_UNLIMATERECEIVER
+param: ValueError: SoapParam::__construct(): Argument #2 ($name) must not be empty
+var: ValueError: SoapVar::__construct(): Argument #2 ($encoding) is not a valid encoding
+fault: ValueError: SoapFault::__construct(): Argument #1 ($code) is not a valid fault code
+fault: ValueError: SoapFault::__construct(): Argument #1 ($code) is not a valid fault code
+fault: ValueError: SoapFault::__construct(): Argument #1 ($code) is not a valid fault code
+server: ValueError: SoapServer::__construct(): Argument #2 ($options) "uri" option is required when argument #1 ($wsdl) is null
+server: TypeError: SoapServer::__construct(): Argument #2 ($options) "uri" option must be of type string, int given
+server: ValueError: SoapServer::__construct(): Argument #2 ($options) "soap_version" option must be SOAP_1_1 or SOAP_1_2
+server: ValueError: SoapServer::__construct(): Argument #2 ($options) "encoding" option must be a valid encoding, "nope" given
+server: ValueError: SoapServer::__construct(): Argument #2 ($options) "classmap" option must be an associative array
+server: TypeError: SoapServer::__construct(): Argument #2 ($options) "typemap" option must be of type array, int given
+server: TypeError: SoapServer::__construct(): Argument #2 ($options) "features" option must be of type int, string given
+methods: TypeError: SoapServer::setClass(): Argument #1 ($class) must be a valid class name, "nope" given
+methods: TypeError: SoapServer::addFunction(): Argument #1 ($functions) must be a valid function name, function "nope" not found
+methods: TypeError: SoapServer::addFunction(): Argument #1 ($functions) must contain only strings
+methods: ValueError: SoapServer::addFunction(): Argument #1 ($functions) must be SOAP_FUNCTIONS_ALL when an integer is passed
+methods: TypeError: SoapServer::addFunction(): Argument #1 ($functions) must be of type array|string|int, float given
+methods: NULL
+methods: array(2) {
+  [0]=>
+  string(5) "local"
+  [1]=>
+  string(6) "strlen"
+}
+methods: Error: SoapServer::setPersistence(): Persistence cannot be set when the SOAP server is used in function mode
+methods: NULL
+methods: Error: SoapServer::addSoapHeader() may be called only during SOAP request processing
+client: SoapFault: SoapClient::__construct(): 'location' and 'uri' options are required in nonWSDL mode
+client: SoapFault: SoapClient::__construct(): 'location' option is required in nonWSDL mode
+client: TypeError: SoapHeader::__construct(): "typemap" option must be of type array, int given
+client: TypeError: SoapClient::__setSoapHeaders(): Argument #1 ($headers) must be of type SoapHeader|array|null, int given
+client: TypeError: SoapClient::__soapCall(): Argument #4 ($inputHeaders) must be of type SoapHeader|array|null, int given
+client: SoapFault: Unable to parse URL
+client: string(1) "l"
+client: string(1) "q"
+client: NULL
+client: array(1) {
+  ["a"]=>
+  array(1) {
+    [0]=>
+    string(1) "b"
+  }
+}
+client: NULL
+client: NULL
+is fault: bool(true)
+is fault: bool(false)
+is fault: bool(false)
+is fault: bool(false)
+string(1) "c"
+string(2) "ns"
+string(3) "msg"
+string(3) "act"
+array(1) {
+  ["d"]=>
+  int(1)
+}
+string(2) "nm"
+string(2) "hf"
+string(2) "en"
+SoapFault: Error finding "uri" property
+NULL
+NULL

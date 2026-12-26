@@ -6658,8 +6658,13 @@ impl Vm {
     fn clear_temps_slow(&mut self, top: usize, from: Reg, to: Reg) {
         let noted = self.release_pending();
         for r in from as usize..to as usize {
-            let old = std::mem::replace(&mut self.stack[top].regs[r], Value::Null);
-            if noted && !is_scalar(&old) {
+            let slot = &mut self.stack[top].regs[r];
+            if is_scalar(slot) {
+                *slot = Value::Null;
+                continue;
+            }
+            let old = std::mem::replace(slot, Value::Null);
+            if noted {
                 self.note_drop(&old);
             }
         }

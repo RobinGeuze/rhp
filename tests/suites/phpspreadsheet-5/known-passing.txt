@@ -18511,6 +18511,7 @@ PhpOffice\PhpSpreadsheetTests\Reader\Gnumeric\PageSetupTest::testPageMargins wit
 PhpOffice\PhpSpreadsheetTests\Reader\Gnumeric\PageSetupTest::testPageMargins with data set #1
 PhpOffice\PhpSpreadsheetTests\Reader\Gnumeric\PageSetupTest::testPageSetup with data set #0
 PhpOffice\PhpSpreadsheetTests\Reader\Gnumeric\PageSetupTest::testPageSetup with data set #1
+PhpOffice\PhpSpreadsheetTests\Reader\Gnumeric\Secf5w4Test::testf5w4
 PhpOffice\PhpSpreadsheetTests\Reader\Html\BinderTest::testLoadFromString
 PhpOffice\PhpSpreadsheetTests\Reader\Html\BorderTest::testNormalBorders
 PhpOffice\PhpSpreadsheetTests\Reader\Html\BorderTest::testTooLargeBorders

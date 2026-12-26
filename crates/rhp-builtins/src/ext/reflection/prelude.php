@@ -311,7 +311,7 @@ abstract class ReflectionFunctionAbstract implements Reflector {
                 if (strcasecmp($pm->class, $fscope) !== 0 && !$pm->isPrivate()) { $s .= ', overwrites ' . $pm->class; }
             }
         }
-        if ($m && ($p = array_key_exists('prototype', $i) ? $i['prototype'] : __reflect('method_prototype', $scope ?? $fscope, $i['name'])) !== null) { $s .= ', prototype ' . $p; }
+        if ($fscope !== null && ($p = array_key_exists('prototype', $i) ? $i['prototype'] : __reflect('method_prototype', $scope ?? $fscope, $i['name'])) !== null) { $s .= ', prototype ' . $p; }
         if ($m && strcasecmp($i['name'], '__construct') === 0) { $s .= ', ctor'; }
         $s .= '> ';
         if ($i['abstract'] ?? false) { $s .= 'abstract '; }

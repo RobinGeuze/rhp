@@ -150,7 +150,7 @@ pub(crate) fn compile_method(
             type_hint: info.type_hint.clone(),
             meta: rhp_bytecode::DeclMeta {
                 attributes,
-                doc_comment: param_doc_comment(cx, p),
+                doc_comment: cx.doc_comment(p.variable.span.start.offset),
                 start_line: cx.line_of(pstart),
                 offset: pstart,
                 end_line: cx.line_of(pend),
@@ -904,7 +904,7 @@ impl ProtoBuilder<'_> {
                 default,
                 type_hint,
                 line,
-                doc_comment: param_doc_comment(cx, p),
+                doc_comment: cx.doc_comment(p.variable.span.start.offset),
                 attributes: {
                     // `__PROPERTY__` in a promoted parameter's attributes.
                     if promoted {
@@ -955,16 +955,4 @@ pub(crate) fn const_type_name(v: &Value) -> &'static str {
         Value::Array(_) => "array",
         _ => "object",
     }
-}
-
-/// The doc comment of a parameter and of the property it promotes to.
-pub(crate) fn param_doc_comment(
-    cx: &FileCtx,
-    p: &crate::parse::cst::FunctionLikeParameter,
-) -> Option<PhpStr> {
-    let end = p
-        .default_value
-        .as_ref()
-        .map_or(p.variable.span.end.offset, |d| span_of(d).1);
-    cx.doc_comment_around(p.variable.span.start.offset, end)
 }

@@ -28,9 +28,8 @@ pub(crate) struct FileCtx<'s> {
     /// The source (empty for the prelude), for what the AST drops: doc
     /// comments and the newline a `?>` swallows.
     pub(crate) src: &'s [u8],
-    /// The source's tokens, comments included, lexed on the first doc
-    /// comment lookup.
-    tokens: OnceCell<Vec<crate::parse::Token>>,
+    /// The declarations that have a doc comment, found on the first lookup.
+    doc_comments: OnceCell<Vec<crate::doc_comments::Claim>>,
     /// The variables the file may alias, scanned on first use
     /// ([`FileCtx::may_alias`]).
     alias_marks: OnceCell<AliasMarks>,
@@ -98,6 +97,8 @@ pub(crate) struct FileCtx<'s> {
     /// of `cond_classes[0]`.
     pub(crate) num_top_classes: u32,
     /// The earliest compile error (source offset, line, message) recorded by
+    /// The compile error came after the whole file was compiled.
+    pub(crate) at_end: std::cell::Cell<bool>,
     /// [`FileCtx::fatal`].
     pub(crate) fatal: RefCell<Option<(u32, u32, String)>>,
     /// Diagnostics php raises while compiling (`Program::compile_diags`),
@@ -147,7 +148,7 @@ impl<'s> FileCtx<'s> {
             builtins,
             file,
             src,
-            tokens: OnceCell::new(),
+            doc_comments: OnceCell::new(),
             alias_marks: OnceCell::new(),
             anon_keys: RefCell::new(HashMap::new()),
             line_starts: Vec::new(),
@@ -171,6 +172,7 @@ impl<'s> FileCtx<'s> {
             anon_classes: RefCell::new(Vec::new()),
             cond_classes: RefCell::new(Vec::new()),
             num_top_classes: 0,
+            at_end: Default::default(),
             fatal: RefCell::new(None),
             compile_diags: RefCell::new(Vec::new()),
             scan_diags: RefCell::new(Vec::new()),
@@ -339,13 +341,17 @@ impl<'s> FileCtx<'s> {
     }
 
     /// All diagnostics in php's order: the scanner's in source order, then
-    /// the compiler's.
+    /// the compiler's up to the compile error, if there is one.
     pub(crate) fn take_diags(&self) -> Vec<(i64, String, u32)> {
         let mut scan = self.scan_diags.take();
         scan.sort_by_key(|d| d.2);
         // An expression compiled twice is still scanned once.
         scan.dedup();
         let mut rest = self.compile_diags.take();
+        // (php stops at the compile error.)
+        if let Some((order, _, _)) = self.fatal.borrow().as_ref() {
+            rest.retain(|d| d.0 <= *order);
+        }
         rest.sort_by_key(|d| d.0);
         scan.into_iter()
             .map(|(l, m, o)| (l, m, self.line_of(o)))
@@ -422,17 +428,19 @@ impl<'s> FileCtx<'s> {
         }
     }
 
-    /// The source and its token stream for doc comment lookups (no tokens
-    /// when the source has no `/**`).
-    pub(crate) fn doc_tokens(&self) -> (&[u8], &[crate::parse::Token]) {
-        let toks = self.tokens.get_or_init(|| {
+    /// The doc comment of the declaration at `pos` ([`crate::doc_comments`]).
+    pub(crate) fn doc_comment(&self, pos: u32) -> Option<PhpStr> {
+        let claims = self.doc_comments.get_or_init(|| {
             if self.src.windows(3).any(|w| w == b"/**") {
-                crate::parse::tokens(self.src)
+                crate::doc_comments::claims(self.src, &crate::parse::tokens(self.src))
             } else {
                 Vec::new()
             }
         });
-        (self.src, toks)
+        let i = claims.binary_search_by_key(&pos, |c| c.at).ok()?;
+        Some(PhpStr::from_bytes(
+            &self.src[claims[i].start..claims[i].end],
+        ))
     }
 
     /// Switch to the namespace context of the next statement.

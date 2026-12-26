@@ -4,7 +4,7 @@ use crate::parse::cst::{
     Access, ArrayElement, AssignmentOperator, ClassLikeMemberSelector, Expression,
     UnaryPrefixOperator, Variable,
 };
-use rhp_bytecode::{ClassRef, Instr, NIdx, Quiet, Reg};
+use rhp_bytecode::{ClassRef, Instr, NIdx, Quiet, Reg, VarFetch};
 use rhp_values::Thrown;
 
 use crate::builder::ProtoBuilder;
@@ -367,9 +367,11 @@ pub(crate) fn as_reference<'a>(e: &'a Expression<'a>) -> Option<&'a Expression<'
 impl ProtoBuilder<'_> {
     /// zend_ensure_writable_variable.
     pub(crate) fn ensure_writable(&self, e: &Expression, line: u32) -> Result<(), Thrown> {
-        use crate::parse::cst::Call;
+        use crate::parse::cst::{Call, PartialApplication as Pa};
         match e {
-            Expression::Call(Call::Function(_)) | Expression::Pipe(_) => Err(compile_error(
+            Expression::Call(Call::Function(_))
+            | Expression::PartialApplication(Pa::Function(_))
+            | Expression::Pipe(_) => Err(compile_error(
                 "Can't use function return value in write context",
                 line,
             )),
@@ -377,7 +379,7 @@ impl ProtoBuilder<'_> {
                 "Can't use function return value in write context",
                 line,
             )),
-            Expression::Call(_) => Err(compile_error(
+            Expression::Call(_) | Expression::PartialApplication(_) => Err(compile_error(
                 "Can't use method return value in write context",
                 line,
             )),
@@ -866,10 +868,12 @@ impl ProtoBuilder<'_> {
             }),
             LvalRoot::VarVar(name) => self.emit(match mode {
                 LvalMode::Rw => Instr::LvalVarVarRw { name },
+                LvalMode::Unset => Instr::LvalVarVarUnset { name },
                 _ => Instr::LvalVarVar { name },
             }),
             LvalRoot::Global(name) => self.emit(match mode {
                 LvalMode::Rw => Instr::LvalGlobalRw { name },
+                LvalMode::Unset => Instr::LvalGlobalUnset { name },
                 _ => Instr::LvalGlobal { name },
             }),
         }
@@ -1324,10 +1328,10 @@ impl ProtoBuilder<'_> {
             }
             LvalRoot::VarVar(name) => {
                 let t = self.alloc_temp();
-                self.emit(Instr::FetchVarVarIs {
+                self.emit(Instr::FetchVarVar {
                     dst: t,
                     name: *name,
-                    want: Quiet::Value,
+                    mode: VarFetch::Quiet(Quiet::Value),
                 });
                 t
             }

@@ -1,0 +1,37 @@
+1
+2
+3
+4
+5
+6
+  _SESSION absent
+  _POST absent
+array(1) {
+  [0]=>
+  string(1) "n"
+}
+  zz absent
+  [Undefined variable $u]
+  [Undefined variable $u]
+  [Undefined variable $u]
+array(1) {
+  [0]=>
+  string(1) "n"
+}
+  _SESSION absent
+  nn absent
+  nn absent
+  [Undefined variable $gg]
+  gg absent
+  yy absent
+1
+2
+3
+4
+5
+6
+  _SESSION exists
+Array
+(
+    [k] => 1
+)

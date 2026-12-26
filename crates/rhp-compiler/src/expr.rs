@@ -5,7 +5,7 @@ use crate::parse::cst::{
     Construct, Expression, Identifier, Literal, MagicConstant, Node, Statement, StringPart,
     UnaryPrefixOperator, Variable,
 };
-use rhp_bytecode::{ClassRef, CmpKind, IncludeKind, Instr, Quiet, Reg};
+use rhp_bytecode::{ClassRef, CmpKind, IncludeKind, Instr, Quiet, Reg, VarFetch};
 use rhp_values::{Thrown, Value};
 
 use crate::assign::{as_reference, check_globals_write, is_globals_var};
@@ -934,10 +934,12 @@ impl ProtoBuilder<'_> {
                 self.cx.fatal(target.span().start.offset, msg.into());
                 Ok(self.alloc_temp())
             }
-            _ => Err(Thrown::unsupported(
-                "++/-- target",
-                "variables, array elements, properties",
-            )),
+            _ => Err(self
+                .ensure_writable(target, self.cur_line)
+                .err()
+                .unwrap_or_else(|| {
+                    Thrown::unsupported("++/-- target", "variables, array elements, properties")
+                })),
         }
     }
 
@@ -1072,24 +1074,24 @@ impl ProtoBuilder<'_> {
             match el {
                 ArrayElement::KeyValue(kv) => {
                     let key = self.compile_expr(kv.key)?;
-                    if let Some(inner) = as_reference(kv.value).filter(|i| !is_this_var(i)) {
+                    if let Some(inner) = as_reference(kv.value) {
                         self.check_ref_element(inner)?;
                         let val = self.compile_ref_source(inner)?;
                         self.emit(Instr::ArrSetRef { arr: dst, key, val });
+                        self.this_ref_moved(inner, val);
                     } else {
-                        let v = as_reference(kv.value).unwrap_or(kv.value);
-                        let val = self.compile_expr(v)?;
+                        let val = self.compile_expr(kv.value)?;
                         self.emit(Instr::ArrSet { arr: dst, key, val });
                     }
                 }
                 ArrayElement::Value(v) => {
-                    if let Some(inner) = as_reference(v.value).filter(|i| !is_this_var(i)) {
+                    if let Some(inner) = as_reference(v.value) {
                         self.check_ref_element(inner)?;
                         let val = self.compile_ref_source(inner)?;
                         self.emit(Instr::ArrPushRef { arr: dst, val });
+                        self.this_ref_moved(inner, val);
                     } else {
-                        let e = as_reference(v.value).unwrap_or(v.value);
-                        let val = self.compile_expr(e)?;
+                        let val = self.compile_expr(v.value)?;
                         self.emit(Instr::ArrPush { arr: dst, val });
                     }
                 }
@@ -1104,6 +1106,13 @@ impl ProtoBuilder<'_> {
             }
         }
         Ok(dst)
+    }
+
+    /// The reference made for `[&$this]` has the element alone as its holder.
+    fn this_ref_moved(&mut self, source: &Expression, val: Reg) {
+        if is_this_var(source) {
+            self.emit(Instr::LoadNull { dst: val });
+        }
     }
 
     /// zend_ast_add_unpacked_element: a constant expression unpacks
@@ -1284,7 +1293,11 @@ impl ProtoBuilder<'_> {
                 let n = this.alloc_temp();
                 this.emit(Instr::LoadConst { dst: n, k });
                 let dst = this.alloc_temp();
-                this.emit(Instr::FetchVarVar { dst, name: n });
+                this.emit(Instr::FetchVarVar {
+                    dst,
+                    name: n,
+                    mode: VarFetch::Read,
+                });
                 dst
             } else {
                 this.cv(name)

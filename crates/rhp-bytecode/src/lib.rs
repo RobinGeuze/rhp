@@ -690,6 +690,15 @@ pub enum Instr {
         callee: Reg,
         name: NIdx,
     },
+    /// ZEND_SEND_ARRAY of `call_user_func_array($f, array_slice($arr, SKIP,
+    /// $len))`: `dst` = the arguments, references among them kept (a call of
+    /// array_slice() gives up those only the array holds).
+    SliceArgs {
+        dst: Reg,
+        arr: Reg,
+        len: Reg,
+        skip: u32,
+    },
     /// Not from the compiler: default value `idx` of a function that is
     /// partially applied (the VM's table), in the body `MakePartial` makes.
     PartialDefault {
@@ -1257,17 +1266,12 @@ pub enum Instr {
         name: Reg,
         want: Quiet,
     },
-    /// `$$name` / `${expr}` read: the current scope's variable of that name
-    /// ("Undefined variable" warning and null when it does not exist).
+    /// The value of `$$name` / `${expr}`: the current scope's variable of
+    /// that name.
     FetchVarVar {
         dst: Reg,
         name: Reg,
-    },
-    /// [`Instr::FetchVarVar`] for isset/empty/`??`: no warning.
-    FetchVarVarIs {
-        dst: Reg,
-        name: Reg,
-        want: Quiet,
+        mode: VarFetch,
     },
     /// Cursor root: the current scope's variable named by register `name`
     /// (created on write), for `$$name = v`, `${expr}[] = v`, ….
@@ -1298,6 +1302,14 @@ pub enum Instr {
     /// [`Instr::LvalGlobal`] for a read-modify-write (`$GLOBALS['x'] .= v`):
     /// an undefined global warns first ("Undefined global variable $x").
     LvalGlobalRw {
+        name: Reg,
+    },
+    /// [`Instr::LvalVarVar`] and [`Instr::LvalGlobal`] below which something
+    /// is unset (BP_VAR_UNSET): a variable that is not there stays so.
+    LvalVarVarUnset {
+        name: Reg,
+    },
+    LvalGlobalUnset {
         name: Reg,
     },
     /// `$GLOBALS[$name]` read: the global variable's value ("Undefined global
@@ -2247,6 +2259,22 @@ pub enum ConstInitProto {
 
 /// [`Instr::CallParentHook`]'s `argc` for a packed arguments array.
 pub const PACKED_ARGS: u16 = u16::MAX;
+
+/// What [`Instr::FetchVarVar`] fetches a variable for: it decides about one
+/// that does not exist, and about `$this`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VarFetch {
+    /// BP_VAR_R: the "Undefined variable" warning and null.
+    Read,
+    /// BP_VAR_IS: null. The operand itself of isset() or empty()
+    /// (ZEND_ISSET_ISEMPTY_VAR) looks in the symbol table only: `$this` is
+    /// not there.
+    Quiet(Quiet),
+    /// BP_VAR_W: it is created, as null. `$this` can't be written.
+    Write,
+    /// BP_VAR_UNSET: null. `$this` can't be unset.
+    Unset,
+}
 
 /// `RetRef::kind`: a variable fetched for writing (always a reference).
 pub const RET_REF_VAR: u8 = 0;

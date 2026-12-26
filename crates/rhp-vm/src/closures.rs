@@ -311,7 +311,17 @@ impl Vm {
         }
         let method = |cid: u32, m: &[u8], this: Option<Value>| {
             let hook = || self.hook_method(cd.bound_class?, m).map(|(m, _)| m);
-            let rm = self.lookup_method(cid, m).or_else(hook)?;
+            let Some(rm) = self.lookup_method(cid, m).or_else(hook) else {
+                let names = self.enum_builtin_names(cid);
+                let m = names
+                    .iter()
+                    .find(|n| n.as_bytes().eq_ignore_ascii_case(m))?;
+                let sig = rhp_bytecode::signatures::method(b"BackedEnum", m.as_bytes())
+                    .or_else(|| rhp_bytecode::signatures::method(b"UnitEnum", m.as_bytes()))?;
+                let cname = self.classes[cid as usize].name.as_bytes();
+                let name = [cname, b"::", m.as_bytes()].concat();
+                return Some((name, stub_params(sig.params), None));
+            };
             let cname = self.classes[rm.defining_class as usize].name.as_bytes();
             let mname = self.public_method_name(rm.defining_class, rm.proto.name.as_bytes());
             let name = [cname, b"::", mname].concat();

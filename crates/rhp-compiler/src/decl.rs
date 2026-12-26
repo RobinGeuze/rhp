@@ -94,101 +94,6 @@ fn has_allow_dynamic(
     })
 }
 
-/// The text of a `/** */` token: `"/**"{WHITESPACE}`, as `/**/` is a plain
-/// comment.
-fn doc_text(src: &[u8], t: &crate::parse::Token) -> Option<PhpStr> {
-    let text = &src[t.start..t.end];
-    (t.kind == crate::parse::TokenKind::DocBlockComment
-        && text.len() > 4
-        && text[3].is_ascii_whitespace())
-    .then(|| PhpStr::from_bytes(text))
-}
-
-/// php's scanner keeps the last `/** */` comment until a declaration claims
-/// it (its "backup" point: a function/class name, a property / parameter
-/// variable, a constant name) or a `}` resets it. Approximate that by walking
-/// back from `pos` over the tokens that can sit between a doc comment and the
-/// claiming point (whitespace, other comments, attribute groups, modifiers and
-/// keywords, type hints): the first doc comment reached is the declaration's.
-impl FileCtx<'_> {
-    /// The doc comment of a variable (property, parameter) or constant:
-    /// `name` its offset, `end` the end of it with its default. The parser
-    /// claims it with the next token read, so one after the name counts.
-    pub(crate) fn doc_comment_around(&self, name: u32, end: u32) -> Option<PhpStr> {
-        use crate::parse::TokenKind as T;
-        let (src, toks) = self.doc_tokens();
-        let at = toks.partition_point(|t| t.end <= name as usize);
-        let mut found = None;
-        let mut claimed = false;
-        for t in &toks[at..] {
-            match t.kind {
-                T::DocBlockComment => found = doc_text(src, t).or(found),
-                k if k.is_trivia() => {}
-                _ if t.start >= end as usize => break,
-                // A closure takes the comment, a brace drops it.
-                T::Fn | T::Function | T::LeftBrace | T::RightBrace => {
-                    (found, claimed) = (None, true);
-                }
-                _ => {}
-            }
-        }
-        if claimed {
-            return found;
-        }
-        found.or_else(|| self.doc_comment_before(name))
-    }
-
-    pub(crate) fn doc_comment_before(&self, pos: u32) -> Option<PhpStr> {
-        use crate::parse::TokenKind as T;
-        let (src, toks) = self.doc_tokens();
-        if toks.is_empty() {
-            return None;
-        }
-        let pos = pos as usize;
-        let mut i = toks.partition_point(|t| t.end <= pos);
-        let mut attr_depth = 0usize;
-        let mut paren_depth = 0usize;
-        while i > 0 {
-            i -= 1;
-            let t = toks[i];
-            if attr_depth > 0 {
-                match t.kind {
-                    T::RightBracket => attr_depth += 1,
-                    T::LeftBracket | T::HashLeftBracket => attr_depth -= 1,
-                    _ => {}
-                }
-                continue;
-            }
-            match t.kind {
-                T::DocBlockComment => {
-                    if let Some(text) = doc_text(src, &t) {
-                        return Some(text);
-                    }
-                }
-                T::Whitespace | T::SingleLineComment | T::HashComment | T::MultiLineComment => {}
-                T::RightBracket => attr_depth = 1,
-                T::RightParenthesis => paren_depth += 1,
-                T::LeftParenthesis => {
-                    if paren_depth == 0 {
-                        return None;
-                    }
-                    paren_depth -= 1;
-                }
-                T::Identifier
-                | T::QualifiedIdentifier
-                | T::FullyQualifiedIdentifier
-                | T::Question
-                | T::Pipe
-                | T::Ampersand
-                | T::DotDotDot => {}
-                k if k.is_keyword() => {}
-                _ => return None,
-            }
-        }
-        None
-    }
-}
-
 /// Compile `#[...]` attribute groups: each attribute's resolved class name
 /// and its argument list as an array (folded when constant, else a thunk run
 /// in `class_name`'s scope when Reflection asks for the arguments).
@@ -224,7 +129,7 @@ pub(crate) fn compile_attributes(
                         // Reported at the declaration's line: the first
                         // token after the attribute list.
                         let end = list.span().end.offset as usize;
-                        let src = cx.doc_tokens().0;
+                        let src = cx.src;
                         let skip = src[end.min(src.len())..]
                             .iter()
                             .take_while(|b| b.is_ascii_whitespace())
@@ -573,7 +478,7 @@ pub(crate) fn decl_meta(
 ) -> Result<rhp_bytecode::DeclMeta, Thrown> {
     Ok(rhp_bytecode::DeclMeta {
         attributes: compile_attributes(cx, lists, class_name, target)?,
-        doc_comment: cx.doc_comment_before(doc_pos),
+        doc_comment: cx.doc_comment(doc_pos),
         start_line: cx.line_of(start),
         offset: start,
         end_line: cx.line_of(end.saturating_sub(1).max(start)),
@@ -1435,8 +1340,7 @@ fn compile_member(
                     },
                     meta: rhp_bytecode::DeclMeta {
                         attributes: attributes.clone(),
-                        doc_comment: cx
-                            .doc_comment_around(item.name.span.start.offset, span_of(item).1),
+                        doc_comment: cx.doc_comment(item.name.span.start.offset),
                         start_line: cx.line_of(cstart),
                         offset: item.name.span.start.offset,
                         end_line: cx.line_of(cend),
@@ -1681,7 +1585,7 @@ fn compile_property_items(
         }
         let meta = rhp_bytecode::DeclMeta {
             attributes: attributes.clone(),
-            doc_comment: cx.doc_comment_around(var.span.start.offset, span_of(item).1),
+            doc_comment: cx.doc_comment(var.span.start.offset),
             start_line: cx.line_of(pstart),
             offset: var.span.start.offset,
             end_line: cx.line_of(pend),

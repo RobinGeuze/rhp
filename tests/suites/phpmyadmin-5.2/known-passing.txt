@@ -515,6 +515,7 @@ PhpMyAdmin\Tests\Controllers\Server\Privileges\AccountLockControllerTest::testWi
 PhpMyAdmin\Tests\Controllers\Server\Privileges\AccountUnlockControllerTest::testWithInvalidAccount
 PhpMyAdmin\Tests\Controllers\Server\Privileges\AccountUnlockControllerTest::testWithUnsupportedServer
 PhpMyAdmin\Tests\Controllers\Server\Privileges\AccountUnlockControllerTest::testWithValidAccount
+PhpMyAdmin\Tests\Controllers\Server\ShowEngineControllerTest::testShowEngine
 PhpMyAdmin\Tests\Controllers\Server\Status\AdvisorControllerTest::testIndexWithData
 PhpMyAdmin\Tests\Controllers\Server\Status\AdvisorControllerTest::testIndexWithoutData
 PhpMyAdmin\Tests\Controllers\Server\Status\MonitorControllerTest::testIndex
@@ -1029,6 +1030,9 @@ PhpMyAdmin\Tests\ErrorHandlerTest::testAddError with data set "E_USER_ERROR"
 PhpMyAdmin\Tests\ErrorHandlerTest::testAddError with data set "E_USER_NOTICE"
 PhpMyAdmin\Tests\ErrorHandlerTest::testAddError with data set "E_USER_WARNING"
 PhpMyAdmin\Tests\ErrorHandlerTest::testAddError with data set "E_WARNING"
+PhpMyAdmin\Tests\ErrorHandlerTest::testAddErrorWithFatalErrorAndHeadersNotSent
+PhpMyAdmin\Tests\ErrorHandlerTest::testAddErrorWithFatalErrorAndHeadersSent
+PhpMyAdmin\Tests\ErrorHandlerTest::testCheckSavedErrors
 PhpMyAdmin\Tests\ErrorHandlerTest::testCountDisplayErrorsForDisplayFalse
 PhpMyAdmin\Tests\ErrorHandlerTest::testCountDisplayErrorsForDisplayTrue
 PhpMyAdmin\Tests\ErrorHandlerTest::testCountErrors
@@ -1037,6 +1041,8 @@ PhpMyAdmin\Tests\ErrorHandlerTest::testGetDispErrorsForDisplayFalse with data se
 PhpMyAdmin\Tests\ErrorHandlerTest::testGetDispErrorsForDisplayFalse with data set #1
 PhpMyAdmin\Tests\ErrorHandlerTest::testGetDispErrorsForDisplayTrue with data set #0
 PhpMyAdmin\Tests\ErrorHandlerTest::testGetDispErrorsForDisplayTrue with data set #1
+PhpMyAdmin\Tests\ErrorHandlerTest::testHandleExceptionForDevEnv
+PhpMyAdmin\Tests\ErrorHandlerTest::testHandleExceptionForProdEnv
 PhpMyAdmin\Tests\ErrorHandlerTest::testHasDisplayErrors
 PhpMyAdmin\Tests\ErrorHandlerTest::testHasErrors
 PhpMyAdmin\Tests\ErrorHandlerTest::testHasUserErrors
@@ -1603,6 +1609,7 @@ PhpMyAdmin\Tests\Plugins\Auth\AuthenticationConfigTest::testAuth
 PhpMyAdmin\Tests\Plugins\Auth\AuthenticationConfigTest::testAuthCheck
 PhpMyAdmin\Tests\Plugins\Auth\AuthenticationConfigTest::testAuthFails
 PhpMyAdmin\Tests\Plugins\Auth\AuthenticationConfigTest::testAuthSetUser
+PhpMyAdmin\Tests\Plugins\Auth\AuthenticationCookieTest::testAuthCaptcha
 PhpMyAdmin\Tests\Plugins\Auth\AuthenticationCookieTest::testAuthCaptchaCheckbox
 PhpMyAdmin\Tests\Plugins\Auth\AuthenticationCookieTest::testAuthCheckArbitrary
 PhpMyAdmin\Tests\Plugins\Auth\AuthenticationCookieTest::testAuthCheckAuthFails
@@ -2447,9 +2454,13 @@ PhpMyAdmin\Tests\TransformationsTest::testGetOptions with data set #4
 PhpMyAdmin\Tests\TransformationsTest::testGetTypes
 PhpMyAdmin\Tests\TwoFactorTest::testApplication
 PhpMyAdmin\Tests\TwoFactorTest::testBackends
+PhpMyAdmin\Tests\TwoFactorTest::testConfigureSimple
+PhpMyAdmin\Tests\TwoFactorTest::testKey
 PhpMyAdmin\Tests\TwoFactorTest::testKeyAppId
+PhpMyAdmin\Tests\TwoFactorTest::testKeyAuthentication
 PhpMyAdmin\Tests\TwoFactorTest::testLoad
 PhpMyAdmin\Tests\TwoFactorTest::testNone
+PhpMyAdmin\Tests\TwoFactorTest::testSimple
 PhpMyAdmin\Tests\TypesByDatabaseVersionTest::testGetAllFunctions with data set "mariadb 10.6.0 - support INET6_ATON and ST_Geometry"
 PhpMyAdmin\Tests\TypesByDatabaseVersionTest::testGetAllFunctions with data set "mariadb 10.9.3 - support INET6_ATON, ST_Geometry and UUID"
 PhpMyAdmin\Tests\TypesByDatabaseVersionTest::testGetAllFunctions with data set "mariadb 5.1.0 - not support INET6_ATON and ST_Geometry"

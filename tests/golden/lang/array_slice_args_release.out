@@ -1,0 +1,10 @@
+~b sh ~c ~d |1
+~c ~d sh ~b |2
+~b sh ~c ~d |3
+~d sh ~b ~c |4
+~b ~d m ~c ~a |5
+sh . ~b ~c ~d |6
+~b in out ~c ~d |7
+~w ~q array_slice(): Argument #3 ($length) must be of type ?int, array given
+~w ~q call_user_func_array(): Argument #2 ($args) must be of type array, D given
+end

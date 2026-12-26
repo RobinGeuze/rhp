@@ -39,7 +39,7 @@ fn note(log: Log) {
         .filter(|why| !why.is_empty())
         .collect();
     if !log.is_empty() {
-        note_wrapper_error(String::from_utf8_lossy(&raw(&log.join("\n"))));
+        note_wrapper_error(raw(&log.join("\n")));
     }
 }
 

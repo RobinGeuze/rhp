@@ -1,0 +1,11 @@
+map 2499
+cuf 2499
+cufa 2499
+str 2499
+get 2499
+closure 2499
+reflection 2499
+replace 2499
+sort 2499
+iterate 2500
+Error: Maximum call stack size of N bytes (zend.max_allowed_stack_size - zend.reserved_stack_size) reached. Infinite recursion?

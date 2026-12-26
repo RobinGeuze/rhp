@@ -19,6 +19,14 @@ pub mod stream_errors;
 pub mod userspace;
 pub mod xp_socket;
 
+/// The size of a `php_stream_dirent` (char[MAXPATHLEN] and d_type), which php
+/// reads per directory entry.
+pub const DIRENT: i64 = if cfg!(target_os = "macos") {
+    1025
+} else {
+    4097
+};
+
 /// A stat result for a stream URL: the convenience flags plus every field of
 /// php's `stat()` array (`dev` … `blocks`).
 #[derive(Clone, Default, Debug)]
@@ -124,18 +132,18 @@ pub fn last_errno() -> Option<i32> {
 }
 
 thread_local! {
-    static WRAPPER_ERR: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    static WRAPPER_ERR: std::cell::RefCell<Option<Vec<u8>>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Record a wrapper's error (`php_stream_wrapper_log_error`) for the
 /// "Failed to open stream" warning of the failed open.
-pub fn note_wrapper_error(msg: impl Into<String>) {
+pub fn note_wrapper_error(msg: impl Into<Vec<u8>>) {
     let msg = msg.into();
     WRAPPER_ERR.with(|e| *e.borrow_mut() = Some(msg));
 }
 
 /// The recorded wrapper error, taken.
-pub fn take_wrapper_error() -> Option<String> {
+pub fn take_wrapper_error() -> Option<Vec<u8>> {
     WRAPPER_ERR.with(|e| e.borrow_mut().take())
 }
 

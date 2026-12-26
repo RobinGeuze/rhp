@@ -1,0 +1,25 @@
+a: [Undefined variable $x]null [Undefined variable $x]null [Undefined variable $x]null 
+b: [Undefined variable $x][Undefined variable $x]null [Undefined variable $x][Undefined variable $x]null [Undefined variable $x][Undefined variable $x]null 
+b2: [Undefined variable $x]b2(): Return value must be of type int, null returned[Undefined variable $x]b2(): Return value must be of type int, null returned[Undefined variable $x]b2(): Return value must be of type int, null returned
+c: [Undefined variable $x]null [Undefined variable $x]null [Undefined variable $x]null 
+d: [Undefined variable $x]null [Undefined variable $x]null [Undefined variable $x]null 
+e: [Undefined variable $x]null [Undefined variable $x]null [Undefined variable $x]null 
+f: [include(): data:// wrapper is disabled in the server configuration by allow_url_include=0][include(): Failed to open stream: no suitable wrapper could be found][include(): Failed opening 'data:,<?php $q=1;' for inclusion (include_path='.:/opt/homebrew/Cellar/php/8.6.1/share/php/pear')][Undefined variable $x]null [include(): data:// wrapper is disabled in the server configuration by allow_url_include=0][include(): Failed to open stream: no suitable wrapper could be found][include(): Failed opening 'data:,<?php $q=1;' for inclusion (include_path='.:/opt/homebrew/Cellar/php/8.6.1/share/php/pear')][Undefined variable $x]null [include(): data:// wrapper is disabled in the server configuration by allow_url_include=0][include(): Failed to open stream: no suitable wrapper could be found][include(): Failed opening 'data:,<?php $q=1;' for inclusion (include_path='.:/opt/homebrew/Cellar/php/8.6.1/share/php/pear')][Undefined variable $x]null 
+g: null null null 
+h: [Undefined variable $x]null [Undefined variable $x]null [Undefined variable $x]null 
+i: [Undefined variable $x]fnull [Undefined variable $x]fnull [Undefined variable $x]fnull 
+k: null null null 
+l: null null null 
+m: [Undefined variable $x]null [Undefined variable $x]null [Undefined variable $x]null 
+n: [Undefined variable $x]null [Undefined variable $x]null [Undefined variable $x]null 
+o: [Undefined variable $y]null [Undefined variable $y]null [Undefined variable $y]null 
+p: [Undefined variable $y]null [Undefined variable $y]null [Undefined variable $y]null 
+q: Using $this when not in object contextUsing $this when not in object contextUsing $this when not in object context
+r: null null null 
+s: [Undefined variable $_NOPE]null [Undefined variable $_NOPE]null [Undefined variable $_NOPE]null 
+t: [Undefined global variable $_SESSION]null [Undefined global variable $_SESSION]null [Undefined global variable $_SESSION]null 
+t2: [Undefined global variable $_SESSION]null [Undefined global variable $_SESSION]null [Undefined global variable $_SESSION]null 
+[Undefined variable $x][Undefined variable $x][Undefined variable $x][Undefined variable $a]NULL
+[Undefined variable $x][Undefined variable $x][Undefined variable $x][Undefined variable $x][Undefined variable $x][Undefined global variable $_SESSION][Undefined global variable $_SESSION][Undefined variable $x][Undefined variable $_NOPE][Undefined variable $x][Undefined variable $x][Undefined variable $x][Undefined variable $a]NULL
+[Undefined variable $x][Undefined variable $x][Undefined variable $x][Undefined variable $x][Undefined variable $x][Undefined global variable $_SESSION][Undefined global variable $_SESSION][Undefined variable $x][Undefined variable $_NOPE][Undefined variable $x][Undefined variable $x][Undefined variable $x][Undefined variable $a]NULL
+[Undefined variable $x][Undefined variable $x][Undefined variable $x][Undefined variable $x][Undefined variable $x][Undefined global variable $_SESSION][Undefined global variable $_SESSION][Undefined variable $x][Undefined variable $_NOPE][Undefined variable $u][Undefined variable $u][Undefined variable $u][Undefined variable $u][Undefined variable $u][Undefined variable $u][Undefined variable $u][Undefined variable $u][Undefined variable $u][Undefined variable $u][Undefined variable $u][Undefined variable $u][Undefined variable $x]f[Undefined variable $x][Undefined variable $x]

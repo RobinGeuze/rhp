@@ -183,3 +183,79 @@ Fatal error: Cannot use result of built-in function in write context in frameles
 Stack trace:
 #0 {main}
 Errors parsing frameless_in_array.inc
+
+Fatal error: Can't use function return value in write context in partial_assign.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing partial_assign.inc
+
+Fatal error: Can't use function return value in write context in partial_increment.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing partial_increment.inc
+
+Fatal error: Can't use function return value in write context in partial_list.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing partial_list.inc
+
+Fatal error: Can't use function return value in write context in partial_foreach.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing partial_foreach.inc
+
+Fatal error: Can't use method return value in write context in partial_method.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing partial_method.inc
+
+Fatal error: Can't use method return value in write context in partial_nullsafe.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing partial_nullsafe.inc
+
+Fatal error: Can't use method return value in write context in partial_static_coalesce.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing partial_static_coalesce.inc
+
+Fatal error: Can't use function return value in write context in partial_variable.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing partial_variable.inc
+
+Deprecated: Declaring class constant called 'namespace' is deprecated in diagnostics_before.inc on line 2
+
+Deprecated: q(): Optional parameter $a declared before required parameter $b is implicitly treated as a required parameter in diagnostics_before.inc on line 3
+
+Deprecated: Case statements followed by a semicolon (;) are deprecated, use a colon (:) instead in diagnostics_before.inc on line 4
+
+Deprecated: Using ${var} in strings is deprecated, use {$var} instead in diagnostics_before.inc on line 5
+
+Fatal error: Cannot re-assign $this in diagnostics_before.inc on line 6
+Stack trace:
+#0 {main}
+Errors parsing diagnostics_before.inc
+
+Fatal error: Namespace declaration statement has to be the very first statement or after any declare call in the script in namespace_after_code.inc on line 3
+Stack trace:
+#0 {main}
+Errors parsing namespace_after_code.inc
+
+Deprecated: pre(): Implicitly marking parameter $a as nullable is deprecated, the explicit nullable type must be used instead in goto_undefined_label.inc on line 2
+
+Deprecated: post(): Optional parameter $a declared before required parameter $b is implicitly treated as a required parameter in goto_undefined_label.inc on line 4
+
+Fatal error: 'goto' to undefined label 'x' in goto_undefined_label.inc on line 3
+Stack trace:
+#0 {main}
+Errors parsing goto_undefined_label.inc
+
+Deprecated: pre(): Implicitly marking parameter $a as nullable is deprecated, the explicit nullable type must be used instead in goto_in_function.inc on line 2
+
+Deprecated: f(): Optional parameter $a declared before required parameter $b is implicitly treated as a required parameter in goto_in_function.inc on line 3
+
+Fatal error: 'goto' to undefined label 'x' in goto_in_function.inc on line 3
+Stack trace:
+#0 {main}
+Errors parsing goto_in_function.inc

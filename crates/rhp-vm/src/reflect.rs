@@ -389,6 +389,16 @@ impl Vm {
                 match self.fn_subject(&loc)? {
                     Some(sub) => {
                         let mut info = self.fn_info(&sub);
+                        if let (
+                            Value::Closure(_),
+                            FnSubject::EnumBuiltin { class, .. },
+                            Value::Array(a),
+                        ) = (&loc, &sub, &mut info)
+                        {
+                            let name = s(self.classes[*class as usize].name.as_bytes());
+                            a.insert(ArrayKey::from_bytes(b"scope"), name.clone());
+                            a.insert(ArrayKey::from_bytes(b"calledScope"), name);
+                        }
                         // A method's first-class callable: the method's
                         // class is its scope, the class it was named on
                         // the called scope (zend_create_fake_closure).

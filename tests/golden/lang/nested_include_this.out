@@ -1,0 +1,29 @@
+== m
+A 1
+1
+== c
+A 2
+2
+A 3
+3
+== e
+A 4
+4
+5
+== d
+5
+bool(true)
+== g
+5
+none
+== gen
+A 5
+5
+== dv
+array(0) {
+}
+array(0) {
+}
+== s
+Using $this when not in object context
+0

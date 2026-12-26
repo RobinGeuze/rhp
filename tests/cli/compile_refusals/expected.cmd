@@ -42,3 +42,15 @@ arg autoload_namespaced.inc
 arg finally_return_nullsafe.inc
 arg import_named_is.inc
 arg frameless_in_array.inc
+arg partial_assign.inc
+arg partial_increment.inc
+arg partial_list.inc
+arg partial_foreach.inc
+arg partial_method.inc
+arg partial_nullsafe.inc
+arg partial_static_coalesce.inc
+arg partial_variable.inc
+arg diagnostics_before.inc
+arg namespace_after_code.inc
+arg goto_undefined_label.inc
+arg goto_in_function.inc

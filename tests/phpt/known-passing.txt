@@ -10223,6 +10223,7 @@ ext/opcache/tests/jit/gh15981.phpt
 ext/opcache/tests/jit/gh16009.phpt
 ext/opcache/tests/jit/gh16355.phpt
 ext/opcache/tests/jit/gh16358.phpt
+ext/opcache/tests/jit/gh16499.phpt
 ext/opcache/tests/jit/gh16572.phpt
 ext/opcache/tests/jit/gh16770.phpt
 ext/opcache/tests/jit/gh16821.phpt
@@ -11473,6 +11474,7 @@ ext/phar/tests/023.phpt
 ext/phar/tests/024.phpt
 ext/phar/tests/025.phpt
 ext/phar/tests/026.phpt
+ext/phar/tests/027.phpt
 ext/phar/tests/028.phpt
 ext/phar/tests/029.phpt
 ext/phar/tests/030.phpt
@@ -12599,6 +12601,7 @@ ext/reflection/tests/bug70674.phpt
 ext/reflection/tests/bug70960.phpt
 ext/reflection/tests/bug70982.phpt
 ext/reflection/tests/bug71018.phpt
+ext/reflection/tests/bug71767.phpt
 ext/reflection/tests/bug72174.phpt
 ext/reflection/tests/bug74454.phpt
 ext/reflection/tests/bug74673.phpt

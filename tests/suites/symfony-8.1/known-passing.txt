@@ -1902,7 +1902,11 @@ Symfony\Component\CssSelector\Tests\XPath\TranslatorTest::testOfTypeWithoutType 
 Symfony\Component\CssSelector\Tests\XPath\TranslatorTest::testOfTypeWithoutType with data set #5
 Symfony\Component\CssSelector\Tests\XPath\TranslatorTest::testOfTypeWithoutType with data set #6
 Symfony\Component\CssSelector\Tests\XPath\TranslatorTest::testOnlyOfTypeFindsSingleChildrenOfGivenType
+Symfony\Component\CssSelector\Tests\XPath\TranslatorTest::testTranslateLongChain with data set "a a.b a.b..."
+Symfony\Component\CssSelector\Tests\XPath\TranslatorTest::testTranslateLongChain with data set "a.b.b..."
+Symfony\Component\CssSelector\Tests\XPath\TranslatorTest::testTranslateLongChain with data set "a.b:not(:first-of-type)..."
 Symfony\Component\CssSelector\Tests\XPath\TranslatorTest::testTranslateLongChain with data set "a:is(.b .b ... c)"
+Symfony\Component\CssSelector\Tests\XPath\TranslatorTest::testTranslateLongChain with data set "a:not(.b):not(.b)..."
 Symfony\Component\CssSelector\Tests\XPath\TranslatorTest::testXmlLang with data set #0
 Symfony\Component\CssSelector\Tests\XPath\TranslatorTest::testXmlLang with data set #1
 Symfony\Component\CssSelector\Tests\XPath\TranslatorTest::testXmlLang with data set #2
@@ -19840,11 +19844,13 @@ Symfony\Component\Tui\Tests\Terminal\TerminalTest::testALoneEscapeIsTheEscapeKey
 Symfony\Component\Tui\Tests\Terminal\TerminalTest::testALoneEscapeWaitsLongerOverSsh
 Symfony\Component\Tui\Tests\Terminal\TerminalTest::testAnEscapeSequenceSplitAcrossReadsIsNotTakenForTheEscapeKey
 Symfony\Component\Tui\Tests\Terminal\TerminalTest::testAnEscapeSequenceThatNeverCompletesStopsHoldingInputBack
+Symfony\Component\Tui\Tests\Terminal\TerminalTest::testDiscardsTheKeyReleasesStillOnTheirWayWhenStopping
 Symfony\Component\Tui\Tests\Terminal\TerminalTest::testFireAndForgetDoesNotBlock
 Symfony\Component\Tui\Tests\Terminal\TerminalTest::testFireAndForgetProcessSurvivesCallerScope
 Symfony\Component\Tui\Tests\Terminal\TerminalTest::testLeavesNoCallbackBehindOnceStoppedAfterStdinReachedEof
 Symfony\Component\Tui\Tests\Terminal\TerminalTest::testLeavesNoCallbackBehindWhenAPendingKeyStopsTheTerminal
 Symfony\Component\Tui\Tests\Terminal\TerminalTest::testStartForgetsTheSizeReadBefore
+Symfony\Component\Tui\Tests\Terminal\TerminalTest::testStopsWatchingStdinOnceItReachedEof
 Symfony\Component\Tui\Tests\Terminal\TerminalTest::testStopsWithoutAReplyOfTheTerminal with data set "closed"
 Symfony\Component\Tui\Tests\Terminal\TerminalTest::testStopsWithoutAReplyOfTheTerminal with data set "silent"
 Symfony\Component\Tui\Tests\Terminal\TerminalTest::testTheStartOfASplitSequenceIsDroppedWhenItsEndNeverComes
@@ -20762,6 +20768,7 @@ Symfony\Component\TypeInfo\Tests\TypeContext\TypeContextFactoryTest::testCollect
 Symfony\Component\TypeInfo\Tests\TypeContext\TypeContextFactoryTest::testCollectTemplates with data set #0
 Symfony\Component\TypeInfo\Tests\TypeContext\TypeContextFactoryTest::testCollectTemplates with data set #1
 Symfony\Component\TypeInfo\Tests\TypeContext\TypeContextFactoryTest::testCollectTemplates with data set #2
+Symfony\Component\TypeInfo\Tests\TypeContext\TypeContextFactoryTest::testCollectTemplatesWithInvalidBound
 Symfony\Component\TypeInfo\Tests\TypeContext\TypeContextFactoryTest::testCollectTemplatesWithParent
 Symfony\Component\TypeInfo\Tests\TypeContext\TypeContextFactoryTest::testCollectTypeAliases with data set #0
 Symfony\Component\TypeInfo\Tests\TypeContext\TypeContextFactoryTest::testCollectTypeAliases with data set #1
@@ -20925,6 +20932,7 @@ Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testCannot
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testCannotResolveInvalidArrayKeyType
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testCannotResolveInvalidNonEmptyListWithKeyType
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testCannotResolveInvalidScalarArrayKeyType
+Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testCannotResolveInvalidTemplateKeyType
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testCannotResolveInvalidUnionArrayKeyType
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testCannotResolveKeyOfInvalidType
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testCannotResolveListShapeWithStringKey
@@ -20937,6 +20945,7 @@ Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testCannot
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testCannotResolveSelfWithoutTypeContext
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testCannotResolveStaticWithoutTypeContext
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testCannotResolveThisWithoutTypeContext
+Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testCannotResolveUnionTemplateKeyTypeWithInvalidBound
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testCannotResolveUnionWithStandaloneType with data set #0
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testCannotResolveUnionWithStandaloneType with data set #1
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testCannotResolveUnionWithStandaloneType with data set #2
@@ -20962,6 +20971,7 @@ Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testDeclar
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testExtraTypeAliasNamesAreCaseSensitive
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolve with data set "conditional branches collapse"
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolve with data set "conditional parameter type"
+Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolve with data set "conditional template type"
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolve with data set "mixed-case key-of array"
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolve with data set "mixed-case value-of enum"
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolve with data set "mixed-case value-of list"
@@ -20970,6 +20980,7 @@ Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolv
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolve with data set "uppercase key-of list"
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolve with data set #0
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolve with data set #1
+Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolve with data set #10
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolve with data set #100
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolve with data set #101
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolve with data set #102
@@ -21158,6 +21169,7 @@ Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolv
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolve with data set #99
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolveStringable with data set "conditional branches collapse"
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolveStringable with data set "conditional parameter type"
+Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolveStringable with data set "conditional template type"
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolveStringable with data set "mixed-case key-of array"
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolveStringable with data set "mixed-case value-of enum"
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolveStringable with data set "mixed-case value-of list"
@@ -21166,6 +21178,7 @@ Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolv
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolveStringable with data set "uppercase key-of list"
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolveStringable with data set #0
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolveStringable with data set #1
+Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolveStringable with data set #10
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolveStringable with data set #100
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolveStringable with data set #101
 Symfony\Component\TypeInfo\Tests\TypeResolver\StringTypeResolverTest::testResolveStringable with data set #102

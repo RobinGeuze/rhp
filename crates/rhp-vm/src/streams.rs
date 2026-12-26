@@ -35,6 +35,8 @@ fn label_of_path(vm: &Vm, name: &str, args: &[Value]) -> Option<&'static str> {
 #[derive(Default)]
 pub(crate) struct StreamTable {
     open: FxHashMap<u32, Stream>,
+    /// How many of them have the context of an id.
+    ctx_uses: FxHashMap<u32, u32>,
     /// Where the next stream error comes from.
     source: Source,
     /// The builtin whose errors are being reported, with its arguments, when
@@ -91,6 +93,7 @@ pub(crate) struct Stream {
     /// A `data:` (RFC 2397) stream's metadata, mode and uri.
     pub(crate) data_url: Option<(Value, Vec<u8>, Vec<u8>)>,
     /// The stream's context resource id (php's `stream->ctx`).
+    /// ([`StreamTable::set_context`] counts it.)
     pub(crate) ctx: Option<u32>,
     /// The context resource value the stream holds a reference to
     /// (php's GC_ADDREF in php_stream_context_set).
@@ -147,7 +150,31 @@ impl StreamTable {
     }
 
     pub(crate) fn remove(&mut self, id: &u32) -> Option<Stream> {
-        self.open.remove(id)
+        let s = self.open.remove(id)?;
+        if let Some(ctx) = s.ctx {
+            if let Some(n) = self.ctx_uses.get_mut(&ctx) {
+                *n -= 1;
+                if *n == 0 {
+                    self.ctx_uses.remove(&ctx);
+                }
+            }
+        }
+        Some(s)
+    }
+
+    /// Whether an open stream has the context `id`.
+    pub(crate) fn uses_context(&self, id: u32) -> bool {
+        self.ctx_uses.contains_key(&id)
+    }
+
+    /// php_stream_context_set for stream `id`, which has none yet. `hold`:
+    /// the context's resource.
+    pub(crate) fn set_context(&mut self, id: u32, ctx: u32, hold: Option<Value>) {
+        if let Some(s) = self.open.get_mut(&id).filter(|s| s.ctx.is_none()) {
+            s.ctx = Some(ctx);
+            s.ctx_hold = hold;
+            *self.ctx_uses.entry(ctx).or_insert(0) += 1;
+        }
     }
 
     pub(crate) fn contains_key(&self, id: &u32) -> bool {
@@ -187,6 +214,43 @@ impl StreamTable {
     }
 }
 
+/// php_stream_readdir of a directory's snapshot.
+pub(crate) fn next_entry(entries: &[Vec<u8>], pos: &mut usize, at: &mut i64) -> Option<Vec<u8>> {
+    let e = entries.get(*pos).cloned();
+    if e.is_some() {
+        *pos += 1;
+        *at += builtins::main::streams::DIRENT;
+    }
+    e
+}
+
+/// php_stream_seek on a directory: php_plain_files_dirstream_rewind goes back
+/// to the first entry, wherever to, and leaves the position; phar_dir_seek
+/// counts entries.
+pub(crate) fn seek_dir(
+    entries: usize,
+    (pos, at): (&mut usize, &mut i64),
+    phar: bool,
+    offset: i64,
+    whence: i32,
+) -> bool {
+    let offset = match whence {
+        0 if offset < 0 => return false,
+        1 => at.saturating_add(offset),
+        2 => offset.saturating_add(entries as i64),
+        _ => offset,
+    };
+    *pos = 0;
+    if phar {
+        if offset < 0 {
+            return false;
+        }
+        *pos = entries.min(offset as usize);
+        *at = *pos as i64;
+    }
+    true
+}
+
 /// The backing state of an open stream resource.
 pub(crate) enum StreamState {
     /// Standard output, written as is.
@@ -218,10 +282,12 @@ pub(crate) enum StreamState {
     FileWrite { buf: Vec<u8>, url: Vec<u8> },
     /// A plain local file with a real descriptor.
     File(Box<builtins::main::streams::LocalFile>),
-    /// A directory stream (`opendir`): the entries snapshot + read position.
+    /// A directory stream (`opendir`): the entries snapshot, the one to read
+    /// next and php's `stream->position`.
     Dir {
         entries: Vec<Vec<u8>>,
         pos: usize,
+        at: i64,
         url: Vec<u8>,
     },
     /// An OS file descriptor stream: a `proc_open` pipe's parent end or
@@ -355,9 +421,9 @@ impl Vm {
             }
             self.unwatch_stream(id);
         }
-        let (state, layer, temp_name) = match rec {
-            Some(r) => (Some(r.state), r.filters, r.temp_name),
-            None => (None, None, None),
+        let (state, layer, temp_name, ctx) = match rec {
+            Some(r) => (Some(r.state), r.filters, r.temp_name, r.ctx),
+            None => (None, None, None, None),
         };
         let write_filters = layer.as_ref().is_some_and(|l| !l.write.is_empty());
         let r = self
@@ -368,6 +434,9 @@ impl Vm {
             builtins::main::php_open_temporary_file::remove(&n);
         }
         self.free_filters(layer);
+        if let Some(ctx) = ctx {
+            self.release_context(ctx);
+        }
         if let Some(was) = was {
             if stream_errors::pending() {
                 self.settle_stream_errors();
@@ -383,6 +452,50 @@ impl Vm {
             }
         }
         r
+    }
+
+    /// php_stream_context_free: the options and the notifier of the context
+    /// `id` go once neither a value nor an open stream refers to it.
+    fn release_context(&mut self, id: u32) {
+        if self.default_context == Some(id)
+            || !self.stream_contexts.contains_key(&id)
+            || self
+                .resource_list
+                .get(&id)
+                .is_some_and(|ws| ws.iter().any(|w| w.strong_count() > 0))
+            || self.streams.uses_context(id)
+        {
+            return;
+        }
+        let options = self.stream_contexts.remove(&id);
+        let notifier = self.stream_notifiers.remove(&id);
+        for v in options.iter().chain(&notifier) {
+            self.note_drop(v);
+        }
+        if notifier.is_some() {
+            builtins::http_fopen_wrapper::context_freed(self, id);
+        }
+        if self.watched_contexts.remove(&id) {
+            self.filtered_streams = self.filtered_streams.saturating_sub(1);
+        }
+    }
+
+    /// The context `id` was given something: its end has to be seen when
+    /// that is an object.
+    pub(crate) fn watch_context(&mut self, id: u32) {
+        let holds = |v: Option<&Value>| match v {
+            Some(Value::Array(wrappers)) => wrappers.values().any(|o| match o {
+                Value::Array(o) => o.values().any(rhp_values::gc::may_hold),
+                o => rhp_values::gc::may_hold(o),
+            }),
+            Some(v) => rhp_values::gc::may_hold(v),
+            None => false,
+        };
+        if (holds(self.stream_contexts.get(&id)) || holds(self.stream_notifiers.get(&id)))
+            && self.watched_contexts.insert(id)
+        {
+            self.filtered_streams += 1;
+        }
     }
 
     /// The watchers of a closing stream unregister while its descriptor is
@@ -465,6 +578,8 @@ impl Vm {
                 }
             } else if let Some(data) = self.native_resources.remove(&id) {
                 builtins::native_resource_dtor(self, data);
+            } else {
+                self.release_context(id);
             }
         }
         thrown.map_or(Ok(()), Err)
@@ -709,11 +824,8 @@ impl Vm {
         if id == self.default_context || !self.is_stream_context(ctx) {
             return;
         }
-        if let Some(s) = res_id(stream).and_then(|s| self.streams.record_mut(s)) {
-            if s.ctx.is_none() {
-                s.ctx = id;
-                s.ctx_hold = Some(ctx.clone());
-            }
+        if let (Some(s), Some(id)) = (res_id(stream), id) {
+            self.streams.set_context(s, id, Some(ctx.clone()));
         }
     }
 
@@ -949,10 +1061,7 @@ impl Vm {
             .stream_contexts
             .keys()
             .copied()
-            .filter(|id| {
-                Some(*id) == self.default_context
-                    || self.streams.open.values().any(|s| s.ctx == Some(*id))
-            })
+            .filter(|id| Some(*id) == self.default_context || self.streams.uses_context(*id))
             .collect();
         for id in held {
             out.entry(id).or_insert_with(|| {

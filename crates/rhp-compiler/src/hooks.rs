@@ -308,7 +308,7 @@ fn compile_hook_body(
                         ),
                     )?,
                     cx.line_of(vp.span().start.offset),
-                    crate::functions::param_doc_comment(cx, vp),
+                    cx.doc_comment(vp.variable.span.start.offset),
                 )
             }
             None => (

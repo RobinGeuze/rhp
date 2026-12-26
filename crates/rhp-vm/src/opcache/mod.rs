@@ -1152,7 +1152,7 @@ impl Vm {
             self.include_open_failed(
                 "opcache_compile_file",
                 "plainfile",
-                "No such file or directory",
+                b"No such file or directory",
             )?;
             self.failed_opening("opcache_compile_file", p.as_bytes(), ip.as_bytes())?;
             return Ok(Value::Bool(false));

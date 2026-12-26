@@ -20,6 +20,8 @@ pub struct Bounds {
 
 thread_local! {
     static BOUNDS: Cell<Bounds> = const { Cell::new(Bounds { base: 0, limit: 0, low: 0, spent: 0 }) };
+    /// Above this address [`deep_from`] has nothing to do.
+    static CLEAR: Cell<usize> = const { Cell::new(0) };
 }
 
 /// What [`deep`] keeps free, for the code between two of its calls (without
@@ -43,6 +45,7 @@ pub fn bounds() -> Bounds {
 /// Make `b` the running stack's (a fiber switch).
 pub fn set_bounds(b: Bounds) {
     BOUNDS.with(|c| c.set(b));
+    CLEAR.with(|c| c.set(nest_low(&b).saturating_add(RED_ZONE / 4)));
 }
 
 /// [`Bounds::low`] of a stack of `size` bytes below `base`.
@@ -75,16 +78,49 @@ pub fn deep<R>(f: impl FnOnce() -> R) -> R {
 /// stack's limit is reached as anywhere else.
 #[inline(always)]
 pub fn deep_within<R>(share: usize, f: impl FnOnce() -> R) -> R {
-    let b = bounds();
-    // Well before the limit, also where zend.max_allowed_stack_size puts it
-    // above `low`: the PHP functions `f` calls check it.
-    let allowed = b.base.saturating_sub(b.limit);
-    let low = match b.limit {
+    deep_from(0, share, f)
+}
+
+/// [`deep_within`] around code that has another in it with a smaller share:
+/// this one is to move first. (php runs it without the native stack: its
+/// share does not shrink with a small one.)
+#[inline(always)]
+pub fn deep_ahead<R>(share: usize, f: impl FnOnce() -> R) -> R {
+    deep_from(RED_ZONE / 4, share, f)
+}
+
+/// Where [`deep_within`] leaves the stack `b`: well before the limit, also
+/// where zend.max_allowed_stack_size puts it above `low`, as the PHP functions
+/// its code calls check it.
+fn nest_low(b: &Bounds) -> usize {
+    match b.limit {
         0 => b.low,
-        lim => b.low.max(lim + RED_ZONE.min(allowed / 2)),
-    };
+        lim => b
+            .low
+            .max(lim + RED_ZONE.min(b.base.saturating_sub(lim) / 2)),
+    }
+}
+
+#[inline(always)]
+fn deep_from<R>(ahead: usize, share: usize, f: impl FnOnce() -> R) -> R {
+    if position() >= CLEAR.with(Cell::get) {
+        return f();
+    }
+    deep_near(ahead, share, f)
+}
+
+/// [`deep_from`] near the end of the stack.
+#[cold]
+#[inline(never)]
+fn deep_near<R>(ahead: usize, share: usize, f: impl FnOnce() -> R) -> R {
+    let b = bounds();
+    let mut allowed = b.base.saturating_sub(b.limit);
+    if ahead > 0 {
+        allowed = allowed.max(SEGMENT);
+    }
+    let low = nest_low(&b);
     let here = position();
-    if here < low {
+    if here < low + ahead {
         let used = b.spent.saturating_add(b.base.saturating_sub(here));
         if b.limit == 0 || used < allowed.saturating_mul(share) {
             return on_fresh(|| {
@@ -110,6 +146,19 @@ pub fn at_limit() -> bool {
 #[inline(never)]
 fn on_fresh<R>(f: impl FnOnce() -> R) -> R {
     use corosensei::stack::{DefaultStack, Stack};
+    thread_local! {
+        /// The stack that ended last, and its size.
+        static SPARE: Cell<Option<(usize, DefaultStack)>> = const { Cell::new(None) };
+    }
+    /// A stack that becomes the spare one.
+    struct Kept(usize, Option<DefaultStack>);
+    impl Drop for Kept {
+        fn drop(&mut self) {
+            let spare = self.1.take().map(|s| (self.0, s));
+            // (The thread may be ending.)
+            let _ = SPARE.try_with(|s| s.set(spare));
+        }
+    }
     /// Back to the old stack's bounds, also when `f` unwinds.
     struct Restore(Bounds);
     impl Drop for Restore {
@@ -125,10 +174,17 @@ fn on_fresh<R>(f: impl FnOnce() -> R) -> R {
         old.base.saturating_sub(old.limit)
     };
     let size = SEGMENT.max(allowed.saturating_add(RED_ZONE));
-    let Ok(stack) = DefaultStack::new(size) else {
-        return f();
+    // A loop of calls at the depth where a stack ends needs one each time.
+    let spare = SPARE.try_with(Cell::take).ok().flatten();
+    let stack = match spare.filter(|s| s.0 == size) {
+        Some(s) => s.1,
+        None => match DefaultStack::new(size) {
+            Ok(s) => s,
+            Err(_) => return f(),
+        },
     };
-    let base = stack.base().get();
+    let mut stack = Kept(size, Some(stack));
+    let base = stack.1.as_ref().expect("just made").base().get();
     let _restore = Restore(old);
     let mut new = Bounds {
         base,
@@ -146,5 +202,6 @@ fn on_fresh<R>(f: impl FnOnce() -> R) -> R {
         }
     }
     set_bounds(new);
+    let stack = stack.1.as_mut().expect("just made");
     corosensei::on_stack(stack, f)
 }

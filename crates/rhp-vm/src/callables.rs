@@ -17,6 +17,8 @@ pub(crate) enum Found {
     Call(ResolvedMethod),
     /// The class's `__callStatic`, to run with the method name.
     CallStatic(ResolvedMethod),
+    /// The built-in static method (lowercase) of an enum.
+    Enum(Vec<u8>),
 }
 
 /// The calling context a callable resolves in (zend_is_callable_at_frame's
@@ -227,6 +229,9 @@ impl Vm {
         found: Option<ResolvedMethod>,
     ) -> Result<Option<Found>, Thrown> {
         let Some(mut fbc) = found else {
+            if self.enum_static(cls, name).is_some() {
+                return Ok(Some(Found::Enum(name.to_ascii_lowercase())));
+            }
             // zend_std_get_method's __call trampoline wins; then the
             // class's get_method handler (PDO's driver methods).
             if let Some(c) = self.lookup_method(cls, b"__call") {
@@ -627,6 +632,7 @@ impl Vm {
                             Found::Method(m) | Found::Call(m) | Found::CallStatic(m) => {
                                 !strict_class || self.instance_of(org, m.defining_class)
                             }
+                            Found::Enum(_) => true,
                         };
                         if ok {
                             via_handler = !matches!(f, Found::Method(_));
@@ -702,6 +708,7 @@ impl Vm {
             }
             Found::Call(m) => Callee::Magic(m, fcc.object.take(), called, trampoline_name(mname)),
             Found::CallStatic(m) => Callee::Magic(m, None, called, trampoline_name(mname)),
+            Found::Enum(lc) => Callee::EnumStatic(called, lc),
         })
     }
 
@@ -903,6 +910,7 @@ impl Vm {
                         Some(Found::CallStatic(m)) => {
                             Ok(Callee::Magic(m, None, cls, trampoline_name(mname)))
                         }
+                        Some(Found::Enum(lc)) => Ok(Callee::EnumStatic(cls, lc)),
                     };
                 }
                 let name = b.strip_prefix(b"\\").unwrap_or(b);
@@ -952,6 +960,7 @@ impl Vm {
                             Some(Found::CallStatic(m)) => {
                                 Ok(Callee::Magic(m, None, cls, trampoline_name(mname)))
                             }
+                            Some(Found::Enum(lc)) => Ok(Callee::EnumStatic(cls, lc)),
                         }
                     }
                     Value::Closure(cd) => {
@@ -970,6 +979,7 @@ impl Vm {
                         let oc = h.borrow().class;
                         match self.get_method(oc, mname, scope)? {
                             None => Err(self.undefined_method(oc, mname)),
+                            Some(Found::Enum(lc)) => Ok(Callee::EnumStatic(oc, lc)),
                             Some(Found::Method(m)) if m.is_static => {
                                 Ok(Callee::Method(m, None, oc))
                             }

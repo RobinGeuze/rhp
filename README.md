@@ -75,18 +75,18 @@ except the 46 whose own `--SKIPIF--` skips them there.
 | ext/libxml | 24 | 32 | 75.0% | on libxml2 |
 | ext/mbstring | 455 | 458 | 99.3% | on php-src's libmbfl (rhp-mbfl-sys); mb_ereg* on oniguruma |
 | ext/mysqli | 476 | 500 | 95.2% | on a Rust port of mysqlnd, checked against MySQL 8.4; php skips the others (PAM, MySQL 9, debug builds, ...), except one that prints a thread id |
-| ext/opcache | 959 | 1,037 | 92.5% | the compiled-script cache only; no optimizer, JIT or file cache |
+| ext/opcache | 960 | 1,037 | 92.6% | the compiled-script cache only; no optimizer, JIT or file cache |
 | ext/openssl | 274 | 291 | 94.2% | on OpenSSL |
 | ext/pcntl | 56 | 70 | 80.0% | |
 | ext/pcre | 174 | 178 | 97.8% | PCRE2, linked statically |
 | ext/pdo | 134 | 135 | 99.3% | PDO core; the driver tests run against pdo_sqlite and pdo_mysql through their `--REDIRECTTEST--` |
 | ext/pdo_mysql | 163 | 171 | 95.3% | `Pdo\Mysql` on the same mysqlnd; php skips the others |
 | ext/pdo_sqlite | 94 | 101 | 93.1% | `Pdo\Sqlite` on libsqlite3, linked statically |
-| ext/phar | 592 | 612 | 96.7% | reads, writes and runs native, tar and zip archives |
+| ext/phar | 593 | 612 | 96.9% | reads, writes and runs native, tar and zip archives |
 | ext/posix | 63 | 63 | 100.0% | |
 | ext/random | 70 | 71 | 98.6% | the functions, `Random\Randomizer` and the engines |
 | ext/readline | 19 | 35 | 54.3% | on libedit: the functions, history, the callback interface and the interactive shell (`php -a`) |
-| ext/reflection | 554 | 582 | 95.2% | |
+| ext/reflection | 555 | 582 | 95.4% | |
 | ext/session | 287 | 293 | 98.0% | |
 | ext/simplexml | 166 | 169 | 98.2% | on libxml2 |
 | ext/sockets | 109 | 140 | 77.9% | the socket calls, `socket_sendmsg`/`socket_recvmsg` and the multicast options included, `AddressInfo` and the constants |
@@ -102,7 +102,7 @@ except the 46 whose own `--SKIPIF--` skips them there.
 | ext/zlib | 160 | 172 | 93.0% | system zlib |
 | other ext/ | 0 | 1,916 | 0.0% | |
 | other sapi/ | 0 | 256 | 0.0% | |
-| **total** | **20,616** | **24,006** | **85.9%** | |
+| **total** | **20,619** | **24,006** | **85.9%** | |
 
 Not implemented, so counted under other ext/: com_dotnet, dba, dl_test, enchant, ffi, ftp, imap, ldap, odbc, pdo_dblib, pdo_firebird, pdo_odbc, pdo_pgsql, pgsql, shmop, skeleton, snmp, soap, sysvmsg, sysvsem, sysvshm, tidy, xsl, zend_test; other sapi/: apache2handler, fpm, phpdbg.
 <!-- phpt-table end -->

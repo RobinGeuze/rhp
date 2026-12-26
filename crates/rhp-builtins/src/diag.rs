@@ -337,24 +337,24 @@ pub fn open_failed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<(), 
     let reason = if unknown {
         // locate_url warned; the plain open's errno is the reason
         label = "plainfile";
-        streams::last_strerror()
+        streams::last_strerror().into_bytes()
     } else if let Some(msg) = streams::take_wrapper_error() {
-        if msg == NO_SUITABLE_WRAPPER {
+        if msg == NO_SUITABLE_WRAPPER.as_bytes() {
             label = NO_WRAPPER;
         }
         msg
     } else if scheme == b"file" {
         // Only the plain-files wrapper reports errno; others say
         // "operation failed".
-        streams::last_strerror()
+        streams::last_strerror().into_bytes()
     } else if !served {
         let mut m = b"Unable to find the wrapper \"".to_vec();
         m.extend_from_slice(&scheme);
         m.extend_from_slice(b"\" - did you forget to enable it when you configured PHP?");
         warn(host, fname, &m)?;
-        streams::strerror(libc::ENOENT)
+        streams::strerror(libc::ENOENT).into_bytes()
     } else {
-        "operation failed".to_string()
+        b"operation failed".to_vec()
     };
     // (the error has the code of what the wrapper logged)
     let code = if scheme == b"glob" && label != NO_WRAPPER {
@@ -365,7 +365,11 @@ pub fn open_failed(host: &mut dyn Host, fname: &str, path: &[u8]) -> Result<(), 
     stream_errors::add(
         host,
         fname,
-        StreamError::warning(code, label, format!("Failed to open stream: {reason}")),
+        StreamError::warning(
+            code,
+            label,
+            [b"Failed to open stream: ", &reason[..]].concat(),
+        ),
     )
 }
 

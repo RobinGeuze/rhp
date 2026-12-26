@@ -9,8 +9,13 @@
 $tmp = sys_get_temp_dir().'/rhp-grow-'.getmypid();
 
 $rows = [
-    // Files and streams. Not here: stream_context_create(), as rhp keeps each
-    // context until the process ends (known; add the row with the fix).
+    // Files and streams.
+    'stream-context' => function () {
+        $c = stream_context_create(['http' => ['header' => str_repeat('x', 1000)]]);
+        stream_context_set_params($c, ['notification' => function () use (&$c) {}]);
+        fclose(fopen('php://memory', 'r', false, $c));
+        stream_context_set_params($c, ['notification' => 'strlen']);
+    },
     'memory-stream' => function () {
         $f = fopen('php://memory', 'w+');
         fwrite($f, str_repeat('x', 1000));

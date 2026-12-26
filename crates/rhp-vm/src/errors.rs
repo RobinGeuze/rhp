@@ -1844,22 +1844,37 @@ impl Vm {
         if self.release_pending() {
             let proto = self.stack[top].proto.clone();
             let at = (self.stack[top].pc() as rhp_bytecode::Pc).saturating_sub(1);
-            if let Some(
-                Instr::Concat { a, b, .. }
-                | Instr::Add { a, b, .. }
-                | Instr::Sub { a, b, .. }
-                | Instr::Mul { a, b, .. }
-                | Instr::Div { a, b, .. }
-                | Instr::Mod { a, b, .. }
-                | Instr::Pow { a, b, .. }
-                | Instr::Cmp { a, b, .. },
-            ) = proto.code.get(at as usize)
-            {
-                free(self, *a);
-                free(self, *b);
-            } else if let Some(Instr::AssignLval { src, .. }) = proto.code.get(at as usize) {
+            let operands = match proto.code.get(at as usize) {
+                Some(
+                    Instr::Concat { a, b, .. }
+                    | Instr::Add { a, b, .. }
+                    | Instr::Sub { a, b, .. }
+                    | Instr::Mul { a, b, .. }
+                    | Instr::Div { a, b, .. }
+                    | Instr::Mod { a, b, .. }
+                    | Instr::Pow { a, b, .. }
+                    | Instr::Cmp { a, b, .. },
+                ) => [*a, *b],
                 // (OP_DATA before the dimension.)
-                free(self, *src);
+                Some(Instr::AssignLval { src, .. }) => [*src; 2],
+                Some(Instr::ArrSet { key, val, .. }) => [*val, *key],
+                Some(Instr::DimFetch { arr, key, .. } | Instr::DimFetchIs { arr, key, .. }) => {
+                    [*key, *arr]
+                }
+                _ => [n; 2],
+            };
+            for r in operands {
+                free(self, r);
+            }
+            // (A key that `op=` can't fetch by: its value comes after it.)
+            let at_key = match proto.code.get(at as usize) {
+                Some(Instr::FetchLvalRw { .. }) => (at as usize).wrapping_sub(1),
+                _ => at as usize,
+            };
+            if let Some(Instr::LvalKey { key }) = proto.code.get(at_key) {
+                for r in (*key..n).rev() {
+                    free(self, r);
+                }
             }
             for c in proto
                 .arg_ranges

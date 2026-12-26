@@ -731,6 +731,10 @@ impl Vm {
             let out = std::mem::take(&mut ctx.out);
             self.output_write(&out);
         }
+        // php_output_handler_free
+        if let (1, Func::User(cb)) = (Rc::strong_count(&orphan), &orphan.borrow().func) {
+            self.note_drop(cb);
+        }
         true
     }
 

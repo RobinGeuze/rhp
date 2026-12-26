@@ -1948,7 +1948,13 @@ impl Vm {
                             ArrayKey::from_bytes(b"")
                         } else {
                             let k = self.reg_get(top, key);
-                            self.init_array_key(&k)?
+                            match self.init_array_key(&k) {
+                                Ok(k) => k,
+                                Err(t) => {
+                                    self.note_drop(&v);
+                                    return Err(t);
+                                }
+                            }
                         };
                         if let Value::Array(a) = &mut self.stack[top].regs[arr as usize] {
                             // (A key the literal repeats.)

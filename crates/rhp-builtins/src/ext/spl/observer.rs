@@ -295,6 +295,15 @@ impl IteratorFuncs for StorageIter {
         Ok(())
     }
 
+    fn fetch_plain(&self, fetched: bool) -> Option<Option<(ArrayKey, Value)>> {
+        if fetched {
+            step(&self.0);
+        }
+        let object = slots::array(&self.0, OBJECTS, |a| a.current().map(|(_, v)| v.clone()))?;
+        let index = slots::int(&self.0, INDEX).unwrap_or(0);
+        Some(object.map(|o| (ArrayKey::Int(index), o)))
+    }
+
     fn rewind(&self, _: &mut dyn Host) -> Result<(), Thrown> {
         rewind(&self.0);
         Ok(())

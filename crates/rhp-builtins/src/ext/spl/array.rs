@@ -1016,6 +1016,37 @@ impl IteratorFuncs for ArrayIter {
         Ok(())
     }
 
+    /// Over an array, the iterator's own or that of the object it is for.
+    fn fetch_plain(&self, fetched: bool) -> Option<Option<(ArrayKey, Value)>> {
+        let st = &*self.st;
+        let id = st.iter.get();
+        if id == 0 || st.has(IS_SELF) {
+            return None;
+        }
+        let other = match &*st.array.borrow() {
+            Value::Array(_) => None,
+            Value::Object(o) if st.has(USE_OTHER) => {
+                let other = object_handlers::payload_of::<SplArray>(o)?;
+                Some(other).filter(|o| !o.has(IS_SELF))
+            }
+            _ => return None,
+        };
+        let root = other.as_deref().unwrap_or(st);
+        let mut b = root.array.borrow_mut();
+        let Value::Array(a) = &mut *b else {
+            return None;
+        };
+        let mut pos = a.iter_pos(id)?;
+        if fetched {
+            if let Some((p, _, _)) = a.fetch_from(pos) {
+                pos = p + 1;
+                st.pos.set(pos);
+                a.make_mut().iter_add(id, pos);
+            }
+        }
+        Some(a.fetch_from(pos).map(|(_, k, v)| (k, deref(v))))
+    }
+
     /// `spl_array_it_get_current_data` by reference: a typed property of an
     /// object given to this very iterator becomes the reference's source,
     /// and a readonly one gives none.

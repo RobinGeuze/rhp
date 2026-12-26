@@ -216,6 +216,21 @@ impl IteratorFuncs for DllIter {
         Ok(())
     }
 
+    fn fetch_plain(&self, fetched: bool) -> Option<Option<(ArrayKey, Value)>> {
+        if self.flags & IT_DELETE != 0 {
+            return None;
+        }
+        if fetched {
+            let (walk, _) = move_forward(&self.list, self.flags, self.walk.get());
+            self.walk.set(walk);
+        }
+        let (at, position) = self.walk.get();
+        Some(at.map(|e| {
+            let v = value(&self.list, e).unwrap_or(Value::Null);
+            (ArrayKey::Int(position), v)
+        }))
+    }
+
     fn rewind(&self, _: &mut dyn Host) -> Result<(), Thrown> {
         self.walk.set(start(&self.list, self.flags));
         Ok(())

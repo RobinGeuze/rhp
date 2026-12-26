@@ -5342,7 +5342,22 @@ impl Vm {
         it: &ObjectHandle,
         fetched: bool,
     ) -> Result<(), Thrown> {
-        use builtins::zend::internal_iterator::{current, step, Step};
+        use builtins::zend::internal_iterator::{current, fetch_plain, step, Step};
+        // (A destructor of the variables' values may move the iterator.)
+        if !self.release_pending() {
+            if let Some(next) = fetch_plain(it, fetched) {
+                let Some((k, v)) = next else {
+                    self.stack[top].set_pc(end as usize);
+                    return Ok(());
+                };
+                self.cv_assign(top, val_cv, v)?;
+                if key_cv != Reg::MAX {
+                    self.cv_assign(top, key_cv, k.to_value())?;
+                }
+                self.reg_set(top, pos_reg, Value::Bool(true));
+                return Ok(());
+            }
+        }
         if fetched {
             step(self, it, Step::Next)?;
             self.collect_stepped()?;

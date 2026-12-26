@@ -17,7 +17,7 @@ use rhp_values::{ArrayKey, PhpArray, PhpStr, Value};
 
 use crate::ext::openssl::sys as ssl;
 use crate::main::network::{connect_socket, getaddresses, Addr};
-use crate::main::streams::{errno, set_errno, strerror};
+use crate::main::streams::{errno, strerror};
 use crate::{Host, Thrown};
 
 pub(super) const PHP_FTP_FAILED: i64 = 0;
@@ -120,32 +120,25 @@ fn pollfd_for_ms(fd: RawFd, events: i16, ms: c_int) -> c_int {
     }
 }
 
-/// my_poll
-fn my_poll(fd: RawFd, events: i16, timeout_ms: i64) -> c_int {
+/// my_poll: the errno of a failure, and of a timeout ETIMEDOUT.
+fn my_poll(fd: RawFd, events: i16, timeout_ms: i64) -> Result<(), c_int> {
     let mut timeout_ns = timeout_ms as i128 * 1_000_000;
     loop {
         let start = Instant::now();
         let ms = (timeout_ns / 1_000_000).min(c_int::MAX as i128) as c_int;
-        let n = pollfd_for_ms(fd, events, ms);
-        if n == -1 && errno() == libc::EINTR {
-            let delta = start.elapsed().as_nanos() as i128;
-            if delta > timeout_ns {
-                set_errno(libc::ETIMEDOUT);
-                return n;
+        match pollfd_for_ms(fd, events, ms) {
+            0 => return Err(libc::ETIMEDOUT),
+            -1 if errno() == libc::EINTR => {
+                let delta = start.elapsed().as_nanos() as i128;
+                if delta > timeout_ns {
+                    return Err(libc::ETIMEDOUT);
+                }
+                timeout_ns -= delta;
             }
-            timeout_ns -= delta;
-        } else {
-            return n;
+            n if n < 0 => return Err(errno()),
+            _ => return Ok(()),
         }
     }
-}
-
-/// The text of a failed poll (0: it timed out).
-fn poll_error(n: c_int) -> String {
-    if n == 0 {
-        set_errno(libc::ETIMEDOUT);
-    }
-    strerror(errno())
 }
 
 unsafe extern "C" fn ftp_ssl_new_session_cb(s: *mut ssl::SSL, _: *mut ssl::SSL_SESSION) -> c_int {
@@ -184,12 +177,13 @@ fn ftp_ssl_shutdown(fd: RawFd, handle: *mut ssl::SSL) -> Vec<String> {
         // don't put a final response.
         let mut done = r != 0;
         while !done {
-            let n = my_poll(fd, POLLREADABLE, 1000);
-            if n < 1 {
-                if n < 0 {
-                    warnings.push(strerror(errno()));
+            match my_poll(fd, POLLREADABLE, 1000) {
+                Ok(()) => {}
+                Err(libc::ETIMEDOUT) => break,
+                Err(e) => {
+                    warnings.push(strerror(e));
+                    break;
                 }
-                break;
             }
             ssl::ERR_clear_error();
             let nread = ssl::SSL_read(handle, buf.as_mut_ptr().cast(), buf.len() as c_int);
@@ -1222,14 +1216,9 @@ impl<'a> Op<'a> {
     fn send(&mut self, data: Option<&Data>, buf: &[u8]) -> bool {
         let mut rest = buf;
         while !rest.is_empty() {
-            let n = my_poll(
-                self.socket(data),
-                libc::POLLOUT,
-                self.ftp.timeout_sec.get() * 1000,
-            );
-            if n < 1 {
-                let e = poll_error(n);
-                self.warn(e);
+            let timeout = self.ftp.timeout_sec.get() * 1000;
+            if let Err(e) = my_poll(self.socket(data), libc::POLLOUT, timeout) {
+                self.warn(strerror(e));
                 return false;
             }
             let sent = self.single_send(data, rest);
@@ -1244,10 +1233,8 @@ impl<'a> Op<'a> {
     /// my_recv
     fn recv(&mut self, data: Option<&Data>, buf: &mut [u8]) -> isize {
         let fd = self.socket(data);
-        let n = my_poll(fd, POLLREADABLE, self.ftp.timeout_sec.get() * 1000);
-        if n < 1 {
-            let e = poll_error(n);
-            self.warn(e);
+        if let Err(e) = my_poll(fd, POLLREADABLE, self.ftp.timeout_sec.get() * 1000) {
+            self.warn(strerror(e));
             return -1;
         }
         let Some(handle) = self.tls(data) else {
@@ -1281,10 +1268,8 @@ impl<'a> Op<'a> {
 
     /// data_available and data_writeable
     fn data_ready(&mut self, fd: RawFd, events: i16) -> bool {
-        let n = my_poll(fd, events, 1000);
-        if n < 1 {
-            let e = poll_error(n);
-            self.warn(e);
+        if let Err(e) = my_poll(fd, events, 1000) {
+            self.warn(strerror(e));
             return false;
         }
         true
@@ -1292,7 +1277,10 @@ impl<'a> Op<'a> {
 
     /// `"%s failed: %s (%d)"` of errno.
     fn sys_warning(&mut self, what: &str) {
-        let e = errno();
+        self.failed(what, errno());
+    }
+
+    fn failed(&mut self, what: &str, e: c_int) {
         self.warn(format!("{what} failed: {} ({e})", strerror(e)));
     }
 
@@ -1324,8 +1312,7 @@ impl<'a> Op<'a> {
                 connect_socket(fd, &Addr { storage, len }, false, Some(timeout))
             });
             if let Err(e) = r {
-                set_errno(e);
-                self.sys_warning("php_connect_nonb()");
+                self.failed("php_connect_nonb()", e);
                 closesocket(fd);
                 return None;
             }
@@ -1397,10 +1384,9 @@ impl<'a> Op<'a> {
     fn data_accept(&mut self, data: &Data) -> bool {
         if data.fd.get() == -1 {
             let listener = data.listener.get();
-            let n = my_poll(listener, POLLREADABLE, self.ftp.timeout_sec.get() * 1000);
-            let fd = if n < 1 {
-                let e = poll_error(n);
-                self.warn(e);
+            let timeout = self.ftp.timeout_sec.get() * 1000;
+            let fd = if let Err(e) = my_poll(listener, POLLREADABLE, timeout) {
+                self.warn(strerror(e));
                 -1
             } else {
                 unsafe { libc::accept(listener, ptr::null_mut(), ptr::null_mut()) }

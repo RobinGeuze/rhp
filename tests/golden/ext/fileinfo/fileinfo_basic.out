@@ -15,7 +15,7 @@ png: string(57) "PNG image data, 16 x 32, 8-bit/color RGBA, non-interlaced"
 gif: string(36) "GIF image data, version 89a, 16 x 32"
 jpeg: string(81) "JPEG image data, JFIF standard 1.01, aspect ratio, density 1x1, segment length 16"
 pdf: string(25) "PDF document, version 1.7"
-gzip: string(31) "gzip compressed data, from Unix"
+gzip: string(65) "gzip compressed data, from Unix, original size modulo 2^32 510409"
 zip: string(4) "data"
 elf: string(51) "ELF 64-bit LSB executable, x86-64, version 1 (SYSV)"
 binary: string(4) "data"
@@ -99,7 +99,7 @@ png: string(3) "png"
 gif: string(3) "gif"
 jpeg: string(17) "jpeg/jpg/jpe/jfif"
 pdf: string(3) "pdf"
-gzip: string(3) "???"
+gzip: string(60) "gz/tgz/tpz/ipk/vbox-extpack/svgz/blend/dia/gnucash/rdata/xoj"
 zip: string(3) "???"
 elf: string(3) "???"
 binary: string(3) "???"
@@ -150,7 +150,7 @@ string(22) "application/x-rhp-test"
 ValueError: finfo_file(): Argument #2 ($filename) must not be empty
 ValueError: finfo::file(): Argument #1 ($filename) must not be empty
 ValueError: finfo_file(): Argument #2 ($filename) must not contain any null bytes
-Exception: finfo::__construct(TMP/missing): Failed to open stream: No such file or directory
+Exception: finfo::__construct(): Failed to open stream: No such file or directory
 ValueError: finfo::__construct(): Argument #2 ($magic_database) must not contain any null bytes
 ValueError: mime_content_type(): Argument #1 ($filename) must not be empty
 TypeError: mime_content_type(): Argument #1 ($filename) must not contain any null bytes
@@ -159,11 +159,11 @@ Error: Trying to clone an uncloneable object of class finfo
 Exception: Serialization of 'finfo' is not allowed
 Error: Invalid finfo object
 TypeError: finfo_buffer(): Argument #4 ($context) must be of type resource or null, string given
-error 2: finfo_open(TMP/missing): Failed to open stream: No such file or directory
-error 2: finfo_open(TMP/missing): Failed to open stream: No such file or directory
+error 2: finfo_open(): Failed to open stream: No such file or directory
+error 2: finfo_open(): Failed to open stream: No such file or directory
 error 2: finfo_open(): Failed to load magic database at "TMP/missing"
 bool(false)
-error 2: finfo::file(TMP/missing): Failed to open stream: No such file or directory
+error 2: finfo::file(): Failed to open stream: No such file or directory
 bool(false)
 error 8192: finfo_buffer(): The $context parameter has no effect for finfo_buffer()
 string(40) "application/octet-stream; charset=binary"

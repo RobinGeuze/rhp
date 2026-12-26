@@ -68,7 +68,7 @@ impl Vm {
                     Some(text) => self.write_output(&text),
                     None => {
                         let msg = format!("Extension '{name}' not present.\n");
-                        self.write_output(msg.as_bytes());
+                        self.write_output(&rhp_values::text::bytes(&msg));
                         self.sapi.exit_status = 1;
                     }
                 }
@@ -196,6 +196,8 @@ impl Vm {
             self.sapi.exit_status = code;
             append = false;
         }
+        // (the next line runs code again)
+        self.unclean_shutdown = false;
         (bailed, append && self.sapi.exit_status == 0)
     }
 

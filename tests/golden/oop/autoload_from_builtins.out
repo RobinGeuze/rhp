@@ -1,8 +1,12 @@
 bool(true)
 bool(false)
 bool(false)
+
+Deprecated: Calling is_a() with a string when $allow_string is false in autoload_from_builtins.php on line 7
 bool(false)
 bool(false)
+
+Deprecated: Calling is_subclass_of() with a string when $allow_string is false in autoload_from_builtins.php on line 8
 bool(false)
 bool(false)
 bool(false)

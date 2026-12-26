@@ -1,0 +1,88 @@
+{"hash":"A62FE6CDAF7B476092B90FD013CC3FB9","hash_type":"MD5"} 1.1.0 2
+Phar
+UnexpectedValueException: phar "~/broken_md5.phar" MD5 signature could not be verified: broken signature
+UnexpectedValueException: phar "~/key_md5.phar" MD5 signature could not be verified: openssl public key found, but the signature does not use openssl
+{"hash":"3E0F6E0DA851C7EDD8363B287C2F527784D069D2","hash_type":"SHA-1"} 1.1.0 2
+Phar
+UnexpectedValueException: phar "~/broken_sha1.phar" SHA1 signature could not be verified: broken signature
+UnexpectedValueException: phar "~/key_sha1.phar" SHA1 signature could not be verified: openssl public key found, but the signature does not use openssl
+{"hash":"B73A860EE8ED6D300C686E87390C7F20071BDA0FD54BEAEB4B0D6ECF6604AF7E","hash_type":"SHA-256"} 1.1.0 2
+Phar
+UnexpectedValueException: phar "~/broken_sha256.phar" SHA256 signature could not be verified: broken signature
+UnexpectedValueException: phar "~/key_sha256.phar" SHA256 signature could not be verified: openssl public key found, but the signature does not use openssl
+{"hash":"714DEAE878BA3A4AFB5D2687EB4E60D5D1A953C4ABAB0FFD3C3F5CE7939FDF25651C52711A8B970F67F0CFCD0C56A642AE4A7471CC240B6812F1955E52EBEED9","hash_type":"SHA-512"} 1.1.0 2
+Phar
+UnexpectedValueException: phar "~/broken_sha512.phar" SHA512 signature could not be verified: broken openssl signature
+UnexpectedValueException: phar "~/key_sha512.phar" SHA512 signature could not be verified: openssl public key found, but the signature does not use openssl
+-- signatures
+UnexpectedValueException: phar "~/t0.phar" does not have a signature
+UnexpectedValueException: phar "~/t1.phar" has a broken signature
+UnexpectedValueException: phar "~/t2.phar" has a broken or unsupported signature
+-- manifests
+UnexpectedValueException: internal corruption of phar "~/t3.phar" (__HALT_COMPILER(); not found)
+UnexpectedValueException: internal corruption of phar "~/t4.phar" (truncated manifest at manifest length)
+UnexpectedValueException: internal corruption of phar "~/t5.phar" (truncated manifest header)
+UnexpectedValueException: in phar "~/t6.phar", manifest claims to have zero entries.  Phars must have at least 1 entry
+UnexpectedValueException: phar "~/t7.phar" is API version 0.9.0, and cannot be processed
+-- names
+UnexpectedValueException: creating archive "~/none.phar" disabled by the php.ini setting phar.readonly
+UnexpectedValueException: Cannot create phar '~/none.txt', file extension (or combination) not recognised or the directory does not exist
+UnexpectedValueException: Cannot create phar '~/no/none.phar', file extension (or combination) not recognised or the directory does not exist
+UnexpectedValueException: Cannot create a phar archive from a URL like "http://example.org/x.phar". Phar objects can only be created from local files
+ValueError: Phar::__construct(): Argument #1 ($filename) must not contain any null bytes
+UnexpectedValueException: Cannot create phar '', file extension (or combination) not recognised or the directory does not exist
+ValueError: Phar::loadPhar(): Argument #1 ($filename) must not contain any null bytes
+PharException: unable to open phar for reading "~/none.phar"
+x.phar [true,false,false]
+x.phar.gz [true,false,false]
+x.txt [false,true,true]
+x [false,false,false]
+.phar [false,false,false]
+x.phar.tar [true,false,false]
+x.pharmy [false,true,true]
+/nope/x.phar [false,false,false]
+-- the object
+'my.alias'
+'~/o.phar'
+array (
+  'k' => 1,
+)
+true
+false
+true
+false
+PharException: Unknown file format specified
+false
+'<?php __HALT_COMPILER(); ?>
+'
+true
+false
+BadMethodCallException: Entry nope does not exist
+'hello'
+907060870
+5
+false
+BadMethodCallException: Unknown compression type specified
+0
+BadMethodCallException: phar error: Cannot retrieve contents, "sub" in phar "~/o.phar" is a directory
+BadMethodCallException: Phar entry is a directory, does not have a CRC
+BadMethodCallException: Cannot call constructor twice
+phar://~/o.phar/a.txt PharFileInfo a.txt false
+phar://~/o.phar/sub PharFileInfo sub true
+phar://~/o.phar/z PharFileInfo z false
+phar://~/o.phar/a.txt 5
+phar://~/o.phar/sub/b.txt 4
+phar://~/o.phar/z 0
+b.txt
+-- PharFileInfo
+'bee
+'
+RuntimeException: '~/o.phar' is not a valid phar archive URL (must have at least phar://filename.phar)
+ValueError: PharFileInfo::__construct(): Argument #1 ($filename) must not contain any null bytes
+RuntimeException: Cannot open phar file 'phar://~/broken_md5.phar/a.txt': phar "~/broken_md5.phar" MD5 signature could not be verified: broken signature
+RuntimeException: Cannot access phar file entry '/nope' in archive '~/o.phar'
+-- whole-file compression
+array (
+  0 => true,
+  1 => 'hello',
+)

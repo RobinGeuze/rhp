@@ -87,6 +87,19 @@ pub fn str_bytes(v: &Value) -> std::borrow::Cow<'_, [u8]> {
     }
 }
 
+/// [`to_string_bytes`] as a php string: a string (also behind a reference)
+/// is shared, not copied, like `zval_get_string()`. The handle keeps the
+/// bytes alive and unchanged while user code runs, whatever becomes of `v`.
+#[inline]
+pub fn to_str(v: &Value) -> PhpStr {
+    match v {
+        Value::Str(s) => s.clone(),
+        Value::Int(n) => int_str(*n),
+        Value::Ref(r) => to_str(&r.borrow()),
+        v => PhpStr::from_vec(to_string_bytes(v)),
+    }
+}
+
 /// An int's decimal digits, written into `buf` (no heap buffer).
 #[inline]
 pub fn int_digits(n: i64, buf: &mut [u8; 20]) -> &[u8] {

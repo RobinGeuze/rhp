@@ -1,0 +1,122 @@
+0: 
+Deprecated: Creation of dynamic property A::$s is deprecated in {DIR}/expected.php on line 22
+
+Deprecated: Creation of dynamic property A::$o is deprecated in {DIR}/expected.php on line 22
+end
+sd1 sd2 ~2 ~1 
+Fatal error: Uncaught Exception: d in {DIR}/expected.php:15
+Stack trace:
+#0 {DIR}/expected.php(14): {closure:{DIR}/expected.php:15}()
+#1 [internal function]: A->__destruct()
+#2 {main}
+  thrown in {DIR}/expected.php on line 15
+ [255]
+1: 
+Deprecated: Creation of dynamic property A::$s is deprecated in {DIR}/expected.php on line 22
+
+Deprecated: Creation of dynamic property A::$o is deprecated in {DIR}/expected.php on line 22
+end
+sd1 sd2 ~2 ~1 H ~0 ~4 H ~5 ~6 ~7 H  [0]
+2: 
+Deprecated: Creation of dynamic property A::$s is deprecated in {DIR}/expected.php on line 22
+
+Deprecated: Creation of dynamic property A::$o is deprecated in {DIR}/expected.php on line 22
+end
+sd1 sd2 ~2 ~1 H2 
+Fatal error: Uncaught Exception: z in {DIR}/expected.php:18
+Stack trace:
+#0 [internal function]: {closure:{DIR}/expected.php:18}(Object(Exception))
+#1 {main}
+  thrown in {DIR}/expected.php on line 18
+ [255]
+4: 
+Deprecated: Creation of dynamic property A::$s is deprecated in {DIR}/expected.php on line 22
+
+Deprecated: Creation of dynamic property A::$o is deprecated in {DIR}/expected.php on line 22
+end
+sd1 sd2 ~2 ~1 H3  [9]
+8: 
+Deprecated: Creation of dynamic property A::$s is deprecated in {DIR}/expected.php on line 22
+
+Deprecated: Creation of dynamic property A::$o is deprecated in {DIR}/expected.php on line 22
+end
+sd1 
+Fatal error: Uncaught Exception: s in {DIR}/expected.php:20
+Stack trace:
+#0 [internal function]: {closure:{DIR}/expected.php:20}()
+#1 {main}
+  thrown in {DIR}/expected.php on line 20
+~2 ~1 
+Fatal error: Uncaught Exception: d in {DIR}/expected.php:15
+Stack trace:
+#0 {DIR}/expected.php(14): {closure:{DIR}/expected.php:15}()
+#1 [internal function]: A->__destruct()
+#2 {main}
+  thrown in {DIR}/expected.php on line 15
+ [255]
+9: 
+Deprecated: Creation of dynamic property A::$s is deprecated in {DIR}/expected.php on line 22
+
+Deprecated: Creation of dynamic property A::$o is deprecated in {DIR}/expected.php on line 22
+end
+sd1 H sd2 ~2 ~1 H ~0 ~4 H ~5 ~6 ~7 H  [0]
+16: 
+Deprecated: Creation of dynamic property A::$s is deprecated in {DIR}/expected.php on line 22
+
+Deprecated: Creation of dynamic property A::$o is deprecated in {DIR}/expected.php on line 22
+end
+sd1 sd2 ~2 ~1  [6]
+17: 
+Deprecated: Creation of dynamic property A::$s is deprecated in {DIR}/expected.php on line 22
+
+Deprecated: Creation of dynamic property A::$o is deprecated in {DIR}/expected.php on line 22
+end
+sd1 sd2 ~2 ~1  [6]
+32: 
+Deprecated: Creation of dynamic property A::$s is deprecated in {DIR}/expected.php on line 22
+
+Deprecated: Creation of dynamic property A::$o is deprecated in {DIR}/expected.php on line 22
+end
+sd1 sd2 ~2 
+Fatal error: Uncaught Exception: d in {DIR}/expected.php:15
+Stack trace:
+#0 {DIR}/expected.php(14): {closure:{DIR}/expected.php:15}()
+#1 [internal function]: A->__destruct()
+#2 {main}
+  thrown in {DIR}/expected.php on line 15
+ [255]
+33: 
+Deprecated: Creation of dynamic property A::$s is deprecated in {DIR}/expected.php on line 22
+
+Deprecated: Creation of dynamic property A::$o is deprecated in {DIR}/expected.php on line 22
+end
+sd1 sd2 ~2 H ~1 H ~0 ~4 H ~5 ~6 ~7 H  [0]
+36: 
+Deprecated: Creation of dynamic property A::$s is deprecated in {DIR}/expected.php on line 22
+
+Deprecated: Creation of dynamic property A::$o is deprecated in {DIR}/expected.php on line 22
+end
+sd1 sd2 ~2 H3  [9]
+49: 
+Deprecated: Creation of dynamic property A::$s is deprecated in {DIR}/expected.php on line 22
+
+Deprecated: Creation of dynamic property A::$o is deprecated in {DIR}/expected.php on line 22
+end
+sd1 sd2 ~2 H ~1  [6]
+64: 
+Deprecated: Creation of dynamic property A::$s is deprecated in {DIR}/expected.php on line 22
+
+Deprecated: Creation of dynamic property A::$o is deprecated in {DIR}/expected.php on line 22
+ [255]
+65: 
+Deprecated: Creation of dynamic property A::$s is deprecated in {DIR}/expected.php on line 22
+
+Deprecated: Creation of dynamic property A::$o is deprecated in {DIR}/expected.php on line 22
+end
+sd1 sd2 ~2 ~1 H ~0 ~4 H ~5 ~6 ~7 H H  [0]
+73: 
+Deprecated: Creation of dynamic property A::$s is deprecated in {DIR}/expected.php on line 22
+
+Deprecated: Creation of dynamic property A::$o is deprecated in {DIR}/expected.php on line 22
+end
+sd1 H sd2 ~2 ~1 H ~0 ~4 H ~5 ~6 ~7 H H  [0]

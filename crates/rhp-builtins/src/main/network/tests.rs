@@ -26,3 +26,19 @@ fn ports_fit_in_16_bits() {
         );
     }
 }
+
+#[test]
+fn a_descriptor_select_cannot_take() {
+    let mut h = crate::test_support::TestHost::new();
+    fd_setsize_warning(&mut h, "stream_select", 1105).unwrap();
+    assert_eq!(
+        h.diags,
+        [
+            "Warning: stream_select(): You MUST recompile PHP with a larger value of FD_SETSIZE.\n\
+          It is set to 1024, but you have descriptors numbered at least as high as 1105.\n \
+          --enable-fd-setsize=2048 is recommended, but you may want to set it\n\
+          to equal the maximum number of open files supported by your system,\n\
+          in order to avoid seeing this error again at a later date."
+        ]
+    );
+}

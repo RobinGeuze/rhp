@@ -1,0 +1,49 @@
+true
+closedir
+[2] ZipArchive::addPattern(): Cannot read <cw://dir/a.txt>
+[]
+[2] ZipArchive::addPattern(): Failed to open directory: "W::dir_opendir" call failed
+false
+2
+[2] ZipArchive::addPattern(): Cannot read <file://TOP/in/i.txt>
+[]
+[2] ZipArchive::addFile(): open_basedir restriction in effect. File(TOP/out/o.txt) is not within the allowed path(s): (TOP/in)
+false
+[2] ZipArchive::replaceFile(): open_basedir restriction in effect. File(TOP/out/o.txt) is not within the allowed path(s): (TOP/in)
+false
+[2] ZipArchive::addGlob(): open_basedir restriction in effect. File(TOP/out/o.txt) is not within the allowed path(s): (TOP/in)
+false
+["TOP/in/i.txt"]
+[2] ZipArchive::addPattern(): open_basedir restriction in effect. File(TOP/out) is not within the allowed path(s): (TOP/in)
+false
+["TOP/in/i.txt"]
+true
+[2] ZipArchive::open(): open_basedir restriction in effect. File(TOP/out/o.zip) is not within the allowed path(s): (TOP/in)
+false
+true
+[2] ZipArchive::extractTo(): open_basedir restriction in effect. File(TOP/out/ex) is not within the allowed path(s): (TOP/in)
+false
+[2] ZipArchive::extractTo(): open_basedir restriction in effect. File(TOP/out) is not within the allowed path(s): (TOP/in)
+false
+true
+"deep"
+[2] ZipArchive::extractTo(): open_basedir restriction in effect. File(TOP/in/ex2) is not within the allowed path(s): (TOP/in)
+false
+[2] ZipArchive::extractTo(): open_basedir restriction in effect. File(TOP/in/ex2) is not within the allowed path(s): (TOP/in)
+false
+[2] fopen(): open_basedir restriction in effect. File(TOP/out/o.zip) is not within the allowed path(s): (TOP/in)
+[2] fopen(): Failed to open stream: operation failed
+false
+"y"
+[2] fstat(): open_basedir restriction in effect. File(TOP/out/o.zip) is not within the allowed path(s): (TOP/in)
+false
+"top"
+[8192] Function zip_open() is deprecated since 8.0, use ZipArchive::open() instead
+[2] zip_open(): open_basedir restriction in effect. File(TOP/out/o.zip) is not within the allowed path(s): (TOP/in)
+false
+true
+4
+[2] ZipArchive::extractTo(): open_basedir restriction in effect. File(TOP/in/ex2) is not within the allowed path(s): (TOP/in)
+false
+[2] ZipArchive::addPattern(): open_basedir restriction in effect. File(cw://dir) is not within the allowed path(s): (TOP/in)
+false

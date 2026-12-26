@@ -298,7 +298,7 @@ pub fn apply_default_filter_strings(host: &mut dyn Host, a: &mut PhpArray) {
                 match v {
                     Value::Array(inner) => stringify(inner),
                     Value::Str(_) => {}
-                    other => *other = Value::str(conv::to_string_bytes(other)),
+                    other => *other = Value::str(conv::to_str(other)),
                 }
             }
         }

@@ -1,0 +1,12 @@
+bool(true)
+Failed to initialize polling context, too big
+bool(true)
+Failed to initialize polling context, too big
+bool(false)
+array(1) {
+  [0]=>
+  string(4) "Poll"
+}
+Poll
+bool(true)
+bool(true)

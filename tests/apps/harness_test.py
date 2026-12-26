@@ -4,7 +4,13 @@
     python3 tests/apps/harness_test.py
 """
 
+import contextlib
+import sqlite3
+import struct
 import sys
+import tempfile
+import time
+import types
 import unittest
 from pathlib import Path
 
@@ -12,6 +18,7 @@ sys.dont_write_bytecode = True  # no __pycache__ in the tree
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import composer_diff  # noqa: E402
 import console  # noqa: E402
+import mysql_apps  # noqa: E402
 import tools  # noqa: E402
 from version_gap import VersionGap  # noqa: E402
 
@@ -158,10 +165,11 @@ class Platform(unittest.TestCase):
 class ConsoleTimeMasks(unittest.TestCase):
     W = (1_800_000_000.4, 1_800_000_003.9)  # the command ran for 3.5 seconds
 
+    MASKS = [{"name": n, "re": console.BUILTINS[n][0], "timed": console.BUILTINS[n][1], "in": ["stdout"]}
+             for n in ("now-epoch", "now-datetime")]
+
     def mask(self, text, window=W, keep=frozenset()):
-        spec = [{"name": n, "re": console.BUILTINS[n][0], "timed": console.BUILTINS[n][1], "in": ["stdout"]}
-                for n in ("now-epoch", "now-datetime")]
-        return console.masked(text, "stdout", "c", spec, [], window, keep)
+        return console.masked(text, "stdout", "c", self.MASKS, [], window, keep)
 
     def test_during_the_run(self):
         self.assertEqual(self.mask("t=1800000002 at 2027-01-15 08:00:03"), "t=<NOW> at <NOWDT>")
@@ -186,6 +194,24 @@ class ConsoleTimeMasks(unittest.TestCase):
     def test_setup_times_kept(self):
         self.assertEqual(self.mask("1800000002 1800003601", keep={"1800003601"}), "<NOW> 1800003601")
 
+    def test_setup_times_of_every_pristine_file(self):
+        # Printed by a command that changes no file (`wp option list`).
+        with tempfile.TemporaryDirectory() as d:
+            work = types.SimpleNamespace(pristine=Path(d), setup_times=None, setup_text="at 1815552121")
+            with contextlib.closing(sqlite3.connect(work.pristine / "db")) as con:
+                con.execute("CREATE TABLE o (v)")
+                con.execute("INSERT INTO o VALUES (1815552120)")
+                con.commit()
+            (work.pristine / "log").write_text("at 2027-01-15 09:00:02\n")
+            (work.pristine / "dir").mkdir()
+            work.pindex = {Path(n): (work.pristine / n).lstat() for n in ("db", "log", "dir")}
+            keep = console.all_setup_times(work, self.MASKS)
+        self.assertEqual(keep, {"1815552120", "1815552121", "2027-01-15 09:00:02"})
+        # 180 days after setup, two minutes into the battery.
+        window = (1_800_000_120.0, 1_800_000_121.0)
+        self.assertEqual(self.mask("1815552120", window), "<NOW+15552000s>")
+        self.assertEqual(self.mask("1815552120", window, keep), "1815552120")
+
     def test_other_times_kept(self):
         # Not of the run (away, past the short-TTL range, but not by whole
         # minutes), before it, and
@@ -196,6 +222,23 @@ class ConsoleTimeMasks(unittest.TestCase):
 
     def test_without_a_window_nothing_is_masked(self):
         self.assertEqual(self.mask("1800000002", None), "1800000002")
+
+
+class Retries(unittest.TestCase):
+    def compare(self, php, cand):
+        runs, waits = {"php": iter(php), "candidate": iter(cand)}, []
+        got = console.compare(lambda w: next(runs[w]), lambda a, b: a == b, 2, lambda: waits.append(1))
+        return got, len(waits)
+
+    def test_same_at_once(self):
+        self.assertEqual(self.compare("a", "a"), (("a", "a", 0, None), 0))
+
+    def test_a_tick_in_one_run(self):
+        self.assertEqual(self.compare("ba", "aa"), (("a", "a", 1, ("b", "a")), 2))
+
+    def test_a_real_difference_stays(self):
+        # Reported with the first pair, after every retry.
+        self.assertEqual(self.compare("abc", "xyz"), (("a", "x", 0, None), 4))
 
 
 class Versions(unittest.TestCase):
@@ -232,6 +275,28 @@ class Versions(unittest.TestCase):
         self.assertEqual(gap.report(), "")
         self.assertIn("8.5.14 / 8.5.12", gap.note())
         self.assertIn("1 result(s) differ only in PHP_VERSION", gap.report())
+
+
+class MysqlWire(unittest.TestCase):
+    """The lines of `@wire` (mysql_apps.py)."""
+
+    def test_login_has_no_scramble(self):
+        p = struct.pack("<IIB", 0x1BA28D, 0xC0000000, 45) + bytes(23) + b"rhp_app\0" + b"\x05\1\2\3\4\5" + b"db\0plugin\0"
+        line = mysql_apps.describe_login(p)
+        self.assertEqual(line, "LOGIN cap=001ba28d max=3221225472 charset=45 user=rhp_app auth=5 bytes, rest=b'db\\x00plugin\\x00'")
+
+    def test_change_user_has_no_scramble(self):
+        self.assertEqual(mysql_apps.describe(b"\x11me\0\x03abcdb\0"), "CHANGE_USER me\\0<SCRAMBLE 3>db\\0")
+
+    def test_epochs(self):
+        now = int(time.time())
+        for t, masked in ((now, True), (now + 3652 * 86400, True), (now - 3 * 86400, False), (7, False)):
+            got = mysql_apps.mask_epochs(b"x" + struct.pack("<Q", t) + b"y")
+            self.assertEqual(got == b"x<EPOCH>y", masked, t)
+
+    def test_commands(self):
+        self.assertEqual(mysql_apps.describe(b"\x03SELECT 1"), "QUERY SELECT 1")
+        self.assertEqual(mysql_apps.describe(b"\x19\1\0\0\0"), "STMT_CLOSE \x01\\0\\0\\0")
 
 
 if __name__ == "__main__":

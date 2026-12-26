@@ -1,0 +1,30 @@
+the next one: 00 12 23 
+int(3)
+bool(false)
+int(3)
+a later one, and a new one: 00 11 23 3"new" 
+int(4)
+bool(false)
+int(4)
+the last one: 00 11 22 11 22 11 22 11 22 
+int(3)
+bool(true)
+int(0)
+int(0)
+int(1)
+unset(): 00 12 
+int(2)
+bool(false)
+int(2)
+unset() with getHash(): 00 11 11 11 11 11 11 11 11 
+int(3)
+bool(true)
+int(0)
+int(0)
+int(2)
+int(0)
+int(0)
+int(0)
+bool(false)
+int(0)
+SplObjectStorage::offsetUnset(): Argument #1 ($object) must be of type object, string given

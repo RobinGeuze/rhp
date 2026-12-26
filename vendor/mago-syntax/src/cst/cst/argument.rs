@@ -130,20 +130,39 @@ impl<'arena> PartialArgumentList<'arena> {
     }
 
     #[inline]
-    pub(crate) fn into_argument_list<A>(self, arena: &'arena A) -> ArgumentList<'arena>
+    pub(crate) fn into_argument_list<A>(
+        self,
+        arena: &'arena A,
+    ) -> ArgumentList<'arena>
     where
         A: Arena,
     {
         debug_assert!(!self.has_placeholders(), "Cannot convert PartialArgumentList with placeholders to ArgumentList");
 
+        self.into_checked_argument_list(arena)
+    }
+
+    /// rhp: where php's grammar takes placeholders but its compiler refuses
+    /// them (`new C(?)`, `$o?->m(...)`): each is an `Expression::Error`.
+    pub(crate) fn into_checked_argument_list<A>(self, arena: &'arena A) -> ArgumentList<'arena>
+    where
+        A: Arena,
+    {
+        let error = |span| &*arena.alloc(Expression::Error(arena.alloc(span)));
         let mut arguments = Vec::with_capacity_in(self.arguments.nodes.len(), arena);
         for arg in self.arguments.nodes {
             match arg {
                 PartialArgument::Positional(p) => arguments.push(Argument::Positional(p.clone())),
                 PartialArgument::Named(n) => arguments.push(Argument::Named(n.clone())),
-                PartialArgument::Placeholder(_)
-                | PartialArgument::NamedPlaceholder(_)
-                | PartialArgument::VariadicPlaceholder(_) => {}
+                PartialArgument::Placeholder(PlaceholderArgument { span })
+                | PartialArgument::VariadicPlaceholder(VariadicPlaceholderArgument { span }) => {
+                    arguments.push(Argument::Positional(PositionalArgument { ellipsis: None, value: error(*span) }));
+                }
+                PartialArgument::NamedPlaceholder(n) => arguments.push(Argument::Named(NamedArgument {
+                    name: n.name,
+                    colon: n.colon,
+                    value: error(n.question_mark),
+                })),
             }
         }
 

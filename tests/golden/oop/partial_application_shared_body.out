@@ -1,0 +1,16 @@
+["AK",3,"A","A"]
+["BK",3,"B","B"]
+["AK",3,"A","A"]
+["BK",3,"B","B"]
+1 1 2 
+A
+B
+B::(): Argument #1 ($x) must be of type B, A given
+A::(): Argument #1 ($x) must be of type A, B given
+1 AK
+1 BK
+1 AK
+C|int ?C P C : ?C
+self ?self : self
+self parent : ?parent
+self ?self : self

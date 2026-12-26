@@ -114,7 +114,7 @@ impl Host for TestHost<'_> {
     fn compare_cx(&mut self) -> Option<&mut dyn CompareCx> {
         None
     }
-    fn backtrace(&mut self, _provide_object: bool, _ignore_args: bool) -> Option<Value> {
+    fn backtrace(&mut self, _object: bool, _ignore_args: bool, _limit: usize) -> Option<Value> {
         None
     }
     #[allow(clippy::type_complexity)]
@@ -216,20 +216,21 @@ impl Host for TestHost<'_> {
     fn is_callable_value(&self, callable: &Value) -> bool {
         self.callback.is_some() || matches!(deref(callable), Value::Closure(_))
     }
-    fn callable_error(&self, callable: &Value) -> Option<String> {
+    fn callable_error(&self, callable: &Value) -> Option<crate::NotCallable> {
         if self.is_callable_value(callable) {
             return None;
         }
-        Some(match deref(callable) {
+        let why = match deref(callable) {
             Value::Str(s) => format!(
                 "function \"{}\" not found or invalid function name",
                 String::from_utf8_lossy(s.as_bytes())
             ),
             Value::Array(_) => "array callback must have exactly two members".to_string(),
             _ => "no array or string given".to_string(),
-        })
+        };
+        Some(crate::NotCallable(why.into_bytes()))
     }
-    fn check_callable(&mut self, callable: &Value) -> Result<Option<String>, Thrown> {
+    fn check_callable(&mut self, callable: &Value) -> Result<Option<crate::NotCallable>, Thrown> {
         Ok(self.callable_error(callable))
     }
     fn wrap_callable(&self, callable: Value) -> Value {
@@ -245,6 +246,9 @@ impl Host for TestHost<'_> {
             weakly_referenced: Default::default(),
             gc_buffered: Default::default(),
         }))
+    }
+    fn keep_callable(&self, callable: Value) -> Value {
+        self.wrap_callable(callable)
     }
     fn closure_name(&self, _closure: &Value) -> Option<Vec<u8>> {
         None
@@ -554,7 +558,7 @@ impl Host for TestHost<'_> {
     fn stream_open(&mut self, _path: &[u8], _mode: &[u8]) -> Option<Value> {
         None
     }
-    fn stream_open_ctx(&mut self, path: &[u8], mode: &[u8], _ctx: &Value) -> Option<Value> {
+    fn stream_open_wrapper(&mut self, path: &[u8], mode: &[u8], _ctx: &Value) -> Option<Value> {
         self.stream_open(path, mode)
     }
     fn stream_from_ops(&mut self, _s: OpsStream) -> Option<Value> {

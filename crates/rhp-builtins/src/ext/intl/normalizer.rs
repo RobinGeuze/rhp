@@ -5,7 +5,7 @@ use rhp_values::Value;
 
 use super::sys::{self, UChar, UErrorCode, UNormalizer2};
 use super::{error_reset, error_set_code, utf16_to_utf8, utf8_to_utf16};
-use crate::zend::zpp::{int_arg_or, str_arg, value_error};
+use crate::zend::zpp::{int_arg_or, value_error, zstr_arg};
 use crate::{Host, Thrown};
 
 const FORM_D: i64 = 4;
@@ -52,14 +52,18 @@ fn normalize_into(form: i64, src: &[UChar], dst: &mut [UChar], status: &mut UErr
     }
 }
 
-fn form_arg(host: &mut dyn Host, args: &[Value], f: &str) -> Result<(Vec<u8>, i64), Thrown> {
-    let s = str_arg(host, args, 0, f, "string")?;
+fn form_arg(
+    host: &mut dyn Host,
+    args: &[Value],
+    f: &str,
+) -> Result<(rhp_values::PhpStr, i64), Thrown> {
+    let s = zstr_arg(host, args, 0, f, "string")?;
     let form = int_arg_or(host, args, 1, f, "form", FORM_C)?;
     Ok((s, form))
 }
 
 fn invalid_form(f: &str) -> Thrown {
-    value_error(f, 2, "form", "must be a a valid normalization form")
+    value_error(f, 2, "form", "must be a valid normalization form")
 }
 
 pub(super) fn fn_normalize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

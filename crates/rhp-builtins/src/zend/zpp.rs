@@ -4,7 +4,7 @@
 //! text for values that cannot be coerced, plus `zend_zval_type_name` and
 //! `zend_zval_value_name`.
 
-use rhp_values::{conv, PhpArray, Value};
+use rhp_values::{conv, PhpArray, PhpStr, Value};
 
 use crate::{Host, Thrown};
 
@@ -38,7 +38,7 @@ pub fn zval_type_name_by(v: &Value, class_name: impl FnOnce(&Value) -> Option<Ve
     match deref(v) {
         Value::Closure(_) => "Closure".into(),
         o @ Value::Object(_) => class_name(&o)
-            .map(|n| String::from_utf8_lossy(&crate::ext::standard::var::c_str(n)).into_owned())
+            .map(|n| rhp_values::text::lossless(&crate::ext::standard::var::c_str(n)).into_owned())
             .unwrap_or_else(|| "object".into()),
         other => type_by_const(&other).into(),
     }
@@ -93,6 +93,68 @@ pub(crate) fn zval_get_string(host: &mut dyn Host, v: &Value) -> Result<Vec<u8>,
     }
 }
 
+/// [`zval_get_string`] as a php string: a string is shared, not copied, and
+/// the handle keeps it whatever user code does to `v` next.
+pub(crate) fn zval_get_zstr(host: &mut dyn Host, v: &Value) -> Result<PhpStr, Thrown> {
+    match v {
+        Value::Str(_) | Value::Int(_) | Value::Bool(_) | Value::Null => Ok(conv::to_str(v)),
+        Value::Ref(r) => {
+            let v = r.borrow().clone();
+            zval_get_zstr(host, &v)
+        }
+        v => zval_get_string(host, v).map(PhpStr::from_vec),
+    }
+}
+
+/// `zend_parse_arg_class` for a body that parses a class name itself: a
+/// string or (unless strict) a Stringable object, naming a class derived
+/// from `base` when there is one. `Ok(None)` is an allowed null.
+pub(crate) fn class_param(
+    host: &mut dyn Host,
+    v: &Value,
+    (func, n, pname): (&str, usize, &str),
+    base: Option<&str>,
+    nullable: bool,
+) -> Result<Option<Vec<u8>>, Thrown> {
+    let or_null = if nullable { " or null" } else { "" };
+    let fail = |want: &str, given: &str| {
+        Thrown::type_error(format!(
+            "{func}(): Argument #{n} (${pname}) must be {want}{or_null}, {given} given"
+        ))
+    };
+    let v = deref(v);
+    let name = match &v {
+        Value::Null if nullable => return Ok(None),
+        Value::Str(s) => Some(s.as_bytes().to_vec()),
+        Value::Object(_) if !host.arg_uses_strict_types() => {
+            crate::zend::object_handlers::to_string(host, &v)?
+        }
+        _ => None,
+    };
+    let Some(name) = name else {
+        return Err(fail("a valid class name", &zval_value_name(host, &v)));
+    };
+    let found = host
+        .resolve_class_autoload(&name)?
+        .map(|id| host.class_name(id).unwrap_or_else(|| name.clone()));
+    if let Some(base) = base {
+        return match found {
+            Some(c) if host.reflect_is_a(&c, base.as_bytes()) => Ok(Some(c)),
+            _ => Err(fail(
+                &format!("a class name derived from {base}"),
+                &format!("\"{}\"", String::from_utf8_lossy(&name)),
+            )),
+        };
+    }
+    found.map(Some).ok_or_else(|| {
+        let shown = name.split(|&b| b == 0).next().unwrap_or_default();
+        fail(
+            "a valid class name",
+            &format!("\"{}\"", String::from_utf8_lossy(shown)),
+        )
+    })
+}
+
 /// php's `zval_get_long()`: a float outside the int range warns and wraps
 /// (0 for INF and NAN), a numeric string converts silently (a float one
 /// saturates, or is 0 when infinite), an object warns and gives 1.
@@ -106,8 +168,9 @@ pub(crate) fn zval_get_long(host: &mut dyn Host, v: &Value) -> Result<i64, Throw
                     String::from_utf8_lossy(&rhp_values::fmt::float_serialize(f)).into_owned();
                 host.emit_diagnostic(
                     crate::E_WARNING,
-                    format!("The float {shown} is not representable as an int, cast occurred")
-                        .as_bytes(),
+                    &rhp_values::text::bytes(&format!(
+                        "The float {shown} is not representable as an int, cast occurred"
+                    )),
                 )?;
             }
             Ok(rhp_values::float_to_int(f))
@@ -175,14 +238,14 @@ pub(crate) fn zstr_param(
     i: usize,
     func: &str,
     pname: &str,
-) -> Result<rhp_values::PhpStr, Thrown> {
+) -> Result<PhpStr, Thrown> {
     match &args[i] {
         Value::Str(s) => Ok(s.clone()),
         Value::Ref(r) => match &*r.borrow() {
             Value::Str(s) => Ok(s.clone()),
-            _ => str_param(host, args, i, func, pname).map(rhp_values::PhpStr::from_bytes),
+            _ => str_param(host, args, i, func, pname).map(PhpStr::from_bytes),
         },
-        _ => str_param(host, args, i, func, pname).map(rhp_values::PhpStr::from_bytes),
+        _ => str_param(host, args, i, func, pname).map(PhpStr::from_bytes),
     }
 }
 
@@ -342,6 +405,28 @@ pub fn str_arg(
     }
 }
 
+/// [`str_arg`] as a php string: a string argument is shared, not copied.
+pub fn zstr_arg(
+    host: &mut dyn Host,
+    args: &[Value],
+    i: usize,
+    fname: &str,
+    pname: &str,
+) -> Result<PhpStr, Thrown> {
+    let shared = match args.get(i) {
+        Some(Value::Str(s)) => Some(s.clone()),
+        Some(Value::Ref(r)) => match &*r.borrow() {
+            Value::Str(s) => Some(s.clone()),
+            _ => None,
+        },
+        _ => None,
+    };
+    match shared {
+        Some(s) => Ok(s),
+        None => str_arg(host, args, i, fname, pname).map(PhpStr::from_vec),
+    }
+}
+
 /// An optional `?string` parameter: `None` when absent or null.
 pub fn opt_str_arg(
     host: &mut dyn Host,
@@ -460,11 +545,10 @@ pub fn long_value(
         Value::Null => {
             host.emit_diagnostic(
                 crate::E_DEPRECATED,
-                format!(
+                &rhp_values::text::bytes(&format!(
                     "{fname}(): Passing null to parameter #{} (${pname}) of type int is deprecated",
                     i + 1
-                )
-                .as_bytes(),
+                )),
             )?;
             Ok(0)
         }
@@ -474,8 +558,9 @@ pub fn long_value(
                     String::from_utf8_lossy(&rhp_values::fmt::float_serialize(*f)).into_owned();
                 host.emit_diagnostic(
                     crate::E_DEPRECATED,
-                    format!("Implicit conversion from float {shown} to int loses precision")
-                        .as_bytes(),
+                    &rhp_values::text::bytes(&format!(
+                        "Implicit conversion from float {shown} to int loses precision"
+                    )),
                 )?;
             }
             Ok(*f as i64)
@@ -486,11 +571,10 @@ pub fn long_value(
                 if f.fract() != 0.0 {
                     host.emit_diagnostic(
                         crate::E_DEPRECATED,
-                        format!(
+                        &rhp_values::text::bytes(&format!(
                             "Implicit conversion from float-string \"{}\" to int loses precision",
-                            String::from_utf8_lossy(s.as_bytes())
-                        )
-                        .as_bytes(),
+                            rhp_values::text::lossless(s.as_bytes())
+                        )),
                     )?;
                 }
                 Ok(f as i64)
@@ -529,11 +613,10 @@ pub fn double_value(
         Value::Null => {
             host.emit_diagnostic(
                 crate::E_DEPRECATED,
-                format!(
+                &rhp_values::text::bytes(&format!(
                     "{fname}(): Passing null to parameter #{n} (${pname}) of type float is deprecated"
                 )
-                .as_bytes(),
-            )?;
+                ))?;
             Ok(0.0)
         }
         Value::Str(s) => match conv::numeric_string(s.as_bytes()) {
@@ -572,11 +655,10 @@ pub fn number_value(
         Value::Null => {
             host.emit_diagnostic(
                 crate::E_DEPRECATED,
-                format!(
+                &rhp_values::text::bytes(&format!(
                     "{fname}(): Passing null to parameter #{n} (${pname}) of type int|float is deprecated"
                 )
-                .as_bytes(),
-            )?;
+                ))?;
             Ok(Value::Int(0))
         }
         Value::Str(s) => match conv::numeric_string(s.as_bytes()) {
@@ -702,7 +784,9 @@ fn dval_to_lval(host: &mut dyn Host, d: f64) -> Result<i64, Thrown> {
     let shown = String::from_utf8_lossy(&rhp_values::fmt::float_serialize(d)).into_owned();
     host.emit_diagnostic(
         crate::E_WARNING,
-        format!("The float {shown} is not representable as an int, cast occurred").as_bytes(),
+        &rhp_values::text::bytes(&format!(
+            "The float {shown} is not representable as an int, cast occurred"
+        )),
     )?;
     Ok(if d.is_finite() {
         rhp_values::float_to_int(d)
@@ -729,8 +813,9 @@ pub fn try_get_long(host: &mut dyn Host, v: &Value) -> Result<Option<i64>, Throw
                     String::from_utf8_lossy(&rhp_values::fmt::float_serialize(*f)).into_owned();
                 host.emit_diagnostic(
                     crate::E_DEPRECATED,
-                    format!("Implicit conversion from float {shown} to int loses precision")
-                        .as_bytes(),
+                    &rhp_values::text::bytes(&format!(
+                        "Implicit conversion from float {shown} to int loses precision"
+                    )),
                 )?;
             }
             l
@@ -763,11 +848,10 @@ pub fn try_get_long(host: &mut dyn Host, v: &Value) -> Result<Option<i64>, Throw
                     if l as f64 != f {
                         host.emit_diagnostic(
                             crate::E_DEPRECATED,
-                            format!(
+                            &rhp_values::text::bytes(&format!(
                                 "Implicit conversion from float-string \"{}\" to int loses precision",
-                                String::from_utf8_lossy(b)
-                            ).as_bytes(),
-                        )?;
+                                rhp_values::text::lossless(b)
+                            )))?;
                     }
                     l
                 }
@@ -786,14 +870,20 @@ pub fn require_callback(
 ) -> Result<(), Thrown> {
     match host.check_callable(callable)? {
         None => Ok(()),
-        Some(why) => Err(Thrown::type_error(format!(
-            "{func}(): Argument #{n} ($callback) must be a valid callback, {why}"
-        ))),
+        Some(why) => {
+            let head = format!("{func}(): Argument #{n} ($callback) must be a valid callback, ");
+            Err(why.type_error(host, &head))
+        }
     }
 }
 
+/// `class` with a message of any bytes (an argument echoed back).
+pub fn error_bytes(_host: &mut dyn Host, class: &'static str, msg: &[u8]) -> Thrown {
+    Thrown::error(class, rhp_values::text::lossless(msg))
+}
+
 pub(crate) fn arg_bytes(args: &[Value], i: usize) -> Vec<u8> {
-    conv::to_string_bytes(&deref(&args[i]))
+    conv::to_string_bytes(&args[i])
 }
 
 /// `__zpp_arg($fn, $n, $name, $type, $value)`: coerce one argument of a
@@ -813,11 +903,26 @@ fn fn_zpp_arg(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let coerced: Option<Value> = match (&v, base.as_slice()) {
         (Value::Null, _) if nullable => Some(Value::Null),
         // Coercive mode: null to a scalar internal param is the scalar's zero.
-        (Value::Null, b"string") => Some(Value::str("")),
-        (Value::Null, b"int") => Some(Value::Int(0)),
+        (Value::Null, b"string" | b"int") => {
+            host.emit_diagnostic(
+                crate::E_DEPRECATED,
+                format!(
+                    "{}(): Passing null to parameter #{n} (${}) of type {} is deprecated",
+                    String::from_utf8_lossy(&func),
+                    String::from_utf8_lossy(&name),
+                    String::from_utf8_lossy(&base),
+                )
+                .as_bytes(),
+            )?;
+            Some(if base == b"int" {
+                Value::Int(0)
+            } else {
+                Value::str("")
+            })
+        }
         (Value::Str(_), b"string") => Some(v.clone()),
         (Value::Int(_) | Value::Float(_) | Value::Bool(_), b"string") => {
-            Some(Value::str(conv::to_string_bytes(&v)))
+            Some(Value::str(conv::to_str(&v)))
         }
         (Value::Object(_), b"string") => {
             crate::zend::object_handlers::to_string(host, &v)?.map(Value::str)
@@ -846,10 +951,10 @@ fn fn_zpp_arg(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             let given = zval_value_name(host, &v);
             Err(Thrown::type_error(format!(
                 "{}(): Argument #{} (${}) must be of type {}, {} given",
-                String::from_utf8_lossy(&func),
+                rhp_values::text::lossless(&func),
                 n,
-                String::from_utf8_lossy(&name),
-                String::from_utf8_lossy(&ty),
+                rhp_values::text::lossless(&name),
+                rhp_values::text::lossless(&ty),
                 given
             )))
         }

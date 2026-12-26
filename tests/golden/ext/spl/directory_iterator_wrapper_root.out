@@ -1,0 +1,16 @@
+FilesystemIterator public://a public://a public:/ 1
+RecursiveDirectoryIterator public://a public://a public:/ 1
+DirectoryIterator 0 public://a public:/ 1
+public:
+FilesystemIterator public://x/a public://x/a public://x 1
+RecursiveDirectoryIterator public://x/a public://x/a public://x 1
+DirectoryIterator 0 public://x/a public://x 1
+public://x
+FilesystemIterator public://x/a public://x/a public://x 1
+RecursiveDirectoryIterator public://x/a public://x/a public://x 1
+DirectoryIterator 0 public://x/a public://x 1
+public://x
+FilesystemIterator public:///a public:///a public:// 1
+RecursiveDirectoryIterator public:///a public:///a public:// 1
+DirectoryIterator 0 public:///a public:// 1
+public:

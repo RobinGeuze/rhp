@@ -1,0 +1,823 @@
+=== x.phar
+new by url: 3
+f: 6757
+put: 3
+f: 6799
+[2] file_put_contents(): Failed to open stream: phar error: open mode append not supported
+append: false
+get: two
+f: 6799
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/x.phar"
+mode r: false
+[2] fopen(): Failed to open stream: phar error: file "m.txt" could not be created in phar "DIR/x.phar"
+mode r+: false
+[2] ftruncate(): Can't truncate this stream!
+mode w: [0,4,4,0,"bcw",0,"cw",true,true,6836,-1,0,false,true,"abcw",4,"100666",true]
+[2] ftruncate(): Can't truncate this stream!
+mode w+: [0,5,5,0,"bcw",0,"w+",true,true,6837,-1,0,false,true,"abcw+",5,"100666",true]
+[2] fopen(): Failed to open stream: phar error: open mode append not supported
+mode a: false
+[2] fopen(): Failed to open stream: phar error: open mode append not supported
+mode a+: false
+[8] fwrite(): Write of 4 bytes failed with errno=9 Bad file descriptor
+[2] fwrite(): phar error: Could not write 4 characters to "m.txt" in phar "DIR/x.phar"
+[2] ftruncate(): Can't truncate this stream!
+mode x: [0,false,0,0,"bcw",0,"w+",true,true,6837,-1,0,false,true,"abcw+",5,"100666",true]
+[8] fwrite(): Write of 5 bytes failed with errno=9 Bad file descriptor
+[2] fwrite(): phar error: Could not write 5 characters to "m.txt" in phar "DIR/x.phar"
+[2] ftruncate(): Can't truncate this stream!
+mode x+: [0,false,0,0,"bcw",0,"w+",true,true,6837,-1,0,false,true,"abcw+",5,"100666",true]
+[8] fwrite(): Write of 4 bytes failed with errno=9 Bad file descriptor
+[2] fwrite(): phar error: Could not write 4 characters to "m.txt" in phar "DIR/x.phar"
+[2] ftruncate(): Can't truncate this stream!
+mode c: [0,false,0,0,"bcw",0,"w+",true,true,6837,-1,0,false,true,"abcw+",5,"100666",true]
+[8] fwrite(): Write of 5 bytes failed with errno=9 Bad file descriptor
+[2] fwrite(): phar error: Could not write 5 characters to "m.txt" in phar "DIR/x.phar"
+[2] ftruncate(): Can't truncate this stream!
+mode c+: [0,false,0,0,"bcw",0,"w+",true,true,6837,-1,0,false,true,"abcw+",5,"100666",true]
+[8] fwrite(): Write of 6 bytes failed with errno=9 Bad file descriptor
+[2] fwrite(): phar error: Could not write 6 characters to "m.txt" in phar "DIR/x.phar"
+[2] ftruncate(): Can't truncate this stream!
+mode rb+: [0,false,0,0,"bcw",0,"w+",true,true,6837,-1,0,false,true,"abcw+",5,"100666",true]
+f: 6837
+[2] fopen(): Failed to open stream: phar error: "nope" is not a file in phar "DIR/x.phar"
+missing: false
+dirw: 
+magic: 
+[2] fopen(): Failed to open stream: phar error: file "" in phar "DIR/x.phar" must not be empty
+root: false
+[2] fopen(): Failed to open stream: phar error: file "" in phar "DIR/x.phar" must not be empty
+root: false
+[2] fopen(): Failed to open stream: phar error: file "w1" in phar "DIR/x.phar" cannot be opened for writing, readable file pointers are open
+[2] fopen(): Failed to open stream: phar error: file "w1" in phar "DIR/x.phar" cannot be opened for reading, writable file pointers are open
+two writers: [false,false,0,true,true]
+f: 6967
+[2] unlink(): phar error: "w1" in phar "DIR/x.phar", has open file pointers, cannot unlink
+[2] unlink(): unlink of "phar://DIR/x.phar/w1" failed, file does not exist
+[2] unlink(): unlink of "phar://DIR/x.phar/nope" failed, file does not exist
+unlink open: [false,true,false,false,true]
+f: 6903
+rename: [true,"B",false]
+f: 6907
+[2] rename(): phar error: cannot rename "phar://DIR/x.phar/nope" to "phar://DIR/x.phar/n2" from extracted phar archive, source does not exist
+rename: false
+rename dir: true
+f: 6909
+ls: ["two.txt","w3"]
+[2] rename(): Cannot rename a file across wrapper types
+ren out: false
+[2] rename(): phar error: cannot rename "phar://DIR/x.phar/first" to "phar://DIR/other.tar/first": invalid or non-writable url "phar://DIR/other.tar/first"
+ren in: false
+[2] mkdir(): phar error: cannot create directory "m1" in phar "DIR/x.phar", directory already exists
+[2] mkdir(): phar error: cannot create directory "first" in phar "DIR/x.phar", phar error: path "first" exists and is not a directory
+[2] mkdir(): phar error: cannot create directory ".phar" in phar "DIR/x.phar", phar error: cannot directly access magic ".phar" directory or files within it
+mkdir: [true,true,false,false,false,true,true,"40777"]
+f: 6972
+[2] rmdir(): phar error: Directory not empty
+[2] rmdir(): phar error: cannot remove directory "nope" in phar "DIR/x.phar", directory does not exist
+[2] rmdir(): phar error: cannot remove directory "first" in phar "DIR/x.phar", phar error: path "first" exists and is not a directory
+[2] rmdir(): phar error: Directory not empty
+rmdir: [true,false,false,false,false,true,false]
+f: 6909
+ls: ["dir2","first","m.txt"]
+glob: []
+stat: [3,"100666"]
+touch: true
+[2] chmod(): Cannot call chmod() for a non-standard stream
+chmod: false
+copy: [true,true,true]
+f: 6976
+ctx: 100
+f: 7030
+bz: 100
+badctx: 1
+info: [true,{"k":1},true,true]
+openFile: via spl
+openFile a: RuntimeException: SplFileInfo::openFile(): Failed to open stream: phar error: open mode append not supported
+f: 7135
+g: via spl
+buffered: [4,"late",7135]
+f: 7171
+[2] file_put_contents(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+ro: false
+[2] unlink(): phar error: write operations disabled by the php.ini setting phar.readonly
+ro: false
+[2] rename(): phar error: cannot rename "phar://DIR/x.phar/first" to "phar://DIR/x.phar/q": invalid or non-writable url "phar://DIR/x.phar/first"
+ro: false
+[2] mkdir(): phar error: cannot create directory "phar://DIR/x.phar/q", write operations disabled
+ro: false
+[2] rmdir(): phar error: cannot rmdir directory "phar://DIR/x.phar/dir2", write operations disabled
+ro: false
+ro: BadMethodCallException: Write operations disabled by the php.ini setting phar.readonly
+ro: PharException: Cannot modify permissions for file "first" in phar "DIR/x.phar", write operations are prohibited
+[2] fopen(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+ro: false
+ro set: 0
+new: {}
+[2] Phar::offsetSet(): Failed to open stream: Permission denied
+ro file: [false,"PharExceptionunable to open new phar \"DIR/ro/x.phar\" for writing"]
+intact: true
+[2] file_put_contents(): Failed to open stream: Permission denied
+[2] file_put_contents(): unable to open new phar "DIR/ro/x.phar" for writing
+ro url: false
+intact: true
+unlinkArchive: [true,false]
+=== x.phar.tar
+new by url: 3
+f: 4096
+put: 3
+f: 5120
+[2] file_put_contents(): Failed to open stream: phar error: open mode append not supported
+append: false
+get: two
+f: 5120
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/x.phar.tar"
+mode r: false
+[2] fopen(): Failed to open stream: phar error: file "m.txt" could not be created in phar "DIR/x.phar.tar"
+mode r+: false
+[2] ftruncate(): Can't truncate this stream!
+mode w: [0,4,4,0,"bcw",0,"cw",true,true,6144,-1,0,false,true,"abcw",4,"100666",true]
+[2] ftruncate(): Can't truncate this stream!
+mode w+: [0,5,5,0,"bcw",0,"w+",true,true,6144,-1,0,false,true,"abcw+",5,"100666",true]
+[2] fopen(): Failed to open stream: phar error: open mode append not supported
+mode a: false
+[2] fopen(): Failed to open stream: phar error: open mode append not supported
+mode a+: false
+[8] fwrite(): Write of 4 bytes failed with errno=9 Bad file descriptor
+[2] fwrite(): phar error: Could not write 4 characters to "m.txt" in phar "DIR/x.phar.tar"
+[2] ftruncate(): Can't truncate this stream!
+mode x: [0,false,0,0,"bcw",0,"w+",true,true,6144,-1,0,false,true,"abcw+",5,"100666",true]
+[8] fwrite(): Write of 5 bytes failed with errno=9 Bad file descriptor
+[2] fwrite(): phar error: Could not write 5 characters to "m.txt" in phar "DIR/x.phar.tar"
+[2] ftruncate(): Can't truncate this stream!
+mode x+: [0,false,0,0,"bcw",0,"w+",true,true,6144,-1,0,false,true,"abcw+",5,"100666",true]
+[8] fwrite(): Write of 4 bytes failed with errno=9 Bad file descriptor
+[2] fwrite(): phar error: Could not write 4 characters to "m.txt" in phar "DIR/x.phar.tar"
+[2] ftruncate(): Can't truncate this stream!
+mode c: [0,false,0,0,"bcw",0,"w+",true,true,6144,-1,0,false,true,"abcw+",5,"100666",true]
+[8] fwrite(): Write of 5 bytes failed with errno=9 Bad file descriptor
+[2] fwrite(): phar error: Could not write 5 characters to "m.txt" in phar "DIR/x.phar.tar"
+[2] ftruncate(): Can't truncate this stream!
+mode c+: [0,false,0,0,"bcw",0,"w+",true,true,6144,-1,0,false,true,"abcw+",5,"100666",true]
+[8] fwrite(): Write of 6 bytes failed with errno=9 Bad file descriptor
+[2] fwrite(): phar error: Could not write 6 characters to "m.txt" in phar "DIR/x.phar.tar"
+[2] ftruncate(): Can't truncate this stream!
+mode rb+: [0,false,0,0,"bcw",0,"w+",true,true,6144,-1,0,false,true,"abcw+",5,"100666",true]
+f: 6144
+[2] fopen(): Failed to open stream: phar error: "nope" is not a file in phar "DIR/x.phar.tar"
+missing: false
+dirw: 
+magic: 
+[2] fopen(): Failed to open stream: phar error: file "" in phar "DIR/x.phar.tar" must not be empty
+root: false
+[2] fopen(): Failed to open stream: phar error: file "" in phar "DIR/x.phar.tar" must not be empty
+root: false
+[2] fopen(): Failed to open stream: phar error: file "w1" in phar "DIR/x.phar.tar" cannot be opened for writing, readable file pointers are open
+[2] fopen(): Failed to open stream: phar error: file "w1" in phar "DIR/x.phar.tar" cannot be opened for reading, writable file pointers are open
+two writers: [false,false,0,true,true]
+f: 9216
+[2] unlink(): phar error: "w1" in phar "DIR/x.phar.tar", has open file pointers, cannot unlink
+[2] unlink(): unlink of "phar://DIR/x.phar.tar/w1" failed, file does not exist
+[2] unlink(): unlink of "phar://DIR/x.phar.tar/nope" failed, file does not exist
+unlink open: [false,true,false,false,true]
+f: 7680
+rename: [true,"B",false]
+f: 7680
+[2] rename(): phar error: cannot rename "phar://DIR/x.phar.tar/nope" to "phar://DIR/x.phar.tar/n2" from extracted phar archive, source does not exist
+rename: false
+rename dir: true
+f: 7680
+ls: ["two.txt","w3"]
+[2] rename(): Cannot rename a file across wrapper types
+ren out: false
+[2] rename(): phar error: cannot rename "phar://DIR/x.phar.tar/first" to "phar://DIR/other.tar/first": invalid or non-writable url "phar://DIR/other.tar/first"
+ren in: false
+[2] mkdir(): phar error: cannot create directory "m1" in phar "DIR/x.phar.tar", directory already exists
+[2] mkdir(): phar error: cannot create directory "first" in phar "DIR/x.phar.tar", phar error: path "first" exists and is not a directory
+[2] mkdir(): phar error: cannot create directory ".phar" in phar "DIR/x.phar.tar", phar error: cannot directly access magic ".phar" directory or files within it
+mkdir: [true,true,false,false,false,true,true,"40777"]
+f: 8704
+[2] rmdir(): phar error: Directory not empty
+[2] rmdir(): phar error: cannot remove directory "nope" in phar "DIR/x.phar.tar", directory does not exist
+[2] rmdir(): phar error: cannot remove directory "first" in phar "DIR/x.phar.tar", phar error: path "first" exists and is not a directory
+[2] rmdir(): phar error: Directory not empty
+rmdir: [true,false,false,false,false,true,false]
+f: 7680
+ls: ["dir2","first","m.txt"]
+glob: []
+stat: [3,"100666"]
+touch: true
+[2] chmod(): Cannot call chmod() for a non-standard stream
+chmod: false
+copy: [true,true,true]
+f: 9728
+openFile: via spl
+openFile a: RuntimeException: SplFileInfo::openFile(): Failed to open stream: phar error: open mode append not supported
+f: 9728
+g: via spl
+buffered: [4,"late",9728]
+f: 10752
+[2] file_put_contents(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+ro: false
+[2] unlink(): phar error: write operations disabled by the php.ini setting phar.readonly
+ro: false
+[2] rename(): phar error: cannot rename "phar://DIR/x.phar.tar/first" to "phar://DIR/x.phar.tar/q": invalid or non-writable url "phar://DIR/x.phar.tar/first"
+ro: false
+[2] mkdir(): phar error: cannot create directory "phar://DIR/x.phar.tar/q", write operations disabled
+ro: false
+[2] rmdir(): phar error: cannot rmdir directory "phar://DIR/x.phar.tar/dir2", write operations disabled
+ro: false
+ro: BadMethodCallException: Write operations disabled by the php.ini setting phar.readonly
+ro: PharException: Cannot modify permissions for file "first" in phar "DIR/x.phar.tar", write operations are prohibited
+[2] fopen(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+ro: false
+ro set: 0
+new: {}
+[2] Phar::offsetSet(): Failed to open stream: Permission denied
+ro file: [false,"PharExceptionunable to open new phar \"DIR/ro/x.phar.tar\" for writing"]
+intact: true
+[2] file_put_contents(): Failed to open stream: Permission denied
+[2] file_put_contents(): unable to open new phar "DIR/ro/x.phar.tar" for writing
+ro url: false
+intact: true
+unlinkArchive: [true,false]
+=== x.phar.zip
+new by url: 3
+f: 537
+put: 3
+f: 674
+[2] file_put_contents(): Failed to open stream: phar error: open mode append not supported
+append: false
+get: two
+f: 674
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/x.phar.zip"
+mode r: false
+[2] fopen(): Failed to open stream: phar error: file "m.txt" could not be created in phar "DIR/x.phar.zip"
+mode r+: false
+[2] ftruncate(): Can't truncate this stream!
+mode w: [0,4,4,0,"bcw",0,"cw",true,true,800,-1,0,false,true,"abcw",4,"100666",true]
+[2] ftruncate(): Can't truncate this stream!
+mode w+: [0,5,5,0,"bcw",0,"w+",true,true,801,-1,0,false,true,"abcw+",5,"100666",true]
+[2] fopen(): Failed to open stream: phar error: open mode append not supported
+mode a: false
+[2] fopen(): Failed to open stream: phar error: open mode append not supported
+mode a+: false
+[8] fwrite(): Write of 4 bytes failed with errno=9 Bad file descriptor
+[2] fwrite(): phar error: Could not write 4 characters to "m.txt" in phar "DIR/x.phar.zip"
+[2] ftruncate(): Can't truncate this stream!
+mode x: [0,false,0,0,"bcw",0,"w+",true,true,801,-1,0,false,true,"abcw+",5,"100666",true]
+[8] fwrite(): Write of 5 bytes failed with errno=9 Bad file descriptor
+[2] fwrite(): phar error: Could not write 5 characters to "m.txt" in phar "DIR/x.phar.zip"
+[2] ftruncate(): Can't truncate this stream!
+mode x+: [0,false,0,0,"bcw",0,"w+",true,true,801,-1,0,false,true,"abcw+",5,"100666",true]
+[8] fwrite(): Write of 4 bytes failed with errno=9 Bad file descriptor
+[2] fwrite(): phar error: Could not write 4 characters to "m.txt" in phar "DIR/x.phar.zip"
+[2] ftruncate(): Can't truncate this stream!
+mode c: [0,false,0,0,"bcw",0,"w+",true,true,801,-1,0,false,true,"abcw+",5,"100666",true]
+[8] fwrite(): Write of 5 bytes failed with errno=9 Bad file descriptor
+[2] fwrite(): phar error: Could not write 5 characters to "m.txt" in phar "DIR/x.phar.zip"
+[2] ftruncate(): Can't truncate this stream!
+mode c+: [0,false,0,0,"bcw",0,"w+",true,true,801,-1,0,false,true,"abcw+",5,"100666",true]
+[8] fwrite(): Write of 6 bytes failed with errno=9 Bad file descriptor
+[2] fwrite(): phar error: Could not write 6 characters to "m.txt" in phar "DIR/x.phar.zip"
+[2] ftruncate(): Can't truncate this stream!
+mode rb+: [0,false,0,0,"bcw",0,"w+",true,true,801,-1,0,false,true,"abcw+",5,"100666",true]
+f: 801
+[2] fopen(): Failed to open stream: phar error: "nope" is not a file in phar "DIR/x.phar.zip"
+missing: false
+dirw: 
+magic: 
+[2] fopen(): Failed to open stream: phar error: file "" in phar "DIR/x.phar.zip" must not be empty
+root: false
+[2] fopen(): Failed to open stream: phar error: file "" in phar "DIR/x.phar.zip" must not be empty
+root: false
+[2] fopen(): Failed to open stream: phar error: file "w1" in phar "DIR/x.phar.zip" cannot be opened for writing, readable file pointers are open
+[2] fopen(): Failed to open stream: phar error: file "w1" in phar "DIR/x.phar.zip" cannot be opened for reading, writable file pointers are open
+two writers: [false,false,0,true,true]
+f: 1281
+[2] unlink(): phar error: "w1" in phar "DIR/x.phar.zip", has open file pointers, cannot unlink
+[2] unlink(): unlink of "phar://DIR/x.phar.zip/w1" failed, file does not exist
+[2] unlink(): unlink of "phar://DIR/x.phar.zip/nope" failed, file does not exist
+unlink open: [false,true,false,false,true]
+f: 1044
+rename: [true,"B",false]
+f: 1052
+[2] rename(): phar error: cannot rename "phar://DIR/x.phar.zip/nope" to "phar://DIR/x.phar.zip/n2" from extracted phar archive, source does not exist
+rename: false
+rename dir: true
+f: 1056
+ls: ["two.txt","w3"]
+[2] rename(): Cannot rename a file across wrapper types
+ren out: false
+[2] rename(): phar error: cannot rename "phar://DIR/x.phar.zip/first" to "phar://DIR/other.tar/first": invalid or non-writable url "phar://DIR/other.tar/first"
+ren in: false
+[2] mkdir(): phar error: cannot create directory "m1" in phar "DIR/x.phar.zip", directory already exists
+[2] mkdir(): phar error: cannot create directory "first" in phar "DIR/x.phar.zip", phar error: path "first" exists and is not a directory
+[2] mkdir(): phar error: cannot create directory ".phar" in phar "DIR/x.phar.zip", phar error: cannot directly access magic ".phar" directory or files within it
+mkdir: [true,true,false,false,false,true,true,"40777"]
+f: 1294
+[2] rmdir(): phar error: Directory not empty
+[2] rmdir(): phar error: cannot remove directory "nope" in phar "DIR/x.phar.zip", directory does not exist
+[2] rmdir(): phar error: cannot remove directory "first" in phar "DIR/x.phar.zip", phar error: path "first" exists and is not a directory
+[2] rmdir(): phar error: Directory not empty
+rmdir: [true,false,false,false,false,true,false]
+f: 1056
+ls: ["dir2","first","m.txt"]
+glob: []
+stat: [3,"100666"]
+touch: true
+[2] chmod(): Cannot call chmod() for a non-standard stream
+chmod: false
+copy: [true,true,true]
+f: 1296
+ctx: 100
+f: 1530
+bz: 100
+badctx: 1
+[8] PharFileInfo::getContent(): bzip2 decompression failed
+info: BadMethodCallException: phar error: Cannot retrieve contents, "bz" in phar "DIR/x.phar.zip": phar error: internal corruption of phar "DIR/x.phar.zip" (actual filesize mismatch on file "bz")
+openFile: via spl
+openFile a: RuntimeException: SplFileInfo::openFile(): Failed to open stream: phar error: open mode append not supported
+f: 1869
+g: via spl
+buffered: [4,"late",1869]
+f: 1993
+[2] file_put_contents(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+ro: false
+[2] unlink(): phar error: write operations disabled by the php.ini setting phar.readonly
+ro: false
+[2] rename(): phar error: cannot rename "phar://DIR/x.phar.zip/first" to "phar://DIR/x.phar.zip/q": invalid or non-writable url "phar://DIR/x.phar.zip/first"
+ro: false
+[2] mkdir(): phar error: cannot create directory "phar://DIR/x.phar.zip/q", write operations disabled
+ro: false
+[2] rmdir(): phar error: cannot rmdir directory "phar://DIR/x.phar.zip/dir2", write operations disabled
+ro: false
+ro: BadMethodCallException: Write operations disabled by the php.ini setting phar.readonly
+ro: PharException: Cannot modify permissions for file "first" in phar "DIR/x.phar.zip", write operations are prohibited
+[2] fopen(): Failed to open stream: phar error: write operations disabled by the php.ini setting phar.readonly
+ro: false
+ro set: 0
+new: {}
+[2] Phar::offsetSet(): Failed to open stream: Permission denied
+ro file: [false,"PharExceptionunable to open new phar \"DIR/ro/x.phar.zip\" for writing"]
+intact: true
+[2] file_put_contents(): Failed to open stream: Permission denied
+[2] file_put_contents(): unable to open new phar "DIR/ro/x.phar.zip" for writing
+ro url: false
+intact: true
+unlinkArchive: [true,false]
+=== d.tar
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+new by url: false
+f: none
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+put: false
+f: 2048
+[2] file_put_contents(): Failed to open stream: phar error: open mode append not supported
+append: false
+[2] file_get_contents(): Failed to open stream: phar error: "dir/two.txt" is not a file in phar "DIR/d.tar"
+get: false
+f: 2048
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar"
+mode r: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+mode r+: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+mode w: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+mode w+: false
+[2] fopen(): Failed to open stream: phar error: open mode append not supported
+mode a: false
+[2] fopen(): Failed to open stream: phar error: open mode append not supported
+mode a+: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar"
+mode x: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar"
+mode x+: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar"
+mode c: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar"
+mode c+: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar"
+mode rb+: false
+f: 2048
+[2] fopen(): Failed to open stream: phar error: "nope" is not a file in phar "DIR/d.tar"
+missing: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+dirw: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+magic: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+root: false
+[2] fopen(): Failed to open stream: phar error: file "" in phar "DIR/d.tar" must not be empty
+root: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+two writers: TypeError: fwrite(): Argument #1 ($stream) must be of type resource, false given
+f: 2048
+[2] fopen(): Failed to open stream: phar error: "w1" is not a file in phar "DIR/d.tar"
+[2] unlink(): unlink of "phar://DIR/d.tar/w1" failed, file does not exist
+unlink open: TypeError: fclose(): Argument #1 ($stream) must be of type resource, false given
+f: 2048
+[2] rename(): phar error: cannot rename "phar://DIR/d.tar/w2" to "phar://DIR/d.tar/dir/w3": invalid or non-writable url "phar://DIR/d.tar/w2"
+[2] file_get_contents(): Failed to open stream: phar error: "dir/w3" is not a file in phar "DIR/d.tar"
+rename: [false,false,false]
+f: 2048
+[2] rename(): phar error: cannot rename "phar://DIR/d.tar/nope" to "phar://DIR/d.tar/n2": invalid or non-writable url "phar://DIR/d.tar/nope"
+rename: false
+[2] rename(): phar error: cannot rename "phar://DIR/d.tar/dir" to "phar://DIR/d.tar/dir2": invalid or non-writable url "phar://DIR/d.tar/dir"
+rename dir: false
+f: 2048
+[2] scandir(): Failed to open directory: operation failed
+[2] scandir(): (errno 2): No such file or directory
+ls: false
+[2] rename(): Cannot rename a file across wrapper types
+ren out: false
+[2] rename(): phar error: cannot rename "phar://DIR/d.tar/first" to "phar://DIR/other.tar/first": invalid or non-writable url "phar://DIR/d.tar/first"
+ren in: false
+[2] mkdir(): Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+[2] mkdir(): Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+[2] mkdir(): Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+[2] mkdir(): Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+[2] mkdir(): Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+[2] fileperms(): stat failed for phar://DIR/d.tar/a/b
+mkdir: [false,false,false,false,false,false,false,"0"]
+f: 2048
+[2] rmdir(): Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+rmdir: [false,false,false,false,false,false,false]
+f: 2048
+ls: ["first"]
+glob: []
+stat: [3,"100644"]
+touch: true
+[2] chmod(): Cannot call chmod() for a non-standard stream
+chmod: false
+[2] copy(): Failed to open stream: Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+[2] copy(): Failed to open stream: Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+copy: [false,true,false]
+f: 2048
+openFile: RuntimeException: SplFileInfo::openFile(): Failed to open stream: Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+openFile a: RuntimeException: SplFileInfo::openFile(): Failed to open stream: phar error: open mode append not supported
+f: 2048
+g: one
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/d.tar', file extension (or combination) not recognised or the directory does not exist
+[2] file_get_contents(): Failed to open stream: phar error: "late" is not a file in phar "DIR/d.tar"
+buffered: [false,false,2048]
+f: 2048
+[2] PharData::offsetSet(): Failed to open stream: Permission denied
+ro file: [false,"PharExceptionunable to open new phar \"DIR/ro/d.tar\" for writing"]
+intact: true
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/ro/d.tar', file extension (or combination) not recognised or the directory does not exist
+ro url: false
+intact: true
+unlinkArchive: [true,false]
+=== d.zip
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+new by url: false
+f: none
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+put: false
+f: 147
+[2] file_put_contents(): Failed to open stream: phar error: open mode append not supported
+append: false
+[2] file_get_contents(): Failed to open stream: phar error: "dir/two.txt" is not a file in phar "DIR/d.zip"
+get: false
+f: 147
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.zip"
+mode r: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+mode r+: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+mode w: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+mode w+: false
+[2] fopen(): Failed to open stream: phar error: open mode append not supported
+mode a: false
+[2] fopen(): Failed to open stream: phar error: open mode append not supported
+mode a+: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.zip"
+mode x: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.zip"
+mode x+: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.zip"
+mode c: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.zip"
+mode c+: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.zip"
+mode rb+: false
+f: 147
+[2] fopen(): Failed to open stream: phar error: "nope" is not a file in phar "DIR/d.zip"
+missing: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+dirw: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+magic: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+root: false
+[2] fopen(): Failed to open stream: phar error: file "" in phar "DIR/d.zip" must not be empty
+root: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+two writers: TypeError: fwrite(): Argument #1 ($stream) must be of type resource, false given
+f: 147
+[2] fopen(): Failed to open stream: phar error: "w1" is not a file in phar "DIR/d.zip"
+[2] unlink(): unlink of "phar://DIR/d.zip/w1" failed, file does not exist
+unlink open: TypeError: fclose(): Argument #1 ($stream) must be of type resource, false given
+f: 147
+[2] rename(): phar error: cannot rename "phar://DIR/d.zip/w2" to "phar://DIR/d.zip/dir/w3": invalid or non-writable url "phar://DIR/d.zip/w2"
+[2] file_get_contents(): Failed to open stream: phar error: "dir/w3" is not a file in phar "DIR/d.zip"
+rename: [false,false,false]
+f: 147
+[2] rename(): phar error: cannot rename "phar://DIR/d.zip/nope" to "phar://DIR/d.zip/n2": invalid or non-writable url "phar://DIR/d.zip/nope"
+rename: false
+[2] rename(): phar error: cannot rename "phar://DIR/d.zip/dir" to "phar://DIR/d.zip/dir2": invalid or non-writable url "phar://DIR/d.zip/dir"
+rename dir: false
+f: 147
+[2] scandir(): Failed to open directory: operation failed
+[2] scandir(): (errno 2): No such file or directory
+ls: false
+[2] rename(): Cannot rename a file across wrapper types
+ren out: false
+[2] rename(): phar error: cannot rename "phar://DIR/d.zip/first" to "phar://DIR/other.tar/first": invalid or non-writable url "phar://DIR/d.zip/first"
+ren in: false
+[2] mkdir(): Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+[2] mkdir(): Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+[2] mkdir(): Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+[2] mkdir(): Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+[2] mkdir(): Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+[2] fileperms(): stat failed for phar://DIR/d.zip/a/b
+mkdir: [false,false,false,false,false,false,false,"0"]
+f: 147
+[2] rmdir(): Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+rmdir: [false,false,false,false,false,false,false]
+f: 147
+ls: ["first"]
+glob: []
+stat: [3,"100644"]
+touch: true
+[2] chmod(): Cannot call chmod() for a non-standard stream
+chmod: false
+[2] copy(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+[2] copy(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+copy: [false,true,false]
+f: 147
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+ctx: false
+f: 147
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+bz: false
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+badctx: false
+info: BadMethodCallException: Entry gz does not exist
+openFile: RuntimeException: SplFileInfo::openFile(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+openFile a: RuntimeException: SplFileInfo::openFile(): Failed to open stream: phar error: open mode append not supported
+f: 147
+g: one
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/d.zip', file extension (or combination) not recognised or the directory does not exist
+[2] file_get_contents(): Failed to open stream: phar error: "late" is not a file in phar "DIR/d.zip"
+buffered: [false,false,147]
+f: 147
+[2] PharData::offsetSet(): Failed to open stream: Permission denied
+ro file: [false,"PharExceptionunable to open new phar \"DIR/ro/d.zip\" for writing"]
+intact: true
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/ro/d.zip', file extension (or combination) not recognised or the directory does not exist
+ro url: false
+intact: true
+unlinkArchive: [true,false]
+=== d.tar.gz
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+new by url: false
+f: none
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+put: false
+f: there
+[2] file_put_contents(): Failed to open stream: phar error: open mode append not supported
+append: false
+[2] file_get_contents(): Failed to open stream: phar error: "dir/two.txt" is not a file in phar "DIR/d.tar.gz"
+get: false
+f: there
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar.gz"
+mode r: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+mode r+: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+mode w: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+mode w+: false
+[2] fopen(): Failed to open stream: phar error: open mode append not supported
+mode a: false
+[2] fopen(): Failed to open stream: phar error: open mode append not supported
+mode a+: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar.gz"
+mode x: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar.gz"
+mode x+: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar.gz"
+mode c: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar.gz"
+mode c+: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar.gz"
+mode rb+: false
+f: there
+[2] fopen(): Failed to open stream: phar error: "nope" is not a file in phar "DIR/d.tar.gz"
+missing: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+dirw: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+magic: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+root: false
+[2] fopen(): Failed to open stream: phar error: file "" in phar "DIR/d.tar.gz" must not be empty
+root: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+two writers: TypeError: fwrite(): Argument #1 ($stream) must be of type resource, false given
+f: there
+[2] fopen(): Failed to open stream: phar error: "w1" is not a file in phar "DIR/d.tar.gz"
+[2] unlink(): unlink of "phar://DIR/d.tar.gz/w1" failed, file does not exist
+unlink open: TypeError: fclose(): Argument #1 ($stream) must be of type resource, false given
+f: there
+[2] rename(): phar error: cannot rename "phar://DIR/d.tar.gz/w2" to "phar://DIR/d.tar.gz/dir/w3": invalid or non-writable url "phar://DIR/d.tar.gz/w2"
+[2] file_get_contents(): Failed to open stream: phar error: "dir/w3" is not a file in phar "DIR/d.tar.gz"
+rename: [false,false,false]
+f: there
+[2] rename(): phar error: cannot rename "phar://DIR/d.tar.gz/nope" to "phar://DIR/d.tar.gz/n2": invalid or non-writable url "phar://DIR/d.tar.gz/nope"
+rename: false
+[2] rename(): phar error: cannot rename "phar://DIR/d.tar.gz/dir" to "phar://DIR/d.tar.gz/dir2": invalid or non-writable url "phar://DIR/d.tar.gz/dir"
+rename dir: false
+f: there
+[2] scandir(): Failed to open directory: operation failed
+[2] scandir(): (errno 2): No such file or directory
+ls: false
+[2] rename(): Cannot rename a file across wrapper types
+ren out: false
+[2] rename(): phar error: cannot rename "phar://DIR/d.tar.gz/first" to "phar://DIR/other.tar/first": invalid or non-writable url "phar://DIR/d.tar.gz/first"
+ren in: false
+[2] mkdir(): Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+[2] mkdir(): Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+[2] mkdir(): Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+[2] mkdir(): Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+[2] mkdir(): Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+[2] fileperms(): stat failed for phar://DIR/d.tar.gz/a/b
+mkdir: [false,false,false,false,false,false,false,"0"]
+f: there
+[2] rmdir(): Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+rmdir: [false,false,false,false,false,false,false]
+f: there
+ls: ["first"]
+glob: []
+stat: [3,"100644"]
+touch: true
+[2] chmod(): Cannot call chmod() for a non-standard stream
+chmod: false
+[2] copy(): Failed to open stream: Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+[2] copy(): Failed to open stream: Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+copy: [false,true,false]
+f: there
+openFile: RuntimeException: SplFileInfo::openFile(): Failed to open stream: Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+openFile a: RuntimeException: SplFileInfo::openFile(): Failed to open stream: phar error: open mode append not supported
+f: there
+g: one
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+[2] file_get_contents(): Failed to open stream: phar error: "late" is not a file in phar "DIR/d.tar.gz"
+buffered: [false,false,"there"]
+f: there
+[2] PharData::offsetSet(): Failed to open stream: Permission denied
+ro file: [false,"PharExceptionunable to open new phar \"DIR/ro/d.tar.gz\" for writing"]
+intact: true
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/ro/d.tar.gz', file extension (or combination) not recognised or the directory does not exist
+ro url: false
+intact: true
+unlinkArchive: [true,false]
+=== d.tar.bz2
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+new by url: false
+f: none
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+put: false
+f: there
+[2] file_put_contents(): Failed to open stream: phar error: open mode append not supported
+append: false
+[2] file_get_contents(): Failed to open stream: phar error: "dir/two.txt" is not a file in phar "DIR/d.tar.bz2"
+get: false
+f: there
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar.bz2"
+mode r: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+mode r+: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+mode w: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+mode w+: false
+[2] fopen(): Failed to open stream: phar error: open mode append not supported
+mode a: false
+[2] fopen(): Failed to open stream: phar error: open mode append not supported
+mode a+: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar.bz2"
+mode x: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar.bz2"
+mode x+: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar.bz2"
+mode c: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar.bz2"
+mode c+: false
+[2] fopen(): Failed to open stream: phar error: "m.txt" is not a file in phar "DIR/d.tar.bz2"
+mode rb+: false
+f: there
+[2] fopen(): Failed to open stream: phar error: "nope" is not a file in phar "DIR/d.tar.bz2"
+missing: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+dirw: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+magic: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+root: false
+[2] fopen(): Failed to open stream: phar error: file "" in phar "DIR/d.tar.bz2" must not be empty
+root: false
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+[2] fopen(): Failed to open stream: Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+two writers: TypeError: fwrite(): Argument #1 ($stream) must be of type resource, false given
+f: there
+[2] fopen(): Failed to open stream: phar error: "w1" is not a file in phar "DIR/d.tar.bz2"
+[2] unlink(): unlink of "phar://DIR/d.tar.bz2/w1" failed, file does not exist
+unlink open: TypeError: fclose(): Argument #1 ($stream) must be of type resource, false given
+f: there
+[2] rename(): phar error: cannot rename "phar://DIR/d.tar.bz2/w2" to "phar://DIR/d.tar.bz2/dir/w3": invalid or non-writable url "phar://DIR/d.tar.bz2/w2"
+[2] file_get_contents(): Failed to open stream: phar error: "dir/w3" is not a file in phar "DIR/d.tar.bz2"
+rename: [false,false,false]
+f: there
+[2] rename(): phar error: cannot rename "phar://DIR/d.tar.bz2/nope" to "phar://DIR/d.tar.bz2/n2": invalid or non-writable url "phar://DIR/d.tar.bz2/nope"
+rename: false
+[2] rename(): phar error: cannot rename "phar://DIR/d.tar.bz2/dir" to "phar://DIR/d.tar.bz2/dir2": invalid or non-writable url "phar://DIR/d.tar.bz2/dir"
+rename dir: false
+f: there
+[2] scandir(): Failed to open directory: operation failed
+[2] scandir(): (errno 2): No such file or directory
+ls: false
+[2] rename(): Cannot rename a file across wrapper types
+ren out: false
+[2] rename(): phar error: cannot rename "phar://DIR/d.tar.bz2/first" to "phar://DIR/other.tar/first": invalid or non-writable url "phar://DIR/d.tar.bz2/first"
+ren in: false
+[2] mkdir(): Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+[2] mkdir(): Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+[2] mkdir(): Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+[2] mkdir(): Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+[2] mkdir(): Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+[2] fileperms(): stat failed for phar://DIR/d.tar.bz2/a/b
+mkdir: [false,false,false,false,false,false,false,"0"]
+f: there
+[2] rmdir(): Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+[2] rmdir(): Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+rmdir: [false,false,false,false,false,false,false]
+f: there
+ls: ["first"]
+glob: []
+stat: [3,"100644"]
+touch: true
+[2] chmod(): Cannot call chmod() for a non-standard stream
+chmod: false
+[2] copy(): Failed to open stream: Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+[2] copy(): Failed to open stream: Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+copy: [false,true,false]
+f: there
+openFile: RuntimeException: SplFileInfo::openFile(): Failed to open stream: Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+openFile a: RuntimeException: SplFileInfo::openFile(): Failed to open stream: phar error: open mode append not supported
+f: there
+g: one
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+[2] file_get_contents(): Failed to open stream: phar error: "late" is not a file in phar "DIR/d.tar.bz2"
+buffered: [false,false,"there"]
+f: there
+[2] PharData::offsetSet(): Failed to open stream: Permission denied
+ro file: [false,"PharExceptionunable to open new phar \"DIR/ro/d.tar.bz2\" for writing"]
+intact: true
+[2] file_put_contents(): Failed to open stream: Cannot create phar 'DIR/ro/d.tar.bz2', file extension (or combination) not recognised or the directory does not exist
+ro url: false
+intact: true
+unlinkArchive: [true,false]
+mount: PharException: Mounting of mnt.txt to DIR/ext.txt failed
+mount: PharException: Mounting of mnt.txt to DIR/ext.txt failed
+mount: PharException: Mounting of x to /nope failed
+mount: PharException: Mounting of /.phar/x to DIR/ext.txt within phar DIR/m.phar failed
+mount: PharException: Mounting of /a to DIR/ext.txt within phar DIR/m.phar failed
+mount: PharException: Mounting of /new to DIR/nope within phar DIR/m.phar failed
+mount: PharException: Mounting of phar://DIR/none.phar/new to DIR/ext.txt failed

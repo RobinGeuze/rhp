@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use rhp_builtins::{self as builtins, Host};
 use rhp_bytecode::{FunctionProto, Instr};
+use rhp_values::text::{lossless, Message};
 use rhp_values::{conv, ArrayKey, ClassId, ObjectHandle, PhpArray, Thrown, Value};
 
 use crate::calls::{is_engine_helper_name, is_handler_accessor};
@@ -104,8 +105,25 @@ impl Vm {
         file: Vec<u8>,
         line: i64,
     ) -> Thrown {
+        // zend_error reports a pending exception first, as a warning; the
+        // fatal error itself then shows no backtrace.
+        let pending = match self.pending_throw.take() {
+            Some(t) if t.is_catchable() => {
+                self.report_uncaught_as(t, builtins::E_WARNING, "Warning");
+                true
+            }
+            t => {
+                self.pending_throw = t;
+                false
+            }
+        };
         self.last_error = Some((ty, msg.to_vec(), file.clone(), line));
-        let trace = self.fatal_trace();
+        let trace = if pending {
+            self.last_fatal_trace = None;
+            Vec::new()
+        } else {
+            self.fatal_trace()
+        };
         self.display_error_trace(ty, "Fatal error", msg, &file, line, &trace);
         self.mark_objects_destructed();
         Thrown::Exit(255)
@@ -114,6 +132,9 @@ impl Vm {
     /// A fatal error of type `ty` at the innermost user frame, with the
     /// backtrace; the request bails out.
     pub(crate) fn fatal_error_here(&mut self, ty: i64, msg: &[u8]) -> Thrown {
+        if self.no_code_running() {
+            return self.fatal_error_at(ty, msg, b"Unknown".to_vec(), 0);
+        }
         let (file, line) = match (0..self.stack.len())
             .rev()
             .find(|&i| !self.stack[i].proto.is_internal())
@@ -159,8 +180,8 @@ impl Vm {
     /// returns false, nothing else; otherwise php_error_cb: `error_get_last`
     /// and the display / log step (masked by `error_reporting` and `@`). An
     /// exception from the handler becomes `pending_throw`.
-    pub(crate) fn raise_error(&mut self, level: i64, msg: &(impl AsRef<[u8]> + ?Sized)) {
-        let msg = msg.as_ref();
+    pub(crate) fn raise_error(&mut self, level: i64, msg: &(impl Message + ?Sized)) {
+        let msg = &*msg.message();
         if let Some((file, line)) = self.const_expr_site() {
             return self.raise_error_at(level, msg, file, line as i64);
         }
@@ -171,6 +192,8 @@ impl Vm {
             .find(|&i| !self.stack[i].proto.is_internal() && !self.is_const_expr_frame(i))
         {
             None if self.sapi.startup => (b"Unknown".to_vec(), 0),
+            // After a fatal error's bailout no code is running.
+            _ if self.unclean_shutdown && !self.in_shutdown_scope => (b"Unknown".to_vec(), 0),
             None => match self.fiber_resumer_site() {
                 Some((_, _, true)) => (b"Unknown".to_vec(), 0),
                 Some((file, line, false)) => (file, line as i64),
@@ -266,16 +289,18 @@ impl Vm {
             ];
             // php's EG(user_error_handler) swap: while the handler runs there
             // is none (`false` marks php's UNDEF); it comes back afterwards
-            // only if the handler did not install another one.
+            // unless the handler left another one installed (a null one is
+            // none: UNDEF too).
             let idx = self.error_handlers.len() - 1;
             self.error_handlers[idx].0 = Value::Bool(false);
+            let mask = self.error_handlers[idx].1;
             // The diagnostic may come from the middle of an lvalue write:
             // the handler's own writes must not disturb that cursor.
             let r = self.with_saved_cursor(|vm| vm.call_callable_value(&h, args));
-            if self.error_handlers.len() == idx + 1
-                && matches!(self.error_handlers[idx].0, Value::Bool(false))
-            {
-                self.error_handlers[idx].0 = h;
+            match self.error_handlers.last_mut() {
+                Some(e) if matches!(e.0, Value::Null | Value::Bool(false)) => *e = (h, mask),
+                Some(_) => {}
+                None => self.error_handlers.push((h, mask)),
             }
             match r {
                 Ok(Value::Bool(false)) => {} // fall through to php_error_cb
@@ -326,6 +351,16 @@ impl Vm {
         frame_line(&self.stack[top])
     }
 
+    /// Record a constant user code defined, with the file that did.
+    pub(crate) fn note_user_const(&mut self, name: &[u8]) {
+        let user = (0..self.stack.len())
+            .rev()
+            .find(|&i| !self.is_internal_frame(i));
+        self.user_const_order.push(name.to_vec());
+        self.user_const_files
+            .push(user.map(|i| self.current_file(i)));
+    }
+
     /// The source file name of frame `top` (for exception getFile()).
     pub(crate) fn current_file(&self, top: usize) -> Vec<u8> {
         self.stack[top].proto.debug.file.as_bytes().to_vec()
@@ -342,7 +377,7 @@ impl Vm {
             .find(|&i| !self.is_internal_frame(i))
         {
             Some(i) => t.with_location(
-                || String::from_utf8_lossy(&self.current_file(i)).into_owned(),
+                || lossless(&self.current_file(i)).into_owned(),
                 self.current_line(i),
             ),
             None => t,
@@ -372,7 +407,32 @@ impl Vm {
                 || f.proto.name.as_bytes().starts_with(b"$")
                 || f.defining_class.is_some_and(|c| {
                     is_handler_accessor(self.class(c).name.as_bytes(), f.proto.name.as_bytes())
-                }))
+                })
+                || self.is_iterator_func_frame(i))
+    }
+
+    /// Frame `i` is a prelude method that `foreach`, or an iterator of the
+    /// prelude, runs in place of an iterator func
+    /// (`ObjectHandlers::frameless_foreach`).
+    fn is_iterator_func_frame(&self, i: usize) -> bool {
+        use rhp_bytecode::Instr;
+        let has_handlers = |c: ClassId| self.class(c).handlers.is_some();
+        if i == 0 || !self.stack[i].defining_class.is_some_and(has_handlers) {
+            return false;
+        }
+        let Some(this) = self.current_this(i) else {
+            return false;
+        };
+        if !self.handlers_of(&this).is_some_and(|t| t.frameless_foreach) {
+            return false;
+        }
+        let name = self.stack[i].proto.name.as_bytes();
+        let f = &self.stack[i - 1];
+        let at = f.pc().checked_sub(1).and_then(|pc| f.proto.code.get(pc));
+        (self.is_internal_frame(i - 1)
+            && matches!(name, b"rewind" | b"valid" | b"key" | b"current" | b"next")
+            || matches!(at, Some(Instr::FeReset { .. } | Instr::FeFetch { .. })))
+            && self.native_get_iterator(&this).is_some()
     }
 
     /// For a stand-in `__call`/`__callStatic` frame (XMLReader's `open` and
@@ -421,7 +481,53 @@ impl Vm {
     /// A builtin called from frame `i` is still running (so a frame above `i`
     /// was invoked by it, i.e. from `[internal function]`).
     pub(crate) fn native_active_from(&self, i: usize) -> bool {
-        self.native_calls.iter().any(|n| n.caller == i)
+        self.native_calls
+            .iter()
+            .any(|n| n.caller == i && n.hook.is_none())
+    }
+
+    /// zend_fetch_debug_backtrace lists a frameless call from its operands,
+    /// and only if none of them is an undefined variable.
+    fn unlisted_icall(&self, n: &crate::calls::NativeCall) -> bool {
+        n.frameless_icall && (0..n.args.len()).any(|i| self.undefined_operand(n.caller, i))
+    }
+
+    /// Whether argument `idx` of the call frame `at` is making is a variable
+    /// that is not set: the register it was copied from says so.
+    pub(crate) fn undefined_operand(&self, at: usize, idx: usize) -> bool {
+        use rhp_bytecode::Instr;
+        let f = &self.stack[at];
+        let code = &f.proto.code[..f.pc()];
+        let Some((&Instr::Call { base, argc, .. }, before)) = code.split_last() else {
+            return false;
+        };
+        // (Each argument has one such instruction, in order.)
+        let from = before.len().saturating_sub(argc as usize);
+        before[from..].iter().any(|i| match *i {
+            Instr::Mov { dst, src } => {
+                dst as usize == base as usize + idx
+                    && src < f.proto.num_cvs
+                    && matches!(f.regs[src as usize], Value::Undef)
+            }
+            _ => false,
+        })
+    }
+
+    /// Whether a trace gives a call made while the builtins `calls` run (the
+    /// innermost last, all of one frame) that frame's file and line:
+    /// zend_fetch_debug_backtrace looks through a trampoline
+    /// (`Closure::__invoke`), not through another internal function.
+    fn traced_through(&self, calls: usize, caller: usize) -> bool {
+        self.native_calls[..calls]
+            .iter()
+            .rev()
+            .take_while(|n| n.caller >= caller)
+            .all(|n| {
+                n.caller != caller
+                    || n.hook.is_some()
+                    || n.is_closure_invoke()
+                    || self.unlisted_icall(n)
+            })
     }
 
     /// Frame `i` runs a constant-expression thunk (a class constant,
@@ -436,17 +542,34 @@ impl Vm {
 
     /// EG(filename_override)/EG(lineno_override) while a constant expression
     /// is evaluated (zend_ast_evaluate_ex): the innermost thunk's file and
-    /// current line (a plain constant name sets none).
+    /// current line (a plain constant name sets none), a parameter's default
+    /// value in a function with a class scope included. The file is that of
+    /// the scope (`scope->info.user.filename`), also for a trait's code.
     pub(crate) fn const_expr_site(&self) -> Option<(Vec<u8>, u32)> {
         use rhp_bytecode::ProtoFlags as F;
         let i = (0..self.stack.len()).rev().find(|&i| {
             let flags = self.stack[i].proto.flags;
-            flags.contains(F::CONST_EXPR) && !flags.contains(F::CONST_EXPR_PLAIN)
+            if flags.contains(F::CONST_EXPR) {
+                return !flags.contains(F::CONST_EXPR_PLAIN);
+            }
+            self.stack[i].defining_class.is_some()
+                && param_default_code(&self.stack[i]).is_some_and(|d| !d.plain)
         })?;
         if self.autoload_depths.last().is_some_and(|&d| d > i) {
             return None;
         }
-        Some((self.current_file(i), self.current_line(i)))
+        let f = &self.stack[i];
+        let file = match f.defining_class {
+            Some(c) => {
+                let file = &self.classes[c as usize].decl_file;
+                match file.as_bytes() {
+                    b"" => self.current_file(i),
+                    file => file.to_vec(),
+                }
+            }
+            _ => self.current_file(i),
+        };
+        Some((file, node_line(f)))
     }
 
     /// Where php's `zend_get_executed_filename/lineno` point: the innermost
@@ -473,7 +596,11 @@ impl Vm {
     /// / "passed in %s on line %d" only then).
     pub(crate) fn user_call_site(&self) -> Option<(Vec<u8>, u32)> {
         let top = self.stack.len().checked_sub(1)?;
-        if self.is_internal_frame(top) || self.native_active_from(top) {
+        // (A frameless call has no frame of its own.)
+        let native = |n: &crate::calls::NativeCall| {
+            n.caller == top && n.hook.is_none() && !n.frameless_icall
+        };
+        if self.is_internal_frame(top) || self.native_calls.iter().any(native) {
             return None;
         }
         Some((self.current_file(top), self.current_line(top)))
@@ -485,26 +612,27 @@ impl Vm {
         proto: &FunctionProto,
         scope: Option<ClassId>,
     ) -> String {
-        let f = String::from_utf8_lossy(proto.name.as_bytes());
+        let f = lossless(match scope {
+            Some(c) => self.public_method_name(c, proto.name.as_bytes()),
+            None => proto.name.as_bytes(),
+        });
         match scope {
-            Some(c) => format!(
-                "{}::{}",
-                String::from_utf8_lossy(self.class(c).name.as_bytes()),
-                f
-            ),
+            Some(c) => format!("{}::{}", lossless(self.class(c).name.as_bytes()), f),
             None => f.into_owned(),
         }
     }
 
-    /// php's get_function_or_method_name printed with `%s`: the joined
-    /// `Class::fn` cut at a NUL, so an anonymous class's method shows as
-    /// just `class@anonymous`.
-    pub(crate) fn func_c_name(&self, proto: &FunctionProto, scope: Option<ClassId>) -> String {
-        let mut s = self.func_display_name(proto, scope);
-        if let Some(i) = s.find('\0') {
-            s.truncate(i);
+    /// The name php knows a method of `cls` by: a hidden method that stands
+    /// for another through the `get_method` handler has that one's.
+    pub(crate) fn public_method_name<'a>(&self, cls: ClassId, name: &'a [u8]) -> &'a [u8] {
+        if !name.starts_with(b"__") || !self.is_internal_class(cls) {
+            return name;
         }
-        s
+        let table = self.class(cls).handlers.map_or(&[][..], |t| t.get_method);
+        table
+            .iter()
+            .find(|(_, helper)| helper.as_bytes() == name)
+            .map_or(name, |(public, _)| public.as_bytes())
     }
 
     /// The trace `args` of frame `i`: the passed arguments' current values.
@@ -524,7 +652,7 @@ impl Vm {
         };
         for (k, p) in f.proto.params.iter().enumerate() {
             if p.variadic {
-                if let Value::Array(a) = deref(&f.regs[p.cv as usize]) {
+                if let Some(a) = f.collected(p.cv) {
                     for (key, v) in a.iter() {
                         match key {
                             ArrayKey::Int(_) => args.push(shown(k, deref(v))),
@@ -536,12 +664,23 @@ impl Vm {
                 }
                 break;
             }
-            if k >= f.argc {
+            if k >= f.argc as usize {
+                // Too few, but unknown names were collected.
+                let last = f.proto.params.last().filter(|p| p.variadic);
+                if let Some(a) = last.and_then(|p| f.collected(p.cv)) {
+                    let k = f.proto.params.len() - 1;
+                    for (key, v) in a.iter() {
+                        if matches!(key, ArrayKey::Str(_)) {
+                            args.insert(key.clone(), shown(k, deref(v)));
+                        }
+                    }
+                }
                 break;
             }
-            args.push(shown(k, deref(&f.regs[p.cv as usize])));
+            let v = f.as_passed(k).unwrap_or(&f.regs[p.cv as usize]);
+            args.push(shown(k, deref(v)));
         }
-        for v in &f.extra_args {
+        for v in f.extra_args() {
             args.push(deref(v));
         }
         args
@@ -558,33 +697,50 @@ impl Vm {
     /// [`Vm::build_trace`] with debug_backtrace's options: `$trace['object']` for
     /// frames with a `$this`, and no `args`.
     pub(crate) fn build_trace_ex(&mut self, provide_object: bool, ignore_args: bool) -> PhpArray {
-        self.build_trace_skip(provide_object, ignore_args, false)
+        self.build_trace_skip(provide_object, ignore_args, false, 0)
     }
 
     /// [`Vm::build_trace_ex`]; `skip_last` leaves out the innermost running
     /// builtin (debug_backtrace() itself, zend_fetch_debug_backtrace's
-    /// `skip_last`).
+    /// `skip_last`). `limit`: the most frames, or 0.
     pub(crate) fn build_trace_skip(
         &mut self,
         provide_object: bool,
         ignore_args: bool,
         skip_last: bool,
+        limit: usize,
     ) -> PhpArray {
-        let mut out = self.build_trace_part(provide_object, ignore_args, skip_last, true);
+        let mut free = Vec::new();
+        let mut out =
+            self.build_trace_part(provide_object, ignore_args, skip_last, true, &mut free);
         if self.active_fiber.is_some() {
             self.fiber_trace_tail(&mut out, provide_object, ignore_args);
         }
-        out
+        if limit == 0 {
+            return out;
+        }
+        let mut cut = PhpArray::new();
+        let mut counted = 0;
+        for (i, v) in out.values().enumerate() {
+            if counted == limit {
+                break;
+            }
+            cut.push(v.clone());
+            counted += usize::from(!free.contains(&i));
+        }
+        cut
     }
 
     /// The trace frames of the running stack; `innermost`: it is the
-    /// running context's (not a fiber resumer's below it).
+    /// running context's (not a fiber resumer's below it). `free` gets the
+    /// positions of the frameless calls, which `$limit` does not count.
     pub(crate) fn build_trace_part(
         &self,
         provide_object: bool,
         ignore_args: bool,
         skip_last: bool,
         innermost: bool,
+        free: &mut Vec<usize>,
     ) -> PhpArray {
         let mut skip_native = skip_last;
         // Keys and file names are shared (Rc) rather than re-allocated per
@@ -643,26 +799,39 @@ impl Vm {
                 .proto
                 .flags
                 .contains(rhp_bytecode::ProtoFlags::SHUTDOWN_SCOPE);
-            if !self.is_internal_frame(i) || no_frame {
-                for n in self.native_calls.iter().rev().filter(|n| n.caller == i) {
+            // The prelude's own calls are php's C code, except for a
+            // callback it runs, a builtin or a closure's `__invoke()`.
+            let internal = self.is_internal_frame(i) && !no_frame;
+            {
+                for (at, n) in self.native_calls.iter().enumerate().rev() {
+                    if n.caller != i || internal && !n.is_callback() || self.unlisted_icall(n) {
+                        continue;
+                    }
                     if std::mem::take(&mut skip_native) {
                         continue;
                     }
                     let mut e = PhpArray::new();
-                    if no_frame {
+                    if no_frame || internal || !self.traced_through(at, i) {
                         include_file = None;
                     } else {
                         include_file = Some(file_of(i));
                         e.insert(k(b"file"), file_of(i));
                         e.insert(k(b"line"), Value::Int(self.current_line(i) as i64));
                     }
-                    e.insert(k(b"function"), Value::str(n.name));
+                    let name = match &n.hook {
+                        Some(hook) => Value::Str(hook.clone()),
+                        None => Value::str(n.name),
+                    };
+                    e.insert(k(b"function"), name);
                     if let Some((class, this)) = &n.method_of {
-                        e.insert(k(b"class"), Value::str(*class));
-                        if provide_object {
+                        let class = rhp_values::text::bytes(class);
+                        e.insert(k(b"class"), Value::str(&*class));
+                        let on_object = !matches!(this, Value::Null);
+                        if provide_object && on_object {
                             e.insert(k(b"object"), this.clone());
                         }
-                        e.insert(k(b"type"), Value::str("->"));
+                        let ty = if on_object { "->" } else { "::" };
+                        e.insert(k(b"type"), Value::str(ty));
                     }
                     if !ignore_args {
                         let mut a = PhpArray::new();
@@ -674,10 +843,8 @@ impl Vm {
                             use rhp_bytecode::signatures::Signature;
                             if sig.and_then(|s| s.param(j)).is_some_and(|p| p.sensitive()) {
                                 a.push(self.sensitive_value(deref(v)));
-                            } else if j < 64 && n.shown_str >> j & 1 != 0 {
-                                a.push(Value::str(rhp_values::conv::to_string_bytes(&deref(v))));
                             } else {
-                                a.push(deref(v));
+                                a.push(self.traced_arg(n, j, v));
                             }
                         }
                         // SAFETY: as for `args`.
@@ -685,6 +852,9 @@ impl Vm {
                             a.insert(ArrayKey::Str(name.clone()), deref(v));
                         }
                         e.insert(k(b"args"), Value::Array(a));
+                    }
+                    if n.frameless_icall {
+                        free.push(out.len());
                     }
                     out.push(Value::Array(e));
                 }
@@ -715,8 +885,16 @@ impl Vm {
             {
                 caller -= 1;
             }
+            // a file run by an internal function (Phar::webPhar(),
+            // spl_autoload()) has no frame of its own
+            if f.include_kind().is_some() && self.stack[i - 1].proto.is_internal() {
+                include_file = None;
+                continue;
+            }
             let mut e = PhpArray::new();
-            if !self.is_internal_frame(caller) && !self.native_active_from(caller) {
+            if !self.is_internal_frame(caller)
+                && self.traced_through(self.native_calls.len(), caller)
+            {
                 e.insert(k(b"file"), file_of(caller));
                 e.insert(k(b"line"), Value::Int(self.current_line(caller) as i64));
             }
@@ -770,7 +948,7 @@ impl Vm {
                     e.insert(k(b"file"), Value::Str(f.proto.debug.file.clone()));
                     e.insert(k(b"line"), Value::Int(frame_line(f) as i64));
                 };
-                at(&mut e, chain[0]);
+                at(&mut e, &chain[0]);
                 out.push(Value::Array(e));
                 for (n, g) in chain.iter().enumerate() {
                     let mut e = PhpArray::new();
@@ -810,21 +988,26 @@ impl Vm {
             let file = e.get(&k(b"file")).cloned();
             out.push(Value::Array(e));
             // A frame the engine called (an error handler, an autoloader)
-            // while its caller runs an include that has not started a frame
-            // yet: php adds the include as a frame of its own.
+            // while its caller runs an include or eval that has not started a
+            // frame yet: php adds the include as a frame of its own.
             if f.include_kind().is_none() && !self.is_internal_frame(caller) {
                 let cf = &self.stack[caller];
-                let at = cf.pc.checked_sub(1).and_then(|pc| cf.proto.code.get(pc));
-                if let Some(rhp_bytecode::Instr::Include { kind, .. }) = at {
+                let at = cf.pc().checked_sub(1).and_then(|pc| cf.proto.code.get(pc));
+                let kind = match at {
+                    Some(rhp_bytecode::Instr::Include { kind, .. }) => Some(kind.name()),
+                    Some(rhp_bytecode::Instr::Eval { .. }) => Some("eval"),
+                    _ => None,
+                };
+                if let Some(kind) = kind {
                     let mut e = PhpArray::new();
                     e.insert(k(b"file"), file_of(caller));
                     e.insert(k(b"line"), Value::Int(self.current_line(caller) as i64));
-                    if let Some(file) = &include_file {
+                    if let Some(file) = include_file.as_ref().filter(|_| kind != "eval") {
                         let mut a = PhpArray::new();
                         a.push(file.clone());
                         e.insert(k(b"args"), Value::Array(a));
                     }
-                    e.insert(k(b"function"), Value::str(kind.name()));
+                    e.insert(k(b"function"), Value::str(kind));
                     out.push(Value::Array(e));
                 }
             }
@@ -897,12 +1080,13 @@ impl Vm {
         let Ok(cls) = self.resolve_class_by_name(class.as_bytes()) else {
             return thrown;
         };
-        let message = self.cut_anon_names(message.as_bytes());
         let obj = self.new_object(cls);
         {
             let mut b = obj.borrow_mut();
-            b.props_mut()
-                .insert(rhp_values::PhpStr::from("message"), Value::str(message));
+            b.props_mut().insert(
+                rhp_values::PhpStr::from("message"),
+                Value::str(&*rhp_values::text::bytes(message)),
+            );
             if let Some((file, line)) = at {
                 b.props_mut()
                     .insert(rhp_values::PhpStr::from("file"), Value::str(file));
@@ -911,44 +1095,6 @@ impl Vm {
             }
         }
         Thrown::Object(obj)
-    }
-
-    /// An engine message with each anonymous class name cut at its NUL, as
-    /// php's `%s` prints `ZSTR_VAL(ce->name)`.
-    pub(crate) fn cut_anon_names(&self, msg: &[u8]) -> Vec<u8> {
-        const MARK: &[u8] = b"@anonymous\0";
-        if !msg.windows(MARK.len()).any(|w| w == MARK) {
-            return msg.to_vec();
-        }
-        // The `\0file:line$n` tails of the anonymous classes declared so far.
-        let tails: Vec<&[u8]> = self
-            .classes
-            .iter()
-            .filter_map(|c| {
-                let n = c.name.as_bytes();
-                let at = n.windows(MARK.len()).position(|w| w == MARK)?;
-                Some(&n[at + MARK.len() - 1..])
-            })
-            .collect();
-        let mut out = Vec::with_capacity(msg.len());
-        let mut i = 0;
-        while i < msg.len() {
-            if msg[i..].starts_with(MARK) {
-                out.extend_from_slice(&MARK[..MARK.len() - 1]);
-                i += MARK.len() - 1;
-                if let Some(t) = tails
-                    .iter()
-                    .filter(|t| msg[i..].starts_with(t))
-                    .max_by_key(|t| t.len())
-                {
-                    i += t.len();
-                }
-                continue;
-            }
-            out.push(msg[i]);
-            i += 1;
-        }
-        out
     }
 
     /// Give an uncaught throwable to the user exception handler, if one is set
@@ -971,16 +1117,60 @@ impl Vm {
         // (its globals are still reachable via `global`, and its objects are
         // destructed only after the shutdown functions).
         self.enter_shutdown_scope();
+        // zend_call_function's check, with no frame running: handlers that
+        // each install the next one and throw end here.
+        if rhp_values::stack::at_limit() {
+            self.exception_handlers.push(Value::Null);
+            return Some(self.stack_limit_fatal());
+        }
         let before = self.exception_handlers.len();
-        let r = self.call_callable_value(&handler, vec![arg]);
+        let r = self.call_and_release(&handler, vec![arg]);
         self.stack.truncate(1);
         match r {
             Ok(_) => None,
             // zend_throw_exception_internal with no frame running: a handler
             // the failed one installed gets the new throwable.
             Err(t) if self.exception_handlers.len() > before => self.handle_uncaught(t),
-            Err(t) => Some(t),
+            Err(t) => {
+                // The fatal error for it bails out before the handler is
+                // put back: none is set from here on.
+                self.exception_handlers.push(Value::Null);
+                // (And before the first exception is let go of.)
+                self._request_state.left.push(Value::Object(obj.clone()));
+                Some(t)
+            }
         }
+    }
+
+    /// Call `f` for the engine (an exception handler, an autoloader). What
+    /// its frame let go of is destructed before the call is over, so an
+    /// exception from such a destructor is one of the call.
+    pub(crate) fn call_and_release(
+        &mut self,
+        f: &Value,
+        args: Vec<Value>,
+    ) -> Result<Value, Thrown> {
+        let r = self.call_callable_value(f, args);
+        if r.as_ref().is_err_and(|t| !t.is_catchable()) || !(self.releases.any || self.dtor_check) {
+            return r;
+        }
+        match self.collect_due() {
+            Ok(()) => r,
+            Err(t) => Err(match r {
+                Err(first) if t.is_catchable() => rhp_builtins::Host::chain_thrown(self, t, first),
+                _ => t,
+            }),
+        }
+    }
+
+    /// zend_call_stack_size_error with no frame running: zend_throw_error
+    /// has nowhere to throw the Error, so its text is the fatal error.
+    fn stack_limit_fatal(&mut self) -> Thrown {
+        let message = match builtins::zend::call_stack::size_error() {
+            Thrown::Error { message, .. } => rhp_values::text::bytes(&message).into_owned(),
+            _ => Vec::new(),
+        };
+        self.fatal_error_at(1, &message, b"Unknown".to_vec(), 0)
     }
 
     /// Write to the SAPI's error stream.
@@ -1064,7 +1254,7 @@ impl Vm {
             // php_error_cb's bailout: a 200 becomes a 500 when nothing shows.
             self.fatal_status();
         }
-        if builtins::zend::builtin_functions::error_reporting_level(self) & ty == 0 {
+        if builtins::zend::builtin_functions::error_reporting_level() & ty == 0 {
             return;
         }
         let ini = |vm: &Self, n: &[u8]| vm.ini_get(n).unwrap_or_default();
@@ -1092,9 +1282,32 @@ impl Vm {
         }
         if log {
             let mut m = format!("PHP {label}:  ").into_bytes();
-            m.extend_from_slice(message);
+            // php_escape_nul_for_log
+            for &b in message {
+                match b {
+                    0 => m.extend_from_slice(b"\\0"),
+                    b => m.push(b),
+                }
+            }
             m.extend_from_slice(&tail);
             self.log_error(ty, &m);
+        }
+        if !matches!(mode, DisplayErrors::Off) && ini_bool(&ini(self, b"xmlrpc_errors")) {
+            let code = builtins::c_atol(&ini(self, b"xmlrpc_error_number"));
+            let mut m = format!(
+                "<?xml version=\"1.0\"?><methodResponse><fault><value><struct><member>\
+                 <name>faultCode</name><value><int>{code}</int></value></member><member>\
+                 <name>faultString</name><value><string>{label}:"
+            )
+            .into_bytes();
+            m.extend_from_slice(message);
+            // (without the newline that ends the other forms)
+            m.extend_from_slice(&tail[..tail.len() - 1]);
+            m.extend_from_slice(
+                b"</string></value></member></struct></value></fault></methodResponse>",
+            );
+            self.write_out(&m);
+            return;
         }
         let html = ini_bool(&ini(self, b"html_errors"));
         if html && !matches!(mode, DisplayErrors::Off) {
@@ -1151,12 +1364,19 @@ impl Vm {
     }
 
     pub(crate) fn report_uncaught(&mut self, thrown: Thrown) {
-        self.report_uncaught_as(thrown, 1, "Fatal error")
+        self.report_uncaught_as(thrown, 1, "Fatal error");
     }
 
     /// zend_exception_error(ex, severity): [`Vm::report_uncaught`] at
     /// level `ty` (assert.bail reports a callback's exception as a warning).
-    pub(crate) fn report_uncaught_as(&mut self, thrown: Thrown, ty: i64, label: &str) {
+    /// The result is what `__toString()` threw while code is running: php
+    /// leaves it pending.
+    pub(crate) fn report_uncaught_as(
+        &mut self,
+        thrown: Thrown,
+        ty: i64,
+        label: &str,
+    ) -> Option<Thrown> {
         self.last_fatal_trace = None;
         let thrown = self.materialize(thrown, None);
         let h = match thrown {
@@ -1164,10 +1384,11 @@ impl Vm {
             Thrown::Error { class, message } => {
                 let (file, line) = self.throw_site();
                 let msg = format!("Uncaught {class}: {message}");
-                self.fatal_error(ty, label, msg.as_bytes(), &file, line as i64);
-                return;
+                let msg = rhp_values::text::bytes(&msg);
+                self.fatal_error(ty, label, &msg, &file, line as i64);
+                return None;
             }
-            _ => return,
+            _ => return None,
         };
         let cls = h.borrow().class;
         let prop = |n: &str| {
@@ -1198,28 +1419,44 @@ impl Vm {
                 (64, "Fatal error")
             };
             self.fatal_error(ty, label, &msg, file, line);
-            return;
+            return None;
         }
         // zend_exception_error: `__toString()` caches its result in the
-        // private `string`, which is what the message shows. A throwable
-        // it throws is reported instead (php's zend_throw_exception_internal
-        // with no frame running).
-        match self.call_to_string(&h) {
+        // private `string`, which is what the message shows. The call checks
+        // the stack limit (zend_call_function). With no frame running its
+        // Error can't be thrown (see `stack_limit_fatal`).
+        let frameless = self.stack.is_empty() || self.no_code_running();
+        let string = if frameless && builtins::zend::call_stack::overflowed() {
+            self.stack_limit_fatal();
+            return None;
+        } else if !frameless && rhp_values::stack::at_limit() {
+            Err(builtins::zend::call_stack::size_error())
+        } else {
+            self.call_to_string(&h)
+        };
+        let mut inner = None;
+        match string {
             Ok(Value::Str(s)) => {
                 let key = self.declared_prop_key(&h, b"string");
                 h.borrow_mut().props_mut().insert(key, Value::Str(s));
             }
             Ok(_) => {
                 let name = self.class(cls).name.clone();
-                let mut m = String::from_utf8_lossy(c_name(name.as_bytes())).into_owned();
+                let mut m = lossless(name.as_bytes()).into_owned();
                 m.push_str("::__toString() must return a string");
                 self.raise_error(builtins::E_WARNING, &m);
             }
-            Err(t) if t.is_catchable() => {
-                self.report_uncaught_as(t, ty, label);
-                return;
+            // zend_throw_exception_internal with no frame running reports
+            // the new throwable instead.
+            Err(t) if t.is_catchable() && frameless => {
+                return self.report_uncaught_as(t, ty, label);
             }
-            Err(_) => return,
+            Err(t) if t.is_catchable() => {
+                let t = self.materialize(t, None);
+                self.warn_thrown_by_to_string(&t, cls);
+                inner = Some(t);
+            }
+            Err(_) => return None,
         }
         let key = self.declared_prop_key(&h, b"string");
         let s = h
@@ -1233,6 +1470,36 @@ impl Vm {
         msg.extend_from_slice(b"\n  thrown");
         let (file, line) = location();
         self.fatal_error(ty, label, &msg, &file, line);
+        inner
+    }
+
+    /// zend_exception_error's warning about `t`, thrown by the `__toString()`
+    /// of the throwable of class `cls` it reports while code is running.
+    fn warn_thrown_by_to_string(&mut self, t: &Thrown, cls: ClassId) {
+        let Thrown::Object(inner) = t else {
+            return;
+        };
+        let prop = |n: &str| {
+            let b = inner.borrow();
+            let v = b.props().get(&rhp_values::PhpStr::from(n)).map(deref);
+            v.unwrap_or(Value::Null)
+        };
+        let mut file = conv::to_string_bytes(&prop("file"));
+        if file.is_empty() {
+            file = b"Unknown".to_vec();
+        }
+        let line = conv::to_int(&prop("line"));
+        let thrown_class = inner.borrow().class;
+        let msg = [
+            b"Uncaught ",
+            self.class(thrown_class).name.as_bytes(),
+            b" in exception handling during call to ",
+            self.class(cls).name.as_bytes(),
+            b"::__toString()",
+        ]
+        .concat();
+        // A user error handler does not see it, as the report itself.
+        self.raise_error_at_ex(builtins::E_WARNING, &msg, file, line, false);
     }
 
     /// An exception that escaped to the top level: the user handler gets it
@@ -1269,7 +1536,7 @@ impl Vm {
     /// ZEND_BEGIN_SILENCE: error_reporting drops to the fatal types (php
     /// keeps the old value to put back).
     pub(crate) fn begin_silence(&mut self) {
-        let saved = builtins::zend::builtin_functions::error_reporting_level(self);
+        let saved = builtins::zend::builtin_functions::error_reporting_level();
         self.silence_stack
             .push((self.stack.len(), self.silence, saved));
         self.silence += 1;
@@ -1286,14 +1553,14 @@ impl Vm {
             return;
         };
         self.silence = lvl;
-        let cur = builtins::zend::builtin_functions::error_reporting_level(self);
+        let cur = builtins::zend::builtin_functions::error_reporting_level();
         if cur & !SILENCE_KEEPS == 0 && saved & !SILENCE_KEEPS != 0 {
             self.set_error_reporting(saved);
         }
     }
 
     pub(crate) fn set_error_reporting(&mut self, v: i64) {
-        builtins::Host::ini_set(self, b"error_reporting", v.to_string().into_bytes());
+        builtins::main::ini::set_error_reporting_level(v);
     }
 
     /// Unwind a thrown exception through the exception table: find a matching
@@ -1311,36 +1578,8 @@ impl Vm {
             let top = self.stack.len() - 1;
             let proto = self.stack[top].proto.clone();
             // The throwing pc has already been advanced past the faulting instr.
-            let throw_pc = (self.stack[top].pc as u32).saturating_sub(1);
-            // The live range of NEW's result: an object whose constructor
-            // threw is released before the handler runs.
-            if let Some(
-                Instr::New { dst, .. }
-                | Instr::NewV { dst, .. }
-                | Instr::NewCall { dst, .. }
-                | Instr::NewCallV { dst, .. },
-            ) = proto.code.get(throw_pc as usize)
-            {
-                self.reg_set(top, *dst, Value::Null);
-            }
-            // Thrown while its arguments ran: the object is released
-            // without its destructor (zend_cleanup_unfinished_calls).
-            for &(start, end, dst) in &proto.new_ranges {
-                if throw_pc > start && throw_pc < end {
-                    // zend_vm_stack_free_args first: the arguments evaluated
-                    // so far (the temporaries above the object) go before it.
-                    let n = self.stack[top].regs.len();
-                    for r in dst as usize + 1..n {
-                        if !matches!(self.stack[top].regs[r], Value::Undef | Value::Null) {
-                            self.reg_set(top, r as rhp_bytecode::Reg, Value::Null);
-                        }
-                    }
-                    if let Value::Object(h) = self.reg_get(top, dst) {
-                        self.destructibles.retain(|d| !Rc::ptr_eq(d, &h));
-                    }
-                    self.reg_set(top, dst, Value::Null);
-                }
-            }
+            let throw_pc = (self.stack[top].pc() as u32).saturating_sub(1);
+            self.drop_unfinished_new(top, throw_pc, &proto);
             // zend_dispatch_try_catch_finally_helper: the regions around the
             // throw point, innermost first (the table lists inner regions
             // before outer ones). A try that does not handle it passes it
@@ -1360,14 +1599,11 @@ impl Vm {
             for region in regions {
                 if !(throw_pc >= region.start && throw_pc < region.end) {
                     let fin = region.finally.unwrap_or(0);
-                    let pend = &mut self.stack[top].pending;
-                    if let Some(i) = pend.iter().position(|(k, _)| *k == fin) {
-                        if let (_, FinallyCont::Rethrow(prev)) = pend.remove(i) {
-                            if crate::fibers::is_graceful_exit(&thrown) {
-                                drop(prev);
-                            } else {
-                                self.chain_previous(&thrown, prev);
-                            }
+                    if let Some(FinallyCont::Rethrow(prev)) = self.stack[top].take_pending(fin) {
+                        if crate::fibers::is_graceful_exit(&thrown) {
+                            drop(prev);
+                        } else {
+                            self.chain_previous(&thrown, prev);
                         }
                     }
                     continue;
@@ -1396,13 +1632,13 @@ impl Vm {
                             // the old value's destructor runs there (ZEND_CATCH),
                             // outside the try.
                             if let Some(vr) = arm.var_reg {
-                                self.stack[top].pc = arm.target as usize + 1;
+                                self.stack[top].set_pc(arm.target as usize + 1);
                                 if let Err(e) = self.cv_assign_as(top, vr, obj, true) {
                                     thrown = self.materialize(e, None);
                                     continue 'unwind;
                                 }
                             } else {
-                                self.stack[top].pc = arm.target as usize;
+                                self.stack[top].set_pc(arm.target as usize);
                             }
                             self.unsilence_frames(top + 1);
                             // The handler may let go of the exception and
@@ -1414,14 +1650,16 @@ impl Vm {
                 }
                 if let Some(fin) = region.finally {
                     self.push_pending(top, fin, FinallyCont::Rethrow(thrown));
-                    self.stack[top].pc = fin as usize;
+                    self.stack[top].set_pc(fin as usize);
                     self.unsilence_frames(top + 1);
                     return Ok(UnwindResult::Caught);
                 }
             }
             // cleanup_live_vars: the frame's temporaries go before it is
             // left, their destructors running at the throwing line.
-            if self.free_try_temps(top, proto.num_cvs) && !self.destructibles.is_empty() {
+            // (And what a call that failed on its arguments let go of.)
+            let freed = self.free_try_temps(top, proto.num_cvs) | self.releases.any;
+            if freed && !self.destructibles.is_empty() {
                 match self.collect_released() {
                     Ok(()) => {}
                     Err(e) if !e.is_catchable() => return Err(e),
@@ -1431,6 +1669,11 @@ impl Vm {
                         thrown = e;
                     }
                 }
+            }
+            // A method that is C in php leaves through its call's interrupt
+            // check.
+            if proto.is_internal() && self.called_by_program(top) {
+                thrown = self.signals_after_throw(thrown);
             }
             let popped = self.stack.pop();
             if let Some(f) = &popped {
@@ -1452,7 +1695,9 @@ impl Vm {
             // zend_leave_helper: the frame's variables are freed before the
             // caller handles the exception, so its locals are destructed
             // ahead of the caller's catch / finally.
-            drop(popped);
+            if let Some(f) = popped {
+                self.release_left_frame(f);
+            }
             // A collection the frame's release made due runs there too
             // (php collects inside the release that fills the buffer), not
             // in the destructor of a variable freed before it.
@@ -1487,32 +1732,242 @@ impl Vm {
         }
     }
 
+    /// What the instruction before `throw_pc` left of a `new` when frame
+    /// `top` is unwound there.
+    fn drop_unfinished_new(
+        &mut self,
+        top: usize,
+        throw_pc: u32,
+        proto: &rhp_bytecode::FunctionProto,
+    ) {
+        // The live range of NEW's result (ZEND_LIVE_NEW): an object whose
+        // constructor, or a destructor run as that returned, threw is
+        // released before the handler runs, and never destructed.
+        if let Some(
+            Instr::New { dst, .. }
+            | Instr::NewV { dst, .. }
+            | Instr::NewCall { dst, .. }
+            | Instr::NewCallV { dst, .. },
+        ) = proto.code.get(throw_pc as usize)
+        {
+            if let Value::Object(h) = self.reg_get(top, *dst) {
+                self.ctor_failed(&h);
+            }
+            self.reg_set(top, *dst, Value::Null);
+        }
+        // Thrown while its arguments ran: the object is released
+        // without its destructor (zend_cleanup_unfinished_calls).
+        for &(start, end, dst) in &proto.new_ranges {
+            if throw_pc > start && throw_pc < end {
+                // zend_vm_stack_free_args first: the arguments evaluated
+                // so far (the temporaries above the object) go before it.
+                let n = self.stack[top].regs.len();
+                for r in dst as usize + 1..n {
+                    if !matches!(self.stack[top].regs[r], Value::Undef | Value::Null) {
+                        self.reg_set(top, r as rhp_bytecode::Reg, Value::Null);
+                    }
+                }
+                if let Value::Object(h) = self.reg_get(top, dst) {
+                    self.destructibles.retain(|d| !Rc::ptr_eq(d, &h));
+                }
+                self.reg_set(top, dst, Value::Null);
+            }
+        }
+    }
+
+    /// php's unwind_exit: `exit` (`thrown`) leaves the frames above `floor`
+    /// (all but {main}'s when `main`), innermost first. No catch or finally
+    /// of theirs runs, but each frame's temporaries and variables are
+    /// destructed as it goes, ahead of the shutdown functions. An exception
+    /// from such a destructor takes the exit's place; a fatal error's
+    /// bailout frees nothing.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn unwind_exit(
+        &mut self,
+        thrown: Thrown,
+        floor: usize,
+        main: bool,
+    ) -> Result<UnwindResult, Thrown> {
+        let Thrown::Exit(mut code) = thrown else {
+            return Err(thrown);
+        };
+        let keep = floor + main as usize;
+        self.unsilence_frames(keep.max(1));
+        while self.stack.len() > floor {
+            let top = self.stack.len() - 1;
+            // (A fatal error left no destructor to run.)
+            if self.destructibles.is_empty() {
+                self.forget_unmade(keep);
+                self.stack.truncate(keep);
+                break;
+            }
+            let proto = self.stack[top].proto.clone();
+            let throw_pc = (self.stack[top].pc() as u32).saturating_sub(1);
+            self.drop_unfinished_new(top, throw_pc, &proto);
+            self.free_try_temps(top, proto.num_cvs);
+            let mut left = self.collect_released();
+            if top >= keep {
+                match self.exit_goes_on(left, &mut code, floor) {
+                    None => {}
+                    Some(r) => return r,
+                }
+                let popped = self.stack.pop();
+                if let Some(f) = &popped {
+                    self.include_writeback(f);
+                }
+                if !self.readonly_reinit.is_empty() {
+                    self.close_reinit(top);
+                }
+                if let Some((_, ptr)) = self.ctor_frames.pop_if(|c| c.0 == top) {
+                    self.destructibles.retain(|d| Rc::as_ptr(d) as usize != ptr);
+                }
+                if let Some(f) = popped {
+                    self.release_left_frame(f);
+                }
+                left = self.collect_released();
+            }
+            if let Some(r) = self.exit_goes_on(left, &mut code, floor) {
+                return r;
+            }
+            if top < keep {
+                break;
+            }
+        }
+        Err(Thrown::Exit(code))
+    }
+
+    /// A destructor run by [`Self::unwind_exit`] ended with `r`: an `exit`
+    /// of its own only changes the status, an exception unwinds instead.
+    fn exit_goes_on(
+        &mut self,
+        r: Result<(), Thrown>,
+        code: &mut i32,
+        floor: usize,
+    ) -> Option<Result<UnwindResult, Thrown>> {
+        match r {
+            Ok(()) => None,
+            Err(Thrown::Exit(c)) => {
+                *code = c;
+                None
+            }
+            Err(e) if e.is_catchable() => {
+                // (EG(exit_status) is set already.)
+                self.sapi.exit_status = *code;
+                Some(self.unwind(e, floor))
+            }
+            Err(e) => Some(Err(e)),
+        }
+    }
+
     /// The temporaries of an unwound try body (from `from` up), freed in
     /// order before its handler runs.
     pub(crate) fn free_try_temps(&mut self, top: usize, from: rhp_bytecode::Reg) -> bool {
         // The loops inside the try give up their iterators.
         let f = &mut self.stack[top];
-        if let Some(live) = f.fe_live.as_deref_mut() {
-            for (pos, arr, by_ref, id) in live.extract_if(.., |l| l.0 >= from) {
+        if let Some(r) = f.rare.get_mut() {
+            for (pos, arr, by_ref, id) in r.fe_live.extract_if(.., |l| l.0 >= from) {
                 crate::dispatch::release_fe_iter(&mut f.regs, pos, arr, by_ref, id);
             }
         }
-        let n = self.stack[top].regs.len();
+        let n = self.stack[top].regs.len() as rhp_bytecode::Reg;
         let mut freed = false;
-        for r in from as usize..n {
-            if matches!(self.stack[top].regs[r], Value::Object(_) | Value::Array(_)) {
-                freed = true;
+        let mut free = |vm: &mut Vm, r: rhp_bytecode::Reg| {
+            if r < from || r >= n {
+                return;
             }
-            if !matches!(self.stack[top].regs[r], Value::Undef | Value::Null) {
-                self.reg_set(top, r as rhp_bytecode::Reg, Value::Null);
+            let v = &vm.stack[top].regs[r as usize];
+            freed |= matches!(v, Value::Object(_) | Value::Array(_));
+            if !matches!(v, Value::Undef | Value::Null) {
+                vm.reg_set(top, r, Value::Null);
             }
+        };
+        // The operands of what failed, then the arguments of the calls that
+        // were not made yet (cleanup_unfinished_calls), then the rest
+        // (cleanup_live_vars).
+        if self.release_pending() {
+            let proto = self.stack[top].proto.clone();
+            let at = (self.stack[top].pc() as rhp_bytecode::Pc).saturating_sub(1);
+            let operands = match proto.code.get(at as usize) {
+                Some(
+                    Instr::Concat { a, b, .. }
+                    | Instr::Add { a, b, .. }
+                    | Instr::Sub { a, b, .. }
+                    | Instr::Mul { a, b, .. }
+                    | Instr::Div { a, b, .. }
+                    | Instr::Mod { a, b, .. }
+                    | Instr::Pow { a, b, .. }
+                    | Instr::Cmp { a, b, .. },
+                ) => [*a, *b],
+                // (OP_DATA before the dimension.)
+                Some(Instr::AssignLval { src, .. }) => [*src; 2],
+                Some(Instr::ArrSet { key, val, .. }) => [*val, *key],
+                Some(Instr::DimFetch { arr, key, .. } | Instr::DimFetchIs { arr, key, .. }) => {
+                    [*key, *arr]
+                }
+                _ => [n; 2],
+            };
+            for r in operands {
+                free(self, r);
+            }
+            // (A key that `op=` can't fetch by: its value comes after it.)
+            let at_key = match proto.code.get(at as usize) {
+                Some(Instr::FetchLvalRw { .. }) => (at as usize).wrapping_sub(1),
+                _ => at as usize,
+            };
+            if let Some(Instr::LvalKey { key }) = proto.code.get(at_key) {
+                for r in (*key..n).rev() {
+                    free(self, r);
+                }
+            }
+            for c in proto
+                .arg_ranges
+                .iter()
+                .filter(|c| c.start <= at && at < c.end)
+            {
+                for r in c.from..c.to {
+                    free(self, r);
+                }
+                free(self, c.callee);
+            }
+            // What it had made already (ZEND_HANDLE_EXCEPTION). The object of
+            // a method's call goes in an instruction of its own.
+            let made = match proto.code.get(at as usize) {
+                Some(Instr::ClearTemps { .. }) => at.checked_sub(1),
+                _ => Some(at),
+            };
+            if let Some(
+                Instr::Call { dst, .. }
+                | Instr::CallV { dst, .. }
+                | Instr::CallDyn { dst, .. }
+                | Instr::CallDynV { dst, .. }
+                | Instr::CallMethod { dst, .. }
+                | Instr::CallMethodV { dst, .. }
+                | Instr::CallMethodDyn { dst, .. }
+                | Instr::CallMethodDynV { dst, .. }
+                | Instr::CallStatic { dst, .. }
+                | Instr::CallStaticV { dst, .. }
+                | Instr::CallStaticDyn { dst, .. }
+                | Instr::CallStaticDynV { dst, .. }
+                | Instr::CloneObj { dst, .. }
+                | Instr::Add { dst, .. }
+                | Instr::DimFetch { dst, .. },
+            ) = made.and_then(|at| proto.code.get(at as usize))
+            {
+                free(self, *dst);
+            }
+        }
+        for r in from..n {
+            free(self, r);
         }
         freed
     }
 
     /// Record what the finally block starting at `fin` does when it ends.
     pub(crate) fn push_pending(&mut self, top: usize, fin: u32, cont: FinallyCont) {
-        let pend = &mut self.stack[top].pending;
+        let rare = &mut self.stack[top].rare;
+        rare.reuse(&mut self.spare_rare);
+        let pend = &mut rare.make().pending;
         pend.retain(|(k, _)| *k != fin);
         pend.push((fin, cont));
     }
@@ -1546,7 +2001,7 @@ impl Vm {
                 if target.is_some_and(in_body) {
                     return None;
                 }
-                self.stack[top].pending.retain(|(k, _)| *k != f);
+                self.stack[top].take_pending(f);
             }
         }
         None
@@ -1563,9 +2018,9 @@ impl Vm {
     ) {
         if let Some(f) = self.leave_finallies(top, proto, pc, Some(target)) {
             self.push_pending(top, f, FinallyCont::Jump(target));
-            self.stack[top].pc = f as usize;
+            self.stack[top].set_pc(f as usize);
         } else {
-            self.stack[top].pc = target as usize;
+            self.stack[top].set_pc(target as usize);
         }
     }
 
@@ -1639,7 +2094,7 @@ impl Vm {
                 let obj = self.new_object(cls);
                 obj.borrow_mut().props_mut().insert(
                     rhp_values::PhpStr::from("message"),
-                    Value::str(message.clone()),
+                    Value::str(&*rhp_values::text::bytes(message)),
                 );
                 Ok(Value::Object(obj))
             }
@@ -1713,12 +2168,20 @@ impl Vm {
 
     /// Raise a diagnostic from inside an instruction; an exception thrown by
     /// the user error handler is returned to be thrown at this point.
-    pub(crate) fn diag(
-        &mut self,
-        level: i64,
-        msg: &(impl AsRef<[u8]> + ?Sized),
-    ) -> Result<(), Thrown> {
+    /// zend_register_constant's deprecated names; the constant is declared
+    /// all the same (an error handler's exception waits in
+    /// `pending_throw`).
+    pub(crate) fn const_name_deprecation(&mut self, key: &[u8]) {
+        if let Some(msg) = builtins::zend::builtin_functions::const_name_deprecation(key) {
+            self.raise_error(builtins::E_DEPRECATED, &msg);
+        }
+    }
+
+    pub(crate) fn diag(&mut self, level: i64, msg: &(impl Message + ?Sized)) -> Result<(), Thrown> {
         self.raise_error(level, msg);
+        if self.hold_throw {
+            return Ok(());
+        }
         match self.pending_throw.take() {
             Some(t) => Err(t),
             None => Ok(()),
@@ -1757,7 +2220,26 @@ pub(crate) fn display_errors_mode(v: &[u8]) -> DisplayErrors {
 
 /// The current line of frame `f`.
 pub(crate) fn frame_line(f: &Frame) -> u32 {
-    let pc = f.pc.saturating_sub(1) as u32;
+    match param_default_code(f) {
+        Some(d) => d.line,
+        None => node_line(f),
+    }
+}
+
+/// The parameter default whose code frame `f` is running.
+fn param_default_code(f: &Frame) -> Option<&rhp_bytecode::ParamDefaultCode> {
+    let defaults = &f.proto.debug.param_defaults;
+    if defaults.is_empty() {
+        return None;
+    }
+    let pc = f.pc().saturating_sub(1) as u32;
+    defaults.iter().find(|d| (d.start..d.end).contains(&pc))
+}
+
+/// The line of `f`'s current instruction itself; in a constant expression
+/// that of the node being evaluated.
+fn node_line(f: &Frame) -> u32 {
+    let pc = f.pc().saturating_sub(1) as u32;
     let lines = &f.proto.debug.lines;
     // Largest (pc,line) entry whose pc <= the current pc.
     let idx = lines.partition_point(|(p, _)| *p <= pc);

@@ -200,7 +200,7 @@ fn construct(host: &mut dyn Host, this: &Value, args: &[Value]) -> Result<Value,
             fi
         }
     };
-    let eh = crate::diag::replace_error_handling_throw();
+    let eh = crate::diag::replace_error_handling_throw("Exception");
     drop(fi.0.borrow_mut().take());
     let r = open_magic(host, f, flags, file.as_deref());
     drop(eh);
@@ -269,7 +269,8 @@ fn identify_failed(host: &mut dyn Host, fname: &str, magic: &Magic) -> Result<()
 }
 
 /// php_fileinfo_from_path: "directory" for a directory, else the stream's
-/// type. `None`: the open, stat or identification failed.
+/// type (without a stat it is sniffed too). `None`: the open or the
+/// identification failed.
 // mode_t is u16 on macOS, u32 on Linux.
 #[allow(clippy::unnecessary_cast)]
 fn from_path(
@@ -279,8 +280,11 @@ fn from_path(
     path: &[u8],
     ctx: &Value,
 ) -> Result<Option<Vec<u8>>, Thrown> {
-    let Some(res) = crate::ext::standard::file::open_stream(host, fname, path, b"rb", ctx, false)?
-    else {
+    use crate::ext::standard::file;
+    if file::locate_is_url(host, fname, path)?.is_none() {
+        return Ok(None);
+    }
+    let Some(res) = file::open_stream(host, fname, path, b"rb", ctx, false)? else {
         return Ok(None);
     };
     let mut out = None;
@@ -289,11 +293,12 @@ fn from_path(
         // php tests the S_IFDIR bit alone.
         if st.mode & libc::S_IFDIR as u32 != 0 {
             out = Some(b"directory".to_vec());
-        } else {
-            out = magic_stream(host, fname, magic, &res)?;
-            if out.is_none() {
-                r = identify_failed(host, fname, magic);
-            }
+        }
+    }
+    if out.is_none() {
+        out = magic_stream(host, fname, magic, &res)?;
+        if out.is_none() {
+            r = identify_failed(host, fname, magic);
         }
     }
     host.stream_close(&res);
@@ -452,7 +457,7 @@ fn fn_method(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "Error",
             format!(
                 "Call to undefined method finfo::{}()",
-                String::from_utf8_lossy(&method)
+                rhp_values::text::lossless(&method)
             ),
         )),
     }

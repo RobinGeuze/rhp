@@ -1,0 +1,11 @@
+7
+#0 promotion_error_lines.php(7): P->$h::set('x')
+#1 promotion_error_lines.php(9): P->__construct(1, Array, 'x')
+#2 {main}
+10
+#0 promotion_error_lines.php(14): Q->$x::set(1)
+#1 promotion_error_lines.php(15): R->__construct(1)
+#2 {main}
+Cannot modify readonly property P2::$a18
+#0 promotion_error_lines.php(19): P2->__construct(2)
+#1 {main}

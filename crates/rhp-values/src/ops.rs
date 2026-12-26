@@ -935,7 +935,7 @@ fn std_compare_scalar(
                 };
                 cx.notice(&format!(
                     "Object of class {} could not be converted to {tn}",
-                    String::from_utf8_lossy(class_name)
+                    crate::text::lossless(class_name)
                 ));
                 if target == CastTarget::Int {
                     Value::Int(1)

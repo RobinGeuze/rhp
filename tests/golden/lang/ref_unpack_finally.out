@@ -35,9 +35,9 @@ Cannot create references to/from string offsets
 Cannot create references to/from string offsets
 [] operator not supported for strings
 string(3) "abc"
-E8: Only variables should be passed by reference (line 67)
-E8: Only variables should be passed by reference (line 68)
-E8: Only variables should be passed by reference (line 69)
+byref(): Argument #1 ($x) could not be passed by reference
+byref(): Argument #1 ($x) could not be passed by reference
+byref(): Argument #1 ($x) could not be passed by reference
 byref(): Argument #1 ($x) could not be passed by reference
 sent
 E2: Undefined variable $k (line 77)

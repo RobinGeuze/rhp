@@ -1,0 +1,44 @@
+trim a%cabc #bcabc abcabc
+ltrim a%cabc #bcabc abcabc
+rtrim a%cabc #bcabc abcabc
+substr a%cabc #bcabc abcabc
+strtolower a%cabc #bcabc abcabc
+strtoupper a%cabc #BCABC ABCABC
+str_replace a%cabc #bcabc abcabc
+str_ireplace a%cabc #bcabc abcabc
+preg_replace a%cabc #bcabc abcabc
+preg_replace_callback a%cabc #bcabc abcabc
+strtr a%cabc #bcabc abcabc
+strval a%cabc #bcabc abcabc
+implode a%cabc #bcabc abcabc
+explode a%cabc #bcabc abcabc
+strstr a%cabc #bcabc abcabc
+b-abcabcabc-b-gone
+abcabcabc b new
+Array to string conversion
+abcabcabc,Array,cbacbacba
+ord(): Providing a string that is not one byte long is deprecated. Use ord($str[0]) instead
+120 cbacbacbax
+string(4) "cabc"
+string(2) "ab"
+bool(false)
+string(2) "xA"
+string(5) "xxx_a"
+int(3)
+array(2) {
+  [0]=>
+  string(2) "cc"
+  ["k"]=>
+  string(2) "zz"
+}
+int(1)
+bool(false)
+int(2)
+int(2)
+array(2) {
+  [0]=>
+  int(12)
+  [1]=>
+  string(2) "ab"
+}
+bool(true)

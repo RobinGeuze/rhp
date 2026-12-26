@@ -59,7 +59,10 @@ pub unsafe extern "C" fn io_close(ctx: *mut c_void) -> c_int {
         let io = unsafe { Box::from_raw(ctx as *mut Io) };
         // Without a host (libxml2 freed the buffer outside a builtin), the
         // last reference to the resource frees the stream.
-        match call_host(|h| Ok(h.stream_close(&io.res))) {
+        match call_host(|h| {
+            h.stream_no_fclose(&io.res, false);
+            Ok(h.stream_close(&io.res))
+        }) {
             Some(true) | None => 0,
             Some(false) => -1,
         }
@@ -109,7 +112,8 @@ fn open_wrapper(
     // php_stream_locate_url_wrapper: a file:// URL opens as a plain path.
     let (scheme, _) = crate::main::streams::split_scheme(&resolved);
     let is_url = resolved.len() > scheme.len() && resolved[scheme.len()..].starts_with(b"://");
-    let plain = !is_url || scheme.eq_ignore_ascii_case(b"file");
+    let plain = !crate::main::streams::is_data_url(&resolved) && !is_url
+        || is_url && scheme.eq_ignore_ascii_case(b"file");
     let path: Vec<u8> = if is_url && scheme.eq_ignore_ascii_case(b"file") {
         let localhost =
             resolved.len() >= 17 && resolved[..17].eq_ignore_ascii_case(b"file://localhost/");
@@ -117,11 +121,15 @@ fn open_wrapper(
             && resolved.get(7).is_some_and(|&c| c != b'/')
             && resolved.get(6) == Some(&b'/')
         {
-            let msg = format!(
-                "Remote host file access not supported, {}",
-                String::from_utf8_lossy(&resolved)
-            );
-            crate::warn(h, &fname, &msg)?;
+            // (reported by the open)
+            crate::ext::standard::file::open_stream(
+                h,
+                &fname,
+                &resolved,
+                mode,
+                &Value::Null,
+                false,
+            )?;
             return Ok(None);
         }
         let mut i = 5 + if localhost { 11 } else { 0 } + 1;
@@ -134,35 +142,49 @@ fn open_wrapper(
     };
     // Only fail quietly when a stat says the file is not there: libxml2
     // probes for files (DTDs) whose absence is no error.
-    // The plain url_stat (quiet) and opener both run open_basedir.
-    if plain && crate::main::fopen_wrappers::active() {
-        if read_only {
-            if !crate::main::fopen_wrappers::check(h, &fname, &path, false)? {
-                return Ok(None);
-            }
-        } else if !crate::main::fopen_wrappers::check_open(h, &fname, &path, &path)? {
+    if read_only {
+        if !has_url_stat(h, &fname, &path, plain)? {
             return Ok(None);
         }
+    } else if !plain {
+        crate::locate_url(h, &fname, &path)?;
     }
-    if read_only && plain && h.stream_stat(&path).is_none() {
-        return Ok(None);
-    }
-    // php_libxml_get_stream_context: without libxml's own context the open
-    // uses (and first allocates) the default one.
-    if super::stream_context().is_none() {
+    // php_libxml_get_stream_context: libxml's own context, else the default.
+    let ctx = super::stream_context().unwrap_or(Value::Null);
+    if matches!(ctx, Value::Null) {
         h.default_stream_context();
     }
-    if crate::ext::standard::http_fopen_wrapper::is_url_stream(&path) {
-        let ctx = super::stream_context().unwrap_or(Value::Null);
-        return crate::ext::standard::http_fopen_wrapper::open(h, &fname, &path, mode, &ctx, false);
+    let opened = crate::ext::standard::file::open_stream(h, &fname, &path, mode, &ctx, false)?;
+    // Prevent from closing this by fclose().
+    if let Some(res) = &opened {
+        h.stream_no_fclose(res, true);
     }
-    crate::main::streams::clear_errno();
-    match h.stream_open(&path, mode) {
-        Some(res) => Ok(Some(res)),
-        None => {
-            crate::open_failed(h, &fname, &path)?;
-            Ok(None)
+    Ok(opened)
+}
+
+/// Whether the quiet url_stat of `path`'s wrapper finds it; true for a
+/// wrapper without one (of those built in, only plain files, ftp and phar
+/// have it).
+fn has_url_stat(h: &mut dyn Host, fname: &str, path: &[u8], plain: bool) -> Result<bool, Thrown> {
+    use crate::ext::standard::ftp_fopen_wrapper as ftp;
+    use crate::main::fopen_wrappers::check;
+    use crate::main::streams::{split_scheme, sys_stat, userspace as us, Located};
+    if let Some((w, _)) = us::locate(h, path) {
+        return Ok(us::url_stat(h, &w, path, us::URL_STAT_QUIET, None).is_some());
+    }
+    if plain {
+        return Ok(check(h, fname, path, false)? && h.stream_stat(path).is_some());
+    }
+    match crate::locate_url(h, fname, path)? {
+        Located::Wrapper(u) if ftp::is_ftp(&u) => {
+            Ok(ftp::url_stat(h, fname, &u, &Value::Null)?.is_some())
         }
+        Located::Wrapper(u) if split_scheme(&u).0.eq_ignore_ascii_case(b"phar") => {
+            Ok(h.stream_stat(&u).is_some())
+        }
+        // (the plain url_stat of the whole path)
+        Located::Unknown(_) => Ok(check(h, fname, path, false)? && sys_stat(path, false).is_some()),
+        _ => Ok(true),
     }
 }
 
@@ -348,7 +370,7 @@ fn external_entity_loader(
                     Err::<(), _>(Thrown::type_error(format!(
                         "{}(): The user entity loader callback \"{}\" has returned a resource, but it is not a stream",
                         super::ffi::fname(),
-                        String::from_utf8_lossy(&name)
+                        rhp_values::text::lossless(&name)
                     )))
                 });
             }
@@ -397,7 +419,7 @@ pub(crate) fn to_string(h: &mut dyn Host, v: &Value) -> Result<Vec<u8>, Thrown> 
                     "Error",
                     format!(
                         "Object of class {} could not be converted to string",
-                        String::from_utf8_lossy(&cls)
+                        rhp_values::text::lossless(&cls)
                     ),
                 ))
             }
@@ -419,7 +441,7 @@ pub fn callable_name(h: &dyn Host, cb: &Value) -> Vec<u8> {
                 Value::Object(_) => h.object_class_name(&parts[0]).unwrap_or_default(),
                 other => conv::to_string_bytes(other),
             };
-            [&class[..], b"::", &conv::to_string_bytes(&parts[1])[..]].concat()
+            [&class[..], b"::", &conv::to_str(&parts[1])[..]].concat()
         }
         Value::Closure(_) => h.closure_name(cb).unwrap_or_else(|| b"{closure}".to_vec()),
         Value::Object(_) => [

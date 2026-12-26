@@ -6,7 +6,7 @@
 //!
 //! See `docs/design/value-model.md` for the full rationale.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 pub mod array;
@@ -18,6 +18,8 @@ pub mod mem;
 pub mod ops;
 mod phpstr;
 pub mod props;
+pub mod stack;
+pub mod text;
 pub mod thrown;
 
 pub use array::{ArrayData, PhpArray};
@@ -109,6 +111,18 @@ thread_local! {
     /// VM drains this and frees the backing stream (php's refcount-0 resource
     /// destructor: closes the descriptor, releases flock locks, flushes).
     static DROPPED_STREAMS: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+    /// Whether that list has any: the VM looks before every builtin call.
+    static ANY_DROPPED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether [`take_dropped_streams`] would give any.
+pub fn dropped_streams_flag() -> &'static Cell<bool> {
+    ANY_DROPPED.with(|f| {
+        // SAFETY: a `const`-initialised thread-local without a destructor
+        // stays valid, at a fixed address, until the thread exits; the
+        // engine using it is tied to this thread.
+        unsafe { &*(f as *const Cell<bool>) }
+    })
 }
 
 /// Forget queued stream drops (a new engine on this thread: resource ids
@@ -117,19 +131,22 @@ pub fn reset_dropped_streams() {
     let _ = DROPPED_STREAMS.try_with(|q| {
         if let Ok(mut q) = q.try_borrow_mut() {
             q.clear();
+            ANY_DROPPED.set(false);
         }
     });
 }
 
 impl Drop for ResourceData {
     fn drop(&mut self) {
-        // Streams and processes are freed on their last reference (php's
-        // refcount-0 resource destructors); other native resources live on.
-        if self.type_name == "stream" || self.type_name == "process" {
+        // Streams, processes and filter buckets are freed on their last
+        // reference (php's refcount-0 resource destructors); other native
+        // resources live on.
+        if matches!(self.type_name, "stream" | "process" | "userfilter.bucket") {
             let id = self.id;
             let _ = DROPPED_STREAMS.try_with(|q| {
                 if let Ok(mut q) = q.try_borrow_mut() {
                     q.push(id);
+                    ANY_DROPPED.set(true);
                 }
             });
         }
@@ -142,15 +159,14 @@ pub fn requeue_dropped_streams(mut ids: Vec<u32>) {
         if let Ok(mut q) = q.try_borrow_mut() {
             ids.append(&mut q);
             *q = ids;
+            ANY_DROPPED.set(!q.is_empty());
         }
     });
 }
 
 /// Whether [`take_dropped_streams`] would give any.
 pub fn any_dropped_streams() -> bool {
-    DROPPED_STREAMS
-        .try_with(|q| q.try_borrow().map_or(true, |q| !q.is_empty()))
-        .unwrap_or(false)
+    ANY_DROPPED.get()
 }
 
 /// Take the ids of stream resources released since the last call.
@@ -158,11 +174,8 @@ pub fn take_dropped_streams() -> Vec<u32> {
     DROPPED_STREAMS
         .try_with(|q| {
             let mut q = q.borrow_mut();
-            if q.is_empty() {
-                Vec::new()
-            } else {
-                std::mem::take(&mut *q)
-            }
+            ANY_DROPPED.set(false);
+            std::mem::take(&mut *q)
         })
         .unwrap_or_default()
 }
@@ -189,7 +202,7 @@ pub struct ClosureData {
     /// The closure's own static variables, by name, once its body bound
     /// them (php copies a closure's static variables into each Closure
     /// object). Unbound ones still have their declared initial value.
-    pub statics: RefCell<Vec<(PhpStr, PhpRef)>>,
+    pub statics: ClosureStatics,
     /// php's IS_OBJ_WEAKLY_REFERENCED: a WeakReference or WeakMap holds
     /// this closure, so freeing it notifies them ([`set_weak_notify_hook`]).
     pub weakly_referenced: std::cell::Cell<bool>,
@@ -199,14 +212,46 @@ pub struct ClosureData {
     pub gc_buffered: std::cell::Cell<bool>,
 }
 
+/// What the op_array copy in each php Closure object has of its own: its
+/// static variables, and possibly its run-time cache.
+#[derive(Default)]
+pub struct ClosureStatics {
+    vars: RefCell<Vec<(PhpStr, PhpRef)>>,
+    /// php's ZEND_ACC_HEAP_RT_CACHE: the Closure does not use the run-time
+    /// cache shared by the closures of its declaration, because its scope
+    /// is another one than the cache is for (or was, before a rebind).
+    pub own_cache: std::cell::Cell<bool>,
+}
+
+impl std::ops::Deref for ClosureStatics {
+    type Target = RefCell<Vec<(PhpStr, PhpRef)>>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.vars
+    }
+}
+
+impl ClosureStatics {
+    fn with_vars(&self, vars: Vec<(PhpStr, PhpRef)>) -> Self {
+        ClosureStatics {
+            vars: RefCell::new(vars),
+            own_cache: self.own_cache.clone(),
+        }
+    }
+
+    /// The same static variables (php's fake closure).
+    pub fn share(&self) -> Self {
+        self.with_vars(self.vars.borrow().clone())
+    }
+}
+
 impl ClosureData {
     /// A copy of the static variables' current values, for a new Closure
     /// made from this one (`bind`, `clone`: zend_array_dup).
-    pub fn statics_copy(&self) -> RefCell<Vec<(PhpStr, PhpRef)>> {
-        RefCell::new(
-            self.statics
-                .borrow()
-                .iter()
+    pub fn statics_copy(&self) -> ClosureStatics {
+        let vars = self.statics.borrow();
+        self.statics.with_vars(
+            vars.iter()
                 .map(|(k, v)| (k.clone(), Rc::new(RefCell::new(v.borrow().clone()))))
                 .collect(),
         )
@@ -224,9 +269,9 @@ impl Drop for ClosureData {
             gc::possible_root(v);
         }
         self.captures.clear();
+        self.statics.vars.get_mut().clear();
         self.bound_this = None;
         self.wrapped = None;
-        self.statics.get_mut().clear();
         gc::object_freed(self.id);
         release_object_id(self.id);
     }
@@ -610,11 +655,14 @@ impl ObjectData {
         // php's free_obj: the native state goes first, then the lazy
         // info (zend_object_std_dtor), then the properties.
         if let Some(mut extra) = self.extra.take() {
-            drop(extra.native.take());
-            if extra.weak {
-                weak_notify(self.id);
-            }
-            drop(extra.lazy.take());
+            let id = self.id;
+            stack::deep(|| {
+                drop(extra.native.take());
+                if extra.weak {
+                    weak_notify(id);
+                }
+                drop(extra.lazy.take());
+            });
         }
         let id = std::mem::take(&mut self.id);
         // `try_with`: thread-local teardown may already have run.
@@ -629,7 +677,7 @@ impl ObjectData {
             for v in self.properties.values() {
                 gc::possible_root(v);
             }
-            self.properties = PropTable::default();
+            stack::deep(|| self.properties = PropTable::default());
         }
         release_object_id(id);
     }
@@ -648,11 +696,13 @@ pub fn gc_free_object(h: &ObjectHandle) {
     };
     gc::object_freed(id);
     if let Some(mut extra) = extra {
-        drop(extra.native.take());
-        if extra.weak && id != 0 {
-            weak_notify(id);
-        }
-        drop(extra.lazy.take());
+        stack::deep(|| {
+            drop(extra.native.take());
+            if extra.weak && id != 0 {
+                weak_notify(id);
+            }
+            drop(extra.lazy.take());
+        });
     }
     if id != 0 {
         if let Ok(Some(f)) = OBJECT_FREE_HOOK.try_with(|h| h.get()) {

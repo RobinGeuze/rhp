@@ -4,8 +4,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use rhp_builtins::main::streams::stream_errors::{self, Code, StreamError};
+use rhp_builtins::main::streams::userspace;
 use rhp_builtins::{self as builtins, Host};
 use rhp_bytecode::{FunctionProto, IncludeKind, Program, Reg};
+use rhp_values::text::lossless;
 use rhp_values::{Thrown, Value};
 
 use crate::errors::UnwindResult;
@@ -62,8 +65,28 @@ impl From<Thrown> for IncludeError {
     }
 }
 
-thread_local! {
-    static UNOPENABLE: std::cell::RefCell<Option<Vec<u8>>> = const { std::cell::RefCell::new(None) };
+/// The wrapper of a URL an include reads as a stream.
+enum IncludeUrl {
+    /// http(s):// and ftp(s)://, which need allow_url_include.
+    Remote(Vec<u8>),
+    /// Any other, by its URL.
+    Stream(Vec<u8>),
+    /// None by that name.
+    Unknown(Vec<u8>),
+}
+
+/// What came of an include through a stream wrapper.
+enum StreamInclude {
+    /// The file's name (`opened_path`) and contents.
+    Opened(Vec<u8>, Vec<u8>),
+    /// The open failed for that reason, or the failure is reported already.
+    Failed(Option<String>),
+    AlreadyIncluded,
+}
+
+/// What a wrapper logged about a failed open.
+fn wrapper_reason() -> String {
+    builtins::main::streams::take_wrapper_error().unwrap_or_else(|| "operation failed".to_string())
 }
 
 impl Vm {
@@ -79,7 +102,39 @@ impl Vm {
         }
         for (level, msg, line) in &prog.compile_diags {
             let file = prog.main.debug.file.as_bytes().to_vec();
-            self.raise_error_at(*level, msg.as_bytes(), file, *line as i64);
+            self.raise_error_at(*level, &rhp_values::text::bytes(msg), file, *line as i64);
+        }
+    }
+
+    /// The diagnostics of `prog`, just compiled, before its declarations are
+    /// installed. php declares a file's functions while it compiles: one
+    /// whose name is taken stops the compile there, so only what was raised
+    /// before it shows, and for a file (not for `eval`) without the user
+    /// error handler, as the errors compile_file recorded are reported by
+    /// the fatal error.
+    pub(crate) fn report_compiled(&mut self, prog: &Program, eval: bool) {
+        if prog.compile_diags.is_empty() {
+            return;
+        }
+        let taken = prog
+            .functions
+            .iter()
+            .skip(prog.num_prelude_functions)
+            .find(|f| self.function_declared(&f.name.as_bytes().to_ascii_lowercase()))
+            .map(|f| f.meta.end_line);
+        let Some(line) = taken else {
+            self.emit_compile_diags(prog);
+            return;
+        };
+        let file = prog.main.debug.file.as_bytes().to_vec();
+        for (level, msg, l) in prog.compile_diags.iter().filter(|d| d.2 <= line) {
+            self.raise_error_at_ex(
+                *level,
+                &rhp_values::text::bytes(msg),
+                file.clone(),
+                *l as i64,
+                eval,
+            );
         }
     }
 
@@ -116,7 +171,7 @@ impl Vm {
         // php names eval'd code "FILE(LINE) : eval()'d code" (its __FILE__, getFile()).
         let file = format!(
             "{}({}) : eval()'d code",
-            String::from_utf8_lossy(&self.current_file(top)),
+            lossless(&self.current_file(top)),
             self.current_line(top)
         );
 
@@ -130,17 +185,22 @@ impl Vm {
         // diagnostics even when the compile then fails.
         let compiled = compiled.map_err(|e| self.include_error(e, &file, true));
         let prog = Rc::new(compiled?);
-        self.emit_compile_diags(&prog);
+        self.report_compiled(&prog, true);
 
         // eval()'d declarations are preloaded too (recorded without a file).
         let (main, unit) = self.install_file(b"", &prog)?;
+        // An error handler threw on a diagnostic: the file's declarations
+        // stay, its code does not run.
+        if let Some(t) = self.pending_throw.take() {
+            return Err(t);
+        }
         self.run_included(main, unit, top, "eval")
     }
 
     /// What an includer's failure throws: a syntax error becomes a
     /// ParseError object located in the included file (or eval()'d code) at
     /// the error's line. `eval` is set for eval()'d code.
-    fn include_error(&mut self, e: IncludeError, file: &str, eval: bool) -> Thrown {
+    pub(crate) fn include_error(&mut self, e: IncludeError, file: &str, eval: bool) -> Thrown {
         match e {
             IncludeError::Thrown(t) => t,
             // php names the executing include or eval, not the file it
@@ -177,7 +237,12 @@ impl Vm {
     /// The diagnostics the parser raised in `file` before it failed.
     pub fn emit_parse_diags(&mut self, file: &[u8], diags: &[(i64, String, u32)]) {
         for (level, msg, l) in diags {
-            self.raise_error_at(*level, msg.as_bytes(), file.to_vec(), *l as i64);
+            self.raise_error_at(
+                *level,
+                &rhp_values::text::bytes(msg),
+                file.to_vec(),
+                *l as i64,
+            );
         }
     }
 
@@ -196,7 +261,7 @@ impl Vm {
         for (level, msg, l) in diags {
             self.raise_error_at_ex(
                 *level,
-                msg.as_bytes(),
+                &rhp_values::text::bytes(msg),
                 file.to_vec(),
                 *l as i64,
                 user_handler,
@@ -212,9 +277,22 @@ impl Vm {
     pub fn compile_error(&mut self, message: &str, file: &[u8], line: u32) {
         let trace = self.fatal_trace();
         let line = line as i64;
-        self.last_error = Some((64, message.as_bytes().to_vec(), file.to_vec(), line));
-        self.display_error_trace(64, "Fatal error", message.as_bytes(), file, line, &trace);
+        self.last_error = Some((
+            64,
+            rhp_values::text::bytes(message).into_owned(),
+            file.to_vec(),
+            line,
+        ));
+        self.display_error_trace(
+            64,
+            "Fatal error",
+            &rhp_values::text::bytes(message),
+            file,
+            line,
+            &trace,
+        );
         self.destructibles.clear();
+        self.unclean_shutdown = true;
     }
 
     /// The main script failed to parse: php reports the uncaught `class`
@@ -227,10 +305,16 @@ impl Vm {
         self.main_compile_error = Some((file.to_vec(), e));
     }
 
+    /// The main script does not open: the request runs auto_prepend_file,
+    /// then fails to require `path`.
+    pub fn defer_main_unopened(&mut self, path: &str) {
+        self.main_unopened = Some(path.to_string());
+    }
+
     /// Report the main script's compile error `e`; the request then ends
     /// as after a fatal error (shutdown functions still run).
     pub(crate) fn main_compile_failed(&mut self, file: &[u8], e: IncludeError) -> Thrown {
-        let name = String::from_utf8_lossy(file).into_owned();
+        let name = lossless(file).into_owned();
         match e {
             IncludeError::Parse {
                 class,
@@ -261,14 +345,202 @@ impl Vm {
         } else {
             (64, "Fatal error")
         };
-        self.display_error(ty, label, message.as_bytes(), file.as_bytes(), line as i64);
+        self.display_error(
+            ty,
+            label,
+            &rhp_values::text::bytes(message),
+            file.as_bytes(),
+            line as i64,
+        );
         // php_error_cb records it (error_get_last(), the cli-server's log).
         self.last_error = Some((
             ty,
-            message.as_bytes().to_vec(),
+            rhp_values::text::bytes(message).into_owned(),
             file.as_bytes().to_vec(),
             line as i64,
         ));
+    }
+
+    /// php_stream_display_wrapper_errors for include `fname`: a stream
+    /// error, so an operation the include runs in reports it.
+    pub(crate) fn include_open_failed(
+        &mut self,
+        fname: &'static str,
+        label: &'static str,
+        reason: &str,
+    ) -> Result<(), Thrown> {
+        let label = if reason == builtins::NO_SUITABLE_WRAPPER {
+            stream_errors::NO_WRAPPER
+        } else {
+            label
+        };
+        let msg = format!("Failed to open stream: {reason}");
+        stream_errors::push(StreamError::warning(Code::OpenFailed, label, msg));
+        // (an include around the code that runs this one)
+        let outer = self.include_docref.take();
+        let r = stream_errors::end(self, fname);
+        self.include_docref = outer;
+        r
+    }
+
+    /// An include's docref warning.
+    pub(crate) fn include_warning(&mut self, msg: &[u8]) -> Result<(), Thrown> {
+        let msg = self.docref_message(msg).into_owned();
+        self.diag(builtins::E_WARNING, &msg)
+    }
+
+    /// How an include opens `path` when that is a URL of a wrapper whose
+    /// streams it reads (not phar://, whose files opcache may have, nor
+    /// data:). `path` may name no wrapper there is.
+    fn stream_include_kind(&self, path: &[u8]) -> Option<IncludeUrl> {
+        use builtins::main::streams;
+        // (Asked only about a path that has a scheme.)
+        let known = |s: &[u8]| {
+            let schemes = builtins::Host::stream_wrapper_schemes(self);
+            schemes.iter().any(|k| k == s)
+        };
+        Some(match streams::locate_url_wrapper(path, known) {
+            streams::Located::Unknown(name) => IncludeUrl::Unknown(name),
+            streams::Located::Wrapper(url) => {
+                let scheme = streams::split_scheme(&url).0;
+                if streams::is_data_url(&url) || scheme == b"phar" {
+                    return None;
+                }
+                if matches!(scheme, b"http" | b"https" | b"ftp" | b"ftps") {
+                    IncludeUrl::Remote(url)
+                } else {
+                    IncludeUrl::Stream(url)
+                }
+            }
+            _ => return None,
+        })
+    }
+
+    /// php_stream_locate_url_wrapper's warning about a URL wrapper while ini
+    /// setting `off` is.
+    fn include_url_refused(
+        &mut self,
+        kind: IncludeKind,
+        path: &[u8],
+        off: &str,
+    ) -> Result<(), Thrown> {
+        let n = path.iter().position(|&b| b == b':').unwrap_or(0);
+        let msg = [
+            kind.name().as_bytes(),
+            b"(): ",
+            &path[..n],
+            b":// wrapper is disabled in the server configuration by ",
+            off.as_bytes(),
+            b"=0",
+        ];
+        self.include_warning(&msg.concat())
+    }
+
+    /// The stream layer's open of an include's `url`, whose errors name the
+    /// include.
+    fn open_for_include(&mut self, kind: IncludeKind, url: &[u8]) -> Option<Value> {
+        self.include_docref = Some(kind.name());
+        self.include_docref_depth = self.stack.len();
+        self.open_options = crate::user_streams::INCLUDE_OPTIONS;
+        let res = builtins::Host::stream_open_ctx(self, url, b"rb", &Value::Null);
+        self.include_docref = None;
+        res
+    }
+
+    /// php_stream_open_for_zend_ex on a URL and zend_stream_fixup's read.
+    fn stream_include(
+        &mut self,
+        kind: IncludeKind,
+        path: &[u8],
+        how: IncludeUrl,
+    ) -> Result<StreamInclude, Thrown> {
+        use builtins::main::streams;
+        let fname = kind.name();
+        let opened = match &how {
+            IncludeUrl::Unknown(name) => {
+                // (the _once forms resolve the name first)
+                let msg = [
+                    fname.as_bytes(),
+                    b"(): Unable to find the wrapper \"",
+                    name,
+                    b"\" - did you forget to enable it when you configured PHP?",
+                ]
+                .concat();
+                for _ in 0..if kind.is_once() { 3 } else { 2 } {
+                    self.include_warning(&msg)?;
+                }
+                return Ok(StreamInclude::Failed(Some(streams::strerror(2)))); // ENOENT
+            }
+            IncludeUrl::Remote(url) => {
+                let off = ["allow_url_fopen", "allow_url_include"]
+                    .into_iter()
+                    .find(|n| !crate::ini_bool(&self.ini_get(n.as_bytes()).unwrap_or_default()));
+                if let Some(off) = off {
+                    self.include_url_refused(kind, path, off)?;
+                    let reason = builtins::NO_SUITABLE_WRAPPER.to_string();
+                    return Ok(StreamInclude::Failed(Some(reason)));
+                }
+                self.include_docref = Some(fname);
+                self.include_docref_depth = self.stack.len();
+                let ctx = builtins::Host::default_stream_context(self);
+                let r = builtins::http_fopen_wrapper::open(self, fname, url, b"rb", &ctx, false);
+                self.include_docref = None;
+                match r? {
+                    Some(res) => Some(res),
+                    None => return Ok(StreamInclude::Failed(None)),
+                }
+            }
+            // (STREAM_OPEN_FOR_INCLUDE: the plain files opener takes nothing
+            // but regular files; the bzip2 wrapper opens a file itself)
+            IncludeUrl::Stream(url)
+                if streams::plain_under(url).is_some_and(|f| {
+                    let by = url[..url.len() - f.len()].to_ascii_lowercase();
+                    !by.ends_with(b"compress.bzip2://")
+                        && streams::sys_stat(streams::file_path(f), false)
+                            .is_some_and(|s| !s.is_regular)
+                }) =>
+            {
+                // (opened and closed again)
+                self.next_resource_id += 1;
+                None
+            }
+            IncludeUrl::Stream(url) => self.open_for_include(kind, url),
+        };
+        if let Some(t) = self.pending_throw.take() {
+            return Err(t);
+        }
+        let Some(res) = opened else {
+            return Ok(StreamInclude::Failed(Some(wrapper_reason())));
+        };
+        let key = streams::opened_path(path).unwrap_or_else(|| path.to_vec());
+        let known = kind.is_once()
+            && (self.included_files.contains(&key)
+                || self.main_included_path().as_ref() == Some(&key));
+        self.include_docref = Some(fname);
+        self.include_docref_depth = self.stack.len();
+        let data = if known {
+            None
+        } else {
+            self.stream_read_all_for_include(&res)
+        };
+        builtins::Host::stream_close(self, &res);
+        self.flush_stream_diags(fname, &[]);
+        self.include_docref = None;
+        if let Some(t) = self.pending_throw.take() {
+            return Err(t);
+        }
+        Ok(match data {
+            _ if known => StreamInclude::AlreadyIncluded,
+            Some(data) => StreamInclude::Opened(key, data),
+            None => {
+                // a failed read fails the include without a reason; the
+                // _once forms have listed the file by then
+                if kind.is_once() {
+                    self.included_files.insert(key);
+                }
+                StreamInclude::Failed(None)
+            }
+        })
     }
 
     pub(crate) fn do_include(
@@ -287,9 +559,7 @@ impl Vm {
         if raw_path.is_empty() && !kind.is_once() {
             return Err(Thrown::error("ValueError", "Path must not be empty"));
         }
-        let path_str = String::from_utf8_lossy(&raw_path).into_owned();
         builtins::main::streams::clear_errno();
-        Self::take_unopenable();
         // php looks a script up in opcache by the name it was asked for
         // before opening anything ([`Vm::opcache_lookup_name`]): a cached
         // script needs no open, and no realpath or stat while its revalidate
@@ -297,52 +567,68 @@ impl Vm {
         // data: URLs (php's rfc2397 wrapper, a URL wrapper): only with
         // allow_url_fopen and allow_url_include.
         let mut reason_override = None;
-        let mut quiet_open = false;
+        // zend_include_or_eval opens no name with a NUL.
+        let nul = raw_path.iter().position(|&b| b == 0);
+        let mut quiet_open = nul.is_some();
         let mut user_stream = None;
-        let mut user_shown = None;
-        let user = if self.user_wrappers.is_empty() {
+        let resolved = match nul {
+            Some(_) => None,
+            None => self.resolve_in_wrapper(top, &raw_path),
+        };
+        if let Some(t) = self.pending_throw.take() {
+            return Err(t);
+        }
+        let user = if self.user_wrappers.is_empty() || nul.is_some() {
             None
         } else {
-            self.user_include(&raw_path, kind)?
+            self.user_include(&raw_path, resolved.as_deref(), kind)?
         };
+        // (phar:// serves what was found in it)
+        let raw_path = match resolved {
+            Some(url) if user.is_none() && userspace::protocol_len(&url).is_some() => url,
+            _ => raw_path,
+        };
+        let path_str = lossless(&raw_path).into_owned();
         let found = if let Some(u) = user {
             match u {
                 crate::user_streams::UserInclude::Opened { key, data, stream } => {
                     user_stream = Some(stream);
                     Some((key, IncludeSource::Streamed(data)))
                 }
-                crate::user_streams::UserInclude::Failed(reason, name) => {
+                crate::user_streams::UserInclude::Failed(reason) => {
                     quiet_open = reason.is_none();
                     reason_override = reason;
-                    user_shown = Some(name);
                     None
                 }
                 crate::user_streams::UserInclude::AlreadyIncluded => return Ok(Value::Bool(true)),
             }
-        } else if builtins::main::streams::is_filter_url(&raw_path) {
-            // php://filter: opened and read through the stream layer.
-            self.include_docref = Some(kind.name());
-            let data = match builtins::Host::stream_open_ctx(self, &raw_path, b"rb", &Value::Null) {
-                Some(res) => {
-                    let d = self.stream_read_all_for_include(&res);
-                    builtins::Host::stream_close(self, &res);
-                    // a failed read fails the include without a reason
-                    quiet_open = d.is_none();
-                    d
-                }
-                None => {
-                    reason_override = Some(
-                        builtins::main::streams::take_wrapper_error()
-                            .unwrap_or_else(|| "operation failed".to_string()),
-                    );
+        } else if nul.is_some() {
+            None
+        } else if let builtins::main::streams::Located::RemoteHost =
+            builtins::main::streams::locate_url_wrapper(&raw_path, |_| true)
+        {
+            let msg = [
+                kind.name().as_bytes(),
+                b"(): Remote host file access not supported, ",
+                &raw_path,
+            ];
+            self.include_warning(&msg.concat())?;
+            reason_override = Some("no suitable wrapper could be found".to_string());
+            None
+        } else if userspace::include_refused(self, &raw_path) {
+            // the php:// wrapper's STREAM_OPEN_FOR_INCLUDE checks
+            reason_override = Some("operation failed".to_string());
+            None
+        } else if let Some(how) = self.stream_include_kind(&raw_path) {
+            match self.stream_include(kind, &raw_path, how)? {
+                StreamInclude::Opened(key, data) => Some((key, IncludeSource::Streamed(data))),
+                StreamInclude::Failed(reason) => {
+                    quiet_open = reason.is_none();
+                    reason_override = reason;
                     None
                 }
-            };
-            self.include_docref = None;
-            if let Some(t) = self.pending_throw.take() {
-                return Err(t);
+                StreamInclude::AlreadyIncluded => return Ok(Value::Bool(true)),
             }
-            data.map(|d| (raw_path.clone(), IncludeSource::Streamed(d)))
         } else if builtins::main::streams::is_data_url(&raw_path) {
             let on = |vm: &Self, n: &[u8]| crate::ini_bool(&vm.ini_get(n).unwrap_or_default());
             let off = if !on(self, b"allow_url_fopen") {
@@ -353,13 +639,7 @@ impl Vm {
                 None
             };
             if let Some(off) = off {
-                let fname = kind.name();
-                self.diag(
-                    builtins::E_WARNING,
-                    &format!(
-                        "{fname}(): data:// wrapper is disabled in the server configuration by {off}=0"
-                    ),
-                )?;
+                self.include_url_refused(kind, &raw_path, off)?;
                 reason_override = Some("no suitable wrapper could be found".to_string());
                 None
             } else {
@@ -374,27 +654,31 @@ impl Vm {
         } else if let Some(real) = self.opcache_lookup_name(top, &raw_path) {
             Some((real, IncludeSource::Cached))
         } else {
-            self.resolve_include_file(top, &path_str).or_else(|| {
+            let found = self.resolve_include_file(top, &path_str).or_else(|| {
                 self.opcache_cached_name(&raw_path)
                     .map(|real| (real, IncludeSource::Cached))
-            })
+            });
+            if found.is_none() && builtins::main::streams::split_scheme(&raw_path).0 != b"file" {
+                // what phar:// has to say about it
+                if let Some(res) = self.open_for_include(kind, &raw_path) {
+                    builtins::Host::stream_close(self, &res);
+                }
+                reason_override = Some(wrapper_reason());
+            }
+            found
         };
         // The plain-files opener's open_basedir check of the resolved path.
-        let mut shown = match user_shown.or_else(Self::take_unopenable) {
-            Some(n) => String::from_utf8_lossy(&n).into_owned(),
-            None => path_str.clone(),
-        };
         let found = match found {
             Some((real, IncludeSource::File(_)))
                 if builtins::main::fopen_wrappers::active()
                     && !builtins::main::fopen_wrappers::check_queued(&real, true) =>
             {
-                self.flush_stream_diags(kind.name());
-                shown = String::from_utf8_lossy(&real).into_owned();
+                self.flush_stream_diags(kind.name(), &[]);
                 None
             }
             // Not found: the plain opener still checks the name as given.
             None if reason_override.is_none()
+                && nul.is_none()
                 && !path_str.is_empty()
                 && builtins::main::fopen_wrappers::active()
                 && builtins::main::streams::split_scheme(&raw_path).0 == b"file"
@@ -403,7 +687,7 @@ impl Vm {
                     true,
                 ) =>
             {
-                self.flush_stream_diags(kind.name());
+                self.flush_stream_diags(kind.name(), &[]);
                 None
             }
             f => f,
@@ -413,9 +697,7 @@ impl Vm {
             None => {
                 // php_stream_open_for_zend_ex's warning, then the include's.
                 let fname = kind.name();
-                let ip =
-                    String::from_utf8_lossy(&self.ini_get(b"include_path").unwrap_or_default())
-                        .into_owned();
+                let ip = lossless(&self.ini_get(b"include_path").unwrap_or_default()).into_owned();
                 let reason = if (path_str.is_empty() && !kind.is_once()) || quiet_open {
                     None
                 } else if let Some(r) = reason_override {
@@ -427,22 +709,19 @@ impl Vm {
                     })
                 };
                 if let Some(reason) = reason {
-                    let msg = format!("{fname}({shown}): Failed to open stream: {reason}");
-                    let msg = self.docref_html(msg.as_bytes()).into_owned();
-                    self.diag(builtins::E_WARNING, &msg)?;
+                    let label = stream_errors::wrapper_label(self, &raw_path);
+                    self.include_open_failed(fname, label, &reason)?;
                 }
+                let shown = &raw_path[..nul.unwrap_or(raw_path.len())];
+                let shown = builtins::http_fopen_wrapper::strip_url_passwd(shown);
                 if kind.is_require() {
+                    let path_str = lossless(&shown);
                     return Err(Thrown::error(
                         "Error",
                         format!("Failed opening required '{path_str}' (include_path='{ip}')"),
                     ));
                 }
-                self.diag(
-                    builtins::E_WARNING,
-                    &format!(
-                        "{fname}(): Failed opening '{path_str}' for inclusion (include_path='{ip}')"
-                    ),
-                )?;
+                self.failed_opening(fname, &shown, ip.as_bytes())?;
                 return Ok(Value::Bool(false));
             }
         };
@@ -456,9 +735,29 @@ impl Vm {
             self.opcache_note_once(&raw_path, &realpath);
             return Ok(Value::Bool(true));
         }
-        self.included_files.insert(realpath.clone());
+        if kind.is_once() {
+            self.included_files.insert(realpath.clone());
+        }
 
-        let prog = self.compile_included_file(&realpath, raw_path.as_slice(), source);
+        if realpath.starts_with(b"phar://") {
+            builtins::phar_included(self, &realpath);
+        }
+        // php's phar extension compiles an archive's stub for the archive.
+        let source = match builtins::phar_compiled(self, &realpath, false) {
+            None => source,
+            Some(builtins::PharCompiled::Code(code)) => IncludeSource::Bytes(code),
+            Some(builtins::PharCompiled::NoStub(url, reason)) => {
+                let reason = reason.unwrap_or_else(|| {
+                    if let Some(res) = self.open_for_include(kind, &url) {
+                        builtins::Host::stream_close(self, &res);
+                    }
+                    wrapper_reason()
+                });
+                self.include_open_failed(kind.name(), "phar", &reason)?;
+                source
+            }
+        };
+        let prog = self.compile_included_file(&realpath, raw_path.as_slice(), source, primary);
         // zend_destroy_file_handle: the stream closes after compiling
         if let Some(s) = user_stream.take() {
             if let Err(Thrown::Exit(c)) = &prog {
@@ -473,15 +772,23 @@ impl Vm {
             }
         }
         let prog = prog?;
-        self.emit_compile_diags(&prog);
+        // (compile_filename lists what compiled)
+        self.included_files.insert(realpath.clone());
+        self.report_compiled(&prog, false);
+        let (main, unit) = self.install_file(&realpath, &prog)?;
         if let Some(t) = self.pending_throw.take() {
             return Err(t);
         }
-        let (main, unit) = self.install_file(&realpath, &prog)?;
         let ret = if primary {
             self.run_as_primary(main, unit)?
         } else {
-            self.run_included(main, unit, top, kind.name())?
+            // zend_execute() by an internal function: the file runs in the
+            // scope of the code that called it (zend_rebuild_symbol_table).
+            let scope = match self.stack[top].proto.is_internal() {
+                true => (0..top).rev().find(|&i| !self.is_internal_frame(i)),
+                false => None,
+            };
+            self.run_included(main, unit, scope.unwrap_or(top), kind.name())?
         };
         // A file with no `return` yields int(1).
         Ok(match ret {
@@ -493,12 +800,12 @@ impl Vm {
     /// do_bind_function_error's message for redeclaring user function
     /// `lc` (lowercase) as `name`.
     pub(crate) fn redeclare_function_msg(&self, lc: &[u8], name: &rhp_values::PhpStr) -> String {
-        let name = String::from_utf8_lossy(name.as_bytes());
+        let name = lossless(name.as_bytes());
         let old = self.fn_names.get(lc).map(|&i| &self.functions[i].proto);
         match old.filter(|p| !p.is_internal()) {
             Some(old) => format!(
                 "Cannot redeclare function {name}() (previously declared in {}:{})",
-                String::from_utf8_lossy(old.debug.file.as_bytes()),
+                lossless(old.debug.file.as_bytes()),
                 old.meta.start_line
             ),
             None => format!("Cannot redeclare function {name}()"),
@@ -543,12 +850,15 @@ impl Vm {
     }
 
     /// Compile an included file through the compiled-script cache (a
-    /// local file) or directly (a stream wrapper's contents).
+    /// local file) or directly (a stream wrapper's contents). With no code
+    /// running (`primary`: php_execute_script's files) a parse error is no
+    /// exception a handler could get.
     pub(crate) fn compile_included_file(
         &mut self,
         realpath: &[u8],
         given: &[u8],
         source: IncludeSource,
+        primary: bool,
     ) -> Result<Rc<Program>, Thrown> {
         let rp_str = String::from_utf8_lossy(realpath).into_owned();
         let mut compile = |vm: &mut Vm, src: &[u8]| -> Result<Program, IncludeError> {
@@ -602,7 +912,7 @@ impl Vm {
                 let mut read = || {
                     opened.set(true);
                     let mut src = Vec::new();
-                    let _ = std::io::Read::read_to_end(&mut f, &mut src);
+                    let _ = rhp_values::mem::read_to_end(&mut f, &mut src);
                     src
                 };
                 self.opcache_compile(
@@ -618,7 +928,13 @@ impl Vm {
         if opened.get() {
             self.next_resource_id += 1;
         }
-        compiled.map_err(|e| self.include_error(e, &rp_str, false))
+        compiled.map_err(|e| {
+            if primary {
+                self.main_compile_failed(realpath, e)
+            } else {
+                self.include_error(e, &rp_str, false)
+            }
+        })
     }
 
     /// Compile a request's main script (`path` resolved, `given` as named,
@@ -631,6 +947,11 @@ impl Vm {
         source: Vec<u8>,
         compile: impl FnOnce(&[u8]) -> Result<Program, IncludeError>,
     ) -> Result<Rc<Program>, IncludeError> {
+        if let Some(builtins::PharCompiled::Code(code)) =
+            builtins::phar_compiled(self, path.as_bytes(), true)
+        {
+            return compile(&code).map(Rc::new);
+        }
         let mut source = Some(source);
         let mut compile = Some(compile);
         self.opcache_compile(
@@ -647,12 +968,6 @@ impl Vm {
     /// (`phar://`, …) the wrapper's contents; otherwise the real path of
     /// the first candidate ([`Vm::include_candidates`]) that opens as a
     /// file, resolved through the realpath cache.
-    /// [`Vm::resolve_include_file`]: the name a search resolved to that did
-    /// not open as a file, which the warning names.
-    pub(crate) fn take_unopenable() -> Option<Vec<u8>> {
-        UNOPENABLE.with(|u| u.borrow_mut().take())
-    }
-
     pub(crate) fn resolve_include_file(
         &self,
         top: usize,
@@ -662,8 +977,15 @@ impl Vm {
         // returned key (→ `__FILE__`/`__DIR__`/`_once`) is the normalized URL.
         let (scheme, _) = builtins::main::streams::split_scheme(path.as_bytes());
         if scheme != b"file" {
-            let url = path.as_bytes();
+            let url = &[
+                &scheme.to_ascii_lowercase()[..],
+                &path.as_bytes()[scheme.len()..],
+            ]
+            .concat();
             let w = self.wrapper_for(url)?;
+            if let Some((name, src)) = w.include_contents(url) {
+                return Some((name, IncludeSource::Bytes(src)));
+            }
             let src = w.get_contents(url)?;
             let key = w.canonical(url).unwrap_or_else(|| normalize_url(url));
             return Some((key, IncludeSource::Bytes(src)));
@@ -686,20 +1008,41 @@ impl Vm {
                 continue;
             };
             let real_path = std::ffi::OsStr::from_bytes(&real);
-            // php_resolve_path stops at the first name that resolves; a
-            // directory then fails to open under its resolved name.
+            // php_resolve_path stops at the first name that resolves; an
+            // include then opens regular files only (_php_stream_fopen).
             let f = std::fs::File::open(real_path)
+                .inspect_err(builtins::main::streams::note_io_err)
                 .ok()
-                .filter(|f| !f.metadata().is_ok_and(|m| m.is_dir()));
-            return match f {
-                Some(f) => Some((real, IncludeSource::File(f))),
-                None => {
-                    UNOPENABLE.with(|u| *u.borrow_mut() = Some(real));
-                    None
-                }
-            };
+                .filter(|f| f.metadata().map_or(true, |m| m.is_file()));
+            return f.map(|f| (real, IncludeSource::File(f)));
         }
         None
+    }
+
+    /// php_resolve_path of a name that a wrapper may serve: a user wrapper
+    /// is registered, or include_path or the directory of the running file
+    /// is in one (`phar://`). Other names are looked up as the file opens.
+    fn resolve_in_wrapper(&mut self, top: usize, name: &[u8]) -> Option<Vec<u8>> {
+        if userspace::protocol_len(name).is_some() {
+            return None;
+        }
+        if let Some(found) = builtins::phar_find_in_include_path(self, name) {
+            return Some(found);
+        }
+        if self.user_wrappers.is_empty() {
+            let local = matches!(name.first(), None | Some(b'/'))
+                || name.starts_with(b"./")
+                || name.starts_with(b"../");
+            let in_wrapper = |s: &[u8]| s.windows(3).any(|w| w == b"://");
+            if local
+                || !in_wrapper(&self.ini_get(b"include_path").unwrap_or_default())
+                    && userspace::protocol_len(self.stack[top].proto.debug.file.as_bytes())
+                        .is_none()
+            {
+                return None;
+            }
+        }
+        userspace::resolve_path(self, name)
     }
 
     /// The paths an include of `path` (no scheme) tries, in
@@ -814,7 +1157,11 @@ impl Vm {
                 let msg = self.redeclare_function_msg(&lc, &proto.name);
                 let line = proto.meta.start_line as i64;
                 let file = proto.debug.file.as_bytes().to_vec();
-                return Err(self.fatal_compile_error_at(msg.as_bytes(), file, line));
+                return Err(self.fatal_compile_error_at(
+                    &rhp_values::text::bytes(&msg),
+                    file,
+                    line,
+                ));
             }
             let idx = self.functions.len();
             self.functions.push(UnitFn {
@@ -838,7 +1185,20 @@ impl Vm {
     /// writes are visible to the caller and reads see the caller's current
     /// values — php's include/eval scope semantics. `$this` / class scope are
     /// forwarded too (an include inside a method can use `$this`).
+    ///
+    /// php runs it in the executor's own loop: a nested include takes no
+    /// native stack.
     fn run_included(
+        &mut self,
+        main: Rc<FunctionProto>,
+        unit: UnitId,
+        caller_top: usize,
+        kind: &'static str,
+    ) -> Result<Value, Thrown> {
+        rhp_values::stack::deep(|| self.run_included_here(main, unit, caller_top, kind))
+    }
+
+    fn run_included_here(
         &mut self,
         main: Rc<FunctionProto>,
         unit: UnitId,
@@ -847,9 +1207,12 @@ impl Vm {
     ) -> Result<Value, Thrown> {
         let mut frame = self.new_frame(main.clone(), unit, 0);
         frame.capture = true;
-        frame.include = Some((kind, caller_top));
-        frame.defining_class = self.stack[caller_top].defining_class;
-        frame.called_class = self.stack[caller_top].called_class;
+        frame.rare.make().include = Some((kind, caller_top));
+        // (code an internal function runs has no class scope)
+        if caller_top + 1 == self.stack.len() {
+            frame.defining_class = self.stack[caller_top].defining_class;
+            frame.called_class = self.stack[caller_top].called_class;
+        }
 
         // Bind each CV to the caller's same-named variable (shared via a Ref).
         // From the global scope, the included file's variables are the global
@@ -885,10 +1248,12 @@ impl Vm {
             match self.run_frames() {
                 Ok(v) => break Ok(v),
                 Err(thrown) => {
-                    if !thrown.is_catchable() {
-                        break Err(thrown);
-                    }
-                    match self.unwind(thrown, base) {
+                    let r = if thrown.is_catchable() {
+                        self.unwind(thrown, base)
+                    } else {
+                        self.unwind_exit(thrown, base, false)
+                    };
+                    match r {
                         Ok(UnwindResult::Caught) => {}
                         Ok(UnwindResult::Escaped(t)) | Err(t) => break Err(t),
                     }
@@ -1015,6 +1380,7 @@ impl Vm {
     #[inline]
     pub(crate) fn include_writeback(&mut self, frame: &Frame) {
         if let Some(caller) = frame.include_caller() {
+            self.free_include_sites(frame);
             self.include_writeback_slow(frame, caller);
         }
     }

@@ -1,6 +1,21 @@
 # php-src .phpt tests rhp-difftest phpt never runs, because their expected
 # output is something rhp can never print. One test per line: its path, then
 # the reason. See README.md.
+Zend/tests/partial_application/pipe_optimization_001.phpt opcode dump: opcache.opt_debug_level=0x20000
+Zend/tests/partial_application/pipe_optimization_002.phpt opcode dump: opcache.opt_debug_level=0x20000
+Zend/tests/partial_application/pipe_optimization_003.phpt opcode dump: opcache.opt_debug_level=0x20000
+Zend/tests/partial_application/pipe_optimization_004.phpt opcode dump: opcache.opt_debug_level=0x20000
+Zend/tests/partial_application/pipe_optimization_005.phpt opcode dump: opcache.opt_debug_level=0x20000
+Zend/tests/partial_application/pipe_optimization_006.phpt opcode dump: opcache.opt_debug_level=0x20000
+Zend/tests/partial_application/pipe_optimization_007.phpt opcode dump: opcache.opt_debug_level=0x20000
+Zend/tests/partial_application/pipe_optimization_008.phpt opcode dump: opcache.opt_debug_level=0x20000
+Zend/tests/partial_application/pipe_optimization_009.phpt opcode dump: opcache.opt_debug_level=0x20000
+Zend/tests/partial_application/pipe_optimization_010.phpt opcode dump: opcache.opt_debug_level=0x20000
+Zend/tests/partial_application/pipe_optimization_011.phpt opcode dump: opcache.opt_debug_level=0x20000
+Zend/tests/partial_application/pipe_optimization_012.phpt opcode dump: opcache.opt_debug_level=0x20000
+Zend/tests/partial_application/pipe_optimization_013.phpt opcode dump: opcache.opt_debug_level=0x20000
+Zend/tests/partial_application/pipe_optimization_014.phpt opcode dump: opcache.opt_debug_level=0x20000
+Zend/tests/partial_application/pipe_optimization_015.phpt opcode dump: opcache.opt_debug_level=0x20000
 ext/dl_test/tests/frameless_temporary_opcache.phpt opcode dump: opcache.opt_debug_level=0x10000
 ext/opcache/tests/ct_eval_frameless_001.phpt opcode dump: opcache.opt_debug_level=0x20000
 ext/opcache/tests/ct_eval_frameless_002.phpt opcode dump: opcache.opt_debug_level=0x20000

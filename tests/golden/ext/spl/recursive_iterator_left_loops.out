@@ -1,0 +1,47 @@
+-- break
+int(0)
+int(1)
+bool(true)
+array(2) {
+  [0]=>
+  int(2)
+  [1]=>
+  array(2) {
+    [0]=>
+    int(3)
+    [1]=>
+    int(4)
+  }
+}
+int(5)
+int(0)
+-- return
+int(0)
+array(2) {
+  [0]=>
+  int(2)
+  [1]=>
+  array(2) {
+    [0]=>
+    int(3)
+    [1]=>
+    int(4)
+  }
+}
+-- hooks
+begin int(0)
+1 2 3 4 endChildren endChildren 5 end 
+-- exception
+begin int(0)
+-- a generator that goes
+int(2)
+int(0)
+int(2)
+int(0)
+-- valid() throws
+begin valid
+begin 1 2 end 
+-- endChildren() throws in rewind()
+begin int(2)
+endChildren endChildren
+int(0)

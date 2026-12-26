@@ -1,0 +1,22 @@
+Error: array_walk(): Argument #1 ($array) could not be passed by reference
+Error: array_walk(): Argument #1 ($array) could not be passed by reference
+Error: array_push(): Argument #1 ($array) could not be passed by reference
+Error: sort(): Argument #1 ($array) could not be passed by reference
+
+Notice: Only variables should be passed by reference in by_ref_argument_named.php on line 10
+bool(true)
+
+Notice: Only variables should be passed by reference in by_ref_argument_named.php on line 11
+bool(true)
+
+Notice: Only variables should be passed by reference in by_ref_argument_named.php on line 12
+bool(true)
+
+Notice: Only variables should be passed by reference in by_ref_argument_named.php on line 13
+bool(true)
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+}

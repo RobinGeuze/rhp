@@ -1,0 +1,92 @@
+== infile data:,x
+bool(false)
+7890 Can't find file 'data:,x'.
+2 resources
+== infile nowrap://x
+[2] mysqli::query(): Unable to find the wrapper "nowrap" - did you forget to enable it when you configured PHP?
+bool(false)
+7890 Can't find file 'nowrap://x'.
+2 resources
+== infile http://127.0.0.1:1/
+bool(false)
+7890 Can't find file 'http://127.0.0.1:1/'.
+2 resources
+== infile ftp://127.0.0.1:1/
+bool(false)
+7890 Can't find file 'ftp://127.0.0.1:1/'.
+2 resources
+== infile compress.zlib://data:,x
+bool(false)
+7890 Can't find file 'compress.zlib://data:,x'.
+2 resources
+== infile php://memory
+bool(true)
+0 
+3 resources
+== directory data:,x
+[2] mysqli::query(): data:// wrapper is disabled in the server configuration by allow_url_fopen=0
+[2] mysqli::query(): Failed to open directory
+bool(false)
+2068 cannot open local_infile_directory
+2 resources
+== directory nowrap://x
+[2] mysqli::query(): Unable to find the wrapper "nowrap" - did you forget to enable it when you configured PHP?
+[2] mysqli::query(): Failed to open directory: No such file or directory
+bool(false)
+2068 cannot open local_infile_directory
+2 resources
+== directory http://127.0.0.1:1/
+[2] mysqli::query(): http:// wrapper is disabled in the server configuration by allow_url_fopen=0
+[2] mysqli::query(): Failed to open directory
+bool(false)
+2068 cannot open local_infile_directory
+2 resources
+== directory ftp://127.0.0.1:1/
+[2] mysqli::query(): ftp:// wrapper is disabled in the server configuration by allow_url_fopen=0
+[2] mysqli::query(): Failed to open directory
+bool(false)
+2068 cannot open local_infile_directory
+2 resources
+== directory compress.zlib://data:,x
+[2] mysqli::query(): Failed to open directory: not implemented
+bool(false)
+2068 cannot open local_infile_directory
+2 resources
+== directory php://memory
+[2] mysqli::query(): Failed to open directory: not implemented
+bool(false)
+2068 cannot open local_infile_directory
+2 resources
+== key data:,x
+[2] mysqli::real_connect(): data:// wrapper is disabled in the server configuration by allow_url_fopen=0
+[2] mysqli::real_connect(): Failed to open stream: no suitable wrapper could be found
+[2] mysqli::real_connect(): (HY000/2006): MySQL server has gone away
+2006 MySQL server has gone away
+2 resources
+== key nowrap://x
+[2] mysqli::real_connect(): Unable to find the wrapper "nowrap" - did you forget to enable it when you configured PHP?
+[2] mysqli::real_connect(): Failed to open stream: No such file or directory
+[2] mysqli::real_connect(): (HY000/2006): MySQL server has gone away
+2006 MySQL server has gone away
+2 resources
+== key http://127.0.0.1:1/
+[2] mysqli::real_connect(): http:// wrapper is disabled in the server configuration by allow_url_fopen=0
+[2] mysqli::real_connect(): Failed to open stream: no suitable wrapper could be found
+[2] mysqli::real_connect(): (HY000/2006): MySQL server has gone away
+2006 MySQL server has gone away
+2 resources
+== key ftp://127.0.0.1:1/
+[2] mysqli::real_connect(): ftp:// wrapper is disabled in the server configuration by allow_url_fopen=0
+[2] mysqli::real_connect(): Failed to open stream: no suitable wrapper could be found
+[2] mysqli::real_connect(): (HY000/2006): MySQL server has gone away
+2006 MySQL server has gone away
+2 resources
+== key compress.zlib://data:,x
+[2] mysqli::real_connect(): Failed to open stream: operation failed
+[2] mysqli::real_connect(): (HY000/2006): MySQL server has gone away
+2006 MySQL server has gone away
+2 resources
+== key php://memory
+[2] mysqli::real_connect(): (HY000/2006): MySQL server has gone away
+2006 MySQL server has gone away
+3 resources

@@ -197,7 +197,7 @@ impl DbhDriver for Handle {
                 &mut tail,
             )
         });
-        let me = handle_rc(dbh);
+        let me = handle_of(dbh).expect("a sqlite connection");
         *stmt.driver.borrow_mut() = Some(Rc::new(SqliteStmt::new(me, s)));
         if rc == sys::SQLITE_OK {
             return true;
@@ -262,21 +262,6 @@ impl DbhDriver for Handle {
         self.simple(cx, dbh, "ROLLBACK")
     }
 
-    fn rollback_on_free(&self) {
-        let db = self.db.get();
-        if !db.is_null() {
-            unsafe {
-                sys::sqlite3_exec(
-                    db,
-                    c"ROLLBACK".as_ptr(),
-                    ptr::null(),
-                    ptr::null_mut(),
-                    ptr::null_mut(),
-                )
-            };
-        }
-    }
-
     /// pdo_sqlite_set_attr
     fn set_attribute(&self, cx: &mut Cx, _dbh: &Dbh, attr: i64, v: &Value) -> Result<bool, Thrown> {
         let db = self.db.get();
@@ -318,7 +303,7 @@ impl DbhDriver for Handle {
     }
 
     /// pdo_sqlite_get_attribute
-    fn get_attribute(&self, _dbh: &Dbh, attr: i64) -> (i32, Value) {
+    fn get_attribute(&self, _cx: &mut Cx, _dbh: &Dbh, attr: i64) -> (i32, Value) {
         match attr {
             ATTR_CLIENT_VERSION | ATTR_SERVER_VERSION => (1, Value::str(sys::libversion())),
             ATTR_TRANSACTION_MODE => (1, Value::Int(self.transaction_mode.get())),
@@ -332,7 +317,18 @@ impl DbhDriver for Handle {
         !db.is_null() && unsafe { sys::sqlite3_get_autocommit(db) } == 0
     }
 
-    fn close(&self) {
+    /// They finalize and close, which Drop does; that ends a transaction.
+    fn needs_host_to_free(&self) -> bool {
+        false
+    }
+
+    /// pdo_sqlite_request_shutdown: unregister functions, so that they
+    /// don't linger for the next request.
+    fn persistent_shutdown(&self, _cx: &mut Cx) {
+        self.cleanup_callbacks();
+    }
+
+    fn close(&self, _cx: &mut Cx) {
         self.closer();
     }
 
@@ -351,7 +347,7 @@ impl DbhDriver for Handle {
         }
     }
 
-    fn as_any(&self) -> &dyn std::any::Any {
+    fn into_any(self: Rc<Self>) -> Rc<dyn std::any::Any> {
         self
     }
 }
@@ -367,20 +363,9 @@ impl Handle {
     }
 }
 
-/// The connection of `dbh` as its driver type.
-pub(crate) fn handle_rc(dbh: &Dbh) -> Rc<Handle> {
-    let d = dbh.driver().expect("connected");
-    let raw = Rc::into_raw(d) as *const Handle;
-    // SAFETY: pdo_sqlite's DbhDriver is always a Handle (as_any below
-    // checks before any caller gets here).
-    unsafe { Rc::from_raw(raw) }
-}
-
 /// The connection of `dbh`, when its driver is pdo_sqlite.
 pub(crate) fn handle_of(dbh: &Dbh) -> Option<Rc<Handle>> {
-    let d = dbh.driver()?;
-    d.as_any().downcast_ref::<Handle>()?;
-    Some(handle_rc(dbh))
+    dbh.driver()?.into_any().downcast().ok()
 }
 
 /// make_filename_safe: the path sqlite opens, `None` when open_basedir

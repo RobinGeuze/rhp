@@ -94,6 +94,16 @@ fn has_allow_dynamic(
     })
 }
 
+/// The text of a `/** */` token: `"/**"{WHITESPACE}`, as `/**/` is a plain
+/// comment.
+fn doc_text(src: &[u8], t: &crate::parse::Token) -> Option<PhpStr> {
+    let text = &src[t.start..t.end];
+    (t.kind == crate::parse::TokenKind::DocBlockComment
+        && text.len() > 4
+        && text[3].is_ascii_whitespace())
+    .then(|| PhpStr::from_bytes(text))
+}
+
 /// php's scanner keeps the last `/** */` comment until a declaration claims
 /// it (its "backup" point: a function/class name, a property / parameter
 /// variable, a constant name) or a `}` resets it. Approximate that by walking
@@ -101,6 +111,33 @@ fn has_allow_dynamic(
 /// claiming point (whitespace, other comments, attribute groups, modifiers and
 /// keywords, type hints): the first doc comment reached is the declaration's.
 impl FileCtx<'_> {
+    /// The doc comment of a variable (property, parameter) or constant:
+    /// `name` its offset, `end` the end of it with its default. The parser
+    /// claims it with the next token read, so one after the name counts.
+    pub(crate) fn doc_comment_around(&self, name: u32, end: u32) -> Option<PhpStr> {
+        use crate::parse::TokenKind as T;
+        let (src, toks) = self.doc_tokens();
+        let at = toks.partition_point(|t| t.end <= name as usize);
+        let mut found = None;
+        let mut claimed = false;
+        for t in &toks[at..] {
+            match t.kind {
+                T::DocBlockComment => found = doc_text(src, t).or(found),
+                k if k.is_trivia() => {}
+                _ if t.start >= end as usize => break,
+                // A closure takes the comment, a brace drops it.
+                T::Fn | T::Function | T::LeftBrace | T::RightBrace => {
+                    (found, claimed) = (None, true);
+                }
+                _ => {}
+            }
+        }
+        if claimed {
+            return found;
+        }
+        found.or_else(|| self.doc_comment_before(name))
+    }
+
     pub(crate) fn doc_comment_before(&self, pos: u32) -> Option<PhpStr> {
         use crate::parse::TokenKind as T;
         let (src, toks) = self.doc_tokens();
@@ -124,10 +161,8 @@ impl FileCtx<'_> {
             }
             match t.kind {
                 T::DocBlockComment => {
-                    let text = &src[t.start..t.end];
-                    // `"/**"{WHITESPACE}` — `/**/` is a plain comment.
-                    if text.len() > 4 && text[3].is_ascii_whitespace() {
-                        return Some(PhpStr::from_bytes(text));
+                    if let Some(text) = doc_text(src, &t) {
+                        return Some(text);
                     }
                 }
                 T::Whitespace | T::SingleLineComment | T::HashComment | T::MultiLineComment => {}
@@ -177,11 +212,14 @@ pub(crate) fn compile_attributes(
                 Some(al) => {
                     // (name, expr) pairs; positional args have no name.
                     let mut items: Vec<(Option<&[u8]>, &Expression)> = Vec::new();
-                    if al
-                        .arguments
-                        .iter()
-                        .any(|a| matches!(a, PA::VariadicPlaceholder(_)))
-                    {
+                    if al.arguments.iter().any(|a| {
+                        matches!(
+                            a,
+                            PA::VariadicPlaceholder(_)
+                                | PA::Placeholder(_)
+                                | PA::NamedPlaceholder(_)
+                        )
+                    }) {
                         use mago_span::HasSpan;
                         // Reported at the declaration's line: the first
                         // token after the attribute list.
@@ -508,15 +546,12 @@ fn class_target<'a>(
     is_readonly: bool,
     at: u32,
 ) -> AttrTarget<'a> {
-    // An anonymous class's name is printed up to its NUL byte.
-    let n = name.as_bytes();
-    let n = &n[..n.iter().position(|&b| b == 0).unwrap_or(n.len())];
     AttrTarget {
         target: crate::attrs::TARGET_CLASS,
         promoted: 0,
         class: Some(crate::attrs::ClassInfo {
             kind,
-            name: n,
+            name: name.as_bytes(),
             is_abstract,
             is_readonly,
         }),
@@ -571,6 +606,7 @@ pub(crate) fn param_default_meta(
     cx: &FileCtx,
     p: &crate::parse::cst::FunctionLikeParameter,
     class_name: Option<&PhpStr>,
+    fn_names: impl Fn() -> (Vec<u8>, Vec<u8>),
 ) -> (Option<Rc<FunctionProto>>, Option<PhpStr>, Option<PhpStr>) {
     let Some(dv) = &p.default_value else {
         return (None, None, None);
@@ -613,7 +649,7 @@ pub(crate) fn param_default_meta(
         class_name,
         subst: false,
     };
-    let thunk = compile_const_thunk(cx, e, class_name).ok();
+    let thunk = compile_const_thunk_in(cx, e, class_name, Some(fn_names())).ok();
     // Built only from parts php evaluates at compile time (`[1, 2][0]`,
     // `true ? 1 : 2`): php keeps the value, which the thunk gives.
     if folds_whole(&names, e) {
@@ -725,6 +761,7 @@ pub(crate) fn compile_class(cx: &FileCtx, class: &Class) -> Result<ClassProto, T
         is_trait: false,
         is_anon: false,
         consts: Default::default(),
+        methods: Default::default(),
     };
     let saved = cx.in_readonly_class.replace(flags.is_readonly);
     let m = cx.with_class_scope(scope, || compile_members(cx, &class.members, &name));
@@ -807,7 +844,7 @@ pub(crate) fn assign_rtd_keys(
             }
             _ => {}
         }
-        node.visit_children(|ch| walk(ch, events));
+        node.visit_children(|ch| crate::deep_node(ch, || walk(ch, events)));
     }
     let uses_traits = |m: &crate::parse::cst::Sequence<ClassLikeMember>| {
         m.iter().any(|m| matches!(m, ClassLikeMember::TraitUse(_)))
@@ -946,6 +983,7 @@ pub(crate) fn compile_anon_class(
         is_trait: false,
         is_anon: true,
         consts: Default::default(),
+        methods: Default::default(),
     };
     let saved = cx.in_readonly_class.replace(flags.is_readonly);
     let m = cx.with_class_scope(scope, || compile_members(cx, &ac.members, &name));
@@ -1043,6 +1081,7 @@ pub(crate) fn compile_enum(
         is_trait: false,
         is_anon: false,
         consts: Default::default(),
+        methods: Default::default(),
     };
     let m = cx.with_class_scope(scope, || compile_members(cx, &en.members, &name))?;
     add_stringable(&mut interfaces, &m.methods, &name);
@@ -1094,7 +1133,19 @@ fn compile_const_thunk(
     expr: &Expression,
     class_name: Option<&PhpStr>,
 ) -> Result<Rc<FunctionProto>, Thrown> {
+    compile_const_thunk_in(cx, expr, class_name, None)
+}
+
+/// [`compile_const_thunk`] for an expression in a function, whose
+/// `__FUNCTION__` and `__METHOD__` are `fn_names`.
+fn compile_const_thunk_in(
+    cx: &FileCtx,
+    expr: &Expression,
+    class_name: Option<&PhpStr>,
+    fn_names: Option<(Vec<u8>, Vec<u8>)>,
+) -> Result<Rc<FunctionProto>, Thrown> {
     let mut c = ProtoBuilder::new(cx, PhpStr::from("{init}"));
+    c.init_names = fn_names;
     c.class_name = class_name.cloned(); // for `__CLASS__`
     c.scope_kind = ScopeKind::Init;
     c.scan_expr_vars(expr); // const-exprs use no $vars, but be safe
@@ -1276,6 +1327,12 @@ fn compile_member(
 ) -> Result<(), Thrown> {
     match member {
         ClassLikeMember::Method(m) => {
+            if let Some(scope) = cx.class_scope.borrow().as_ref() {
+                let fixed = has_modifier(&m.modifiers, |m| {
+                    matches!(m, Modifier::Private(_) | Modifier::Final(_))
+                });
+                scope.methods.borrow_mut().push((m.name.span, fixed));
+            }
             let (mp, promoted) = compile_method(cx, m, class_name)?;
             out.methods.push(mp);
             out.props.extend(promoted);
@@ -1313,7 +1370,9 @@ fn compile_member(
         }
         ClassLikeMember::Constant(c) => {
             let visibility = modifiers_visibility(&c.modifiers);
-            let compiled = c.hint.as_ref().and_then(|h| compile_type(cx, h, false));
+            let compiled = c.hint.as_ref().and_then(|h| {
+                cx.diags_at(crate::hints::type_offset(h), || compile_type(cx, h, false))
+            });
             let hint = compiled.as_ref().map(|t| t.hint.clone());
             let is_final = has_modifier(&c.modifiers, |m| matches!(m, Modifier::Final(_)));
             let (cstart, cend) = span_of(c);
@@ -1328,7 +1387,11 @@ fn compile_member(
                 Some(class_name),
                 &AttrTarget::new(crate::attrs::TARGET_CLASS_CONST, first),
             )?;
-            for item in c.items.iter() {
+            for (i, item) in c.items.iter().enumerate() {
+                if let Some(h) = c.hint.as_ref().filter(|_| i > 0) {
+                    // As for a property: once per constant.
+                    cx.diags_at(crate::hints::type_offset(h), || compile_type(cx, h, false));
+                }
                 let value = const_init_or_thunk(cx, item.value, Some(class_name))?;
                 // What php's constants_table holds after compiling it: the
                 // value when zend_eval_const_expr folds it.
@@ -1345,6 +1408,15 @@ fn compile_member(
                         .borrow_mut()
                         .insert(item.name.value.to_vec(), v);
                 }
+                // A builtin constant is known while compiling.
+                if let (Some(t), ConstInitProto::Thunk(_), Expression::ConstantAccess(ca)) =
+                    (&compiled, &value, crate::util::unparen(item.value))
+                {
+                    if let Some(v) = crate::fold::ct_constant(cx, &ca.name) {
+                        let v = ConstInitProto::Const(v);
+                        check_const_value(cx, &t.ty, v, class_name, item.name.value, cstart);
+                    }
+                }
                 let value = match &compiled {
                     Some(t) => {
                         check_const_value(cx, &t.ty, value, class_name, item.name.value, cstart)
@@ -1355,10 +1427,16 @@ fn compile_member(
                     name: PhpStr::from_bytes(item.name.value),
                     visibility,
                     value,
-                    type_hint: hint.clone(),
+                    type_hint: match &hint {
+                        None if cx.is_prelude => {
+                            builtin_const_type(class_name.as_bytes(), item.name.value)
+                        }
+                        h => h.clone(),
+                    },
                     meta: rhp_bytecode::DeclMeta {
                         attributes: attributes.clone(),
-                        doc_comment: cx.doc_comment_before(item.name.span.start.offset),
+                        doc_comment: cx
+                            .doc_comment_around(item.name.span.start.offset, span_of(item).1),
                         start_line: cx.line_of(cstart),
                         offset: item.name.span.start.offset,
                         end_line: cx.line_of(cend),
@@ -1503,7 +1581,9 @@ fn compile_property(
         }
         is_abstract = true;
     }
-    let compiled = p.hint.and_then(|h| compile_type(cx, h, false));
+    let compiled = p
+        .hint
+        .and_then(|h| cx.diags_at(crate::hints::type_offset(h), || compile_type(cx, h, false)));
     let first = p
         .items
         .first()
@@ -1554,7 +1634,11 @@ fn compile_property_items(
         Some(class_name),
         &AttrTarget::new(crate::attrs::TARGET_PROPERTY, first),
     )?;
-    for item in p.items {
+    for (i, item) in p.items.iter().enumerate() {
+        if let Some(h) = p.hint.filter(|_| i > 0) {
+            // php compiles the type for each property, with its notices.
+            cx.diags_at(crate::hints::type_offset(h), || compile_type(cx, h, false));
+        }
         *cx.cur_property.borrow_mut() = Some(strip_dollar(item.variable().name).to_vec());
         let (var, default) = match item {
             PropertyItem::Concrete(c) => (
@@ -1563,6 +1647,17 @@ fn compile_property_items(
             ),
             PropertyItem::Abstract(a) => (&a.variable, PropDefaultProto::None),
         };
+        // A builtin constant (`= PHP_VERSION`) is known while compiling.
+        if let (Some(t), PropDefaultProto::Init(_), PropertyItem::Concrete(c)) =
+            (compiled, &default, item)
+        {
+            if let Expression::ConstantAccess(ca) = crate::util::unparen(c.value) {
+                if let Some(v) = crate::fold::ct_constant(cx, &ca.name) {
+                    let v = PropDefaultProto::Const(v);
+                    check_prop_default(cx, &t.ty, v, class_name, var, pstart);
+                }
+            }
+        }
         let default = match compiled {
             Some(t) => check_prop_default(cx, &t.ty, default, class_name, var, pstart),
             None => default,
@@ -1586,7 +1681,7 @@ fn compile_property_items(
         }
         let meta = rhp_bytecode::DeclMeta {
             attributes: attributes.clone(),
-            doc_comment: cx.doc_comment_before(var.span.start.offset),
+            doc_comment: cx.doc_comment_around(var.span.start.offset, span_of(item).1),
             start_line: cx.line_of(pstart),
             offset: var.span.start.offset,
             end_line: cx.line_of(pend),
@@ -1682,6 +1777,7 @@ pub(crate) fn compile_trait(
         is_trait: true,
         is_anon: false,
         consts: Default::default(),
+        methods: Default::default(),
     };
     let m = cx.with_class_scope(scope, || compile_members(cx, &t.members, &name));
     cx.in_trait.set(saved);
@@ -1760,6 +1856,7 @@ pub(crate) fn compile_interface(
         is_trait: false,
         is_anon: false,
         consts: Default::default(),
+        methods: Default::default(),
     };
     let m = cx.with_class_scope(scope, || compile_members(cx, &iface.members, &name));
     cx.in_interface.set(saved);
@@ -1807,4 +1904,31 @@ pub(crate) fn compile_interface(
         decl_file: cx.file.clone(),
         decl_line: cx.line_of(iface.interface.span.start.offset),
     })
+}
+
+/// The type php's stub declares for a built-in class's constant.
+fn builtin_const_type(class: &[u8], name: &[u8]) -> Option<rhp_bytecode::TypeHint> {
+    use rhp_bytecode::TypeKind as K;
+    let ty = rhp_bytecode::signatures::class_const_type(class, name)?;
+    let mut hint = rhp_bytecode::TypeHint {
+        nullable: false,
+        intersection: false,
+        kinds: Vec::new(),
+        groups: Vec::new(),
+        group_pos: Vec::new(),
+        explicit_null: false,
+    };
+    for t in ty.split('|') {
+        hint.kinds.push(match t {
+            "int" => K::Int,
+            "float" => K::Float,
+            "string" => K::String,
+            "bool" => K::Bool,
+            "array" => K::Array,
+            "null" => K::Null,
+            "mixed" => K::Mixed,
+            other => K::Named(PhpStr::from(other)),
+        });
+    }
+    Some(hint)
 }

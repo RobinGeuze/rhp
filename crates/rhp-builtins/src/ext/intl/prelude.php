@@ -23,9 +23,9 @@ class NumberFormatter
     public function __construct(string $locale, int $style, ?string $pattern = null) { __numfmt('__construct', $this, $locale, $style, $pattern); }
     public static function create(string $locale, int $style, ?string $pattern = null): ?NumberFormatter { return __numfmt('create', null, $locale, $style, $pattern); }
     public function format(int|float $num, int $type = NumberFormatter::TYPE_DEFAULT): string|false { return __numfmt('format', $this, $num, $type); }
-    public function parse(string $string, int $type = NumberFormatter::TYPE_DOUBLE, &$offset = null): int|float|false { return __numfmt('parse', $this, $string, $type, [&$offset]); }
+    public function parse(string $string, int $type = NumberFormatter::TYPE_DOUBLE, &$offset = null): int|float|false { return __numfmt('parse', $this, $string, $type, func_num_args() < 3 ? null : [&$offset]); }
     public function formatCurrency(float $amount, string $currency): string|false { return __numfmt('formatCurrency', $this, $amount, $currency); }
-    public function parseCurrency(string $string, &$currency, &$offset = null): float|false { return __numfmt('parseCurrency', $this, $string, [&$currency], [&$offset]); }
+    public function parseCurrency(string $string, &$currency, &$offset = null): float|false { return __numfmt('parseCurrency', $this, $string, [&$currency], func_num_args() < 3 ? null : [&$offset]); }
     public function setAttribute(int $attribute, int|float $value): bool { return __numfmt('setAttribute', $this, $attribute, $value); }
     public function getAttribute(int $attribute): int|float|false { return __numfmt('getAttribute', $this, $attribute); }
     public function setTextAttribute(int $attribute, string $value): bool { return __numfmt('setTextAttribute', $this, $attribute, $value); }
@@ -72,6 +72,8 @@ class Locale
     public static function getDisplayName(string $locale, ?string $displayLocale = null): string|false { return __locale('getDisplayName', $locale, $displayLocale); }
     public static function getDisplayLanguage(string $locale, ?string $displayLocale = null): string|false { return __locale('getDisplayLanguage', $locale, $displayLocale); }
     public static function getDisplayVariant(string $locale, ?string $displayLocale = null): string|false { return __locale('getDisplayVariant', $locale, $displayLocale); }
+    public static function getDisplayKeyword(string $keyword, ?string $displayLocale = null): string|false { return __locale('getDisplayKeyword', $keyword, $displayLocale); }
+    public static function getDisplayKeywordValue(string $locale, string $keyword, ?string $displayLocale = null): string|false { return __locale('getDisplayKeywordValue', $locale, $keyword, $displayLocale); }
     public static function composeLocale(array $subtags): string|false { return __locale('composeLocale', $subtags); }
     public static function parseLocale(string $locale): ?array { return __locale('parseLocale', $locale); }
     public static function getAllVariants(string $locale): ?array { return __locale('getAllVariants', $locale); }

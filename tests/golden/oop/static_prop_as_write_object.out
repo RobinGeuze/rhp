@@ -1,0 +1,11 @@
+Error: Attempt to assign property "p" on null
+Error: Attempt to assign property "p" on null
+Error: Attempt to modify property "p" on null
+Error: Typed static property C::$u must not be accessed before initialization
+Error: Typed static property C::$u must not be accessed before initialization
+Error: Attempt to assign property "p" on null
+Error: Attempt to assign property "p" on null
+Error: Attempt to modify property "p" on null
+Error: Attempt to modify property "p" on null
+TypeError: Cannot auto-initialize an array inside property C::$u of type ?stdClass
+TypeError: Cannot auto-initialize an array inside property C::$i of type int

@@ -1,0 +1,349 @@
+== count
+array(2) {
+  [0]=>
+  int(2)
+  [1]=>
+  int(2)
+}
+== shared
+array(3) {
+  [0]=>
+  int(3)
+  [1]=>
+  bool(true)
+  [2]=>
+  string(3) "333"
+}
+== unset
+array(2) {
+  [0]=>
+  bool(false)
+  [1]=>
+  int(2)
+}
+== new after ext change
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  bool(true)
+}
+== deleted
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(false)
+}
+== deleted2
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  bool(true)
+}
+== meta
+array(2) {
+  [0]=>
+  bool(true)
+  [1]=>
+  array(1) {
+    ["m"]=>
+    int(1)
+  }
+}
+== /one
+array(6) {
+  [0]=>
+  bool(false)
+  [1]=>
+  bool(false)
+  [2]=>
+  bool(false)
+  [3]=>
+  bool(false)
+  [4]=>
+  bool(true)
+  [5]=>
+  bool(false)
+}
+== get /three
+RuntimeException: Cannot access phar file entry '//three' in archive 'DIR/a.tar', phar error: invalid path "//three" contains double slash
+== isset /three
+bool(false)
+== get three?q
+array(3) {
+  [0]=>
+  string(N) "phar://DIR/a.tar/three?q"
+  [1]=>
+  string(7) "three?q"
+  [2]=>
+  bool(false)
+}
+== isset three?q
+bool(false)
+== get /three?q
+RuntimeException: Cannot access phar file entry '//three?q' in archive 'DIR/a.tar', phar error: invalid path "//three?q" contains double slash
+== isset /three?q
+bool(false)
+== get ?
+BadMethodCallException: Entry ? does not exist
+== isset ?
+bool(false)
+== get /
+BadMethodCallException: Entry / does not exist
+== isset /
+bool(false)
+== get dir
+array(3) {
+  [0]=>
+  string(N) "phar://DIR/a.tar/dir"
+  [1]=>
+  string(3) "dir"
+  [2]=>
+  bool(true)
+}
+== isset dir
+bool(true)
+== get dir/
+array(3) {
+  [0]=>
+  string(N) "phar://DIR/a.tar/dir"
+  [1]=>
+  string(3) "dir"
+  [2]=>
+  bool(true)
+}
+== isset dir/
+bool(false)
+== get /dir/
+array(3) {
+  [0]=>
+  string(N) "phar://DIR/a.tar//dir"
+  [1]=>
+  string(3) "dir"
+  [2]=>
+  bool(false)
+}
+== isset /dir/
+bool(false)
+== get /dir/two
+array(3) {
+  [0]=>
+  string(N) "phar://DIR/a.tar//dir/two"
+  [1]=>
+  string(3) "two"
+  [2]=>
+  bool(false)
+}
+== isset /dir/two
+bool(false)
+== get dir//two
+BadMethodCallException: Entry dir//two does not exist, phar error: invalid path "dir//two" contains double slash
+== isset dir//two
+bool(false)
+== get three/
+array(3) {
+  [0]=>
+  string(N) "phar://DIR/a.tar/three"
+  [1]=>
+  string(5) "three"
+  [2]=>
+  bool(false)
+}
+== isset three/
+bool(false)
+== get ./three
+BadMethodCallException: Entry ./three does not exist
+== isset ./three
+bool(false)
+== get a?b/c
+BadMethodCallException: Entry a?b/c does not exist
+== isset a?b/c
+bool(false)
+== set /n1
+array(0) {
+}
+== set n2?q
+array(0) {
+}
+== set n3/
+array(0) {
+}
+== set /n4/x?y
+array(0) {
+}
+== unset /n1
+int(7)
+== delete /n1
+BadMethodCallException: Entry /n1 does not exist and cannot be deleted
+== unset n2?q
+int(7)
+== delete n2?q
+BadMethodCallException: Entry n2?q does not exist and cannot be deleted
+== unset zzz
+int(7)
+== delete zzz
+BadMethodCallException: Entry zzz does not exist and cannot be deleted
+== unset /dir/two
+int(7)
+== delete /dir/two
+BadMethodCallException: Entry /dir/two does not exist and cannot be deleted
+== res data
+array(5) {
+  [0]=>
+  string(9) "100666xyz"
+  [1]=>
+  string(9) "100666mem"
+  [2]=>
+  string(9) "100666tmp"
+  [3]=>
+  string(9) "100666add"
+  [4]=>
+  string(7) "100644s"
+}
+== res pos
+array(2) {
+  [0]=>
+  string(4) "1234"
+  [1]=>
+  int(7)
+}
+== file
+array(3) {
+  [0]=>
+  string(6) "100640"
+  [1]=>
+  string(6) "100640"
+  [2]=>
+  bool(true)
+}
+== iter
+array(2) {
+  [0]=>
+  string(3) "it1"
+  [1]=>
+  string(3) "it2"
+}
+== iterperm
+array(1) {
+  [0]=>
+  string(6) "100666"
+}
+== sig 1 null
+array(3) {
+  [0]=>
+  NULL
+  [1]=>
+  string(3) "MD5"
+  [2]=>
+  int(32)
+}
+== sig 1 "k"
+array(3) {
+  [0]=>
+  NULL
+  [1]=>
+  string(3) "MD5"
+  [2]=>
+  int(32)
+}
+== sig 2 null
+array(3) {
+  [0]=>
+  NULL
+  [1]=>
+  string(5) "SHA-1"
+  [2]=>
+  int(40)
+}
+== sig 2 "k"
+array(3) {
+  [0]=>
+  NULL
+  [1]=>
+  string(5) "SHA-1"
+  [2]=>
+  int(40)
+}
+== sig 3 null
+array(3) {
+  [0]=>
+  NULL
+  [1]=>
+  string(7) "SHA-256"
+  [2]=>
+  int(64)
+}
+== sig 3 "k"
+array(3) {
+  [0]=>
+  NULL
+  [1]=>
+  string(7) "SHA-256"
+  [2]=>
+  int(64)
+}
+== sig 4 null
+array(3) {
+  [0]=>
+  NULL
+  [1]=>
+  string(7) "SHA-512"
+  [2]=>
+  int(128)
+}
+== sig 4 "k"
+array(3) {
+  [0]=>
+  NULL
+  [1]=>
+  string(7) "SHA-512"
+  [2]=>
+  int(128)
+}
+== sig 16 null
+PharException: phar error: unable to write signature to tar-based phar: unable to write to phar "DIR/a.tar" with requested openssl signature
+== sig 16 "k"
+PharException: phar error: unable to write signature to tar-based phar: unable to process private key
+== sig 0 null
+UnexpectedValueException: Unknown signature algorithm specified
+== sig 0 "k"
+UnexpectedValueException: Unknown signature algorithm specified
+== sig 5 null
+UnexpectedValueException: Unknown signature algorithm specified
+== sig 5 "k"
+UnexpectedValueException: Unknown signature algorithm specified
+== sig 17 null
+PharException: phar error: unable to write signature to tar-based phar: unable to write to phar "DIR/a.tar" with requested openssl signature
+== sig 17 "k"
+PharException: phar error: unable to write signature to tar-based phar: unable to process private key
+== sig 18 null
+PharException: phar error: unable to write signature to tar-based phar: unable to write to phar "DIR/a.tar" with requested openssl signature
+== sig 18 "k"
+PharException: phar error: unable to write signature to tar-based phar: unable to process private key
+== sig 19 null
+UnexpectedValueException: Unknown signature algorithm specified
+== sig 19 "k"
+UnexpectedValueException: Unknown signature algorithm specified
+== sigfile
+int(18432)
+== sig new
+array(4) {
+  [0]=>
+  bool(false)
+  [1]=>
+  bool(false)
+  [2]=>
+  string(7) "SHA-512"
+  [3]=>
+  int(3072)
+}
+== sig none
+bool(false)
+== sig args
+ArgumentCountError: PharData::setSignatureAlgorithm() expects at least 1 argument, 0 given
+== sig args2
+TypeError: PharData::setSignatureAlgorithm(): Argument #1 ($algo) must be of type int, string given

@@ -10,7 +10,8 @@
 //!
 //! php knows a function at compile time when the name is fully qualified
 //! (or not in a namespace, or imported with `use function`) and it is a
-//! builtin or a top-level function declared earlier in the same file. An
+//! builtin or a top-level function declared earlier in the same file; since
+//! 8.6 also a constructor or a static method of a class it knows. An
 //! unqualified call inside a namespace is resolved at run time; for one of
 //! php's frameless functions the arguments are compiled a second time, as
 //! plain reads, for the frameless branch.
@@ -19,9 +20,9 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::parse::cst::{
-    Access, Argument, ArgumentList, ArrayElement, AssignmentOperator, BinaryOperator, Expression,
-    ForeachTarget, IndirectVariable, Literal, Node, Statement, UnaryPrefixOperator, Variable,
-    Yield,
+    Access, Argument, ArgumentList, ArrayElement, AssignmentOperator, BinaryOperator,
+    ClassLikeMemberSelector, Expression, ForeachTarget, IndirectVariable, Literal, Node, Statement,
+    UnaryPrefixOperator, Variable, Yield,
 };
 use mago_span::HasSpan;
 use rhp_bytecode::signatures::Signature;
@@ -56,6 +57,7 @@ type UserSig = Rc<Vec<(Vec<u8>, bool, bool)>>;
 enum Callee {
     Unknown,
     Builtin(&'static rhp_bytecode::signatures::Func),
+    Method(&'static rhp_bytecode::signatures::Method),
     User(UserSig),
 }
 
@@ -65,6 +67,7 @@ impl Callee {
         match self {
             Callee::Unknown => None,
             Callee::Builtin(f) => f.params.iter().position(|p| p.name.as_bytes() == name),
+            Callee::Method(m) => m.params.iter().position(|p| p.name.as_bytes() == name),
             Callee::User(u) => u.iter().position(|(n, _, _)| n.as_slice() == name),
         }
     }
@@ -74,6 +77,7 @@ impl Callee {
         match self {
             Callee::Unknown => false,
             Callee::Builtin(f) => f.by_ref(i),
+            Callee::Method(m) => m.by_ref(i),
             Callee::User(u) => match u.get(i) {
                 Some((_, r, _)) => *r,
                 None => u.last().is_some_and(|(_, r, v)| *r && *v),
@@ -254,13 +258,17 @@ impl Scan<'_> {
             }
         }
         let saved = std::mem::replace(&mut self.in_frameless, false);
-        body.visit_children(|ch| self.node(ch));
+        body.visit_children(|ch| crate::deep_node(ch, || self.node(ch)));
         self.in_frameless = saved;
         self.scopes.pop();
     }
 
     /// An expression compiled with `mode` for its outermost variable.
     fn expr(&mut self, e: &Expression, mode: Mode) {
+        rhp_values::stack::deep(|| self.expr_deep(e, mode))
+    }
+
+    fn expr_deep(&mut self, e: &Expression, mode: Mode) {
         if is_target(e) {
             self.var(e, mode);
             return;
@@ -376,6 +384,26 @@ impl Scan<'_> {
         }
     }
 
+    /// The method `name` of the internal class that `class` names, or that
+    /// it inherits: zend_compile_new and zend_compile_static_call find it in
+    /// the class table. (They find a user class declared earlier too, which
+    /// this scan does not follow.)
+    fn internal_method(&self, class: &Expression, name: &[u8]) -> Callee {
+        use rhp_bytecode::signatures;
+        let Expression::Identifier(id) = class else {
+            return Callee::Unknown;
+        };
+        let (class, _) = crate::names::resolve_in(&self.ns, id, NameKind::Class);
+        let mut at = signatures::class(&class);
+        while let Some(c) = at {
+            if let Some(m) = signatures::method(c.name.as_bytes(), name) {
+                return Callee::Method(m);
+            }
+            at = signatures::class(c.parent.as_bytes());
+        }
+        Callee::Unknown
+    }
+
     fn call(&mut self, fc: &crate::parse::cst::FunctionCall) {
         let Expression::Identifier(id) = fc.function else {
             self.expr(fc.function, Mode::Read);
@@ -466,7 +494,7 @@ impl Scan<'_> {
                 if is_target_indirect(iv) {
                     self.var_at(iv.dollar_left_brace.start.offset, Mode::Read);
                 } else {
-                    node.visit_children(|ch| self.node(ch));
+                    node.visit_children(|ch| crate::deep_node(ch, || self.node(ch)));
                 }
             }
             Node::Return(r) => {
@@ -484,7 +512,7 @@ impl Scan<'_> {
                     self.expr(p.key, Mode::Read);
                     self.returned(p.value);
                 }
-                Yield::From(_) => node.visit_children(|ch| self.node(ch)),
+                Yield::From(_) => node.visit_children(|ch| crate::deep_node(ch, || self.node(ch))),
             },
             Node::Unset(u) => {
                 for v in u.values.iter() {
@@ -599,16 +627,22 @@ impl Scan<'_> {
             Node::StaticMethodCall(sc) => {
                 self.expr(sc.class, Mode::Read);
                 self.node(Node::ClassLikeMemberSelector(&sc.method));
-                self.args(&sc.argument_list, Callee::Unknown);
+                let callee = match &sc.method {
+                    ClassLikeMemberSelector::Identifier(m) => {
+                        self.internal_method(sc.class, m.value)
+                    }
+                    _ => Callee::Unknown,
+                };
+                self.args(&sc.argument_list, callee);
             }
-            // zend_compile_new: the constructor is not known
             Node::Instantiation(n) => {
                 self.expr(n.class, Mode::Read);
                 if let Some(list) = &n.argument_list {
-                    self.args(list, Callee::Unknown);
+                    let callee = self.internal_method(n.class, b"__construct");
+                    self.args(list, callee);
                 }
             }
-            _ => node.visit_children(|ch| self.node(ch)),
+            _ => node.visit_children(|ch| crate::deep_node(ch, || self.node(ch))),
         }
     }
 

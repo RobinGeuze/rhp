@@ -1,0 +1,83 @@
+[1][3][3][1][2][1]
+Warning: Array to string conversion in walk_intersect_objects.php on line 22
+array(3) {
+  [0]=>
+  int(0)
+  [1]=>
+  string(1) "x"
+  [2]=>
+  int(2)
+}
+array(0) {
+}
+[1][2][1][2]array(2) {
+  [0]=>
+  int(0)
+  [1]=>
+  int(1)
+}
+[9]array(5) {
+  ["a"]=>
+  string(1) "1"
+  ["b"]=>
+  int(1)
+  ["c"]=>
+  float(1)
+  ["e"]=>
+  NULL
+  ["f"]=>
+  bool(true)
+}
+array(1) {
+  [10]=>
+  string(4) "next"
+}
+array(2) {
+  [7]=>
+  &string(1) "r"
+  [10]=>
+  string(4) "next"
+}
+TypeError: array_intersect(): Argument #2 must be of type array, int given
+TypeError: array_intersect(): Argument #1 ($array) must be of type array, int given
+ArgumentCountError: array_intersect() expects at least 1 argument, 0 given
+
+Deprecated: array_walk(): Passing an object for argument #1 $array to array_walk() is deprecated, call get_object_vars() first instead in walk_intersect_objects.php on line 40
+a=1
+bool(true)
+
+Deprecated: array_walk_recursive(): Passing an object for argument #1 $array to array_walk_recursive() is deprecated, call get_object_vars() first instead in walk_intersect_objects.php on line 41
+a=1
+bool(true)
+
+Deprecated: http_build_query(): Passing an object for argument #1 $data to http_build_query() is deprecated, call get_object_vars() first instead in walk_intersect_objects.php on line 45
+
+Deprecated: http_build_query(): object values within argument #1 $data to http_build_query() being interpreted as arrays is deprecated, instead the $data argument should be preprocessed with get_object_vars() in walk_intersect_objects.php on line 45
+
+Deprecated: http_build_query(): object values within argument #1 $data to http_build_query() being interpreted as arrays is deprecated, instead the $data argument should be preprocessed with get_object_vars() in walk_intersect_objects.php on line 45
+
+Deprecated: http_build_query(): object values within argument #1 $data to http_build_query() being interpreted as arrays is deprecated, instead the $data argument should be preprocessed with get_object_vars() in walk_intersect_objects.php on line 45
+string(21) "a=1&c%5B0%5D%5Bn%5D=1"
+
+Deprecated: http_build_query(): object values within argument #1 $data to http_build_query() being interpreted as arrays is deprecated, instead the $data argument should be preprocessed with get_object_vars() in walk_intersect_objects.php on line 46
+
+Deprecated: http_build_query(): object values within argument #1 $data to http_build_query() being interpreted as arrays is deprecated, instead the $data argument should be preprocessed with get_object_vars() in walk_intersect_objects.php on line 46
+
+Deprecated: http_build_query(): object values within argument #1 $data to http_build_query() being interpreted as arrays is deprecated, instead the $data argument should be preprocessed with get_object_vars() in walk_intersect_objects.php on line 46
+
+Deprecated: http_build_query(): object values within argument #1 $data to http_build_query() being interpreted as arrays is deprecated, instead the $data argument should be preprocessed with get_object_vars() in walk_intersect_objects.php on line 46
+string(39) "0%5Ba%5D=1&0%5Bc%5D%5B0%5D%5Bn%5D=1&1=1"
+
+Deprecated: Constant SORT_LOCALE_STRING is deprecated since 8.6, use one of the Collator::*sort*() methods instead in walk_intersect_objects.php on line 47
+TypeError: sort(): Argument #1 ($array) must be of type array, null given
+
+Deprecated: Constant SORT_LOCALE_STRING is deprecated since 8.6, use one of the Collator::*sort*() methods instead in walk_intersect_objects.php on line 48
+int(5)
+bool(true)
+int(6)
+bool(false)
+Exception: array_walk(): Passing an object for argument #1 $array to array_walk() is deprecated, call get_object_vars() first instead
+Exception: http_build_query(): object values within argument #1 $data to http_build_query() being interpreted as arrays is deprecated, instead the $data argument should be preprocessed with get_object_vars()
+Exception: Input number is larger than PHP_INT_MAX, precision has been lost in conversion
+int(1)
+int(2)

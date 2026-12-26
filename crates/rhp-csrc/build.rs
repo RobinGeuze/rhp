@@ -16,6 +16,7 @@ fn main() {
     let cli_server = std::env::var_os("CARGO_FEATURE_CLI_SERVER").is_some();
     let lexbor = std::env::var_os("CARGO_FEATURE_LEXBOR").is_some();
     let calendar = std::env::var_os("CARGO_FEATURE_CALENDAR").is_some();
+    let uriparser = std::env::var_os("CARGO_FEATURE_URIPARSER").is_some();
     println!("cargo:rerun-if-changed=build.rs");
 
     // The shim, for every crate that compiles php-src C (rhp-mbfl-sys reads
@@ -69,6 +70,7 @@ fn main() {
             "unixtime2tm.c",
             "parse_iso_intervals.c",
             "interval.c",
+            "duration.c",
         ] {
             b.file(lib.join(f));
         }
@@ -124,6 +126,7 @@ fn main() {
             "print.c",
             "readcdf.c",
             "softmagic.c",
+            "swap.c",
         ] {
             b.file(dir.join("libmagic").join(f));
         }
@@ -153,8 +156,7 @@ fn main() {
     }
 
     if lexbor {
-        // ext/lexbor/config.m4: lexbor's sources (not url, punycode and
-        // unicode, which only ext/uri uses) with -I ext/lexbor. rhp-builtins
+        // ext/lexbor/config.m4: lexbor's sources with -I ext/lexbor. rhp-builtins
         // compiles ext/dom's lexbor glue against the same headers and
         // prefix (DEP_RHP_CSRC_LEXBOR_INCLUDE, DEP_RHP_CSRC_LEXBOR_PREFIX).
         let dir = Path::new("vendor/php-src/ext/lexbor");
@@ -173,19 +175,44 @@ fn main() {
             let Some(f) = f.strip_prefix("$LEXBOR_DIR/") else {
                 continue;
             };
-            if f.ends_with(".c")
-                && !["url/", "punycode/", "unicode/"]
-                    .iter()
-                    .any(|m| f.starts_with(m))
-            {
+            if f.ends_with(".c") {
                 b.file(dir.join("lexbor").join(f));
                 n += 1;
             }
         }
         assert!(n > 100, "no lexbor sources found in config.m4");
-        b.file("glue/lexbor.c").compile("rhp_csrc_lexbor");
+        b.file("glue/lexbor.c")
+            .file("glue/lexbor_url.c")
+            .compile("rhp_csrc_lexbor");
         println!("cargo:lexbor_include={}", manifest.join(dir).display());
         println!("cargo:lexbor_prefix={}", glue("prefix_lexbor.h").display());
+        rerun(&["glue", "vendor/php-src"]);
+    }
+
+    if uriparser {
+        // ext/uri/config.m4: the bundled uriparser, char only
+        // (URI_NO_UNICODE).
+        let dir = Path::new("vendor/php-src/ext/uri/uriparser");
+        let mut b = cc::Build::new();
+        b.include(dir.join("include"))
+            .opt_level(2)
+            .warnings(false)
+            .define("URI_ENABLE_ANSI", "1")
+            .define("URI_NO_UNICODE", "1")
+            .define("URI_STATIC_BUILD", None)
+            .flag("-fvisibility=hidden")
+            .flag("-include")
+            .flag(glue("prefix_uriparser.h"));
+        let mut files: Vec<PathBuf> = std::fs::read_dir(dir.join("src"))
+            .unwrap()
+            .map(|f| f.unwrap().path())
+            .filter(|f| f.extension() == Some("c".as_ref()))
+            .collect();
+        files.sort();
+        assert!(files.len() > 20, "no uriparser sources");
+        b.files(files)
+            .file("glue/uriparser.c")
+            .compile("rhp_csrc_uriparser");
         rerun(&["glue", "vendor/php-src"]);
     }
 

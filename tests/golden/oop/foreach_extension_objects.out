@@ -1,0 +1,33 @@
+lastId=-1 status=0 statusSys=0 numFiles=0 filename="" comment="" mine=1 
+DOMDocument: | |
+DOMDocumentType: | |
+DOMEntity: | |
+DOMElement: | |
+DOMAttr: | |
+DOMText: | |
+DOMComment: | |
+DOMProcessingInstruction: | |
+DOMDocumentFragment: | |
+DOMImplementation: | |
+DOMXPath: | |
+T: mine | mine | mine
+E: mine | mine | mine
+Dom\HTMLDocument: implementation | implementation | implementation
+Dom\DocumentType: | |
+Dom\HTMLElement: | |
+Dom\Attr: | |
+Dom\Implementation: | |
+Dom\XPath: | |
+ZipArchive: lastId status statusSys numFiles filename comment | lastId status statusSys numFiles filename comment | lastId status statusSys numFiles filename comment
+Z: lastId status statusSys numFiles filename comment mine | lastId status statusSys numFiles filename comment mine | lastId status statusSys numFiles filename comment mine
+XMLReader: | |
+X: mine | mine | mine
+DateInterval: y m d h i s f invert days from_string | y m d h i s f invert days from_string | y m d h i s f invert days from_string
+SimpleXMLElement: a | a | a
+Exception: | ~*~message ~Exception~string ~*~code ~*~file ~*~line ~Exception~trace ~Exception~previous |
+SplObjectStorage: | |
+SplFixedArray: 0 | 0 |
+HashContext: | |
+XMLWriter: | |
+Collator: | |
+SplMaxHeap: | |

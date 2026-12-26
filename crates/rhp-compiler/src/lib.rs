@@ -40,6 +40,7 @@ mod functions;
 mod hints;
 mod hooks;
 mod hrh;
+mod known;
 mod names;
 mod oop;
 pub mod parse;
@@ -136,7 +137,23 @@ pub fn compile(
     file: &str,
     mode: Mode,
 ) -> Result<Program, Thrown> {
-    compile_program(builtins, program, source, file, mode == Mode::Main)
+    compile_converted(builtins, program, source, file, mode, &|n| n)
+}
+
+/// [`compile`] for a source converted from another encoding
+/// (zend.multibyte): `original` gives the offset in the file of an offset
+/// in `source` (zend_get_scanned_file_offset), for
+/// `__COMPILER_HALT_OFFSET__`.
+pub fn compile_converted(
+    builtins: &Builtins,
+    program: &AstProgram,
+    source: &[u8],
+    file: &str,
+    mode: Mode,
+    original: &dyn Fn(usize) -> usize,
+) -> Result<Program, Thrown> {
+    let with_prelude = mode == Mode::Main;
+    compile_program(builtins, program, source, file, with_prelude, original)
 }
 
 fn compile_program(
@@ -145,6 +162,7 @@ fn compile_program(
     source: &[u8],
     file: &str,
     with_prelude: bool,
+    original: &dyn Fn(usize) -> usize,
 ) -> Result<Program, Thrown> {
     // Flatten namespace/use into (context, statement) pairs in source order; every
     // pass below iterates this so name resolution is consistent across passes.
@@ -154,7 +172,8 @@ fn compile_program(
         Rc::new(NsContext::default()),
         &mut flat,
     );
-    let cx = FileCtx::new(builtins, file, source, program, &flat);
+    let mut cx = FileCtx::new(builtins, file, source, program, &flat);
+    cx.halt_offset = cx.halt_offset.map(|n| original(n as usize) as i64);
     decl::assign_rtd_keys(&cx, &flat);
     symbols::check_file(&cx, program);
     let r = compile_file(&cx, &flat, with_prelude);
@@ -173,7 +192,7 @@ fn compile_program(
             let d = p.compile_diags.clone();
             (Ok(p), d)
         }
-        Err(e) => (Err(e), cx.take_diags(Vec::new())),
+        Err(e) => (Err(e), cx.take_diags()),
     };
     let r = match cx.take_fatal() {
         Some((line, message)) if unwound.is_none_or(|l| line <= l) => {
@@ -190,7 +209,6 @@ fn compile_program(
         // The diagnostics raised before the error, for the SAPI to show.
         let line = compile_error_line();
         diags.retain(|d| d.2 <= line);
-        diags.sort_by_key(|d| d.2);
         COMPILE_ERROR_DIAGS.with(|d| *d.borrow_mut() = diags);
     }
     r
@@ -276,16 +294,16 @@ fn compile_file(
         c.compile_stmt(stmt)?;
     }
     c.emit(Instr::RetNull);
+    // (Where a finished {main} stands: `Frame::finished`.)
+    c.emit(Instr::RetNull);
 
     let closures = cx.closures.take();
     classes.extend(cx.anon_classes.take().into_iter().map(Rc::new));
     let cond_classes = cx.cond_classes.take().into_iter().map(Rc::new).collect();
-    let compile_diags = cx.take_diags(
-        hrh::scan(flat, &|o| cx.line_of(o))
-            .into_iter()
-            .map(|line| (rhp_values::E_DEPRECATED, hrh::MESSAGE.to_string(), line))
-            .collect(),
-    );
+    for line in hrh::scan(flat, &|o| cx.line_of(o)) {
+        cx.diag_at_line(rhp_values::E_DEPRECATED, line, hrh::MESSAGE.to_string());
+    }
+    let compile_diags = cx.take_diags();
     let mut prog = Program {
         main: Rc::new(c.finish()?),
         functions,
@@ -299,4 +317,14 @@ fn compile_file(
     };
     shrink_program(&mut prog);
     Ok(prog)
+}
+
+/// [`rhp_values::stack::deep`] for a tree walk, checked once per
+/// expression: only expressions nest without a bound.
+#[inline]
+fn deep_node<R>(node: mago_syntax::cst::node::Node, f: impl FnOnce() -> R) -> R {
+    if matches!(node, mago_syntax::cst::node::Node::Expression(_)) {
+        return rhp_values::stack::deep(f);
+    }
+    f()
 }

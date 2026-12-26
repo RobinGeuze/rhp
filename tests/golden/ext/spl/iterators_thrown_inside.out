@@ -1,0 +1,38 @@
+CachingIterator next: next [true,"v1",1]
+AppendIterator next: next [false,null,null]
+NoRewindIterator next: next [true,"v1",1]
+IteratorIterator next: next [false,null,null]
+LimitIterator next: next [false,null,null]
+F next: next [false,null,null]
+CachingIterator valid: valid [false,null,null]
+AppendIterator valid: valid [false,null,null]
+NoRewindIterator valid:  [true,"v1",1]
+IteratorIterator valid: valid [false,null,null]
+LimitIterator valid: valid [false,null,null]
+F valid: valid [false,null,null]
+CachingIterator current: current [false,null,null]
+AppendIterator current: current [false,"v1",1]
+NoRewindIterator current:  [true,"v1",1]
+IteratorIterator current: current [false,null,null]
+LimitIterator current: current [false,null,null]
+F current: current [false,null,null]
+CachingIterator key: key [false,"v1",null]
+AppendIterator key: key [true,"v1",1]
+NoRewindIterator key:  [true,"v1",1]
+IteratorIterator key: key [true,"v1",null]
+LimitIterator key: key [true,"v1",null]
+F key: key [false,null,null]
+accept [true,"v1",1]
+DomainException: x
+  Ag getIterator()
+  IteratorIterator __construct(Ag)
+Exception: cb
+   iterator_apply(Ag, Closure)
+Exception: gen
+   iterator_count(Ag)
+Exception: Cannot traverse an already closed generator
+   iterator_count(Generator)
+Exception: Cannot traverse an already closed generator
+   iterator_apply(Generator, Closure)
+Exception: Cannot traverse an already closed generator
+   iterator_to_array(Generator)

@@ -169,7 +169,7 @@ fn read(host: &mut dyn Host, src: &[u8]) -> Result<Data, Thrown> {
                             String::from_utf8_lossy(&entry.pattern),
                             String::from_utf8_lossy(&crate::ini_value(b"browscap").flatten().unwrap_or_default())
                         );
-                        host.emit_diagnostic(crate::E_CORE_ERROR, m.as_bytes())?;
+                        host.emit_diagnostic(crate::E_CORE_ERROR, &rhp_values::text::bytes(&m))?;
                         continue;
                     }
                     entry.parent = Some(value);
@@ -204,7 +204,7 @@ fn data(host: &mut dyn Host) -> Result<Option<Rc<Data>>, Thrown> {
             "Cannot open \"{}\" for reading",
             String::from_utf8_lossy(&file)
         );
-        host.emit_diagnostic(crate::E_CORE_WARNING, m.as_bytes())?;
+        host.emit_diagnostic(crate::E_CORE_WARNING, &rhp_values::text::bytes(&m))?;
         return Ok(None);
     };
     let d = Rc::new(read(host, &src)?);
@@ -312,7 +312,7 @@ fn reg_compare(
 fn fn_get_browser(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let agent = match args.first().map(deref) {
         None | Some(Value::Null) => None,
-        Some(v) => Some(conv::to_string_bytes(&v)),
+        Some(v) => Some(conv::to_str(&v)),
     };
     let return_array = args.get(1).is_some_and(|v| conv::to_bool(&deref(v)));
     let Some(d) = data(host)? else {
@@ -325,7 +325,7 @@ fn fn_get_browser(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
             let ua = match host.global_var(b"_SERVER") {
                 Some(Value::Array(s)) => s
                     .get(&ArrayKey::from_bytes(b"HTTP_USER_AGENT"))
-                    .map(|v| conv::to_string_bytes(&deref(v))),
+                    .map(conv::to_str),
                 _ => None,
             };
             let Some(ua) = ua else {

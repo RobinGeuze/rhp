@@ -1,0 +1,236 @@
+== mysqli
+["8.4.13",80413,7,10,"utf8mb4"]
+string(18) "a\'b\"c\\\0\n\Z€"
+int(2)
+object(stdClass)#4 (13) {
+  ["name"]=>
+  string(5) "price"
+  ["orgname"]=>
+  string(5) "price"
+  ["table"]=>
+  string(1) "t"
+  ["orgtable"]=>
+  string(1) "t"
+  ["def"]=>
+  string(0) ""
+  ["db"]=>
+  string(2) "db"
+  ["catalog"]=>
+  string(3) "def"
+  ["max_length"]=>
+  int(0)
+  ["length"]=>
+  int(44)
+  ["charsetnr"]=>
+  int(63)
+  ["flags"]=>
+  int(0)
+  ["type"]=>
+  int(246)
+  ["decimals"]=>
+  int(2)
+}
+array(3) {
+  ["id"]=>
+  string(1) "1"
+  ["name"]=>
+  string(5) "first"
+  ["price"]=>
+  string(4) "1.50"
+}
+array(3) {
+  ["id"]=>
+  string(2) "-2"
+  ["name"]=>
+  NULL
+  ["price"]=>
+  string(4) "0.10"
+}
+array(2) {
+  [0]=>
+  array(3) {
+    [0]=>
+    int(1)
+    [1]=>
+    string(5) "first"
+    [2]=>
+    string(4) "1.50"
+  }
+  [1]=>
+  array(3) {
+    [0]=>
+    int(-2)
+    [1]=>
+    NULL
+    [2]=>
+    string(4) "0.10"
+  }
+}
+[[1]]
+[[2]]
+bool(true)
+int(2)
+int(42)
+int(1)
+[1265,"HY000","Data truncated for column 'id'"]
+[1064,"42000","You have an error in your SQL syntax",[{"errno":1064,"sqlstate":"42000","error":"You have an error in your SQL syntax"}]]
+== mysqli_stmt
+int(1)
+string(5) "first"
+string(4) "1.50"
+int(-2)
+NULL
+string(4) "0.10"
+object(stdClass)#8 (3) {
+  ["id"]=>
+  int(1)
+  ["name"]=>
+  string(5) "first"
+  ["price"]=>
+  string(4) "1.50"
+}
+[8192] Method mysqli::ping() is deprecated since 8.4, because the reconnect feature has been removed in PHP 8.2 and this method is now redundant
+bool(true)
+bool(true)
+bool(true)
+== denied
+1045 Access denied for user 'nobody'@'localhost' (using password: YES)
+1045 SQLSTATE[HY000] [1045] Access denied for user 'nobody'@'localhost' (using password: YES)
+== PDO, emulated prepares
+array(2) {
+  [0]=>
+  array(3) {
+    ["id"]=>
+    int(1)
+    ["name"]=>
+    string(5) "first"
+    ["price"]=>
+    string(4) "1.50"
+  }
+  [1]=>
+  array(3) {
+    ["id"]=>
+    int(-2)
+    ["name"]=>
+    NULL
+    ["price"]=>
+    string(4) "0.10"
+  }
+}
+array(7) {
+  ["native_type"]=>
+  string(4) "LONG"
+  ["pdo_type"]=>
+  int(1)
+  ["flags"]=>
+  array(2) {
+    [0]=>
+    string(8) "not_null"
+    [1]=>
+    string(11) "primary_key"
+  }
+  ["table"]=>
+  string(1) "t"
+  ["name"]=>
+  string(2) "id"
+  ["len"]=>
+  int(44)
+  ["precision"]=>
+  int(0)
+}
+int(2)
+string(2) "42"
+bool(true)
+SQLSTATE[42000]: Syntax error or access violation: 1064 You have an error in your SQL syntax
+== PDO, native prepares
+array(2) {
+  [0]=>
+  array(3) {
+    ["id"]=>
+    int(1)
+    ["name"]=>
+    string(5) "first"
+    ["price"]=>
+    string(4) "1.50"
+  }
+  [1]=>
+  array(3) {
+    ["id"]=>
+    int(-2)
+    ["name"]=>
+    NULL
+    ["price"]=>
+    string(4) "0.10"
+  }
+}
+array(7) {
+  ["native_type"]=>
+  string(4) "LONG"
+  ["pdo_type"]=>
+  int(1)
+  ["flags"]=>
+  array(2) {
+    [0]=>
+    string(8) "not_null"
+    [1]=>
+    string(11) "primary_key"
+  }
+  ["table"]=>
+  string(1) "t"
+  ["name"]=>
+  string(2) "id"
+  ["len"]=>
+  int(44)
+  ["precision"]=>
+  int(0)
+}
+int(2)
+string(2) "42"
+bool(true)
+SQLSTATE[42000]: Syntax error or access violation: 1064 You have an error in your SQL syntax
+== what the server got
+connection 1
+login 8da21a00000000c02d00000000000000000000000000000000000000000000007573657200148817c50fa779daef010ee7577825b0847df9842e6462006d7973716c5f6e61746976655f70617373776f726400
+03 SET NAMES utf8mb4
+03 SELECT * FROM t
+03 SELECT * FROM t
+1b 0000
+03 SELECT 1; SELECT 2
+1b 0100
+03 INSERT INTO t VALUES ('x')
+03 SHOW WARNINGS
+03 BROKEN
+16 SELECT * FROM t WHERE id > ?
+17 01000000000100000000010800d4feffffffffffff
+17 0100000000010000000001fd0003312e35
+19 01000000
+03 START TRANSACTION /*n*/ READ ONLY
+03 ROLLBACK 
+0e 
+02 other
+03 SET AUTOCOMMIT=0
+01 
+connection 2
+login 8da21a00000000c02d00000000000000000000000000000000000000000000006e6f626f647900148817c50fa779daef010ee7577825b0847df9842e6462006d7973716c5f6e61746976655f70617373776f726400
+connection 3
+login 8da21b00000000c02d00000000000000000000000000000000000000000000006e6f626f647900148817c50fa779daef010ee7577825b0847df9842e6462006d7973716c5f6e61746976655f70617373776f726400
+connection 4
+login 8da21b00000000c02d00000000000000000000000000000000000000000000007573657200148817c50fa779daef010ee7577825b0847df9842e6462006d7973716c5f6e61746976655f70617373776f726400
+03 SET NAMES utf8mb4
+03 SELECT * FROM t WHERE name = 'O\'Neil'
+03 START TRANSACTION
+03 INSERT INTO t VALUES (1)
+03 COMMIT 
+03 BROKEN
+01 
+connection 5
+login 8da21b00000000c02d00000000000000000000000000000000000000000000007573657200148817c50fa779daef010ee7577825b0847df9842e6462006d7973716c5f6e61746976655f70617373776f726400
+03 SET NAMES utf8mb4
+16 SELECT * FROM t WHERE name = ?
+17 0200000000010000000001fd00064f274e65696c
+03 START TRANSACTION
+03 INSERT INTO t VALUES (1)
+03 COMMIT 
+16 BROKEN
+19 02000000
+01 

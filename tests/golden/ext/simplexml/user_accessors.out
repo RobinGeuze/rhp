@@ -1,0 +1,31 @@
+string(1) "2"
+bool(false)
+bool(true)
+bool(false)
+string(4) "none"
+<?xml version="1.0"?>
+<r a="1"><c><d>deep</d></c><e>added</e><f><g>made</g></f></r>
+string(5) "get b"
+bool(true)
+set b
+unset b
+c= S
+e=added S
+f= S
+string(1) "2"
+bool(false)
+bool(true)
+bool(false)
+string(4) "none"
+<?xml version="1.0"?>
+<r a="1"><c><d>deep</d></c><e>added</e><f><g>made</g></f></r>
+string(5) "get b"
+bool(true)
+set b
+unset b
+c= S2
+e=added S2
+f= S2
+string(16) "SimpleXMLElement"
+<?xml version="1.0"?>
+<r a="1"/>

@@ -1,0 +1,42 @@
+Cannot increment stdClass
+object(C)#2 (2) {
+  ["bar"]=>
+  object(stdClass)#3 (0) {
+  }
+  ["foo"]=>
+  object(stdClass)#3 (0) {
+  }
+}
+Cannot decrement stdClass
+object(C)#5 (2) {
+  ["bar"]=>
+  object(stdClass)#6 (0) {
+  }
+  ["foo"]=>
+  object(stdClass)#6 (0) {
+  }
+}
+Unsupported operand types: stdClass + int
+object(C)#4 (1) {
+  ["bar"]=>
+  object(stdClass)#3 (0) {
+  }
+}
+Cannot increment stdClass
+object(S)#2 (1) {
+  ["bar"]=>
+  object(stdClass)#6 (0) {
+  }
+}
+Cannot decrement stdClass
+object(S)#5 (1) {
+  ["bar"]=>
+  object(stdClass)#3 (0) {
+  }
+}
+Unsupported operand types: stdClass + int
+object(S)#4 (1) {
+  ["bar"]=>
+  object(stdClass)#6 (0) {
+  }
+}

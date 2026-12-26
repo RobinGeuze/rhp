@@ -1,8 +1,8 @@
 # rhp OOP runtime object + class model
 
-Status: **design, phase 7 (OOP, VM-only).** Target semantics: PHP 8.5 (ground
+Status: **design, phase 7 (OOP, VM-only).** Target semantics: PHP 8.6 (ground
 truth: the reference `php`, see `crates/rhp-builtins/src/version.rs`; probed on
-8.5.8). This doc fixes the concrete Rust types for the runtime **class table**
+8.5.8, again on 8.6.1). This doc fixes the concrete Rust types for the runtime **class table**
 and **object model**, extending the
 `value-model.md` §5 object sketch, and says how `FunctionProto`/`Program`/`Frame`
 grow to carry methods. It is the authoritative spec for the class/object runtime;
@@ -19,7 +19,7 @@ assignment shares the handle, `clone` copies. Object graphs that cycle
 (`$o->self = $o`) are freed by the cycle collector (gc.md), which works on
 these types as they are.
 
-All behavior claims are verified against `php` 8.5.8 and reproduced inline so they
+All behavior claims are verified against `php` 8.6.1 and reproduced inline so they
 become fixtures.
 
 ---
@@ -50,9 +50,8 @@ become fixtures.
    one gets a fresh cell. Verified §4.
 6. **Visibility is parsed, stored, and enforced** with a simple caller-class
    check (public / private / protected). §4. Private-name shadowing uses php's mangled
-   storage keys (§4). Documented simplification: **typed-uninitialized** properties are
-   treated as `Null` (we store no type hints yet, so we cannot distinguish them).
-   §2, §8.
+   storage keys (§4). A typed property without a default starts **uninitialized**
+   (`Value::Undef` in its slot), not `Null`. §8.
 
 ---
 
@@ -247,9 +246,8 @@ pub type ObjectHandle = Rc<RefCell<ObjectData>>;    // Value::Object(ObjectHandl
    is id 1 again). No reuse once shutdown destructors start. Closures and
    generators take handles too. Ids match php where objects die when php frees
    them: argument temporaries move into the call (`MovTake`), a method call's
-   temporary object is released by the call. Objects that only php's cycle
-   collector frees, and objects whose destructor rhp runs later than php, still
-   give their handle back later than php does.
+   temporary object is released by the call, and a handle freed around a
+   destructor waits its turn (bytecode.md, "Destructors and handles").
 3. **Property initialization**, in `classes[cid].props` order (parent-first,
    verified below): slot `i` of `PropEntry` `i` gets `v`, where `v` is
    `default.clone()` (`PropDefault::Value`), the result of running the `Init`
@@ -569,6 +567,13 @@ has no class scope (a function's attribute argument or parameter default),
 is `CONST_EXPR_PLAIN` and sets no override, and an autoloader runs without one
 (`zend_lookup_class`).
 
+A parameter's default is compiled into its function instead of a thunk;
+`DebugInfo::param_defaults` lists that code. To php it is one ZEND_RECV_INIT:
+the frame's own line is the parameter's (or that of the default's last constant
+name, where the compiler leaves its line), and with a class scope the nodes'
+lines are the override. The override's file is always that of the scope's
+class, also for code from a trait in another file.
+
 ---
 
 ## 6. Linking: compiler → `Vm` (flatten in dependency order)
@@ -642,18 +647,15 @@ pub struct Vm {
 
 - **Cycle collection.** Done: php's trial-deletion collector over the
   `Rc` counts, see gc.md.
-- **Typed-uninitialized properties.** Verified distinct state
-  (`uninitialized(int)`, and `Error: must not be accessed before initialization`),
-  but we store no type hints this cut, so `PropDefault::Null` materializes both
-  typed-no-default and untyped-no-default as `Null`. Faithful follow-up: store the
-  hint, add a `Value::Uninit` sentinel (a leaf `value-model` change) or track
-  initialization out-of-band, and throw on read-before-write.
+- **Typed-uninitialized properties.** Done: the slot holds `Value::Undef`,
+  which counts as absent, until the first write (`uninitialized(int)` in
+  `var_dump`, and `Error: ... must not be accessed before initialization` on
+  a read).
 - **Trait adaptations** (`insteadof`/`as` renaming + visibility change) are
   in; see oop.md.
-- **Enums, interfaces-with-constants edge cases, `__get`/`__set`/
-  `__call` magic, `readonly` enforcement, Closure `$this` rebinding**: layer onto
-  these types later; none require reshaping the class table. Property hooks
-  are in (§8.1).
+- **Enums, interface constants, `__get`/`__set`/`__call` magic, `readonly`
+  enforcement, Closure `$this` rebinding** are in, on these types, as are
+  property hooks (§8.1).
 
 ### 8.1 Property hooks
 
@@ -732,10 +734,9 @@ zend_object_handlers.c (vm/src/lazy.rs).
 - Typed reference sources (value-model.md §4) work with lazy objects:
   a source is the slot, so initializing or resetting an object needs no
   bookkeeping.
-- **Not done.** "Lazy object was released during
-  initialization" (needs refcounts php's way). php's "Can not reset an
-  object during property iteration" check is missing, and
-  reset/next/current do not initialize a lazy object.
+- **Not done.** php's "Can not reset an object during property iteration"
+  check is missing: a `foreach` whose body resets the object goes on with
+  the reset object, by value from its first property again.
 
 ---
 
@@ -761,6 +762,8 @@ UnsetStaticProp  { class, name: Reg }                     unset(C::$p): resolve 
 ConstExprProp    { obj, name: Reg }                       -> in a constant expression: enums only
 ConstExprDim     { arr }                                  [] in a constant expression: "Cannot use [] on objects in constant expression"
 ValueArgIsRef    { dst, callee, idx }                     is parameter idx of what $f calls by reference (SEND_FUNC_ARG)
+ClassOfTemp      { reg }                                  mk()::m(..): the object in reg becomes its class's name, before the arguments
+ArgName          { name }                                 the parameter's name for the *ArgIsRef before it (idx = NAMED_ARG)
 InstanceOf   { dst, obj, class: NIdx|ClassId }            Bool via interfaces set + parent chain
 ```
 
@@ -770,7 +773,7 @@ bind `$this` (instance) and set `Frame.{defining_class, called_class}` per §3.
 the end of the chain's outermost link (property, method, static member or
 dimension), whose result is set to null there (zend_short_circuiting_commit).
 SEND_FUNC_ARG for a runtime callee asks `MethodArgIsRef`, `StaticArgIsRef`,
-`FuncArgIsRef` or, for a callable value, `ValueArgIsRef`; the reference or
+`StaticDynArgIsRef` (`C::$m()`), `FuncArgIsRef` or, for a callable value, `ValueArgIsRef`; the reference or
 value it fetched moves into the window (`PassArg`), so its temporary holds
 nothing once the call returns. `self`/`static`/`parent` as the `class`
 operand are resolved from the current frame, not interned names.

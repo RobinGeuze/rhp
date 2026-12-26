@@ -338,13 +338,10 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         "getLocale" => {
             let t = call.long(0, 0);
             if t != sys::ULOC_ACTUAL_LOCALE as i64 && t != sys::ULOC_VALID_LOCALE as i64 {
-                error::set(
-                    host,
-                    &f,
-                    sys::U_ILLEGAL_ARGUMENT_ERROR,
-                    "invalid locale type",
-                )?;
-                return Ok(Value::Bool(false));
+                return Err(call.value_error(
+                    0,
+                    "must be either Locale::ACTUAL_LOCALE or Locale::VALID_LOCALE",
+                ));
             }
         }
         "getPartsIterator" => {
@@ -429,7 +426,7 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
             let t = call.long(0, iterator::KEY_SEQUENTIAL);
             iterator::from_parts(host, this, bio, t)?
         }
-        other => unreachable!("IntlBreakIterator::{other}"),
+        other => return Err(super::common::not_implemented("IntlBreakIterator", other)),
     })
 }
 
@@ -506,7 +503,12 @@ pub(super) fn fn_rbbi_helper(host: &mut dyn Host, args: &[Value]) -> Result<Valu
                 Value::str(unsafe { std::slice::from_raw_parts(p, len as usize) }.to_vec())
             }
         }
-        other => unreachable!("IntlRuleBasedBreakIterator::{other}"),
+        other => {
+            return Err(super::common::not_implemented(
+                "IntlRuleBasedBreakIterator",
+                other,
+            ))
+        }
     })
 }
 
@@ -580,7 +582,10 @@ pub(super) fn fn_cpbi_helper(_host: &mut dyn Host, args: &[Value]) -> Result<Val
         "getLastCodePoint" => Ok(Value::Int(
             unsafe { rhp_cpbi_last_code_point(bio.ptr()) } as i64
         )),
-        other => unreachable!("IntlCodePointBreakIterator::{other}"),
+        other => Err(super::common::not_implemented(
+            "IntlCodePointBreakIterator",
+            other,
+        )),
     }
 }
 

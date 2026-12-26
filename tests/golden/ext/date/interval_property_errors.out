@@ -1,0 +1,78 @@
+object(D2)#1 (10) {
+  ["ro"]=>
+  uninitialized(int)
+  ["u"]=>
+  uninitialized(int)
+  ["y"]=>
+  int(0)
+  ["m"]=>
+  int(0)
+  ["d"]=>
+  int(1)
+  ["h"]=>
+  int(0)
+  ["i"]=>
+  int(0)
+  ["s"]=>
+  int(0)
+  ["f"]=>
+  float(0)
+  ["invert"]=>
+  int(0)
+  ["days"]=>
+  bool(false)
+  ["from_string"]=>
+  bool(false)
+}
+object(E2)#2 (3) {
+  ["date"]=>
+  string(26) "2020-01-01 00:00:00.000000"
+  ["timezone_type"]=>
+  int(3)
+  ["timezone"]=>
+  string(3) "UTC"
+}
+object(DateInterval)#2 (11) {
+  ["zz"]=>
+  &int(5)
+  ["y"]=>
+  int(0)
+  ["m"]=>
+  int(0)
+  ["d"]=>
+  int(1)
+  ["h"]=>
+  int(0)
+  ["i"]=>
+  int(0)
+  ["s"]=>
+  int(0)
+  ["f"]=>
+  float(0)
+  ["invert"]=>
+  int(0)
+  ["days"]=>
+  bool(false)
+  ["from_string"]=>
+  bool(false)
+}
+isset nope
+get nope
+isset nope
+get nope
+isset nope
+get nope
+bool(false)
+bool(false)
+int(5)
+bool(true)
+bool(true)
+bool(false)
+isset nope
+isset nope
+bool(true)
+bool(true)
+Object of class stdClass could not be converted to int
+int(1)
+The float 1.0E+30 is not representable as an int, cast occurred
+int(5076964154930102272)

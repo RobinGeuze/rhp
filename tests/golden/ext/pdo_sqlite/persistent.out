@@ -1,0 +1,13 @@
+int(1)
+bool(true)
+bool(false)
+int(1)
+int(0)
+int(5)
+SQLSTATE[HY000]: General error: 1 no such function: ff
+SQLSTATE[HY000]: General error: PDO::ATTR_STATEMENT_CLASS cannot be used with persistent PDO instances
+SQLSTATE[HY000] [14] unable to open database file
+SQLSTATE[HY000] [14] unable to open database file
+int(0)
+rows: 0
+rows: 0

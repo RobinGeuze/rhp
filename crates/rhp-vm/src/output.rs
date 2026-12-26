@@ -19,7 +19,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use rhp_builtins::{Host, ObCall, E_DEPRECATED, E_NOTICE, E_WARNING};
-use rhp_values::{conv, ArrayKey, ObjectHandle, PhpArray, Thrown, Value};
+use rhp_values::text::lossless;
+use rhp_values::{conv, ArrayKey, PhpArray, Thrown, Value};
 
 use crate::Vm;
 
@@ -100,9 +101,6 @@ pub(crate) struct Output {
     handlers: Vec<HRef>,
     active: Option<HRef>,
     running: Option<HRef>,
-    /// The running user handler's object when only the handler holds it
-    /// (see `output_deactivate`).
-    running_sole: Option<ObjectHandle>,
     flags: u32,
     /// Opening the ini `output_handler` before the script runs (diagnostics
     /// say `PHP Request Startup` / `Unknown`).
@@ -115,7 +113,6 @@ impl Default for Output {
             handlers: Vec::new(),
             active: None,
             running: None,
-            running_sole: None,
             flags: O_ACTIVATED,
             starting: false,
         }
@@ -261,6 +258,9 @@ impl Vm {
                 if let Some((class, _)) = &nc.method_of {
                     return format!("{class}::{}(): ", nc.name);
                 }
+                if let Some(m) = self.prelude_method(nc.caller) {
+                    return format!("{m}(): ");
+                }
                 return format!("{}(): ", nc.name);
             }
         }
@@ -269,21 +269,22 @@ impl Vm {
                 return format!("{k}(): ");
             }
         }
+        if self.no_code_running() {
+            return "PHP Request Shutdown: ".to_string();
+        }
+        if let Some(m) = self.prelude_method(self.stack.len().saturating_sub(1)) {
+            return format!("{m}(): ");
+        }
         match self.stack.last() {
-            _ if self.no_code_running() => "PHP Request Shutdown: ".to_string(),
             Some(f) => {
                 let name = f.proto.name.as_bytes();
                 let name = if name == b"{main}" {
                     "main".to_string()
                 } else {
-                    String::from_utf8_lossy(name).into_owned()
+                    lossless(name).into_owned()
                 };
                 match f.defining_class {
-                    Some(c) => format!(
-                        "{}::{}(): ",
-                        String::from_utf8_lossy(self.class(c).name.as_bytes()),
-                        name
-                    ),
+                    Some(c) => format!("{}::{}(): ", lossless(self.class(c).name.as_bytes()), name),
                     None => format!("{name}(): "),
                 }
             }
@@ -293,9 +294,9 @@ impl Vm {
 
     /// `php_error_docref(NULL, level, msg)` named after the active function.
     pub(crate) fn ob_diag(&mut self, level: i64, msg: &(impl AsRef<[u8]> + ?Sized)) {
-        let mut m = self.docref_prefix().into_bytes();
+        let mut m = rhp_values::text::bytes(&self.docref_prefix()).into_owned();
         m.extend_from_slice(msg.as_ref());
-        let m = self.docref_html(&m).into_owned();
+        let m = self.docref_message(&m).into_owned();
         if self.no_code_running() || self.output.starting {
             self.raise_error_at(level, &m, b"Unknown".to_vec(), 0);
         } else {
@@ -332,9 +333,21 @@ impl Vm {
                 self.fatal_trace()
             }
         };
-        self.last_error = Some((1, msg.as_bytes().to_vec(), file.clone(), line));
-        self.display_error_trace(1, "Fatal error", msg.as_bytes(), &file, line, &trace);
-        self.destructibles.clear();
+        self.last_error = Some((
+            1,
+            rhp_values::text::bytes(&msg).into_owned(),
+            file.clone(),
+            line,
+        ));
+        self.display_error_trace(
+            1,
+            "Fatal error",
+            &rhp_values::text::bytes(&msg),
+            &file,
+            line,
+            &trace,
+        );
+        self.mark_objects_destructed();
         self.pending_throw = Some(Thrown::Exit(255));
     }
 
@@ -378,17 +391,6 @@ impl Vm {
             self.output.active = None;
             self.output.running = None;
             self.output.handlers.clear();
-            // The running handler's object, held by nothing else: php's call
-            // holds no reference, so freeing the handler destructs it now,
-            // in the middle of its own call.
-            if let Some(o) = self.output.running_sole.take() {
-                if let Some(i) = self.destructibles.iter().position(|d| Rc::ptr_eq(d, &o)) {
-                    let h = self.destructibles.remove(i);
-                    if let Err(t) = self.call_destructor(h) {
-                        self.ob_pending(t);
-                    }
-                }
-            }
             self.dtor_pending_checks = usize::MAX / 2;
             if let Err(t) = self.collect_released() {
                 self.ob_pending(t);
@@ -563,19 +565,7 @@ impl Vm {
                 let data = h.borrow().buf.clone();
                 let at_shutdown = self.no_code_running();
                 let depth = self.stack.len();
-                // (The handler, `cb` and the destructor list hold it.)
-                let sole = match &cb {
-                    Value::Object(o)
-                        if Rc::strong_count(o) == 3
-                            && self.destructibles.iter().any(|d| Rc::ptr_eq(d, o)) =>
-                    {
-                        Some(o.clone())
-                    }
-                    _ => None,
-                };
-                let saved = std::mem::replace(&mut self.output.running_sole, sole);
                 let r = self.call_callable_value(&cb, vec![Value::str(data), Value::Int(ctx.op)]);
-                self.output.running_sole = saved;
                 if r.is_err() && self.stack.len() > depth {
                     // `exit` leaves the handler's frames behind.
                     self.stack.truncate(depth);
@@ -583,9 +573,20 @@ impl Vm {
                 // php destructs the handler's locals as its frame ends, while
                 // it still counts as running (their output is the handler's).
                 let r = match r {
-                    Ok(v) if self.dtor_check && !self.destructibles.is_empty() => {
+                    Ok(v)
+                        if (self.dtor_check || self.releases.any)
+                            && !self.destructibles.is_empty() =>
+                    {
                         self.dtor_check = false;
-                        self.collect_released().map(|()| v)
+                        match self.collect_released() {
+                            Ok(()) => Ok(v),
+                            // (What it returned stands.)
+                            Err(t) if t.is_catchable() && !at_shutdown => {
+                                self.ob_pending(t);
+                                Ok(v)
+                            }
+                            Err(t) => Err(t),
+                        }
                     }
                     r => r,
                 };
@@ -606,7 +607,7 @@ impl Vm {
                                 hb.flags |= H_DISABLED;
                                 hb.flags &= !H_PRODUCED_OUTPUT;
                             }
-                            let name = String::from_utf8_lossy(&h.borrow().name).into_owned();
+                            let name = lossless(&h.borrow().name).into_owned();
                             self.ob_diag(
                                 E_DEPRECATED,
                                 &format!(
@@ -702,7 +703,7 @@ impl Vm {
         if flags & POP_FORCE == 0 && orphan.borrow().flags & H_REMOVABLE == 0 {
             let (name, level) = {
                 let o = orphan.borrow();
-                (String::from_utf8_lossy(&o.name).into_owned(), o.level)
+                (lossless(&o.name).into_owned(), o.level)
             };
             self.ob_diag(
                 E_NOTICE,
@@ -729,6 +730,10 @@ impl Vm {
         if !ctx.out.is_empty() && !discard {
             let out = std::mem::take(&mut ctx.out);
             self.output_write(&out);
+        }
+        // php_output_handler_free
+        if let (1, Func::User(cb)) = (Rc::strong_count(&orphan), &orphan.borrow().func) {
+            self.note_drop(cb);
         }
         true
     }
@@ -807,7 +812,7 @@ impl Vm {
                 .any(|h| h.borrow().name == set.as_bytes());
             if started {
                 // php_output_handler_conflict.
-                let new = String::from_utf8_lossy(name).into_owned();
+                let new = lossless(name).into_owned();
                 let msg = if new == *set {
                     format!("Output handler '{new}' cannot be used twice")
                 } else {
@@ -864,7 +869,7 @@ impl Vm {
                     // a first-class callable, unless it is a closure already.
                     let call = match cb {
                         Value::Closure(_) | Value::Object(_) => cb,
-                        other => self.wrap_callable(other),
+                        other => self.keep_callable(other),
                     };
                     Some(Handler::new(
                         name,
@@ -930,7 +935,7 @@ impl Vm {
         match &self.output.active {
             Some(a) => {
                 let a = a.borrow();
-                (String::from_utf8_lossy(&a.name).into_owned(), a.level)
+                (lossless(&a.name).into_owned(), a.level)
             }
             None => (String::new(), 0),
         }

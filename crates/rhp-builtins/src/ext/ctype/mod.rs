@@ -1,7 +1,6 @@
 //! The `ctype` extension: character-class tests (`ctype_*`).
 //!
-//! Reimplemented in Rust and verified byte-for-byte against php 8.5.8
-//! (`tools/rhp-difftest` sweep `ctype`).
+//! Verified byte-for-byte against php (`tools/rhp-difftest` sweep `ctype`).
 //!
 //! ## Quirks (matched to php)
 //! - A `string` yields false when empty, otherwise true iff *every* byte is in
@@ -21,6 +20,7 @@
 //!   differ by platform — macOS classifies bytes as U+0080..U+00FF (so
 //!   `ctype_alpha("\xE9")` / `é` → true), glibc is ASCII-only (→ false) — so we
 //!   read the same tables from the same libc and match the php on that host.
+//!   Once a script has called `setlocale()`, libc is asked for every byte.
 
 use std::sync::OnceLock;
 
@@ -48,6 +48,21 @@ const SPACE: u16 = 1 << 8;
 const UPPER: u16 = 1 << 9;
 const XDIGIT: u16 = 1 << 10;
 
+/// The classes with the C library's functions, which php calls.
+const CLASSES: [(unsafe extern "C" fn(libc::c_int) -> libc::c_int, u16); 11] = [
+    (libc::isalnum, ALNUM),
+    (libc::isalpha, ALPHA),
+    (libc::iscntrl, CNTRL),
+    (libc::isdigit, DIGIT),
+    (libc::isgraph, GRAPH),
+    (libc::islower, LOWER),
+    (libc::isprint, PRINT),
+    (libc::ispunct, PUNCT),
+    (libc::isspace, SPACE),
+    (libc::isupper, UPPER),
+    (libc::isxdigit, XDIGIT),
+];
+
 fn class_table() -> &'static [u16; 256] {
     static TABLE: OnceLock<[u16; 256]> = OnceLock::new();
     TABLE.get_or_init(build_class_table)
@@ -71,21 +86,8 @@ fn build_class_table() -> [u16; 256] {
         } else {
             libc::uselocale(loc)
         };
-        let classes: [(unsafe extern "C" fn(libc::c_int) -> libc::c_int, u16); 11] = [
-            (libc::isalnum, ALNUM),
-            (libc::isalpha, ALPHA),
-            (libc::iscntrl, CNTRL),
-            (libc::isdigit, DIGIT),
-            (libc::isgraph, GRAPH),
-            (libc::islower, LOWER),
-            (libc::isprint, PRINT),
-            (libc::ispunct, PUNCT),
-            (libc::isspace, SPACE),
-            (libc::isupper, UPPER),
-            (libc::isxdigit, XDIGIT),
-        ];
         for (b, slot) in table.iter_mut().enumerate() {
-            for (test, bit) in classes {
+            for (test, bit) in CLASSES {
                 if test(b as libc::c_int) != 0 {
                     *slot |= bit;
                 }
@@ -100,6 +102,12 @@ fn build_class_table() -> [u16; 256] {
 }
 
 fn has(b: u8, class: u16) -> bool {
+    if crate::ext::standard::string::locale_changed() {
+        // SAFETY: the is*() functions take any unsigned char.
+        return CLASSES
+            .iter()
+            .any(|&(test, bit)| bit == class && unsafe { test(b.into()) } != 0);
+    }
     class_table()[b as usize] & class != 0
 }
 
@@ -111,7 +119,7 @@ pub(crate) fn is_alpha(b: u8) -> bool {
     has(b, ALPHA)
 }
 
-fn is_cntrl(b: u8) -> bool {
+pub(crate) fn is_cntrl(b: u8) -> bool {
     has(b, CNTRL)
 }
 

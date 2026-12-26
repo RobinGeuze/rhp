@@ -24,8 +24,8 @@ TypeError: Number must be of type GMP|string|int, array given
 TypeError: Number must be of type GMP|string|int, stdClass given
 DivisionByZeroError: Division by zero
 DivisionByZeroError: Modulo by zero
-ValueError: Shift must be greater than or equal to 0
-ValueError: Exponent must be greater than or equal to 0
+ValueError: Shift must be between 0 and 18446744073709551615
+ValueError: Exponent must be between 0 and 18446744073709551615
 TypeError: Unsupported operand types: GMP ** array
 TypeError: Unsupported operand types: array << GMP
 TypeError: Unsupported operand types: string << GMP

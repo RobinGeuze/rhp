@@ -65,28 +65,25 @@ fn build_elem(host: &dyn Host, s: &mut Vec<u8>, key: &[u8], val: &Value) -> Resu
             if key.iter().any(|&c| !(33..=126).contains(&c) || c == b':') {
                 return Err(Thrown::error(
                     "ValueError",
-                    format!(
-                        "Header name \"{}\" contains invalid characters",
-                        lossy(cstr(key))
-                    ),
+                    format!("Header name \"{}\" contains invalid characters", lossy(key)),
                 ));
             }
             if let Some(why) = check_field_value(v) {
                 return Err(Thrown::error(
                     "ValueError",
-                    format!("Header \"{}\" {why}", lossy(cstr(key))),
+                    format!("Header \"{}\" {why}", lossy(key)),
                 ));
             }
             s.extend_from_slice(key);
             s.extend_from_slice(b": ");
-            s.extend_from_slice(cstr(v));
+            s.extend_from_slice(v);
             s.extend_from_slice(b"\r\n");
             Ok(())
         }
         Value::Array(a) => build_elems(host, s, key, a),
         _ => Err(Thrown::type_error(format!(
             "Header \"{}\" must be of type array|string, {} given",
-            lossy(cstr(key)),
+            lossy(key),
             crate::zend::zpp::zval_value_name(host, val)
         ))),
     }
@@ -98,15 +95,15 @@ fn build_elems(host: &dyn Host, s: &mut Vec<u8>, key: &[u8], a: &PhpArray) -> Re
         if let ArrayKey::Str(k) = k {
             return Err(Thrown::type_error(format!(
                 "Header \"{}\" must only contain numeric keys, \"{}\" found",
-                lossy(cstr(key)),
-                lossy(cstr(k.as_bytes()))
+                lossy(key),
+                lossy(k.as_bytes())
             )));
         }
         let v = deref(v);
         if !matches!(v, Value::Str(_)) {
             return Err(Thrown::type_error(format!(
                 "Header \"{}\" must only contain values of type string, {} found",
-                lossy(cstr(key)),
+                lossy(key),
                 crate::zend::zpp::zval_value_name(host, &v)
             )));
         }
@@ -216,8 +213,8 @@ fn multiple_crlf(h: &[u8]) -> bool {
 }
 
 /// php_mail_log_to_file.
-fn log_to_file(host: &mut dyn Host, file: &[u8], msg: &[u8]) -> Result<(), Thrown> {
-    let Some(url) = crate::locate_for_open(host, "mail", file)? else {
+fn log_to_file(host: &mut dyn Host, fname: &str, file: &[u8], msg: &[u8]) -> Result<(), Thrown> {
+    let Some(url) = crate::locate_for_open(host, fname, file)? else {
         return Ok(());
     };
     crate::main::streams::clear_errno();
@@ -226,15 +223,16 @@ fn log_to_file(host: &mut dyn Host, file: &[u8], msg: &[u8]) -> Result<(), Throw
             host.stream_write(&res, msg);
             host.stream_close(&res);
         }
-        None => crate::open_failed(host, "mail", file)?,
+        None => crate::open_failed(host, fname, file)?,
     }
     Ok(())
 }
 
 /// php_mail: log, build the header block, run sendmail_path and report its
 /// exit status.
-fn php_mail(
+pub(crate) fn php_mail(
     host: &mut dyn Host,
+    fname: &str,
     to: &[u8],
     subject: &[u8],
     message: &[u8],
@@ -274,7 +272,7 @@ fn php_mail(
             entry.extend_from_slice(b"] ");
             entry.extend_from_slice(&logline);
             entry.push(b'\n');
-            log_to_file(host, &log, &entry)?;
+            log_to_file(host, fname, &log, &entry)?;
         }
     }
     if let Some(t) = host.take_pending_throw() {
@@ -302,12 +300,12 @@ fn php_mail(
     if hdr.as_deref().is_some_and(multiple_crlf) {
         crate::warn(
             host,
-            "mail",
+            fname,
             "Multiple or malformed newlines found in additional_header",
         )?;
         return Ok(false);
     }
-    let Some(path) = ini(b"sendmail_path") else {
+    let Some(path) = ini(b"sendmail_path").filter(|p| !p.is_empty()) else {
         return Ok(false);
     };
     let mut cmd = path.clone();
@@ -350,7 +348,7 @@ fn php_mail(
 
     let could_not = |host: &mut dyn Host| {
         let m = format!("Could not execute mail delivery program '{}'", lossy(&path));
-        crate::warn(host, "mail", &m)
+        crate::warn(host, fname, &m)
     };
     let Some((r, w)) = make_pipe() else {
         could_not(host)?;
@@ -383,7 +381,7 @@ fn php_mail(
             e.raw_os_error().unwrap_or(0),
             crate::main::streams::strerror(e.raw_os_error().unwrap_or(0))
         );
-        crate::warn(host, "mail", &m)?;
+        crate::warn(host, fname, &m)?;
         return Ok(false);
     }
     if libc::WIFSIGNALED(st) {
@@ -394,18 +392,18 @@ fn php_mail(
             "Sendmail killed by signal {sig} ({})",
             name.to_string_lossy()
         );
-        crate::warn(host, "mail", &m)?;
+        crate::warn(host, fname, &m)?;
         return Ok(false);
     }
     if !libc::WIFEXITED(st) {
-        crate::warn(host, "mail", "Sendmail did not exit")?;
+        crate::warn(host, fname, "Sendmail did not exit")?;
         return Ok(false);
     }
     let ret = libc::WEXITSTATUS(st);
     // EX_OK and EX_TEMPFAIL count as sent.
     if ret != 0 && ret != 75 {
         let m = format!("Sendmail exited with non-zero exit code {ret}");
-        crate::warn(host, "mail", &m)?;
+        crate::warn(host, fname, &m)?;
         return Ok(false);
     }
     Ok(true)
@@ -419,7 +417,7 @@ fn fn_mail(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         None => None,
         Some(Value::Array(a)) => Some(build_headers(host, &a)?),
         Some(v) => {
-            let s = conv::to_string_bytes(&v);
+            let s = conv::to_str(&v);
             if s.contains(&0) {
                 return Err(crate::zend::zpp::value_error(
                     "mail",
@@ -428,12 +426,7 @@ fn fn_mail(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                     "must not contain any null bytes",
                 ));
             }
-            // php_trim(headers, NULL, 0, 2): trailing " \t\n\r\v\0" off.
-            let mut n = s.len();
-            while n > 0 && matches!(s[n - 1], b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0) {
-                n -= 1;
-            }
-            Some(s[..n].to_vec())
+            Some(crate::ext::standard::string::php_trim(&s, false, true).to_vec())
         }
     };
     let extra = match args.get(4) {
@@ -446,13 +439,14 @@ fn fn_mail(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     } else {
         clean_field(&subject)
     };
-    let extra = match ini(b"mail.force_extra_parameters") {
+    let extra = match ini(b"mail.force_extra_parameters").filter(|f| !f.is_empty()) {
         Some(f) => Some(crate::ext::standard::exec::escape_shell_cmd(&f)),
         None => extra.map(|e| crate::ext::standard::exec::escape_shell_cmd(&e)),
     };
     let headers = headers.filter(|h| !h.is_empty());
     let ok = php_mail(
         host,
+        "mail",
         cstr(&to),
         cstr(&subject),
         &message,

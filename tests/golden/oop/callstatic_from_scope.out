@@ -1,0 +1,9 @@
+a string(7) "zork(1)"
+b string(7) "zork(1)"
+c array(1) {
+  [0]=>
+  string(7) "zork(1)"
+}
+d string(7) "zork(1)"
+e string(7) "zork(1)"
+f string(7) "zork(1)"

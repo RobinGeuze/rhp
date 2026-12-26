@@ -350,22 +350,67 @@ fn display_src(host: &mut dyn Host, f: &str, tag: &str, args: &[Value]) -> Resul
         VARIANT => sys::uloc_getDisplayVariant,
         _ => sys::uloc_getDisplayName,
     };
+    // SAFETY: NUL-terminated names; `display_name` gives a buffer of `cap`.
+    display_name(host, f, tag, |buf, cap, status| unsafe {
+        g(mod_loc.as_ptr(), disp.as_ptr(), buf, cap, status)
+    })
+}
+
+/// `get_icu_disp_keyword_value_src_php`: the label of a keyword, or of the
+/// value `locale` gives it.
+fn display_keyword(
+    host: &mut dyn Host,
+    f: &str,
+    value: bool,
+    args: &[Value],
+) -> Result<Value, Thrown> {
+    error::error_reset();
+    let first = value as usize;
+    let loc = match value {
+        true => path(host, args, 0, f, "locale")?,
+        false => Vec::new(),
+    };
+    let keyword = c_string(&path(host, args, first, f, "keyword")?);
+    let disp = opt_path(host, args, first + 1, f, "displayLocale")?;
+    if loc.len() > sys::ULOC_FULLNAME_CAPACITY {
+        error::set(host, f, sys::U_ILLEGAL_ARGUMENT_ERROR, "name too long")?;
+        return Ok(Value::Bool(false));
+    }
+    let loc = c_string(&or_default(loc));
+    let disp = c_string(&disp.unwrap_or_else(locale_get_default));
+    let tag = if value { "keyword_value" } else { "keyword" };
+    // SAFETY: as in `display_src`.
+    display_name(host, f, tag, |buf, cap, status| unsafe {
+        if value {
+            sys::uloc_getDisplayKeywordValue(
+                loc.as_ptr(),
+                keyword.as_ptr(),
+                disp.as_ptr(),
+                buf,
+                cap,
+                status,
+            )
+        } else {
+            sys::uloc_getDisplayKeyword(keyword.as_ptr(), disp.as_ptr(), buf, cap, status)
+        }
+    })
+}
+
+/// The display functions' common part: the name from ICU, in a buffer
+/// that grows to what it asks for, as UTF-8.
+fn display_name(
+    host: &mut dyn Host,
+    f: &str,
+    tag: &str,
+    get: impl Fn(*mut UChar, i32, *mut UErrorCode) -> i32,
+) -> Result<Value, Thrown> {
     let mut buflen: i32 = 512;
     let mut buf: Vec<UChar>;
     loop {
         buf = vec![0; buflen as usize];
         let cap = buflen;
         let mut status = sys::U_ZERO_ERROR;
-        // SAFETY: `buf` holds `cap` units.
-        buflen = unsafe {
-            g(
-                mod_loc.as_ptr(),
-                disp.as_ptr(),
-                buf.as_mut_ptr(),
-                cap,
-                &mut status,
-            )
-        };
+        buflen = get(buf.as_mut_ptr(), cap, &mut status);
         if sys::failure(status) {
             if status == sys::U_BUFFER_OVERFLOW_ERROR {
                 if buflen > cap {
@@ -955,6 +1000,8 @@ fn dispatch(host: &mut dyn Host, name: &str, f: &str, args: &[Value]) -> Result<
         "getDisplayName" => display_src(host, f, DISP_NAME, args),
         "getDisplayLanguage" => display_src(host, f, LANG, args),
         "getDisplayVariant" => display_src(host, f, VARIANT, args),
+        "getDisplayKeyword" => display_keyword(host, f, false, args),
+        "getDisplayKeywordValue" => display_keyword(host, f, true, args),
         "composeLocale" => compose(host, f, args),
         "parseLocale" => parse(host, f, args),
         "getAllVariants" => all_variants(host, f, args),
@@ -996,6 +1043,8 @@ const FUNCS: &[(&str, &str)] = &[
     ("locale_is_right_to_left", "isRightToLeft"),
     ("locale_add_likely_subtags", "addLikelySubtags"),
     ("locale_minimize_subtags", "minimizeSubtags"),
+    ("locale_get_display_keyword", "getDisplayKeyword"),
+    ("locale_get_display_keyword_value", "getDisplayKeywordValue"),
 ];
 
 macro_rules! procedural {
@@ -1014,12 +1063,12 @@ macro_rules! procedural {
 procedural!(
     f0 => 0, f1 => 1, f2 => 2, f3 => 3, f4 => 4, f5 => 5, f6 => 6, f7 => 7, f8 => 8,
     f9 => 9, f10 => 10, f11 => 11, f12 => 12, f13 => 13, f14 => 14, f15 => 15, f16 => 16,
-    f17 => 17, f18 => 18, f19 => 19, f20 => 20
+    f17 => 17, f18 => 18, f19 => 19, f20 => 20, f21 => 21, f22 => 22
 );
 
 /// `__locale($method, ...$args)`: the `Locale` static methods.
 pub(super) fn fn_method(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let method = rhp_values::conv::to_string_bytes(&deref(&args[0]));
+    let method = rhp_values::conv::to_str(&args[0]);
     let method = String::from_utf8_lossy(&method).into_owned();
     let fname = format!("Locale::{method}");
     dispatch(host, &method, &fname, &args[1..])

@@ -39,6 +39,13 @@ void rhp_gd_error_method(int type, const char *format, va_list args)
 {
 	char small[512];
 	va_list copy;
+	/* php keeps its historical PNG texts. */
+	if (strcmp(format, "gd-png: fatal libpng error: %s\n") == 0) {
+		format = "gd-png:  fatal libpng error: %s";
+	} else if (strncmp(format, "gd-png error: setjmp returns error condition",
+			sizeof("gd-png error: setjmp returns error condition") - 1) == 0) {
+		format = "gd-png error: setjmp returns error condition";
+	}
 	va_copy(copy, args);
 	int n = vsnprintf(small, sizeof small, format, copy);
 	va_end(copy);
@@ -64,14 +71,27 @@ int rhp_gd_features(void)
 	return RHP_GD_FORMATS;
 }
 
-/* imagetruecolortopalette. The method is libgd's default as in php's gd.c,
- * unless rhp is built to match a php that selects one (build.rs). */
+/* imagetruecolortopalette. gd.c selects the historical method, whatever
+ * libgd's default is. */
 int rhp_gd_to_palette(gdImagePtr im, int dither, int colors)
 {
-#if RHP_GD_QUANT
-	GD(gdImageTrueColorToPaletteSetMethod)(im, RHP_GD_QUANT, 0);
-#endif
+	GD(gdImageTrueColorToPaletteSetMethod)(im, GD_QUANT_JQUANT, 0);
 	return GD(gdImageTrueColorToPalette)(im, dither, colors);
+}
+
+/* imagegif: a truecolor image is converted with the same method, and keeps
+ * its own. */
+void rhp_gd_gif_ctx(gdImagePtr im, gdIOCtxPtr ctx)
+{
+	int method = im->paletteQuantizationMethod;
+	int speed = im->paletteQuantizationSpeed;
+	if (im->trueColor) {
+		GD(gdImageTrueColorToPaletteSetMethod)(im, GD_QUANT_JQUANT, 0);
+	}
+	GD(gdImageGifCtx)(im, ctx);
+	if (im->trueColor) {
+		GD(gdImageTrueColorToPaletteSetMethod)(im, method, speed);
+	}
 }
 
 gdImagePtr rhp_gd_from_xpm(const char *filename)

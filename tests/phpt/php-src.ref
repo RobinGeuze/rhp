@@ -1,5 +1,5 @@
-# php-src commit the phpt ratchet runs against: the php-8.5.14 tag.
+# php-src commit the phpt ratchet runs against: the php-8.6.1 tag.
 # It must always be the release tag of the reference php binary (see
 # crates/rhp-builtins/src/version.rs). Regenerate known-passing.txt when
 # bumping this.
-190cfe4561e2cb241c255bb77e81eb51312faf2b
+0d720c4cbf659b2b50c996c7d0557752ff376815

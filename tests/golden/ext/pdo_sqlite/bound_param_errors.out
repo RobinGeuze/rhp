@@ -1,0 +1,26 @@
+mode 0
+TypeError: PDOStatement::execute(): supplied resource is not a valid stream resource
+["HY105",null,null]
+bool(true)
+bool(true)
+bool(false)
+TypeError: PDOStatement::fetchObject(): Argument #1 ($class) must be a valid class name or null, "nope" given
+bool(false)
+mode 1
+TypeError: PDOStatement::execute(): supplied resource is not a valid stream resource
+["HY105",null,null]
+bool(true)
+bool(true)
+[2] PDOStatement::execute(): SQLSTATE[HY000]: General error: 25 column index out of range
+bool(false)
+TypeError: PDOStatement::fetchObject(): Argument #1 ($class) must be a valid class name or null, "nope" given
+bool(false)
+mode 2
+PDOException: SQLSTATE[HY105]: Invalid parameter type: Expected a stream resource
+TypeError: PDOStatement::execute(): supplied resource is not a valid stream resource
+["HY105",null,null]
+bool(true)
+bool(true)
+PDOException: SQLSTATE[HY000]: General error: 25 column index out of range
+TypeError: PDOStatement::fetchObject(): Argument #1 ($class) must be a valid class name or null, "nope" given
+bool(false)

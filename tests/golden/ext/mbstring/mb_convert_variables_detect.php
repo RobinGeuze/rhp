@@ -2,6 +2,7 @@
 // mb_convert_variables: non-strict candidate scoring (mb_guess_encoding_for_strings),
 // cycle detection (php warns "Cannot handle recursive references" — @-silenced
 // here, the sink is placeholder #32), deep nesting, reference/alias semantics.
+ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out)); // no checkout path in the output
 $s="h\xe9llo"; var_dump(mb_convert_variables('UTF-8','auto',$s),$s);
 $s="h\xe9llo"; var_dump(mb_convert_variables('UTF-8','ASCII,UTF-8',$s),$s);
 $s="h\xe9llo"; var_dump(mb_convert_variables('UTF-8','UTF-8,ASCII',$s),bin2hex($s));

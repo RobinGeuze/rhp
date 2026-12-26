@@ -66,7 +66,7 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
         }
         "getErrorCode" => Ok(Value::Int(lf.err.borrow().code as i64)),
         "getErrorMessage" => Ok(Value::str(lf.err.borrow().message())),
-        other => unreachable!("IntlListFormatter::{other}"),
+        other => Err(super::common::not_implemented("IntlListFormatter", other)),
     }
 }
 
@@ -95,12 +95,9 @@ fn construct(host: &mut dyn Host, call: &Call, lf: &ListFmtObj) -> Result<(), Th
         ));
     }
     let cloc = super::c_string(&locale);
-    // SAFETY: a NUL-terminated locale; ICU returns a static string.
-    if super::c_bytes(unsafe { sys::uloc_getISO3Language(cloc.as_ptr()) }).is_empty() {
-        return Err(call.value_error(
-            0,
-            &format!("\"{}\" is invalid", String::from_utf8_lossy(&locale)),
-        ));
+    // SAFETY: a NUL-terminated locale.
+    if unsafe { super::cpp::rhp_locale_iso3_len(cloc.as_ptr()) } <= 0 {
+        return Err(error::invalid_locale(host, &call.fname, 1, &cloc));
     }
     let types = ["TYPE_AND", "TYPE_OR", "TYPE_UNITS"].map(|n| class_int("IntlListFormatter", n));
     if !types.contains(&ty) {

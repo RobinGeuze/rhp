@@ -1,0 +1,98 @@
+== set declared
+isset declared
+string(4) "made"
+isset declared
+bool(false)
+isset declared
+bool(true)
+isset declared
+string(1) "m"
+isset declared
+string(4) "made"
+== set dyn
+isset dyn
+string(4) "made"
+isset dyn
+bool(false)
+isset dyn
+bool(true)
+isset dyn
+string(1) "m"
+isset dyn
+string(4) "made"
+== null declared
+isset declared
+string(7) "default"
+isset declared
+bool(true)
+isset declared
+bool(true)
+isset declared
+string(7) "default"
+isset declared
+string(8) "assigned"
+== null dyn
+isset dyn
+string(7) "default"
+isset dyn
+bool(true)
+isset dyn
+bool(true)
+isset dyn
+string(7) "default"
+isset dyn
+string(8) "assigned"
+== none declared
+isset declared
+get declared
+string(3) "got"
+isset declared
+get declared
+bool(false)
+isset declared
+bool(true)
+isset declared
+get declared
+string(1) "g"
+isset declared
+get declared
+get declared
+string(3) "got"
+== none dyn
+isset dyn
+get dyn
+string(3) "got"
+isset dyn
+get dyn
+bool(false)
+isset dyn
+bool(true)
+isset dyn
+get dyn
+string(1) "g"
+isset dyn
+get dyn
+get dyn
+string(3) "got"
+== no declared
+isset declared
+string(7) "default"
+isset declared
+bool(true)
+isset declared
+bool(false)
+isset declared
+string(7) "default"
+isset declared
+string(8) "assigned"
+== no dyn
+isset dyn
+string(7) "default"
+isset dyn
+bool(true)
+isset dyn
+bool(false)
+isset dyn
+string(7) "default"
+isset dyn
+string(8) "assigned"

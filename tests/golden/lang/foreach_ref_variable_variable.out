@@ -1,0 +1,16 @@
+array(2) {
+  [0]=>
+  string(3) "a|0"
+  [1]=>
+  string(3) "b|1"
+}
+array(1) {
+  [0]=>
+  &string(3) "x|0"
+}
+["a!","b!"]{"p":[3,4]}{"q":[9]}Undefined variable $nw
+foreach() argument must be of type array|object, null given
+[4,4][7,7]
+foreach() argument must be of type array|object, null given
+NULL
+{"0":5}

@@ -15,7 +15,7 @@ use std::ptr;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
-use rhp_values::mem;
+use rhp_values::{mem, PhpStr};
 use sys::*;
 
 /// `PCRE2_MAJOR` of the pcre2.h rhp was built against (php's
@@ -30,6 +30,10 @@ pub(crate) const HAVE_CASELESS_RESTRICT: bool = MAJOR > 10 || (MAJOR == 10 && MI
 /// php_pcre.c's `PCRE_JIT_STACK_MIN_SIZE` / `PCRE_JIT_STACK_MAX_SIZE`.
 const JIT_STACK_MIN: usize = 32 * 1024;
 const JIT_STACK_MAX: usize = 192 * 1024;
+
+/// php_pcre.c's `PHP_PCRE_PREALLOC_MDATA_SIZE`: a pattern of up to this many
+/// groups matches through the thread's own match data.
+const PREALLOC_MDATA_SIZE: usize = 32;
 
 /// php_pcre.c's `PCRE_CACHE_SIZE`.
 const CACHE_SIZE: usize = 4096;
@@ -86,12 +90,18 @@ struct State {
     mctx: *mut pcre2_match_context_8,
     /// Null when the library has no JIT.
     jit_stack: *mut pcre2_jit_stack_8,
+    /// `mdata`: match data for patterns of up to [`PREALLOC_MDATA_SIZE`]
+    /// groups; null while a match is using it (`mdata_used`).
+    mdata: *mut pcre2_match_data_8,
     /// `PCRE_G(jit)`.
     jit: bool,
     /// Compiled patterns by [`cache_key`], oldest first. As php's, they
     /// outlive the request (outside its memory), with the JIT state they
     /// were compiled with.
     cache: IndexMap<Vec<u8>, Rc<Regex>, rustc_hash::FxBuildHasher>,
+    /// `char_tables`: pcre2_maketables' result by the locale name it was
+    /// made in. A compiled pattern refers to its tables.
+    char_tables: Vec<(Vec<u8>, *const u8)>,
 }
 
 impl State {
@@ -112,12 +122,17 @@ impl State {
         } else {
             ptr::null_mut()
         };
+        let mdata =
+            unsafe { pcre2_match_data_create_8(PREALLOC_MDATA_SIZE as u32, ptr::null_mut()) };
+        assert!(!mdata.is_null(), "PCRE2 match data allocation failed");
         let mut s = State {
             cctx,
             mctx,
             jit_stack,
+            mdata,
             jit: false,
             cache: IndexMap::default(),
+            char_tables: Vec::new(),
         };
         s.defaults();
         s
@@ -139,6 +154,25 @@ impl State {
         unsafe { pcre2_set_depth_limit_8(self.mctx, v as u32) };
     }
 
+    /// The character tables of the locale setlocale() gave LC_CTYPE; NULL,
+    /// PCRE2's own, in the locale a request starts in.
+    fn tables(&mut self) -> *const u8 {
+        crate::ext::standard::string::with_ctype_string(|locale| {
+            let Some(l) = locale else {
+                return ptr::null();
+            };
+            if let Some((_, t)) = self.char_tables.iter().find(|(n, _)| n == l) {
+                return *t;
+            }
+            // SAFETY: NULL general context = malloc; reads the C library's
+            // locale.
+            let t = unsafe { pcre2_maketables_8(ptr::null_mut()) };
+            assert!(!t.is_null(), "PCRE2 character table allocation failed");
+            mem::uncounted(|| self.char_tables.push((l.to_vec(), t)));
+            t
+        })
+    }
+
     /// OnUpdateJit: the JIT stack is attached only while pcre.jit is on.
     fn set_jit(&mut self, on: bool) {
         self.jit = on;
@@ -156,10 +190,14 @@ impl Drop for State {
         // Patterns first: the JIT stack may only go once none is left.
         self.cache.clear();
         unsafe {
+            pcre2_match_data_free_8(self.mdata);
             pcre2_match_context_free_8(self.mctx);
             pcre2_compile_context_free_8(self.cctx);
             if !self.jit_stack.is_null() {
                 pcre2_jit_stack_free_8(self.jit_stack);
+            }
+            for (_, t) in &self.char_tables {
+                pcre2_maketables_free_8(ptr::null_mut(), *t);
             }
         }
     }
@@ -267,7 +305,7 @@ pub struct Regex {
     code: *mut pcre2_code_8,
     ncaptures: usize,
     /// Group index → name, `ncaptures + 1` long.
-    names: Vec<Option<String>>,
+    names: Vec<Option<PhpStr>>,
     /// Compiled with PCRE2_UTF (the `u` modifier).
     utf: bool,
     /// JIT-compiled (php's `PREG_JIT`).
@@ -297,20 +335,37 @@ fn buf_ptr(s: &[u8]) -> *const u8 {
     }
 }
 
-/// Match data sized for one pattern; freed on drop.
-struct MatchData(*mut pcre2_match_data_8);
+/// Match data with room for one pattern's groups: the thread's, or, while
+/// that is in use (a preg_replace_callback() callback that matches) or too
+/// small, its own.
+struct MatchData {
+    p: *mut pcre2_match_data_8,
+    /// Goes back to the thread's state on drop.
+    shared: bool,
+}
 
 impl MatchData {
     fn new(re: &Regex) -> MatchData {
+        if re.ncaptures < PREALLOC_MDATA_SIZE {
+            let p = STATE.with(|s| std::mem::replace(&mut s.borrow_mut().mdata, ptr::null_mut()));
+            if !p.is_null() {
+                return MatchData { p, shared: true };
+            }
+        }
+        // SAFETY: a compiled pattern; NULL general context = malloc.
         let p = unsafe { pcre2_match_data_create_from_pattern_8(re.code, ptr::null_mut()) };
         assert!(!p.is_null(), "PCRE2 match data allocation failed");
-        MatchData(p)
+        MatchData { p, shared: false }
     }
 }
 
 impl Drop for MatchData {
     fn drop(&mut self) {
-        unsafe { pcre2_match_data_free_8(self.0) };
+        let kept = self.shared && STATE.try_with(|s| s.borrow_mut().mdata = self.p).is_ok();
+        if !kept {
+            // SAFETY: this handle's own block, freed once.
+            unsafe { pcre2_match_data_free_8(self.p) };
+        }
     }
 }
 
@@ -330,11 +385,14 @@ impl Regex {
         extra_options: u32,
         jit_issue: &mut Option<JitIssue>,
     ) -> Result<Regex, CompileError> {
-        let (cctx, jit) = STATE.with(|s| {
-            let s = s.borrow();
-            (s.cctx, s.jit)
+        let (cctx, jit, tables) = STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            (s.cctx, s.jit, s.tables())
         });
-        unsafe { pcre2_set_compile_extra_options_8(cctx, extra_options) };
+        unsafe {
+            pcre2_set_character_tables_8(cctx, tables);
+            pcre2_set_compile_extra_options_8(cctx, extra_options);
+        }
         let mut re = Self::compile_with(body, options, cctx)?;
         re.php_ctx = true;
         // In-pattern verbs such as (*UTF) can enable PCRE2_UTF, in which \C
@@ -412,18 +470,38 @@ impl Regex {
         self.ncaptures
     }
 
-    pub(crate) fn names(&self) -> &[Option<String>] {
+    pub(crate) fn names(&self) -> &[Option<PhpStr>] {
         &self.names
     }
 
-    /// The options of a match's first attempt: php validates the subject's
-    /// UTF-8 once, on the first attempt only.
-    fn first_options(&self) -> u32 {
-        if self.utf {
+    /// The options of a match's first attempt from `start`: php validates the
+    /// subject's UTF-8 on the first attempt only, and not at all when the
+    /// string is known to be valid (is_known_valid_utf8) and `start` is not
+    /// inside a character.
+    fn first_options(&self, subject: Subject, start: usize) -> u32 {
+        let known = || {
+            subject.zstr.is_some_and(PhpStr::is_valid_utf8)
+                && subject.bytes.get(start).is_none_or(|b| b & 0xC0 != 0x80)
+        };
+        if self.utf && !known() {
             0
         } else {
             PCRE2_NO_UTF_CHECK
         }
+    }
+
+    /// The first attempt of a match. When it checked the whole subject and
+    /// found no error, the string is valid UTF-8 from now on
+    /// (php_pcre_match_impl's GC_ADD_FLAGS).
+    fn exec_first(&self, subject: Subject, start: usize, md: &MatchData) -> i32 {
+        let options = self.first_options(subject, start);
+        let rc = self.exec(subject.bytes, start, options, md);
+        if options == 0 && start == 0 && (rc >= 0 || rc == PCRE2_ERROR_NOMATCH) {
+            if let Some(s) = subject.zstr {
+                s.mark_valid_utf8();
+            }
+        }
+        rc
     }
 
     /// One attempt, calling what php calls: pcre2_jit_match for a
@@ -443,7 +521,7 @@ impl Regex {
                     subject.len(),
                     start,
                     options,
-                    md.0,
+                    md.p,
                     mctx,
                 )
             } else {
@@ -453,7 +531,7 @@ impl Regex {
                     subject.len(),
                     start,
                     options,
-                    md.0,
+                    md.p,
                     mctx,
                 )
             }
@@ -461,7 +539,7 @@ impl Regex {
     }
 
     fn read(&self, md: &MatchData) -> Ovector {
-        let ov = unsafe { pcre2_get_ovector_pointer_8(md.0) };
+        let ov = unsafe { pcre2_get_ovector_pointer_8(md.p) };
         let groups = (0..=self.ncaptures)
             .map(|i| {
                 let (s, e) = unsafe { (*ov.add(2 * i), *ov.add(2 * i + 1)) };
@@ -469,7 +547,7 @@ impl Regex {
             })
             .collect();
         // The mark is NUL-terminated and preceded by its length.
-        let mp = unsafe { pcre2_get_mark_8(md.0) };
+        let mp = unsafe { pcre2_get_mark_8(md.p) };
         let mark = (!mp.is_null()).then(|| {
             let len = unsafe { *mp.sub(1) } as usize;
             unsafe { std::slice::from_raw_parts(mp, len) }.to_vec()
@@ -479,9 +557,13 @@ impl Regex {
 
     /// One match from `start` (preg_match, preg_grep). `Err` is PCRE2's
     /// error code.
-    pub(crate) fn find_at(&self, subject: &[u8], start: usize) -> Result<Option<Ovector>, i32> {
+    pub(crate) fn find_at<'a>(
+        &self,
+        subject: impl Into<Subject<'a>>,
+        start: usize,
+    ) -> Result<Option<Ovector>, i32> {
         let md = MatchData::new(self);
-        match self.exec(subject, start, self.first_options(), &md) {
+        match self.exec_first(subject.into(), start, &md) {
             rc if rc >= 0 => Ok(Some(self.read(&md))),
             PCRE2_ERROR_NOMATCH => Ok(None),
             rc => Err(rc),
@@ -493,10 +575,14 @@ impl Regex {
     /// and on failure advance one code unit. Each attempt runs only when the
     /// next item is asked for, so a caller with a limit stops matching there
     /// (php ignores what happens past its limits). An error ends it.
-    pub(crate) fn matches<'a>(&'a self, subject: &'a [u8], start: usize) -> Matches<'a> {
+    pub(crate) fn matches<'a>(
+        &'a self,
+        subject: impl Into<Subject<'a>>,
+        start: usize,
+    ) -> Matches<'a> {
         Matches {
             re: self,
-            subject,
+            subject: subject.into(),
             md: MatchData::new(self),
             pos: start,
             first: true,
@@ -507,9 +593,9 @@ impl Regex {
 
     /// Up to `max` of [`Regex::matches`] into `out`. On an error, `out`
     /// keeps the matches found before it.
-    pub(crate) fn find_all(
-        &self,
-        subject: &[u8],
+    pub(crate) fn find_all<'a>(
+        &'a self,
+        subject: impl Into<Subject<'a>>,
         start: usize,
         max: usize,
         out: &mut Vec<Ovector>,
@@ -537,10 +623,33 @@ impl Regex {
     }
 }
 
+/// What a pattern is matched against: bytes, and the php string they are in
+/// when there is one, which remembers that it is valid UTF-8.
+#[derive(Clone, Copy)]
+pub(crate) struct Subject<'a> {
+    bytes: &'a [u8],
+    zstr: Option<&'a PhpStr>,
+}
+
+impl<'a> From<&'a [u8]> for Subject<'a> {
+    fn from(bytes: &'a [u8]) -> Self {
+        Subject { bytes, zstr: None }
+    }
+}
+
+impl<'a> From<&'a PhpStr> for Subject<'a> {
+    fn from(s: &'a PhpStr) -> Self {
+        Subject {
+            bytes: s.as_bytes(),
+            zstr: Some(s),
+        }
+    }
+}
+
 /// See [`Regex::matches`].
 pub(crate) struct Matches<'a> {
     re: &'a Regex,
-    subject: &'a [u8],
+    subject: Subject<'a>,
     md: MatchData,
     pos: usize,
     first: bool,
@@ -553,11 +662,11 @@ impl Iterator for Matches<'_> {
     type Item = Result<Ovector, i32>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let (re, subject) = (self.re, self.subject);
+        let (re, subject) = (self.re, self.subject.bytes);
         while !self.done {
             let rc = if self.first {
                 self.first = false;
-                re.exec(subject, self.pos, re.first_options(), &self.md)
+                re.exec_first(self.subject, self.pos, &self.md)
             } else if self.retry {
                 let opts = PCRE2_NO_UTF_CHECK | PCRE2_NOTEMPTY_ATSTART | PCRE2_ANCHORED;
                 re.exec(subject, self.pos, opts, &self.md)
@@ -595,7 +704,7 @@ fn pattern_info_u32(code: *const pcre2_code_8, what: u32) -> u32 {
 
 /// The name table as an index → name map, `ncaptures + 1` long. Each entry
 /// is `[group_hi, group_lo, name..., 0]`.
-fn read_name_table(code: *const pcre2_code_8, ncaptures: usize) -> Vec<Option<String>> {
+fn read_name_table(code: *const pcre2_code_8, ncaptures: usize) -> Vec<Option<PhpStr>> {
     let mut names = vec![None; ncaptures + 1];
     let count = pattern_info_u32(code, PCRE2_INFO_NAMECOUNT) as usize;
     if count == 0 {
@@ -616,7 +725,7 @@ fn read_name_table(code: *const pcre2_code_8, ncaptures: usize) -> Vec<Option<St
         let name = &entry[2..];
         let name = &name[..name.iter().position(|&b| b == 0).unwrap_or(name.len())];
         if group < names.len() {
-            names[group] = Some(String::from_utf8_lossy(name).into_owned());
+            names[group] = Some(PhpStr::from_slice(name));
         }
     }
     names

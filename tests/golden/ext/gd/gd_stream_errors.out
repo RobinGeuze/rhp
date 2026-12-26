@@ -1,0 +1,180 @@
+== data:,
+-- imagecreatefrompng
+
+Warning: imagecreatefrompng(): Cannot read image data
+bool(false)
+-- imagecreatefromgif
+
+Warning: imagecreatefromgif(): Cannot read image data
+bool(false)
+-- imagecreatefromjpeg
+
+Warning: imagecreatefromjpeg(): Cannot read image data
+bool(false)
+-- imagecreatefromxbm
+
+Warning: imagecreatefromxbm(): "data:," is not a valid XBM file
+bool(false)
+== php://memory
+-- imagecreatefrompng
+
+Warning: imagecreatefrompng(): Cannot read image data
+bool(false)
+-- imagecreatefromgif
+
+Warning: imagecreatefromgif(): Cannot read image data
+bool(false)
+-- imagecreatefromjpeg
+
+Warning: imagecreatefromjpeg(): Cannot read image data
+bool(false)
+-- imagecreatefromxbm
+
+Warning: imagecreatefromxbm(): "php://memory" is not a valid XBM file
+bool(false)
+== sw://x
+-- imagecreatefrompng
+
+Warning: imagecreatefrompng(): Cannot read image data
+close
+bool(false)
+-- imagecreatefromgif
+
+Warning: imagecreatefromgif(): Cannot read image data
+close
+bool(false)
+-- imagecreatefromjpeg
+
+Warning: imagecreatefromjpeg(): Cannot read image data
+close
+bool(false)
+-- imagecreatefromxbm
+
+Warning: imagecreatefromxbm(): Stream does not support seeking
+
+Warning: imagecreatefromxbm(): "sw://x" is not a valid XBM file
+close
+bool(false)
+== TMP
+-- imagecreatefrompng
+
+Warning: imagecreatefrompng(): "TMP" is not a valid PNG file
+bool(false)
+-- imagecreatefromgif
+
+Warning: imagecreatefromgif(): "TMP" is not a valid GIF file
+bool(false)
+-- imagecreatefromjpeg
+
+Warning: imagecreatefromjpeg(): gd-jpeg: JPEG library reports unrecoverable error: Empty input file
+
+Warning: imagecreatefromjpeg(): "TMP" is not a valid JPEG file
+bool(false)
+-- imagecreatefromxbm
+
+Warning: imagecreatefromxbm(): "TMP" is not a valid XBM file
+bool(false)
+== data:,abc
+-- imagecreatefrompng
+
+Warning: imagecreatefrompng(): "data:,abc" is not a valid PNG file
+bool(false)
+-- imagecreatefromgif
+
+Warning: imagecreatefromgif(): "data:,abc" is not a valid GIF file
+bool(false)
+-- imagecreatefromjpeg
+
+Warning: imagecreatefromjpeg(): gd-jpeg: JPEG library reports unrecoverable error: Not a JPEG file: starts with 0x61 0x62
+
+Warning: imagecreatefromjpeg(): "data:,abc" is not a valid JPEG file
+bool(false)
+-- imagecreatefromxbm
+
+Warning: imagecreatefromxbm(): "data:,abc" is not a valid XBM file
+bool(false)
+== php://filter/read=string.toupper/resource=TMP
+-- imagecreatefrompng
+
+Warning: imagecreatefrompng(): "php://filter/read=string.toupper/resource=TMP" is not a valid PNG file
+bool(false)
+-- imagecreatefromgif
+
+Warning: imagecreatefromgif(): "php://filter/read=string.toupper/resource=TMP" is not a valid GIF file
+bool(false)
+-- imagecreatefromjpeg
+
+Warning: imagecreatefromjpeg(): gd-jpeg: JPEG library reports unrecoverable error: Empty input file
+
+Warning: imagecreatefromjpeg(): "php://filter/read=string.toupper/resource=TMP" is not a valid JPEG file
+bool(false)
+-- imagecreatefromxbm
+
+Warning: imagecreatefromxbm(): "php://filter/read=string.toupper/resource=TMP" is not a valid XBM file
+bool(false)
+== /dev/null
+-- imagecreatefrompng
+
+Warning: imagecreatefrompng(): "/dev/null" is not a valid PNG file
+bool(false)
+-- imagecreatefromgif
+
+Warning: imagecreatefromgif(): "/dev/null" is not a valid GIF file
+bool(false)
+-- imagecreatefromjpeg
+
+Warning: imagecreatefromjpeg(): gd-jpeg: JPEG library reports unrecoverable error: Empty input file
+
+Warning: imagecreatefromjpeg(): "/dev/null" is not a valid JPEG file
+bool(false)
+-- imagecreatefromxbm
+
+Warning: imagecreatefromxbm(): "/dev/null" is not a valid XBM file
+bool(false)
+-- imagecreatefrompng
+int(300)
+-- imagecreatefrompng
+int(300)
+-- imagejpeg
+
+Warning: imagejpeg(): gd-jpeg: JPEG library reports unrecoverable error: Output file write error --- out of disk space?
+close
+bool(true)
+-- imagepng
+close
+bool(true)
+-- imagejpeg
+
+Warning: imagejpeg(): gd-jpeg: JPEG library reports unrecoverable error: Output file write error --- out of disk space?
+Exception: write
+-- imagepng
+Exception: write
+-- imagejpeg
+handler: imagejpeg(): gd-jpeg: JPEG library reports unrecoverable error: Output file write error --- out of disk space?
+close
+bool(true)
+-- imagepng
+close
+bool(true)
+-- imagejpeg
+Exception: write
+-- imagepng
+Exception: write
+-- imagexbm
+TypeError: imagexbm(): Argument #2 ($filename) must be of type ?string, resource given
+-- imagexbm
+TypeError: imagexbm(): Argument #2 ($filename) must be of type ?string, array given
+-- imagecreatefrompng
+
+Warning: imagecreatefrompng(): gd-png:  fatal libpng error: [00][00][00][00]: bad header (invalid type)
+
+Warning: imagecreatefrompng(): gd-png error: setjmp returns error condition
+
+Warning: imagecreatefrompng(): "TMP" is not a valid PNG file
+bool(false)
+-- imagecreatefromgif
+
+Warning: imagecreatefromgif(): "TMP" is not a valid GIF file
+bool(false)
+-- exif_imagetype
+int(3)

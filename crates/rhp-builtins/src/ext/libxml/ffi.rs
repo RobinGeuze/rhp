@@ -105,7 +105,14 @@ pub fn fname() -> String {
 /// php's `EG(exception) != NULL` inside a callback: something PHP threw is
 /// waiting to be rethrown.
 pub fn aborted() -> bool {
-    FRAMES.with(|s| s.borrow().last().is_some_and(|f| f.pending.is_some()))
+    let Some((host, stashed)) =
+        FRAMES.with(|s| s.borrow().last().map(|f| (f.host, f.pending.is_some())))
+    else {
+        return false;
+    };
+    // SAFETY: as in `call_host`. (A user stream wrapper leaves what it
+    // threw with the host.)
+    stashed || unsafe { &*host }.has_pending_throw()
 }
 
 /// Run `f` on the innermost host. What it throws is stashed for

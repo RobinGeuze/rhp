@@ -1,7 +1,7 @@
 Error: Object of class stdClass could not be converted to string
 Array to string conversion
 include(Array)
-include()
+include(Array)
 bool(false)
 bool(true)
 end

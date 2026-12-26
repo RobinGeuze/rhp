@@ -1,0 +1,46 @@
+int(0)
+int(1)
+int(5)
+int(5)
+array(5) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  [2]=>
+  int(3)
+  [3]=>
+  int(3)
+  ["x"]=>
+  int(4)
+}
+0=>1 1=>2 2=>3 3=>3 x=>4 
+bool(false)
+int(5)
+O:13:"ArrayIterator":4:{i:0;i:1;i:1;O:13:"ArrayIterator":4:{i:0;i:1;i:1;O:13:"ArrayIterator":4:{i:0;i:1;i:1;a:5:{i:1;i:2;i:2;i:3;i:3;i:3;s:1:"x";i:4;s:1:"q";i:1;}i:2;a:0:{}i:3;N;}i:2;a:0:{}i:3;N;}i:2;a:0:{}i:3;N;}
+int(5)
+int(1)
+1 2 3 a:2:{i:0;O:1:"X":4:{i:0;i:0;i:1;a:2:{i:0;i:5;i:1;i:6;}i:2;a:1:{s:1:"z";i:1;}i:3;N;}i:1;O:1:"X":4:{i:0;i:0;i:1;r:2;i:2;a:1:{s:1:"z";i:2;}i:3;N;}} bool(false)
+ArrayObject::__construct(): Argument #1 ($array) must be of type array, int given
+ArrayIterator::__construct(): Argument #1 ($array) must be of type array, int given
+ArrayObject::__construct(): Argument #1 ($array) must be of type array, null given
+ArrayIterator::__construct(): Argument #1 ($array) must be of type array, null given
+ArrayObject::__construct(): Argument #1 ($array) must be of type array, string given
+ArrayIterator::__construct(): Argument #1 ($array) must be of type array, string given
+ArrayObject::__construct(): Argument #1 ($array) must be of type array, true given
+ArrayIterator::__construct(): Argument #1 ($array) must be of type array, true given
+ArrayObject::__construct(): Argument #1 ($array) must be of type array, float given
+ArrayIterator::__construct(): Argument #1 ($array) must be of type array, float given
+ok ok ok ok ArrayObject::exchangeArray(): Argument #1 ($array) must be of type array, int given
+iterator_count(): Argument #1 ($iterator) must be of type Traversable|array, int given
+iterator_to_array(): Argument #1 ($iterator) must be of type Traversable|array, int given
+iterator_count(): Argument #1 ($iterator) must be of type Traversable|array, null given
+iterator_to_array(): Argument #1 ($iterator) must be of type Traversable|array, null given
+iterator_count(): Argument #1 ($iterator) must be of type Traversable|array, stdClass given
+iterator_to_array(): Argument #1 ($iterator) must be of type Traversable|array, stdClass given
+iterator_to_array(): Argument #2 ($preserve_keys) must be of type bool, stdClass given
+array(1) {
+  [0]=>
+  int(1)
+}
+int(2)

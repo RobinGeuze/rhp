@@ -1,0 +1,57 @@
+add: 100000 97206e6eba7f60ed93db0dd0cc5bfdcb
+add fraction: 101001 58371649a2846c0f0c0ab2ea8d701e8f
+sub: 100001 59e8c0e0dbc096619a72f89121dfdd80
+comp: 1
+comp: 0
+comp: 1
+comp: -1
+mul: 199990 28225ab51a10a7eca488b5f504e195a9
+mul fraction: 2501 a10b66bdc0baf314ca23ad67964b8286
+div: 2298 5c65df488fd162f43647384eef474c97
+div short: 100022 da929ec897d68d2bcd87f9233b35e6f5
+divmod: 1004 75fe76f95f3331210a37f89f8a2e5f38
+divmod: 1398 e83012ffaea2552da046e9d914375e28
+mod: 2 812b4ba287f5ee0bc9d43bbf5bbe87fb
+pow: 6997 29c91db214643552a042b758da43bd28
+pow: 2002 b20868f8e408d4082488104347a33873
+pow: 2386 314084dc5f288c73cea4f7ea5334555b
+pow: 502 8baa0c4449d753da7440c9be762a8ea3
+powmod: 91 5223e8bcc2f99cf0aa472124dd469dbd
+sqrt: 601 d0ff64bf3e765886da3a094c38ec3aca
+sqrt: 2001 69be88151bafcc03cd87d0a0f9871d2e
+sqrt: 32 3c71d71ade3a217cd0ca4a157efbc9b4
+floor, ceil: 100001 be17aa31873fa29a3ec87a16be6a6cd6
+floor, ceil: 100000 e1b469e45055f930e2a00dc8d9f67547
+round HalfAwayFromZero: 100501 ce957ca863a511b915e8b08c40e2df96
+round HalfAwayFromZero: 100001 acd5400db9e81f0a03931b2f31a5afa5
+round HalfAwayFromZero: 1 cfcd208495d565ef66e7dff9f98764da
+round HalfTowardsZero: 100501 ce957ca863a511b915e8b08c40e2df96
+round HalfTowardsZero: 100001 acd5400db9e81f0a03931b2f31a5afa5
+round HalfTowardsZero: 1 cfcd208495d565ef66e7dff9f98764da
+round HalfEven: 100501 ce957ca863a511b915e8b08c40e2df96
+round HalfEven: 100001 acd5400db9e81f0a03931b2f31a5afa5
+round HalfEven: 1 cfcd208495d565ef66e7dff9f98764da
+round HalfOdd: 100501 ce957ca863a511b915e8b08c40e2df96
+round HalfOdd: 100001 acd5400db9e81f0a03931b2f31a5afa5
+round HalfOdd: 1 cfcd208495d565ef66e7dff9f98764da
+round TowardsZero: 100501 462fc29354686316faef7271b962c970
+round TowardsZero: 100001 1dfe6d8634b716880aeb8869aa0b62be
+round TowardsZero: 1 cfcd208495d565ef66e7dff9f98764da
+round AwayFromZero: 100501 ce957ca863a511b915e8b08c40e2df96
+round AwayFromZero: 100001 acd5400db9e81f0a03931b2f31a5afa5
+round AwayFromZero: 100001 7aa9051bf5f633f52824c02d065e3706
+round NegativeInfinity: 100501 462fc29354686316faef7271b962c970
+round NegativeInfinity: 100001 acd5400db9e81f0a03931b2f31a5afa5
+round NegativeInfinity: 1 cfcd208495d565ef66e7dff9f98764da
+round PositiveInfinity: 100501 ce957ca863a511b915e8b08c40e2df96
+round PositiveInfinity: 100001 1dfe6d8634b716880aeb8869aa0b62be
+round PositiveInfinity: 100001 7aa9051bf5f633f52824c02d065e3706
+large scale: 1000002 fd2485054d40c48b5ac9827a3063dcb3
+large scale: 1000002 9a7bbed82d190cf2bc8e56da35b5b9d9
+large scale: 1000002 fd2485054d40c48b5ac9827a3063dcb3
+large scale: 1000002 36d86198ef2fcff70841508deebebc84
+Number: 101001 a0ff07dcda96d273ac51924303f1d900
+Number: 102001 0c40603d7630eb1bb6c5246d383d369b
+Number: 100000 02a0d53622c266650a8252cf0e6f24c6
+Number: 100000 141d967d0cb6296b188c8d6ae49f4d3c
+Number: 0

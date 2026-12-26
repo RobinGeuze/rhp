@@ -1,0 +1,193 @@
+[8192] SQLite3Stmt::bindValue(): Passing null to parameter #1 ($param) of type string|int is deprecated
+bool(false)
+[8192] SQLite3Stmt::bindParam(): Passing null to parameter #1 ($param) of type string|int is deprecated
+bool(false)
+[8192] Implicit conversion from float 1.5 to int loses precision
+bool(true)
+TypeError: SQLite3Stmt::bindValue(): Argument #1 ($param) must be of type string|int, array given
+#0 internal_args_as_passed.php(13): SQLite3Stmt->bindValue(Array, 1)
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:13}()
+#2 internal_args_as_passed.php(13): t(Object(Closure))
+#3 {main}
+TypeError: SQLite3Stmt::bindValue(): Argument #1 ($param) must be of type string|int, stdClass given
+#0 internal_args_as_passed.php(14): SQLite3Stmt->bindValue(Object(stdClass), 1)
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:14}()
+#2 internal_args_as_passed.php(14): t(Object(Closure))
+#3 {main}
+bool(true)
+[8192] PDOStatement::bindColumn(): Passing null to parameter #1 ($column) of type string|int is deprecated
+ValueError: PDOStatement::bindColumn(): Argument #1 ($column) must be greater than or equal to 1
+#0 internal_args_as_passed.php(18): PDOStatement->bindColumn(NULL, NULL)
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:18}()
+#2 internal_args_as_passed.php(18): t(Object(Closure))
+#3 {main}
+[8192] Implicit conversion from float 1.5 to int loses precision
+bool(true)
+[2] Undefined variable $x
+[8192] PDOStatement::bindValue(): Passing null to parameter #1 ($param) of type string|int is deprecated
+ValueError: PDOStatement::bindValue(): Argument #1 ($param) must be greater than or equal to 1
+#0 internal_args_as_passed.php(20): PDOStatement->bindValue(NULL, NULL)
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:20}()
+#2 internal_args_as_passed.php(20): t(Object(Closure))
+#3 {main}
+[8192] PDOStatement::bindParam(): Passing null to parameter #1 ($param) of type string|int is deprecated
+ValueError: PDOStatement::bindParam(): Argument #1 ($param) must be greater than or equal to 1
+#0 internal_args_as_passed.php(21): PDOStatement->bindParam(NULL, NULL)
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:21}()
+#2 internal_args_as_passed.php(21): t(Object(Closure))
+#3 {main}
+[8192] Implicit conversion from float 1.5 to int loses precision
+bool(true)
+[2] unexpected NAN value was coerced to string
+bool(true)
+TypeError: DOMDocument::append(): Argument #1 must be of type DOMNode|string, null given
+#0 internal_args_as_passed.php(25): DOMDocument->append(NULL)
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:25}()
+#2 internal_args_as_passed.php(25): t(Object(Closure))
+#3 {main}
+[8192] ReflectionProperty::__construct(): Passing null to parameter #1 ($class) of type object|string is deprecated
+ReflectionException: Class "" does not exist
+#0 internal_args_as_passed.php(26): ReflectionProperty->__construct('', 'a')
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:26}()
+#2 internal_args_as_passed.php(26): t(Object(Closure))
+#3 {main}
+[8192] ReflectionMethod::__construct(): Passing null to parameter #1 ($objectOrMethod) of type object|string is deprecated
+ReflectionException: ReflectionMethod::__construct(): Argument #1 ($objectOrMethod) must be a valid method name
+#0 internal_args_as_passed.php(27): ReflectionMethod->__construct('', NULL)
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:27}()
+#2 internal_args_as_passed.php(27): t(Object(Closure))
+#3 {main}
+[8192] ReflectionParameter::__construct(): Passing null to parameter #2 ($param) of type string|int is deprecated
+ReflectionException: ReflectionParameter::__construct(): Argument #1 ($function) must be a string, an array(class, method), or a callable object, null given
+#0 internal_args_as_passed.php(28): ReflectionParameter->__construct(NULL, NULL)
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:28}()
+#2 internal_args_as_passed.php(28): t(Object(Closure))
+#3 {main}
+[8192] ReflectionParameter::__construct(): Passing null to parameter #2 ($param) of type string|int is deprecated
+object(ReflectionParameter)#5 (1) {
+  ["name"]=>
+  string(6) "string"
+}
+TypeError: ArrayObject::__construct(): Argument #1 ($array) must be of type array, null given
+#0 internal_args_as_passed.php(30): ArrayObject->__construct(NULL)
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:30}()
+#2 internal_args_as_passed.php(30): t(Object(Closure))
+#3 {main}
+NULL
+[8192] NumberFormatter::format(): Passing null to parameter #1 ($num) of type int|float is deprecated
+string(1) "0"
+[8192] NumberFormatter::setAttribute(): Passing null to parameter #2 ($value) of type int|float is deprecated
+bool(true)
+TypeError: f(): Argument #1 ($a) must be of type int, string given, called in internal_args_as_passed.php on line 40
+#0 internal_args_as_passed.php(40): f('x', Object(S))
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:40}()
+#2 internal_args_as_passed.php(40): t(Object(Closure))
+#3 {main}
+tss
+TypeError: g(): Argument #2 ($a) must be of type int, string given, called in internal_args_as_passed.php on line 41
+#0 internal_args_as_passed.php(41): g('s', 'x')
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:41}()
+#2 internal_args_as_passed.php(41): t(Object(Closure))
+#3 {main}
+tst
+Exception: T
+#0 internal_args_as_passed.php(38): S->__toString()
+#1 internal_args_as_passed.php(42): g(Object(S), 'x')
+#2 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:42}()
+#3 internal_args_as_passed.php(42): t(Object(Closure))
+#4 {main}
+tss
+tsb
+tst
+Exception: T
+#0 internal_args_as_passed.php(37): S->__toString()
+#1 internal_args_as_passed.php(43): f(1, 's', 'b', Object(S))
+#2 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:43}()
+#3 internal_args_as_passed.php(43): t(Object(Closure))
+#4 {main}
+tss
+tsb
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  string(1) "s"
+  [2]=>
+  array(1) {
+    [0]=>
+    string(1) "b"
+  }
+}
+tst
+Exception: T
+#0 internal_args_as_passed.php(38): S->__toString()
+#1 [internal function]: g(Object(S), 1)
+#2 internal_args_as_passed.php(45): array_map('g', Array, Array)
+#3 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:45}()
+#4 internal_args_as_passed.php(45): t(Object(Closure))
+#5 {main}
+tss
+string(1) "s"
+NULL
+tst
+Exception: T
+#0 internal_args_as_passed.php(39): S->__toString()
+#1 internal_args_as_passed.php(47): r(Object(S))
+#2 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:47}()
+#3 internal_args_as_passed.php(47): t(Object(Closure))
+#4 {main}
+OutOfBoundsException: Seek position 7 is out of range
+#0 internal_args_as_passed.php(48): ArrayIterator->seek('7')
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:48}()
+#2 internal_args_as_passed.php(48): t(Object(Closure))
+#3 {main}
+OutOfBoundsException: Seek position 7 is out of range
+#0 internal_args_as_passed.php(49): ArrayIterator->seek(7.0)
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:49}()
+#2 internal_args_as_passed.php(49): t(Object(Closure))
+#3 {main}
+OutOfBoundsException: Seek position 1 is out of range
+#0 internal_args_as_passed.php(50): ArrayIterator->seek(true)
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:50}()
+#2 internal_args_as_passed.php(50): t(Object(Closure))
+#3 {main}
+ValueError: SplFixedArray::setSize(): Argument #1 ($size) must be greater than or equal to 0
+#0 internal_args_as_passed.php(51): SplFixedArray->setSize('-7')
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:51}()
+#2 internal_args_as_passed.php(51): t(Object(Closure))
+#3 {main}
+ValueError: SplFixedArray::__construct(): Argument #1 ($size) must be greater than or equal to 0
+#0 internal_args_as_passed.php(52): SplFixedArray->__construct('-7')
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:52}()
+#2 internal_args_as_passed.php(52): t(Object(Closure))
+#3 {main}
+tst
+Exception: T
+#0 [internal function]: S->__toString()
+#1 internal_args_as_passed.php(53): DateTime->__construct(Object(S))
+#2 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:53}()
+#3 internal_args_as_passed.php(53): t(Object(Closure))
+#4 {main}
+tsnope
+DateMalformedStringException: Failed to parse time string (nope) at position 0 (n): The timezone could not be found in the database
+#0 internal_args_as_passed.php(54): DateTime->__construct('nope')
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:54}()
+#2 internal_args_as_passed.php(54): t(Object(Closure))
+#3 {main}
+tsa
+TypeError: Exception::__construct(): Argument #2 ($code) must be of type int, string given
+#0 internal_args_as_passed.php(55): Exception->__construct('a', 'x')
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:55}()
+#2 internal_args_as_passed.php(55): t(Object(Closure))
+#3 {main}
+ts
+ValueError: XMLWriter::openUri(): Argument #1 ($uri) must not be empty
+#0 internal_args_as_passed.php(56): XMLWriter->openUri('')
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:56}()
+#2 internal_args_as_passed.php(56): t(Object(Closure))
+#3 {main}
+ValueError: LimitIterator::__construct(): Argument #2 ($offset) must be greater than or equal to 0
+#0 internal_args_as_passed.php(57): LimitIterator->__construct(Object(ArrayIterator), '-1')
+#1 internal_args_as_passed.php(7): {closure:internal_args_as_passed.php:57}()
+#2 internal_args_as_passed.php(57): t(Object(Closure))
+#3 {main}

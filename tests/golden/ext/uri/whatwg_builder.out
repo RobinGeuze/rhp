@@ -1,0 +1,82 @@
+nothing: nothing: Uri\WhatWg\InvalidUrlException: The specified scheme is malformed []
+scheme: foo: []
+special without a host: special without a host: Uri\WhatWg\InvalidUrlException: The specified host is malformed (HostMissing) HostMissing!() []
+file: file:///a []
+all: https://u%3A:p%40@xn--bcher-kva.example:81/c%3F%23?q%23#f%60 [["InvalidUrlUnit"," b\/..\/c?#"],["InvalidUrlUnit","?#"],["InvalidUrlUnit","#"],["InvalidUrlUnit","#"],["InvalidUrlUnit","`"]]
+reset: foo:x []
+opaque path: mailto:a b%20?q [["InvalidUrlUnit"," b ?"],["InvalidUrlUnit"," ?"]]
+opaque path with a delimiter: opaque path with a delimiter: Uri\WhatWg\InvalidUrlException: The specified path is malformed []
+username without a host: username without a host: Uri\WhatWg\InvalidUrlException: The specified URL cannot have username []
+password without a host: password without a host: Uri\WhatWg\InvalidUrlException: The specified URL cannot have password []
+port of a file: port of a file: Uri\WhatWg\InvalidUrlException: The specified URL cannot have port []
+late failure: late failure: Uri\WhatWg\InvalidUrlException: The specified host is malformed (Ipv4OutOfRangePart) Ipv4OutOfRangePart!(999) []
+base, nothing: https://u:p@example.com:81/a/b?q []
+base, scheme: foo: []
+base, host: https://h/ []
+base, username: base, username: Uri\WhatWg\InvalidUrlException: The specified URL cannot have username []
+base, port: base, port: Uri\WhatWg\InvalidUrlException: The specified URL cannot have port []
+base, path: https://u:p@example.com:81/a/c%20d%23e%3F [["InvalidUrlUnit","#e?"],["InvalidUrlUnit"," d%23e%3F"]]
+base, absolute path: https://u:p@example.com:81//c []
+base, backslash: https://u:p@example.com:81/c [["InvalidUrlUnit","\t\\c"],["InvalidReverseSoldius","\\c"]]
+base, query: https://u:p@example.com:81/a/b?r []
+base, fragment: https://u:p@example.com:81/a/b?q#g []
+base, tab and fragment: https://u:p@example.com:81/a/b?q#g [["InvalidUrlUnit","\t"]]
+file, nothing: file:///C:/a/b []
+file, scheme: foo: []
+file, host: file://h/ []
+file, username: file, username: Uri\WhatWg\InvalidUrlException: The specified URL cannot have username []
+file, port: file, port: Uri\WhatWg\InvalidUrlException: The specified URL cannot have port []
+file, path: file:///C:/a/c%20d%23e%3F [["InvalidUrlUnit","#e?"],["InvalidUrlUnit"," d%23e%3F"]]
+file, absolute path: file:////c []
+file, backslash: file:///C:/c [["InvalidUrlUnit","\t\\c"],["InvalidReverseSoldius","\\c"]]
+file, query: file:///C:/a/b?r []
+file, fragment: file:///C:/a/b#g []
+file, tab and fragment: file:///C:/a/b#g [["InvalidUrlUnit","\t"]]
+opaque, nothing: opaque, nothing: Uri\WhatWg\InvalidUrlException: The specified path is malformed (MissingSchemeNonRelativeUrl) MissingSchemeNonRelativeUrl!() []
+opaque, scheme: foo: []
+opaque, host: opaque, host: Uri\WhatWg\InvalidUrlException: The specified host is malformed (MissingSchemeNonRelativeUrl) MissingSchemeNonRelativeUrl!() []
+opaque, username: opaque, username: Uri\WhatWg\InvalidUrlException: The specified URL cannot have username []
+opaque, port: opaque, port: Uri\WhatWg\InvalidUrlException: The specified URL cannot have port []
+opaque, path: opaque, path: Uri\WhatWg\InvalidUrlException: The specified path is malformed (MissingSchemeNonRelativeUrl) InvalidUrlUnit(#e?) MissingSchemeNonRelativeUrl!(c d%23e%3F) []
+opaque, absolute path: opaque, absolute path: Uri\WhatWg\InvalidUrlException: The specified path is malformed (MissingSchemeNonRelativeUrl) MissingSchemeNonRelativeUrl!(//c) []
+opaque, backslash: opaque, backslash: Uri\WhatWg\InvalidUrlException: The specified path is malformed (MissingSchemeNonRelativeUrl) InvalidUrlUnit(	\c) MissingSchemeNonRelativeUrl!(\c) []
+opaque, query: opaque, query: Uri\WhatWg\InvalidUrlException: The specified query is malformed (MissingSchemeNonRelativeUrl) MissingSchemeNonRelativeUrl!() []
+opaque, fragment: mailto:x?q#g []
+opaque, tab and fragment: mailto:x?q#g [["InvalidUrlUnit","\t#"]]
+setScheme "": The specified scheme is malformed (MissingSchemeNonRelativeUrl) 
+setScheme "\t": The specified scheme is malformed (MissingSchemeNonRelativeUrl) 
+setScheme "1a": The specified scheme is malformed (MissingSchemeNonRelativeUrl) 
+setScheme "a\tb": bool(true)
+setScheme "a:": The specified scheme is malformed (MissingSchemeNonRelativeUrl) 
+setHost "": bool(true)
+setHost "a\/b": The specified host is malformed (HostInvalidCodePoint) 
+setHost "a\\b": The specified host is malformed (HostInvalidCodePoint) 
+setHost "[::1]": bool(true)
+setHost "[::1": The specified host is malformed (Ipv6Unclosed) 
+setHost "[\t::g]": The specified host is malformed (Ipv6InvalidCodePoint) 
+setHost "a b": bool(true)
+setHost null: bool(true)
+setPort -1: The specified port is malformed (PortInvalid) 
+setPort 0: bool(true)
+setPort 65535: bool(true)
+setPort 65536: The specified port is malformed (PortOutOfRange) 
+setPort null: bool(true)
+object(Uri\WhatWg\UrlBuilder)#16 (8) {
+  ["scheme":"Uri\WhatWg\UrlBuilder":private]=>
+  string(1) "a"
+  ["username":"Uri\WhatWg\UrlBuilder":private]=>
+  NULL
+  ["password":"Uri\WhatWg\UrlBuilder":private]=>
+  string(1) "b"
+  ["host":"Uri\WhatWg\UrlBuilder":private]=>
+  NULL
+  ["port":"Uri\WhatWg\UrlBuilder":private]=>
+  int(1)
+  ["path":"Uri\WhatWg\UrlBuilder":private]=>
+  string(0) ""
+  ["query":"Uri\WhatWg\UrlBuilder":private]=>
+  NULL
+  ["fragment":"Uri\WhatWg\UrlBuilder":private]=>
+  NULL
+}
+Cannot assign array to reference held by property T::$int of type int TypeError

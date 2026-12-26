@@ -1,0 +1,22 @@
+string(39) "select 1 as a, 2 as queryString, 3 as b"
+string(39) "select 1 as a, 2 as queryString, 3 as b"
+bool(true)
+bool(true)
+int(1)
+int(2)
+object(PDORow)#3 (3) {
+  ["queryString"]=>
+  string(39) "select 1 as a, 2 as queryString, 3 as b"
+  ["a"]=>
+  int(1)
+  ["b"]=>
+  int(3)
+}
+Cannot write to PDORow property
+Cannot unset PDORow property
+Property [ public string $queryString ]
+string
+bool(true)
+bool(true)
+array(0) {
+}

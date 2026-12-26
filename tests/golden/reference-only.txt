@@ -1,5 +1,5 @@
-# Goldens whose .out holds facts of the reference build (php 8.5.14, the
-# Homebrew build on macOS) that another build of php 8.5.14 prints
+# Goldens whose .out holds facts of the reference build (php 8.6.1, the
+# Homebrew build on macOS) that another build of php 8.6.1 prints
 # differently: its configuration and the versions and features of the
 # libraries it links. `rhp-difftest golden --check --portable` skips them;
 # only the reference build may rewrite them. One fixture name per line (path
@@ -15,5 +15,6 @@ ext/curl/curl_setopt_checks          # libcurl version and features (HTTP/3, opt
 ext/intl/intl_idn                    # ICU's UTS #46 data
 ext/openssl/openssl_pkey             # OpenSSL's digest list
 ext/pcre/preg_php_pcre_glue          # PCRE2 version (the r modifier needs 10.43)
+ext/posix/limits_and_conf            # the system's resource limits (posix_getrlimit()'s keys)
 stdlib/general/core_build_constants  # phpinfo()'s configuration file path
 stdlib/general/phpinfo_text          # phpinfo()'s configure command

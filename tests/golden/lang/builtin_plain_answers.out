@@ -1,0 +1,230 @@
+== null
+[strlen(): Passing null to parameter #1 ($string) of type string is deprecated @16]strlen => 0
+count => TypeError: count(): Argument #1 ($value) must be of type Countable|array, null given @17
+count(,1) => TypeError: count(): Argument #1 ($value) must be of type Countable|array, null given @18
+[ord(): Passing null to parameter #1 ($character) of type string is deprecated @19][ord(): Providing an empty string is deprecated @19]ord => 0
+[false,false,false,false,false,true,false,false]
+[strlen(): Passing null to parameter #1 ($string) of type string is deprecated @23]ref strlen => 0
+ref => array (
+  0 => false,
+  1 => true,
+  2 => 0,
+)
+temporary => array (
+  0 => false,
+  1 => true,
+)
+== true
+strlen => 1
+count => TypeError: count(): Argument #1 ($value) must be of type Countable|array, true given @17
+count(,1) => TypeError: count(): Argument #1 ($value) must be of type Countable|array, true given @18
+ord => 49
+[false,false,false,true,false,false,true,false]
+ref strlen => 1
+ref => array (
+  0 => false,
+  1 => false,
+  2 => 1,
+)
+temporary => array (
+  0 => false,
+  1 => false,
+)
+== int
+strlen => 2
+count => TypeError: count(): Argument #1 ($value) must be of type Countable|array, int given @17
+count(,1) => TypeError: count(): Argument #1 ($value) must be of type Countable|array, int given @18
+[ord(): Providing a string that is not one byte long is deprecated. Use ord($str[0]) instead @19]ord => 49
+[false,false,true,false,false,false,true,false]
+ref strlen => 2
+ref => array (
+  0 => false,
+  1 => false,
+  2 => 1,
+)
+temporary => array (
+  0 => false,
+  1 => false,
+)
+== float
+strlen => 3
+count => TypeError: count(): Argument #1 ($value) must be of type Countable|array, float given @17
+count(,1) => TypeError: count(): Argument #1 ($value) must be of type Countable|array, float given @18
+[ord(): Providing a string that is not one byte long is deprecated. Use ord($str[0]) instead @19]ord => 49
+[false,false,false,false,true,false,true,false]
+ref strlen => 3
+ref => array (
+  0 => false,
+  1 => false,
+  2 => 1,
+)
+temporary => array (
+  0 => false,
+  1 => false,
+)
+== ""
+strlen => 0
+count => TypeError: count(): Argument #1 ($value) must be of type Countable|array, string given @17
+count(,1) => TypeError: count(): Argument #1 ($value) must be of type Countable|array, string given @18
+[ord(): Providing an empty string is deprecated @19]ord => 0
+[false,true,false,false,false,false,true,false]
+ref strlen => 0
+ref => array (
+  0 => false,
+  1 => false,
+  2 => 1,
+)
+temporary => array (
+  0 => true,
+  1 => false,
+)
+== a
+strlen => 1
+count => TypeError: count(): Argument #1 ($value) must be of type Countable|array, string given @17
+count(,1) => TypeError: count(): Argument #1 ($value) must be of type Countable|array, string given @18
+ord => 97
+[false,true,false,false,false,false,true,false]
+ref strlen => 1
+ref => array (
+  0 => false,
+  1 => false,
+  2 => 1,
+)
+temporary => array (
+  0 => true,
+  1 => false,
+)
+== abc
+strlen => 3
+count => TypeError: count(): Argument #1 ($value) must be of type Countable|array, string given @17
+count(,1) => TypeError: count(): Argument #1 ($value) must be of type Countable|array, string given @18
+[ord(): Providing a string that is not one byte long is deprecated. Use ord($str[0]) instead @19]ord => 97
+[false,true,false,false,false,false,true,false]
+ref strlen => 3
+ref => array (
+  0 => false,
+  1 => false,
+  2 => 1,
+)
+temporary => array (
+  0 => true,
+  1 => false,
+)
+== []
+strlen => TypeError: strlen(): Argument #1 ($string) must be of type string, array given @16
+count => 0
+count(,1) => 0
+ord => TypeError: ord(): Argument #1 ($character) must be of type string, array given @19
+[true,false,false,false,false,false,false,false]
+ref strlen => TypeError: strlen(): Argument #1 ($string) must be of type string, array given @23
+ref => array (
+  0 => true,
+  1 => false,
+  2 => 0,
+)
+temporary => array (
+  0 => false,
+  1 => false,
+)
+== [1,[2]]
+strlen => TypeError: strlen(): Argument #1 ($string) must be of type string, array given @16
+count => 2
+count(,1) => 3
+ord => TypeError: ord(): Argument #1 ($character) must be of type string, array given @19
+[true,false,false,false,false,false,false,false]
+ref strlen => TypeError: strlen(): Argument #1 ($string) must be of type string, array given @23
+ref => array (
+  0 => true,
+  1 => false,
+  2 => 2,
+)
+temporary => array (
+  0 => false,
+  1 => false,
+)
+== Countable
+strlen => TypeError: strlen(): Argument #1 ($string) must be of type string, Cnt given @16
+count()count => 7
+count()count(,1) => 7
+ord => TypeError: ord(): Argument #1 ($character) must be of type string, Cnt given @19
+[false,false,false,false,false,false,false,true]
+ref strlen => TypeError: strlen(): Argument #1 ($string) must be of type string, Cnt given @23
+ref => array (
+  0 => false,
+  1 => false,
+  2 => 1,
+)
+temporary => array (
+  0 => false,
+  1 => false,
+)
+== Stringable
+str()strlen => 4
+count => TypeError: count(): Argument #1 ($value) must be of type Countable|array, Str given @17
+count(,1) => TypeError: count(): Argument #1 ($value) must be of type Countable|array, Str given @18
+str()[ord(): Providing a string that is not one byte long is deprecated. Use ord($str[0]) instead @19]ord => 102
+[false,false,false,false,false,false,false,true]
+str()ref strlen => 4
+ref => array (
+  0 => false,
+  1 => false,
+  2 => 0,
+)
+temporary => array (
+  0 => false,
+  1 => false,
+)
+== stdClass
+strlen => TypeError: strlen(): Argument #1 ($string) must be of type string, stdClass given @16
+count => TypeError: count(): Argument #1 ($value) must be of type Countable|array, stdClass given @17
+count(,1) => TypeError: count(): Argument #1 ($value) must be of type Countable|array, stdClass given @18
+ord => TypeError: ord(): Argument #1 ($character) must be of type string, stdClass given @19
+[false,false,false,false,false,false,false,true]
+ref strlen => TypeError: strlen(): Argument #1 ($string) must be of type string, stdClass given @23
+ref => array (
+  0 => false,
+  1 => false,
+  2 => 0,
+)
+temporary => array (
+  0 => false,
+  1 => false,
+)
+== Closure
+strlen => TypeError: strlen(): Argument #1 ($string) must be of type string, Closure given @16
+count => TypeError: count(): Argument #1 ($value) must be of type Countable|array, Closure given @17
+count(,1) => TypeError: count(): Argument #1 ($value) must be of type Countable|array, Closure given @18
+ord => TypeError: ord(): Argument #1 ($character) must be of type string, Closure given @19
+[false,false,false,false,false,false,false,true]
+ref strlen => TypeError: strlen(): Argument #1 ($string) must be of type string, Closure given @23
+ref => array (
+  0 => false,
+  1 => false,
+  2 => 1,
+)
+temporary => array (
+  0 => false,
+  1 => false,
+)
+[Undefined variable $nope @30][strlen(): Passing null to parameter #1 ($string) of type string is deprecated @30]undefined 0 => 0
+[Undefined variable $nope @31]undefined 1 => TypeError: count(): Argument #1 ($value) must be of type Countable|array, null given @31
+[Undefined variable $nope @32]undefined 2 => true
+[Undefined variable $nope @33]undefined 3 => false
+[Undefined variable $nope @34][ord(): Passing null to parameter #1 ($character) of type string is deprecated @34][ord(): Providing an empty string is deprecated @34]undefined 4 => 0
+[Undefined variable $nope @35]undefined 5 => false
+[Undefined variable $nope @36][Trying to access array offset on null @36]undefined 6 => true
+[Undefined global variable $nope @37]undefined 7 => false
+throwing 0 => Exception: handler: Undefined variable $nope @41
+throwing 2 => Exception: handler: Undefined variable $nope @41
+throwing 3 => Exception: handler: Undefined variable $nope @41
+throwing 4 => Exception: handler: Undefined variable $nope @41
+throwing 5 => Exception: handler: Undefined variable $nope @41
+throwing 6 => Exception: handler: Undefined variable $nope @41
+throwing 7 => Exception: handler: Undefined global variable $nope @41
+throwing strlen(null) => Exception: handler: strlen(): Passing null to parameter #1 ($string) of type string is deprecated @41
+throwing ord("") => Exception: handler: ord(): Providing an empty string is deprecated @41
+strlen() => ArgumentCountError: strlen() expects exactly 1 argument, 0 given @45
+count() => ArgumentCountError: count() expects at least 1 argument, 0 given @46
+is_null(1, 2) => ArgumentCountError: is_null() expects exactly 1 argument, 2 given @47
+strlen(...[]) => 3
+strlen(string:) => 4

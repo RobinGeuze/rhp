@@ -589,7 +589,7 @@ fn create(host: &mut dyn Host, args: &[Value], ns_support: bool) -> Result<Value
     let encoding = match arg(args, 0) {
         Value::Null => "UTF-8",
         v => {
-            let e = conv::to_string_bytes(&v);
+            let e = conv::to_str(&v);
             if e.is_empty() {
                 // Auto-detect: the target stays UTF-8.
                 "UTF-8"
@@ -609,7 +609,12 @@ fn create(host: &mut dyn Host, args: &[Value], ns_support: bool) -> Result<Value
         }
     };
     let separator = ns_support.then(|| match args.get(1) {
-        Some(v) => conv::to_string_bytes(&deref(v)),
+        // A C string: it ends at a NUL.
+        Some(v) => {
+            let mut s = conv::to_string_bytes(&deref(v));
+            s.truncate(s.iter().position(|&c| c == 0).unwrap_or(s.len()));
+            s
+        }
         None => b":".to_vec(),
     });
     let Some(obj) = host.instantiate(b"XMLParser", Vec::new()) else {
@@ -687,8 +692,8 @@ fn check_string_method_arg(
             pname,
             &format!(
                 "method {}::{}() does not exist",
-                String::from_utf8_lossy(&class),
-                String::from_utf8_lossy(method)
+                rhp_values::text::lossless(&class),
+                rhp_values::text::lossless(method)
             ),
         ));
     }
@@ -737,8 +742,7 @@ fn parse_string(
         Value::Null => {
             host.emit_diagnostic(
                 crate::E_DEPRECATED,
-                format!("{fname}(): Passing null to parameter #{n} (${pname}) of type string is deprecated").as_bytes(),
-            )?;
+                &rhp_values::text::bytes(&format!("{fname}(): Passing null to parameter #{n} (${pname}) of type string is deprecated")))?;
             Some(Vec::new())
         }
         Value::Object(_) => crate::zend::object_handlers::to_string(host, v)?,
@@ -988,8 +992,8 @@ fn fn_set_object(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                     "object",
                     &format!(
                         "cannot safely swap to object of class {} as method \"{}\" does not exist, which was set via {via}",
-                        String::from_utf8_lossy(&class),
-                        String::from_utf8_lossy(&name)
+                        rhp_values::text::lossless(&class),
+                        rhp_values::text::lossless(&name)
                     ),
                 ));
             }
@@ -1028,7 +1032,7 @@ fn parse_helper(
 fn fn_parse(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     const F: &str = "xml_parse";
     let p = parser_arg(host, args, 0, F)?;
-    let data = conv::to_string_bytes(&arg(args, 1));
+    let data = conv::to_str(&arg(args, 1));
     let is_final = conv::to_bool(&arg(args, 2));
     if p.borrow().isparsing {
         return Err(Thrown::error(
@@ -1057,7 +1061,7 @@ fn try_array_init(args: &[Value], i: usize) -> PhpRef {
 fn fn_parse_into_struct(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     const F: &str = "xml_parse_into_struct";
     let p = parser_arg(host, args, 0, F)?;
-    let data = conv::to_string_bytes(&arg(args, 1));
+    let data = conv::to_str(&arg(args, 1));
     if p.borrow().isparsing {
         crate::warn(host, F, "Parser must not be called recursively")?;
         return Ok(Value::Bool(false));
@@ -1276,13 +1280,16 @@ const FUNCTIONS: &[(&str, crate::NativeFn)] = &[
 
 /// `__xml_fn($function, ...$args)`.
 fn fn_dispatch(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let name = conv::to_string_bytes(&arg(args, 0));
-    let Some(&(_, f)) = FUNCTIONS.iter().find(|(n, _)| n.as_bytes() == name) else {
+    let name = conv::to_str(&arg(args, 0));
+    let Some(&(_, f)) = FUNCTIONS
+        .iter()
+        .find(|(n, _)| n.as_bytes() == name.as_bytes())
+    else {
         return Err(Thrown::error(
             "Error",
             format!(
                 "Call to undefined function {}()",
-                String::from_utf8_lossy(&name)
+                rhp_values::text::lossless(&name)
             ),
         ));
     };

@@ -112,7 +112,7 @@ const EXT_CREDITS: &[(&str, &str)] = &[
 /// php_print_credits.
 pub(crate) fn print_credits(o: &mut Info, flag: i64) {
     if o.1 && flag & CREDITS_FULLPAGE != 0 {
-        crate::ext::standard::info::print_htmlhead(o);
+        crate::ext::standard::info::print_htmlhead(o, "phpcredits()");
     }
     o.print(if o.1 {
         "<h1>PHP Credits</h1>\n"
@@ -121,17 +121,18 @@ pub(crate) fn print_credits(o: &mut Info, flag: i64) {
     });
     if flag & CREDITS_GROUP != 0 {
         o.table_start();
-        o.header(&["PHP Group"]);
+        o.colspan_header(1, "PHP Group");
         o.row(&["Thies C. Arntzen, Stig Bakken, Shane Caraveo, Andi Gutmans, Rasmus Lerdorf, Sam Ruby, Sascha Schumann, Zeev Suraski, Jim Winstead, Andrei Zmievski"]);
         o.table_end();
     }
     if flag & CREDITS_GENERAL != 0 {
         o.table_start();
-        o.header(&[if o.1 {
+        let title = if o.1 {
             "Language Design &amp; Concept"
         } else {
             "Language Design & Concept"
-        }]);
+        };
+        o.colspan_header(1, title);
         o.row(&["Andi Gutmans, Rasmus Lerdorf, Zeev Suraski, Marcus Boerger"]);
         o.table_end();
         o.table_start();
@@ -185,7 +186,7 @@ pub(crate) fn print_credits(o: &mut Info, flag: i64) {
     }
     if flag & CREDITS_QA != 0 {
         o.table_start();
-        o.header(&["PHP Quality Assurance Team"]);
+        o.colspan_header(1, "PHP Quality Assurance Team");
         o.row(&["Ilia Alshanetsky, Joerg Behrens, Antony Dovgal, Stefan Esser, Moriyoshi Koizumi, Magnus Maatta, Sebastian Nohn, Derick Rethans, Melvyn Sopacua, Pierre-Alain Joye, Dmitry Stogov, Felipe Pena, David Soria Parra, Stanislav Malyshev, Julien Pauli, Stephen Zarkos, Anatol Belski, Remi Collet, Ferenc Kovacs"]);
         o.table_end();
     }

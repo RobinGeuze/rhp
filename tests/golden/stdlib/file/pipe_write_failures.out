@@ -1,0 +1,29 @@
+
+Notice: fwrite(): Write of 1 bytes failed with errno=9 Bad file descriptor in pipe_write_failures.php on line 6
+bool(false)
+bool(false)
+
+Notice: fwrite(): Write of 5 bytes failed with errno=32 Broken pipe in pipe_write_failures.php on line 8
+bool(false)
+
+Notice: fwrite(): Write of 100000 bytes failed with errno=32 Broken pipe in pipe_write_failures.php on line 8
+
+Notice: fwrite(): Write of 1 bytes failed with errno=9 Bad file descriptor in pipe_write_failures.php on line 8
+
+Deprecated: fputcsv(): the $escape parameter must be provided as its default value will change in pipe_write_failures.php on line 8
+
+Notice: fputcsv(): Write of 4 bytes failed with errno=32 Broken pipe in pipe_write_failures.php on line 8
+bool(false)
+bool(false)
+int(0)
+bool(false)
+bool(false)
+
+Notice: fread(): Read of 8192 bytes failed with errno=21 Is a directory in pipe_write_failures.php on line 11
+bool(false)
+
+Warning: fopen(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP? in pipe_write_failures.php on line 12
+
+Warning: fopen(): Failed to open stream: No such file or directory in pipe_write_failures.php on line 12
+bool(false)
+bool(false)

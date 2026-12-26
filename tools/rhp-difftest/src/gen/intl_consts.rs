@@ -30,6 +30,10 @@ const CLASS_STUBS: &[(&str, &str)] = &[
         "ext/intl/listformatter/listformatter.stub.php",
         "IntlListFormatter",
     ),
+    (
+        "ext/intl/rangeformatter/rangeformatter.stub.php",
+        "IntlNumberRangeFormatter",
+    ),
     ("ext/intl/locale/locale.stub.php", "Locale"),
     (
         "ext/intl/dateformat/dateformat.stub.php",
@@ -227,7 +231,12 @@ fn class_constants(text: &str, class: &str) -> Result<String, String> {
             let mut words = rest.split_whitespace();
             let ty = words.next().unwrap_or("");
             let name = words.next().unwrap_or("");
-            let (kind, value) = match (ty, cvalue.take()) {
+            // `= -16;`: a value of the stub's own, not one of ICU's.
+            let literal = (words.next() == Some("="))
+                .then(|| words.next().unwrap_or("").trim_end_matches(';'))
+                .filter(|v| v.parse::<i64>().is_ok())
+                .map(str::to_string);
+            let (kind, value) = match (ty, cvalue.take().or(literal)) {
                 ("null", None) => ("NULL", "0".to_string()),
                 ("int", Some(v)) => ("INT", v),
                 ("string", Some(v)) => ("STR", v),

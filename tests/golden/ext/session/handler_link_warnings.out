@@ -1,0 +1,22 @@
+
+Warning: Class H implementing SessionHandlerInterface is missing the create_sid() method which will be required in PHP 9.0 in handler_link_warnings.php(7) : eval()'d code on line 1
+
+Warning: Class H implementing SessionHandlerInterface is missing the validateId() method which will be required in PHP 9.0 in handler_link_warnings.php(7) : eval()'d code on line 1
+
+Warning: Class HI implementing SessionHandlerInterface is missing the validateId() method which will be required in PHP 9.0 in handler_link_warnings.php(8) : eval()'d code on line 1
+
+Warning: Class HT implementing SessionHandlerInterface is missing the create_sid() method which will be required in PHP 9.0 in handler_link_warnings.php(10) : eval()'d code on line 1
+
+Warning: Class Child implementing SessionHandlerInterface is missing the create_sid() method which will be required in PHP 9.0 in handler_link_warnings.php(11) : eval()'d code on line 1
+
+Warning: Class Child implementing SessionHandlerInterface is missing the validateId() method which will be required in PHP 9.0 in handler_link_warnings.php(11) : eval()'d code on line 1
+
+Warning: Class Again implementing SessionHandlerInterface is missing the create_sid() method which will be required in PHP 9.0 in handler_link_warnings.php(12) : eval()'d code on line 1
+
+Warning: Class Again implementing SessionHandlerInterface is missing the validateId() method which will be required in PHP 9.0 in handler_link_warnings.php(12) : eval()'d code on line 1
+
+Warning: Class Abs implementing SessionHandlerInterface is missing the create_sid() method which will be required in PHP 9.0 in handler_link_warnings.php(15) : eval()'d code on line 1
+
+Warning: Class Abs implementing SessionHandlerInterface is missing the validateId() method which will be required in PHP 9.0 in handler_link_warnings.php(15) : eval()'d code on line 1
+Exception: Class Thrown_ implementing SessionHandlerInterface is missing the create_sid() method which will be required in PHP 9.0
+bool(true)

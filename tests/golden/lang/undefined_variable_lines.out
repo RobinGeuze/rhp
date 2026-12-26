@@ -1,0 +1,28 @@
+7 Undefined variable $u1
+8 Undefined variable $u2
+9 Undefined variable $u3
+10 Undefined variable $u4
+13 Undefined variable $u5
+14 Undefined variable $u6
+12 Undefined variable $u7
+18 Undefined variable $u8
+19 Undefined variable $u9
+20 Undefined variable $u10
+21 Undefined variable $u11
+24 Undefined variable $u12
+24 Undefined variable $u13
+25 Undefined variable $u14
+26 Undefined variable $u15
+27 Undefined variable $u16
+28 Undefined variable $u17
+30 Undefined variable $u19
+33 Undefined property: stdClass::$a
+34 Attempt to read property "b" on null
+36 Undefined property: stdClass::$zz
+38 Undefined property: stdClass::$yy
+39 Undefined variable $u20
+39 Trying to access array offset on null
+41 Undefined variable $u21
+41 Undefined variable $u22
+41 Trying to access array offset on null
+44 Undefined variable $u23

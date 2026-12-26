@@ -1,7 +1,7 @@
-plain: y y y n n y n n y y y y y y n n n
-unreadable file: y y y n n y n n y y y y y y n n n
-unsearchable directory: y y y n n y n n y n y y n n n n n
-unreadable directory: y y y n n y n n y y y y y y n n n
+plain: y y y n n y n n y y y y y y n n  file_exists(): Argument #1 ($filename) must not contain any null bytes
+unreadable file: y y y n n y n n y y y y y y n n  file_exists(): Argument #1 ($filename) must not contain any null bytes
+unsearchable directory: y y y n n y n n y n y y n n n n  file_exists(): Argument #1 ($filename) must not contain any null bytes
+unreadable directory: y y y n n y n n y y y y y y n n  file_exists(): Argument #1 ($filename) must not contain any null bytes
 bool(true)
 bool(true)
 bool(false)

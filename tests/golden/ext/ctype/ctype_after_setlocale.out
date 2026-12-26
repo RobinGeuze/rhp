@@ -1,0 +1,12 @@
+bool(true)
+alnum 62 alpha 52 cntrl 33 digit 10 graph 94 lower 26 print 95 punct 32 space 6 upper 26 xdigit 22 
+bool(false)
+bool(false)
+bool(false)
+bool(true)
+bool(true)
+alnum 62 alpha 52 cntrl 33 digit 10 graph 94 lower 26 print 95 punct 32 space 6 upper 26 xdigit 22 
+bool(false)
+bool(false)
+bool(false)
+bool(true)

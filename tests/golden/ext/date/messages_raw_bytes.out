@@ -1,0 +1,12 @@
+DateInvalidTimeZoneException: DateTimeZone::__construct(): Unknown or bad timezone (a<ff>b<c3>)
+DateInvalidTimeZoneException: DateTimeZone::__construct(): Unknown or bad timezone (+99:99:a<ff>b<c3>)
+[2] timezone_open(): Unknown or bad timezone (a<ff>b<c3>)
+DateMalformedStringException: Failed to parse time string (a<ff>b<c3>) at position 1 (<ff>): Unexpected character
+DateMalformedIntervalStringException: Unknown or bad format (a<ff>b<c3>)
+DateMalformedIntervalStringException: Unknown or bad format (P)
+DateMalformedPeriodStringException: Unknown or bad format (a<ff>b<c3>)
+DateMalformedPeriodStringException: DatePeriod::createFromISO8601String(): ISO interval must contain a start date, "R4" given
+[2] ini_set(): Invalid date.timezone value 'a<ff>b<c3>', using 'UTC' instead
+[2] Undefined property: DateTime::$a<ff>b<c3>
+[2] Attempt to read property "a<ff>b<c3>" on null
+[2] Undefined property: Closure::$a<ff>b<c3>

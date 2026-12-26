@@ -1,9 +1,12 @@
 //! ext/standard/metaphone.c: `metaphone()`, Michael G Schwern's metaphone
 //! as php ships it (traditional mode). The word is read as a C string: a
-//! NUL byte ends it.
+//! NUL byte ends it. What is a letter is the C library's `isalpha()`, which
+//! on macOS knows bytes above 0x7f; those have no code (php reads past its
+//! table for them) and no phoneme.
 
 use rhp_values::{conv, Value};
 
+use crate::ext::ctype::is_alpha;
 use crate::{Host, Thrown};
 
 /// metachar.h: 1 vowel, 2 unchanged, 4 affects H, 8 makes C/G soft,
@@ -41,7 +44,7 @@ fn metaphone(word: &[u8], max_phonemes: usize) -> Vec<u8> {
     let mut out = Vec::new();
     let mut w = 0usize;
     // Find the first letter.
-    while !raw(w).is_ascii_alphabetic() {
+    while !is_alpha(raw(w)) {
         if raw(w) == 0 {
             return out;
         }
@@ -97,7 +100,7 @@ fn metaphone(word: &[u8], max_phonemes: usize) -> Vec<u8> {
     }
     while raw(w) != 0 && (max_phonemes == 0 || out.len() < max_phonemes) {
         let mut skip = 0;
-        if !raw(w).is_ascii_alphabetic() {
+        if !is_alpha(raw(w)) {
             w += 1;
             continue;
         }
@@ -145,7 +148,7 @@ fn metaphone(word: &[u8], max_phonemes: usize) -> Vec<u8> {
                     }
                 } else if n == b'N' {
                     let an = after_next(w);
-                    if !an.is_ascii_alphabetic() || (an == b'E' && look_ahead(w, 3) == b'D') {
+                    if !is_alpha(an) || (an == b'E' && look_ahead(w, 3) == b'D') {
                         // dropped
                     } else {
                         out.push(b'K');
@@ -213,7 +216,7 @@ fn metaphone(word: &[u8], max_phonemes: usize) -> Vec<u8> {
 
 /// `metaphone(string $string, int $max_phonemes = 0): string`.
 fn fn_metaphone(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let phones = args.get(1).map(conv::to_int).unwrap_or(0);
     if phones < 0 {
         return Err(Thrown::error(

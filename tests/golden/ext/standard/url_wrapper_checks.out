@@ -1,0 +1,55 @@
+x
+  open remote://x r 0
+bool(false)
+bool(false)
+x
+  open local://x r 0
+bool(true)
+bool(true)
+data:,x
+bool(false)
+bool(false)
+memory
+bool(true)
+bool(true)
+temp
+bool(true)
+bool(true)
+url_wrapper_checks.php
+bool(true)
+bool(true)
+url_wrapper_checks.php
+bool(true)
+bool(true)
+bool(false)
+get_headers(remote://x)
+  open remote://x r 768
+bool(false)
+get_headers(remote://fail)
+  open remote://fail r 768
+  [2] get_headers(): Failed to open stream: "U::stream_open" call failed
+bool(false)
+get_headers(local://x)
+  [2] get_headers(): This function may only be used against URLs
+bool(false)
+get_headers(data:,x)
+bool(false)
+get_headers(data:bad)
+  [2] get_headers(): Failed to open stream: rfc2397: no comma in URL
+bool(false)
+get_headers(ftp://127.0.0.1:1/x)
+  [2] get_headers(): connect() failed: Connection refused
+  [2] get_headers(): Failed to open stream: operation failed
+bool(false)
+get_headers(http://127.0.0.1:1/)
+  [2] get_headers(): Failed to open stream: Connection refused
+bool(false)
+get_headers(foo://x)
+  [2] get_headers(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+  [2] get_headers(): This function may only be used against URLs
+bool(false)
+get_headers(php://memory)
+  [2] get_headers(): This function may only be used against URLs
+bool(false)
+get_headers()
+ValueError: Path must not be empty

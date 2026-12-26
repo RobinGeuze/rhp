@@ -1,0 +1,179 @@
+-- time zones that are no string
+intlcal_create_instance: TypeError: intlcal_create_instance(): Argument #1 ($timezone) Object of class NoString could not be converted to string
+IntlCalendar::createInstance: TypeError: IntlCalendar::createInstance(): Argument #1 ($timezone) Object of class NoString could not be converted to string
+IntlCalendar::setTimeZone: TypeError: IntlCalendar::setTimeZone(): Argument #1 ($timezone) Object of class NoString could not be converted to string
+intlcal_set_time_zone: TypeError: intlcal_set_time_zone(): Argument #2 ($timezone) Object of class NoString could not be converted to string
+new IntlGregorianCalendar: TypeError: IntlGregorianCalendar::__construct(): Argument #1 ($timezoneOrYear) Object of class NoString could not be converted to string
+IntlDateFormatter::setTimeZone: TypeError: IntlDateFormatter::setTimeZone(): Argument #1 ($timezone) Object of class NoString could not be converted to string
+datefmt_set_timezone: TypeError: datefmt_set_timezone(): Argument #2 ($timezone) Object of class NoString could not be converted to string
+datefmt_create: TypeError: datefmt_create(): Argument #4 ($timezone) Object of class NoString could not be converted to string
+new IntlDateFormatter: TypeError: IntlDateFormatter::__construct(): Argument #4 ($timezone) Object of class NoString could not be converted to string
+string object: true
+throwing object: DomainException: no string
+-- converter substitutes
+127 bytes: false
+  1 UConverter::transcode(): returned error 1: U_ILLEGAL_ARGUMENT_ERROR: U_ILLEGAL_ARGUMENT_ERROR
+128 bytes: false
+  1 UConverter::transcode(): returned error 1: U_ILLEGAL_ARGUMENT_ERROR: U_ILLEGAL_ARGUMENT_ERROR
+from_subst: false
+  1 UConverter::transcode(): returned error 1: U_ILLEGAL_ARGUMENT_ERROR: U_ILLEGAL_ARGUMENT_ERROR
+-- idn, normalizer, break iterator
+variant: ValueError: idn_to_ascii(): Argument #3 ($variant) must be INTL_IDNA_VARIANT_UTS46
+form: ValueError: Normalizer::normalize(): Argument #2 ($form) must be a valid normalization form
+getLocale: ValueError: IntlBreakIterator::getLocale(): Argument #1 ($type) must be either Locale::ACTUAL_LOCALE or Locale::VALID_LOCALE
+-- number formatters
+style: NULL
+  1 numfmt_create(): number formatter creation failed: U_ILLEGAL_ARGUMENT_ERROR
+pattern: NULL
+  65799 numfmt_create(): number formatter creation failed: U_PATTERN_SYNTAX_ERROR
+rules: NumberFormatter
+  -127 U_USING_DEFAULT_WARNING
+parse at 9223372036854775807: ValueError: NumberFormatter::parse(): Argument #3 ($offset) must be between -2147483648 and 2147483647
+int(9223372036854775807)
+numfmt_parse at 9223372036854775807: ValueError: numfmt_parse(): Argument #4 ($offset) must be between -2147483648 and 2147483647
+int(9223372036854775807)
+parseCurrency at 9223372036854775807: ValueError: NumberFormatter::parseCurrency(): Argument #3 ($offset) must be between -2147483648 and 2147483647
+int(9223372036854775807)
+string(5) "unset"
+parse at 2147483648: ValueError: NumberFormatter::parse(): Argument #3 ($offset) must be between -2147483648 and 2147483647
+int(2147483648)
+numfmt_parse at 2147483648: ValueError: numfmt_parse(): Argument #4 ($offset) must be between -2147483648 and 2147483647
+int(2147483648)
+parseCurrency at 2147483648: ValueError: NumberFormatter::parseCurrency(): Argument #3 ($offset) must be between -2147483648 and 2147483647
+int(2147483648)
+string(5) "unset"
+parse at -2147483649: ValueError: NumberFormatter::parse(): Argument #3 ($offset) must be between -2147483648 and 2147483647
+int(-2147483649)
+numfmt_parse at -2147483649: ValueError: numfmt_parse(): Argument #4 ($offset) must be between -2147483648 and 2147483647
+int(-2147483649)
+parseCurrency at -2147483649: ValueError: NumberFormatter::parseCurrency(): Argument #3 ($offset) must be between -2147483648 and 2147483647
+int(-2147483649)
+string(5) "unset"
+parse at 3: 2.0
+int(4)
+numfmt_parse at 3: 0
+int(3)
+parseCurrency at 3: false
+  9 NumberFormatter::parseCurrency(): Number parsing failed: U_PARSE_ERROR
+int(3)
+string(5) "unset"
+parse at 99: 0.0
+int(99)
+numfmt_parse at 99: 0
+int(99)
+parseCurrency at 99: false
+  9 NumberFormatter::parseCurrency(): Number parsing failed: U_PARSE_ERROR
+int(99)
+string(5) "unset"
+parse at -1: 0.0
+int(-1)
+numfmt_parse at -1: 0
+int(-1)
+parseCurrency at -1: false
+  9 NumberFormatter::parseCurrency(): Number parsing failed: U_PARSE_ERROR
+int(-1)
+string(5) "unset"
+parse at 0: false
+  9 NumberFormatter::parse(): Number parsing failed: U_PARSE_ERROR
+int(0)
+numfmt_parse at 0: 12
+int(2)
+parseCurrency at 0: false
+  9 NumberFormatter::parseCurrency(): Number parsing failed: U_PARSE_ERROR
+int(0)
+string(5) "unset"
+getSymbol: false
+  1 NumberFormatter::getSymbol(): invalid symbol value: U_ILLEGAL_ARGUMENT_ERROR
+setSymbol: false
+  1 NumberFormatter::setSymbol(): invalid symbol value: U_ILLEGAL_ARGUMENT_ERROR
+-- sorting with a collator
+sort 0: false
+  10 Collator::sort(): Error converting object string from UTF-8 to UTF-16: U_INVALID_CHAR_FOUND
+bool(true)
+int(10)
+string(91) "Collator::sort(): Error converting object string from UTF-8 to UTF-16: U_INVALID_CHAR_FOUND"
+sort 0: DomainException: no string
+bool(true)
+int(0)
+string(12) "U_ZERO_ERROR"
+sort 0: true
+bool(false)
+int(0)
+string(12) "U_ZERO_ERROR"
+sort 1: false
+  10 Collator::sort(): Error converting string from UTF-8 to UTF-16: U_INVALID_CHAR_FOUND
+bool(true)
+int(10)
+string(84) "Collator::sort(): Error converting string from UTF-8 to UTF-16: U_INVALID_CHAR_FOUND"
+sort 1: DomainException: no string
+bool(true)
+int(0)
+string(12) "U_ZERO_ERROR"
+sort 1: true
+bool(false)
+int(0)
+string(12) "U_ZERO_ERROR"
+asort 0: false
+  10 Collator::asort(): Error converting object string from UTF-8 to UTF-16: U_INVALID_CHAR_FOUND
+bool(true)
+int(10)
+string(92) "Collator::asort(): Error converting object string from UTF-8 to UTF-16: U_INVALID_CHAR_FOUND"
+asort 0: DomainException: no string
+bool(true)
+int(0)
+string(12) "U_ZERO_ERROR"
+asort 0: true
+bool(false)
+int(0)
+string(12) "U_ZERO_ERROR"
+asort 1: false
+  10 Collator::asort(): Error converting string from UTF-8 to UTF-16: U_INVALID_CHAR_FOUND
+bool(true)
+int(10)
+string(85) "Collator::asort(): Error converting string from UTF-8 to UTF-16: U_INVALID_CHAR_FOUND"
+asort 1: DomainException: no string
+bool(true)
+int(0)
+string(12) "U_ZERO_ERROR"
+asort 1: true
+bool(false)
+int(0)
+string(12) "U_ZERO_ERROR"
+-- date formatters
+parse: TypeError: IntlDateFormatter::parse(): Argument #2 ($offset) must be of type int, array given
+parse: TypeError: IntlDateFormatter::parse(): Argument #2 ($offset) must be of type int, string given
+parse: TypeError: IntlDateFormatter::parse(): Argument #2 ($offset) must be of type int, NoString given
+localtime: TypeError: IntlDateFormatter::localtime(): Argument #2 ($offset) must be of type int, array given
+localtime: TypeError: IntlDateFormatter::localtime(): Argument #2 ($offset) must be of type int, string given
+localtime: TypeError: IntlDateFormatter::localtime(): Argument #2 ($offset) must be of type int, NoString given
+parseToCalendar: TypeError: IntlDateFormatter::parseToCalendar(): Argument #2 ($offset) must be of type int, array given
+parseToCalendar: TypeError: IntlDateFormatter::parseToCalendar(): Argument #2 ($offset) must be of type int, string given
+parseToCalendar: TypeError: IntlDateFormatter::parseToCalendar(): Argument #2 ($offset) must be of type int, NoString given
+datefmt_parse: TypeError: datefmt_parse(): Argument #3 ($offset) must be of type int, string given
+datefmt_localtime: TypeError: datefmt_localtime(): Argument #3 ($offset) must be of type int, string given
+calendar type: NULL
+  1 datefmt_create(): Invalid value for calendar type; it must be one of IntlDateFormatter::TRADITIONAL (locale's default calendar) or IntlDateFormatter::GREGORIAN or IntlDateFormatter::PROLEPTIC_GREGORIAN. Alternatively, it can be an IntlCalendar object: U_ILLEGAL_ARGUMENT_ERROR
+string(10) "1336-03-15"
+int(1)
+string(10) "1336-03-23"
+int(-16)
+-- a message that formats clears the global code, not the text
+NULL
+int(65801)
+string(1) "x"
+int(0)
+string(64) "msgfmt_create(): message formatter creation failed: U_ZERO_ERROR"
+-- a bad element of a localtime array fails the format
+bool(false)
+string(77) "IntlDateFormatter::format(): date formatting failed: U_ILLEGAL_ARGUMENT_ERROR"
+bool(false)
+string(77) "IntlDateFormatter::format(): date formatting failed: U_ILLEGAL_ARGUMENT_ERROR"
+string(6) "1/1/00"
+string(12) "U_ZERO_ERROR"
+IntlDateFormatter::format(): date formatting failed
+IntlDateFormatter::format(): error cloning calendar
+IntlDateFormatter::format(): parameter array contains a non-integer element for key 'tm_year'
+-- codes outside 32 bits
+bool(false)
+bool(true)
+string(18) "[BOGUS UErrorCode]"

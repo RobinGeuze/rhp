@@ -41,19 +41,25 @@ pub(crate) static CLASSES: &[crate::zend::object_handlers::ClassHandlers] = &[
         handlers: &crate::zend::object_handlers::ObjectHandlers::OPAQUE,
         create_object: true,
     },
+    crate::zend::object_handlers::ClassHandlers {
+        class: session::SESSION_CLASS,
+        handlers: &crate::zend::object_handlers::ObjectHandlers::OPAQUE,
+        create_object: true,
+    },
 ];
 
 mod backend;
 mod cipher;
 mod csr;
 mod pkcs;
-mod pkey;
+pub(crate) mod pkey;
+mod session;
 mod smime;
 pub(crate) mod sys;
 mod x509;
 pub(crate) mod xp_ssl;
 
-pub(crate) use pkey::verify_with_pem;
+pub(crate) use pkey::{sign_with_pem, verify_with_pem};
 
 // ---------------------------------------------------------------------------
 // library state
@@ -392,9 +398,16 @@ pub(crate) fn object_freed(id: u32) {
     let old = NATIVES
         .try_with(|m| {
             // Runs for every object freed: an empty table is not hashed into.
-            m.try_borrow_mut()
-                .ok()
-                .and_then(|mut m| (!m.is_empty()).then(|| m.remove(&id)).flatten())
+            let mut m = m.try_borrow_mut().ok()?;
+            if m.is_empty() {
+                return None;
+            }
+            let old = m.remove(&id);
+            if m.is_empty() {
+                // the last one: memory_get_usage() is back where it was
+                *m = HashMap::new();
+            }
+            old
         })
         .ok()
         .flatten();
@@ -445,7 +458,9 @@ pub(super) fn guard<R>(default: R, f: impl FnOnce() -> R) -> R {
 /// its callbacks caught.
 pub(super) fn with_callbacks<R>(f: impl FnOnce() -> R) -> R {
     let r = f();
-    if let Some(p) = CALLBACK_PANIC.with(|s| s.borrow_mut().take()) {
+    // A stream that outlives its request (a persistent mysqli connection) may
+    // be freed while the thread's locals are.
+    if let Ok(Some(p)) = CALLBACK_PANIC.try_with(|s| s.borrow_mut().take()) {
         std::panic::resume_unwind(p);
     }
     r
@@ -723,7 +738,7 @@ pub(super) fn value_error(fname: &str, i: usize, msg: &str) -> Thrown {
     crate::zend::zpp::value_error(fname, i + 1, pname, msg)
 }
 
-pub(super) use crate::zend::zpp::set_ref;
+pub(super) use crate::zend::zpp::try_assign_ref;
 
 /// php_openssl_check_path_ex: the absolute path (`expand_filepath`) of
 /// `path` (after `file://` when `file_protocol`). `Ok(None)` after a
@@ -755,6 +770,9 @@ pub(super) fn check_path(
         // expand_filepath fails on a path of MAXPATHLEN or more
         let real = crate::zend::virtual_cwd::expand_filepath(fs);
         if fs.len() < libc::PATH_MAX as usize && real.len() < libc::PATH_MAX as usize {
+            if !crate::main::fopen_wrappers::check(host, fname, &real, true)? {
+                return Ok(None);
+            }
             return Ok(Some(CString::new(real).unwrap_or_default()));
         }
         ("must be a valid file path", false)
@@ -775,9 +793,7 @@ pub(super) fn check_path(
         throw(value_error(fname, arg_num - 1, &text));
         return Ok(None);
     }
-    // php_verror with the argument's name
-    let (pname, _) = param(fname, arg_num - 1);
-    crate::warn_arg(host, fname, pname.as_bytes(), &text)?;
+    crate::warn(host, fname, &text)?;
     Ok(None)
 }
 
@@ -864,6 +880,8 @@ pub fn register(m: &mut crate::Registry) {
     cipher::register(m);
     pkcs::register(m);
     smime::register(m);
+    xp_ssl::register(m);
+    session::register(m);
     crate::register(
         m,
         &[
@@ -923,6 +941,9 @@ pub fn constants() -> Vec<(&'static str, Value)> {
         i("OPENSSL_NO_PADDING", 3),
         i("OPENSSL_PKCS1_OAEP_PADDING", 4),
         i("OPENSSL_PKCS1_PSS_PADDING", 6),
+        i("OPENSSL_RSA_PSS_SALTLEN_DIGEST", -1),
+        i("OPENSSL_RSA_PSS_SALTLEN_AUTO", -2),
+        i("OPENSSL_RSA_PSS_SALTLEN_MAX", -3),
         (
             "OPENSSL_DEFAULT_STREAM_CIPHERS",
             Value::str(DEFAULT_STREAM_CIPHERS),

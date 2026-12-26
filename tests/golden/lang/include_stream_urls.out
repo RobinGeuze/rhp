@@ -1,0 +1,319 @@
+php://filter/resource=q.inc i
+  [include(): Unable to locate filter "resource=q.inc"]
+  [include(): Unable to create filter (resource=q.inc)]
+RAN q.inc
+int(5)
+php://filter/resource=q.inc io
+  [include_once(): Unable to locate filter "resource=q.inc"]
+  [include_once(): Unable to create filter (resource=q.inc)]
+bool(true)
+php://filter/resource=q.inc io
+  [include_once(): Unable to locate filter "resource=q.inc"]
+  [include_once(): Unable to create filter (resource=q.inc)]
+bool(true)
+php://filter/read=string.toupper/resource=q.inc i
+RAN q.inc\Nint(5)
+php://filter/read=string.toupper/resource=q.inc io
+bool(true)
+php://filter/read=string.toupper/resource=q.inc io
+bool(true)
+php://memory i
+int(1)
+php://memory io
+bool(true)
+php://memory io
+bool(true)
+php://temp i
+int(1)
+php://temp io
+bool(true)
+php://temp io
+bool(true)
+php://output i
+  [include(): Failed opening 'php://output' for inclusion (include_path='.')]
+bool(false)
+php://output io
+  [include_once(): Failed opening 'php://output' for inclusion (include_path='.')]
+bool(false)
+php://output io
+bool(true)
+php://nope i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'php://nope' for inclusion (include_path='.')]
+bool(false)
+php://nope io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://nope' for inclusion (include_path='.')]
+bool(false)
+php://nope io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://nope' for inclusion (include_path='.')]
+bool(false)
+php:// i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'php://' for inclusion (include_path='.')]
+bool(false)
+php:// io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://' for inclusion (include_path='.')]
+bool(false)
+php:// io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://' for inclusion (include_path='.')]
+bool(false)
+php://filter/resource=php://memory i
+  [include(): Unable to locate filter "resource=php:"]
+  [include(): Unable to create filter (resource=php:)]
+  [include(): Unable to locate filter "memory"]
+  [include(): Unable to create filter (memory)]
+int(1)
+php://filter/resource=php://memory io
+  [include_once(): Unable to locate filter "resource=php:"]
+  [include_once(): Unable to create filter (resource=php:)]
+  [include_once(): Unable to locate filter "memory"]
+  [include_once(): Unable to create filter (memory)]
+bool(true)
+php://filter/resource=php://memory io
+  [include_once(): Unable to locate filter "resource=php:"]
+  [include_once(): Unable to create filter (resource=php:)]
+  [include_once(): Unable to locate filter "memory"]
+  [include_once(): Unable to create filter (memory)]
+bool(true)
+php://filter i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'php://filter' for inclusion (include_path='.')]
+bool(false)
+php://filter io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://filter' for inclusion (include_path='.')]
+bool(false)
+php://filter io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://filter' for inclusion (include_path='.')]
+bool(false)
+php://input i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'php://input' for inclusion (include_path='.')]
+bool(false)
+php://input io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://input' for inclusion (include_path='.')]
+bool(false)
+php://input io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://input' for inclusion (include_path='.')]
+bool(false)
+php://stdin i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'php://stdin' for inclusion (include_path='.')]
+bool(false)
+php://stdin io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://stdin' for inclusion (include_path='.')]
+bool(false)
+php://stdin io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://stdin' for inclusion (include_path='.')]
+bool(false)
+php://fd/0 i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'php://fd/0' for inclusion (include_path='.')]
+bool(false)
+php://fd/0 io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://fd/0' for inclusion (include_path='.')]
+bool(false)
+php://fd/0 io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://fd/0' for inclusion (include_path='.')]
+bool(false)
+x://a i
+  [include(): Failed to open stream: No such file or directory]
+  [include(): Failed opening 'x://a' for inclusion (include_path='.')]
+bool(false)
+x://a io
+  [include_once(): Failed to open stream: No such file or directory]
+  [include_once(): Failed opening 'x://a' for inclusion (include_path='.')]
+bool(false)
+x://a io
+  [include_once(): Failed to open stream: No such file or directory]
+  [include_once(): Failed opening 'x://a' for inclusion (include_path='.')]
+bool(false)
+php://fd/99 i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'php://fd/99' for inclusion (include_path='.')]
+bool(false)
+php://fd/99 io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://fd/99' for inclusion (include_path='.')]
+bool(false)
+php://fd/99 io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://fd/99' for inclusion (include_path='.')]
+bool(false)
+PHP://memory i
+int(1)
+PHP://memory io
+bool(true)
+PHP://memory io
+bool(true)
+php://fd/a i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'php://fd/a' for inclusion (include_path='.')]
+bool(false)
+php://fd/a io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://fd/a' for inclusion (include_path='.')]
+bool(false)
+php://fd/a io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://fd/a' for inclusion (include_path='.')]
+bool(false)
+php://temp/maxmemory:-1 i
+ValueErrormain(): Argument #2 must be greater than or equal to 0
+php://temp/maxmemory:-1 io
+ValueErrormain(): Argument #2 must be greater than or equal to 0
+php://temp/maxmemory:-1 io
+ValueErrormain(): Argument #2 must be greater than or equal to 0
+php://filter/resource=nope i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'php://filter/resource=nope' for inclusion (include_path='.')]
+bool(false)
+php://filter/resource=nope io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://filter/resource=nope' for inclusion (include_path='.')]
+bool(false)
+php://filter/resource=nope io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://filter/resource=nope' for inclusion (include_path='.')]
+bool(false)
+php://filter/resource=http://127.0.0.1:1/a i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'php://filter/resource=http://127.0.0.1:1/a' for inclusion (include_path='.')]
+bool(false)
+php://filter/resource=http://127.0.0.1:1/a io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://filter/resource=http://127.0.0.1:1/a' for inclusion (include_path='.')]
+bool(false)
+php://filter/resource=http://127.0.0.1:1/a io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'php://filter/resource=http://127.0.0.1:1/a' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://q.inc i
+RAN q.inc
+int(5)
+compress.zlib://q.inc io
+bool(true)
+compress.zlib://q.inc io
+bool(true)
+compress.zlib://nope i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'compress.zlib://nope' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://nope io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'compress.zlib://nope' for inclusion (include_path='.')]
+bool(false)
+compress.zlib://nope io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'compress.zlib://nope' for inclusion (include_path='.')]
+bool(false)
+compress.bzip2://nope i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'compress.bzip2://nope' for inclusion (include_path='.')]
+bool(false)
+compress.bzip2://nope io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'compress.bzip2://nope' for inclusion (include_path='.')]
+bool(false)
+compress.bzip2://nope io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'compress.bzip2://nope' for inclusion (include_path='.')]
+bool(false)
+phar://nope i
+  [include(): Failed to open stream: phar error: no directory in "phar://nope", must have at least phar://nope/ for root directory (always use full path to a new phar)]
+  [include(): Failed opening 'phar://nope' for inclusion (include_path='.')]
+bool(false)
+phar://nope io
+  [include_once(): Failed to open stream: phar error: no directory in "phar://nope", must have at least phar://nope/ for root directory (always use full path to a new phar)]
+  [include_once(): Failed opening 'phar://nope' for inclusion (include_path='.')]
+bool(false)
+phar://nope io
+  [include_once(): Failed to open stream: phar error: no directory in "phar://nope", must have at least phar://nope/ for root directory (always use full path to a new phar)]
+  [include_once(): Failed opening 'phar://nope' for inclusion (include_path='.')]
+bool(false)
+glob://q* i
+  [include(): Failed to open stream: wrapper does not support stream open]
+  [include(): Failed opening 'glob://q*' for inclusion (include_path='.')]
+bool(false)
+glob://q* io
+  [include_once(): Failed to open stream: wrapper does not support stream open]
+  [include_once(): Failed opening 'glob://q*' for inclusion (include_path='.')]
+bool(false)
+glob://q* io
+  [include_once(): Failed to open stream: wrapper does not support stream open]
+  [include_once(): Failed opening 'glob://q*' for inclusion (include_path='.')]
+bool(false)
+foo://x i
+  [include(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [include(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [include(): Failed to open stream: No such file or directory]
+  [include(): Failed opening 'foo://x' for inclusion (include_path='.')]
+bool(false)
+foo://x io
+  [include_once(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [include_once(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [include_once(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [include_once(): Failed to open stream: No such file or directory]
+  [include_once(): Failed opening 'foo://x' for inclusion (include_path='.')]
+bool(false)
+foo://x io
+  [include_once(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [include_once(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [include_once(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [include_once(): Failed to open stream: No such file or directory]
+  [include_once(): Failed opening 'foo://x' for inclusion (include_path='.')]
+bool(false)
+zip://a#b i
+  [include(): Failed to open stream: operation failed]
+  [include(): Failed opening 'zip://a#b' for inclusion (include_path='.')]
+bool(false)
+zip://a#b io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'zip://a#b' for inclusion (include_path='.')]
+bool(false)
+zip://a#b io
+  [include_once(): Failed to open stream: operation failed]
+  [include_once(): Failed opening 'zip://a#b' for inclusion (include_path='.')]
+bool(false)
+ftp://127.0.0.1:1/a i
+  [include(): ftp:// wrapper is disabled in the server configuration by allow_url_include=0]
+  [include(): Failed to open stream: no suitable wrapper could be found]
+  [include(): Failed opening 'ftp://127.0.0.1:1/a' for inclusion (include_path='.')]
+bool(false)
+ftp://127.0.0.1:1/a io
+  [include_once(): ftp:// wrapper is disabled in the server configuration by allow_url_include=0]
+  [include_once(): Failed to open stream: no suitable wrapper could be found]
+  [include_once(): Failed opening 'ftp://127.0.0.1:1/a' for inclusion (include_path='.')]
+bool(false)
+ftp://127.0.0.1:1/a io
+  [include_once(): ftp:// wrapper is disabled in the server configuration by allow_url_include=0]
+  [include_once(): Failed to open stream: no suitable wrapper could be found]
+  [include_once(): Failed opening 'ftp://127.0.0.1:1/a' for inclusion (include_path='.')]
+bool(false)
+Array
+(
+    [0] => include_stream_urls.php
+    [1] => q.inc
+    [2] => memory
+    [3] => temp
+    [4] => output
+    [5] => memory
+    [6] => memory
+)
+  [require(): Failed to open stream: operation failed]
+Failed opening required 'php://filter/resource=nope' (include_path='.')
+  [require(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [require(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [require(): Failed to open stream: No such file or directory]
+Failed opening required 'foo://x' (include_path='.')

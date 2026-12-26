@@ -1,0 +1,47 @@
+RecursiveArrayIterator 0
+0 => 1
+0 => 2
+0 => 3
+[8192] ArrayIterator::__construct(): Using an object as a backing array for ArrayIterator is deprecated, as it allows violating class constraints and invariants
+p => 4
+RecursiveArrayIterator 4
+0 => 1
+0 => 2
+0 => 3
+o => stdClass
+It 0
+0 => 1
+0 => 2
+0 => 3
+[8192] ArrayIterator::__construct(): Using an object as a backing array for ArrayIterator is deprecated, as it allows violating class constraints and invariants
+p => 4
+It 4
+0 => 1
+0 => 2
+0 => 3
+o => stdClass
+deprecated
+[8192] Method ArrayIterator::setFlags() is deprecated since 8.6
+[8192] Method ArrayIterator::getFlags() is deprecated since 8.6
+int(2)
+[8192] Method ArrayIterator::asort() is deprecated since 8.6
+[8192] Method ArrayIterator::ksort() is deprecated since 8.6
+[8192] Method ArrayIterator::uasort() is deprecated since 8.6
+[8192] Method ArrayIterator::uksort() is deprecated since 8.6
+[8192] Method ArrayIterator::natsort() is deprecated since 8.6
+[8192] Method ArrayIterator::natcasesort() is deprecated since 8.6
+[8192] Method ArrayIterator::serialize() is deprecated since 8.6
+[8192] Method ArrayIterator::unserialize() is deprecated since 8.6
+Array
+(
+    [1] => 1
+    [2] => 2
+    [0] => 3
+)
+ArrayObject
+Modification of ArrayObject during sorting is prohibited
+Modification of ArrayObject during sorting is prohibited
+Modification of ArrayObject during sorting is prohibited
+Modification of ArrayObject during sorting is prohibited
+bool(true)
+bool(false)

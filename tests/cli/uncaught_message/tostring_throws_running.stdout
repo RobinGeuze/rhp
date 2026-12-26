@@ -1,0 +1,14 @@
+
+Warning: Uncaught E in exception handling during call to E::__toString() in {DIR}/tostring_throws_running.php on line 4
+
+Warning: Uncaught 
+  thrown in {DIR}/tostring_throws_running.php on line 15
+
+Fatal error: __debugInfo() must return an array in {DIR}/tostring_throws_running.php on line 15
+
+Warning: Uncaught RuntimeException in exception handling during call to F::__toString() in {DIR}/tostring_throws_running.php on line 5
+
+Warning: Uncaught 
+  thrown in {DIR}/tostring_throws_running.php on line 14
+
+Fatal error: __debugInfo() must return an array in {DIR}/tostring_throws_running.php on line 14

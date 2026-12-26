@@ -1,0 +1,4 @@
+client
+bye
+shutdown
+stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:

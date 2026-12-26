@@ -5,12 +5,16 @@
 //! response headers as its wrapper data and php's "dechunk" filter for a
 //! chunked body.
 
+pub use super::file::builtin_http;
 use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
 use super::http::set_last_http_headers;
 use crate::ext::openssl::xp_ssl;
+use crate::ext::standard::string::php_trim;
+use crate::ext::uri::{self, PhpUri};
 use crate::main::streams::plain_wrapper::FdStream;
-use crate::main::streams::xp_socket::{xport_client, Opened};
+use crate::main::streams::stream_errors::{self, Code, Kind, StreamError};
+use crate::main::streams::xp_socket::{xport_client_thrown, Opened};
 use crate::{Host, Thrown};
 
 const HTTP_HEADER_BLOCK_SIZE: usize = 1024;
@@ -52,19 +56,51 @@ struct Cx<'a> {
     ctx: Value,
     /// `STREAM_ONLY_GET_HEADERS` (`get_headers`).
     only_headers: bool,
-    /// php_stream_wrapper_log_error's list, shown in "Failed to open stream".
-    errors: Vec<String>,
+    /// php_stream_wrapper_log_warn's list, shown in "Failed to open stream"
+    /// (without REPORT_ERRORS among the options nothing else becomes of
+    /// them, so their codes are not kept).
+    errors: Vec<Vec<u8>>,
     /// The response headers of every hop (`$http_response_header`); `None`
     /// until a request was sent (php's UNDEF).
     headers: Option<PhpArray>,
+    /// The resource this hop's stream had for its TLS callbacks, to close
+    /// if the open throws.
+    lent: Option<Value>,
+    /// What a TLS callback threw (`EG(exception)`): the open goes on.
+    thrown: Option<Thrown>,
 }
 
 impl Cx<'_> {
+    /// Report what the reads and writes of `s` left: progress to the
+    /// notifier, sessions to the TLS callbacks. While an exception is
+    /// pending php calls neither.
+    fn deliver_events(&mut self, s: &mut FdStream) -> Result<(), Thrown> {
+        let ctx = self.ctx.clone();
+        let ev = s.take_events();
+        if self.thrown.is_none() {
+            deliver_ctx(self.host, &ctx, &ev)?;
+        }
+        let before = self.thrown.is_some();
+        if let Some(t) = self.thrown.take() {
+            self.host.set_pending_throw(t);
+        }
+        let r = s.run_own_tls_callbacks(self.host, Some(&ctx));
+        self.lent = s.tls_resource();
+        if before {
+            self.thrown = self.host.take_pending_throw();
+        }
+        match r {
+            Err(t) if t.is_catchable() => self.thrown = Some(t),
+            r => r?,
+        }
+        Ok(())
+    }
+
     fn opt(&self, name: &str) -> Option<Value> {
         ctx_opt(self.host, &self.ctx, "http", name)
     }
 
-    fn log_error(&mut self, msg: impl Into<String>) {
+    fn log_error(&mut self, msg: impl Into<Vec<u8>>) {
         self.errors.push(msg.into());
     }
 
@@ -77,6 +113,9 @@ impl Cx<'_> {
         bytes: i64,
         max: i64,
     ) -> Result<(), Thrown> {
+        if self.thrown.is_some() {
+            return Ok(());
+        }
         notify(
             self.host, &self.ctx, code, severity, msg, msg_code, bytes, max,
         )
@@ -274,8 +313,8 @@ fn deliver_ctx(
     Ok(())
 }
 
-/// `php_strip_url_passwd`.
-pub(crate) fn strip_url_passwd(url: &[u8]) -> Vec<u8> {
+/// `php_strip_url_passwd`: a URL as the "Failed opening" messages show it.
+pub fn strip_url_passwd(url: &[u8]) -> Vec<u8> {
     let mut out = url.to_vec();
     let Some(p) = out.windows(3).position(|w| w == b"://") else {
         return out;
@@ -310,14 +349,6 @@ fn format_f1(d: f64) -> String {
     } else {
         format!("{d:.1}")
     }
-}
-
-/// `php_trim(s, NULL, 0, 3)`: php's default whitespace from both ends.
-fn trim(s: &[u8]) -> &[u8] {
-    let ws = |c: &u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0);
-    let start = s.iter().position(|c| !ws(c)).unwrap_or(s.len());
-    let end = s.iter().rposition(|c| !ws(c)).map_or(start, |e| e + 1);
-    &s[start..end]
 }
 
 /// `next_header_line`.
@@ -423,29 +454,17 @@ pub(crate) fn c_str(s: &[u8]) -> &[u8] {
     &s[..s.iter().position(|&c| c == 0).unwrap_or(s.len())]
 }
 
-/// The parts of the URL as `php_uri` holds them.
-struct Resource {
-    scheme: Vec<u8>,
-    user: Option<Vec<u8>>,
-    pass: Option<Vec<u8>>,
-    host: Vec<u8>,
-    /// 0 when there is none.
-    port: i64,
-    path: Option<Vec<u8>>,
-    query: Option<Vec<u8>>,
+/// A component as `%s` prints it (the scheme and the host are never null
+/// here).
+fn component(c: &Option<Vec<u8>>) -> &[u8] {
+    c_str(c.as_deref().unwrap_or_default())
 }
 
-fn parse_resource(path: &[u8]) -> Option<Resource> {
-    let u = crate::ext::standard::url::parse(path)?;
-    Some(Resource {
-        scheme: u.scheme.unwrap_or_default(),
-        user: u.user,
-        pass: u.pass,
-        host: u.host.unwrap_or_default(),
-        port: u.port as i64,
-        path: u.path,
-        query: u.query,
-    })
+/// Whether the scheme is `scheme`, whatever its case.
+fn has_scheme(uri: &PhpUri, scheme: &[u8]) -> bool {
+    uri.scheme
+        .as_ref()
+        .is_some_and(|s| s.eq_ignore_ascii_case(scheme))
 }
 
 /// What the response headers said (`php_stream_http_response_header_info`).
@@ -586,6 +605,25 @@ fn get_line(s: &mut FdStream, maxlen: Option<usize>) -> Option<Vec<u8>> {
     s.gets(maxlen)
 }
 
+/// `smart_str_append_header_value`: `value` up to its first line break.
+fn append_header_value(
+    cx: &mut Cx,
+    dest: &mut Vec<u8>,
+    value: &[u8],
+    header_name: &str,
+) -> Result<(), Thrown> {
+    let end = value.iter().position(|&c| c == b'\r' || c == b'\n');
+    dest.extend_from_slice(&value[..end.unwrap_or(value.len())]);
+    if end.is_some() {
+        let msg = format!(
+            "Header {header_name} value contains newline characters and has been truncated"
+        );
+        stream_errors::push_kind(Kind::Docref, crate::E_WARNING, msg.into_bytes());
+        crate::flush_stream_diags(cx.host, cx.fname)?;
+    }
+    Ok(())
+}
+
 /// `php_stream_url_wrap_http_ex`.
 fn wrap_http_ex(
     cx: &mut Cx,
@@ -600,30 +638,11 @@ fn wrap_http_ex(
         cx.log_error("Redirection limit reached, aborting");
         return Ok(None);
     }
-    match cx.opt("uri_parser_class") {
-        None | Some(Value::Null) => {}
-        Some(Value::Str(s)) if s.as_bytes() == b"parse_url" => {}
-        Some(Value::Str(s)) if s.as_bytes() == b"Uri\\Rfc3986\\Uri" || s.as_bytes() == b"Uri\\WhatWg\\Url" => {
-            return Err(Thrown::unsupported(
-                "http stream context option uri_parser_class",
-                "ext/uri is not implemented",
-            ));
-        }
-        Some(_) => {
-            return Err(Thrown::error(
-                "ValueError",
-                format!(
-                    "{}(): Provided stream context has invalid value for the \"uri_parser_class\" option",
-                    cx.fname
-                ),
-            ))
-        }
-    }
-    let Some(mut resource) = parse_resource(path) else {
+    let uri_parser = uri::stream_context_parser(cx.fname, cx.opt("uri_parser_class").as_ref())?;
+    let Some(mut resource) = uri::parse_to_struct(cx.host, uri_parser, path) else {
         return Ok(None);
     };
-    let is_http = resource.scheme.eq_ignore_ascii_case(b"http")
-        || resource.scheme.eq_ignore_ascii_case(b"https");
+    let is_http = has_scheme(&resource, b"http") || has_scheme(&resource, b"https");
     let use_ssl;
     let mut use_proxy = false;
     let mut request_fulluri = false;
@@ -635,6 +654,10 @@ fn wrap_http_ex(
     if !is_http {
         let Some(p) = proxy else {
             // a redirect to another scheme: that wrapper opens it
+            if super::ftp_fopen_wrapper::is_ftp(path) {
+                let (mode, ctx) = (cx.mode, cx.ctx.clone());
+                return super::ftp_fopen_wrapper::open_stream(cx.host, cx.fname, path, mode, &ctx);
+            }
             crate::open_failed(cx.host, cx.fname, path)?;
             return Ok(None);
         };
@@ -654,7 +677,7 @@ fn wrap_http_ex(
         if let Some(v) = cx.opt("request_fulluri") {
             request_fulluri = conv::to_bool(&v);
         }
-        use_ssl = resource.scheme.eq_ignore_ascii_case(b"https");
+        use_ssl = has_scheme(&resource, b"https");
         if resource.port == 0 {
             resource.port = if use_ssl { 443 } else { 80 };
         }
@@ -669,7 +692,7 @@ fn wrap_http_ex(
                 } else {
                     b"tcp://".to_vec()
                 };
-                t.extend_from_slice(c_str(&resource.host));
+                t.extend_from_slice(component(&resource.host));
                 t.extend_from_slice(format!(":{}", resource.port).as_bytes());
                 transport = t;
             }
@@ -693,8 +716,15 @@ fn wrap_http_ex(
         None => (default_socket_timeout(cx.host), 0),
     };
     let ctx = cx.ctx.clone();
-    let mut stream = match xport_client(cx.host, cx.fname, &transport, true, false, timeout, &ctx)?
-    {
+    let (opened, thrown) =
+        xport_client_thrown(cx.host, cx.fname, &transport, true, false, timeout, &ctx)?;
+    if let Some(t) = thrown {
+        match &opened {
+            Opened::Ok(_) if t.is_catchable() => cx.thrown = Some(t),
+            _ => return Err(t),
+        }
+    }
+    let mut stream = match opened {
         Opened::Ok(mut s) => {
             if let Some(sock) = s.sock_mut() {
                 sock.timeout = Some(timeout);
@@ -717,7 +747,7 @@ fn wrap_http_ex(
     if let (Some(s), true, true) = (stream.as_mut(), use_proxy, use_ssl) {
         // CONNECT through the proxy, then TLS to the origin.
         let mut header = b"CONNECT ".to_vec();
-        header.extend_from_slice(c_str(&resource.host));
+        header.extend_from_slice(component(&resource.host));
         header.extend_from_slice(format!(":{} HTTP/1.0\r\n", resource.port).as_bytes());
         match cx.opt("header") {
             Some(Value::Array(a)) => {
@@ -751,15 +781,19 @@ fn wrap_http_ex(
             let mut opts =
                 xp_ssl::stream_opts(cx.host, (!matches!(ctx, Value::Null)).then_some(&ctx));
             if opts.get("peer_name").is_none() {
-                opts = opts.with("peer_name", Value::str(c_str(&resource.host)));
+                opts = opts.with("peer_name", Value::str(component(&resource.host)));
             }
             ok = xp_ssl::crypto_with_opts(cx.host, s, &ctx, &opts, xp_ssl::SSLV23_CLIENT)?;
+            cx.lent = s.tls_resource();
             crate::flush_stream_diags(cx.host, cx.fname)?;
         }
         if !ok {
             cx.log_error("Cannot connect to HTTPS server through proxy");
+            // (one given to a TLS callback has its id already)
+            if !s.has_tls_resource() {
+                cx.host.consume_resource_ids(1);
+            }
             stream = None;
-            cx.host.consume_resource_ids(1);
         }
     }
 
@@ -775,9 +809,14 @@ fn wrap_http_ex(
     };
     // a stream allocated for this hop that does not come back
     let drop_stream = |cx: &mut Cx, s: FdStream| {
-        drop(s);
-        cx.host.consume_resource_ids(1);
+        if s.has_tls_resource() {
+            s.abandon(cx.host, false);
+        } else {
+            drop(s);
+            cx.host.consume_resource_ids(1);
+        }
     };
+    cx.lent = s.tls_resource();
 
     cx.notify(NOTIFY_CONNECT, SEVERITY_INFO, None, 0, 0, 0)?;
 
@@ -837,9 +876,9 @@ fn wrap_http_ex(
                         joined.extend_from_slice(b"\r\n");
                     }
                 }
-                (!joined.is_empty()).then(|| trim(&joined).to_vec())
+                (!joined.is_empty()).then(|| php_trim(&joined, true, true).to_vec())
             }
-            Value::Str(s) if !s.is_empty() => Some(trim(s.as_bytes()).to_vec()),
+            Value::Str(s) if !s.is_empty() => Some(php_trim(s.as_bytes(), true, true).to_vec()),
             _ => None,
         };
         if let Some(tmp) = tmp.filter(|t| !t.is_empty()) {
@@ -910,7 +949,7 @@ fn wrap_http_ex(
         if let Some(user) = &resource.user {
             let mut scratch = crate::main::php_variables::url_decode(user);
             scratch.push(b':');
-            if let Some(pass) = &resource.pass {
+            if let Some(pass) = &resource.password {
                 scratch.extend_from_slice(&crate::main::php_variables::url_decode(pass));
             }
             req.extend_from_slice(b"Authorization: Basic ");
@@ -920,15 +959,15 @@ fn wrap_http_ex(
         }
     }
     if have_header & HEADER_FROM == 0 {
-        if let Some(from) = cx.host.ini_get(b"from").filter(|f| !f.is_empty()) {
+        if let Some(from) = crate::main::ini::ini_value(b"from").flatten() {
             req.extend_from_slice(b"From: ");
-            req.extend_from_slice(c_str(&from));
+            append_header_value(cx, &mut req, &from, "From")?;
             req.extend_from_slice(b"\r\n");
         }
     }
     if have_header & HEADER_HOST == 0 {
         req.extend_from_slice(b"Host: ");
-        req.extend_from_slice(c_str(&resource.host));
+        req.extend_from_slice(component(&resource.host));
         if (use_ssl && resource.port != 443 && resource.port != 0)
             || (!use_ssl && resource.port != 80 && resource.port != 0)
         {
@@ -944,9 +983,9 @@ fn wrap_http_ex(
         _ => cx.host.ini_get(b"user_agent").filter(|u| !u.is_empty()),
     };
     if have_header & HEADER_USER_AGENT == 0 {
-        if let Some(ua) = ua.map(|u| c_str(&u).to_vec()).filter(|u| !u.is_empty()) {
+        if let Some(ua) = ua.filter(|u| !u.is_empty()) {
             req.extend_from_slice(b"User-Agent: ");
-            req.extend_from_slice(&ua);
+            append_header_value(cx, &mut req, &ua, "User-Agent")?;
             req.extend_from_slice(b"\r\n");
         }
     }
@@ -972,11 +1011,8 @@ fn wrap_http_ex(
         }
         if have_header & HEADER_TYPE == 0 {
             req.extend_from_slice(b"Content-Type: application/x-www-form-urlencoded\r\n");
-            crate::notice(
-                cx.host,
-                cx.fname,
-                "Content-type not specified assuming application/x-www-form-urlencoded",
-            )?;
+            // (php_stream_wrapper_notice() without REPORT_ERRORS: the
+            // "Content-type not specified" notice is no longer shown)
         }
         req.extend_from_slice(b"\r\n");
         req.extend_from_slice(c);
@@ -985,19 +1021,16 @@ fn wrap_http_ex(
     }
 
     s.write(&req);
-    let ev = s.take_events();
-    deliver_ctx(cx.host, &ctx, &ev)?;
+    cx.deliver_events(&mut s)?;
     if let Some(e) = s.take_send_error() {
-        crate::notice(
-            cx.host,
-            cx.fname,
-            &format!(
-                "Send of {} bytes failed with errno={} {}",
-                e.count,
-                e.errno,
-                crate::main::streams::strerror(e.errno)
-            ),
-        )?;
+        let msg = format!(
+            "Send of {} bytes failed with errno={} {}",
+            e.count,
+            e.errno,
+            crate::main::streams::strerror(e.errno)
+        );
+        let e = StreamError::warning(Code::NetworkSendFailed, "http", msg);
+        stream_errors::add(cx.host, cx.fname, e)?;
     }
     crate::flush_stream_diags(cx.host, cx.fname)?;
     cx.headers.get_or_insert_with(PhpArray::new);
@@ -1012,8 +1045,7 @@ fn wrap_http_ex(
         None
     };
     crate::flush_stream_diags(cx.host, cx.fname)?;
-    let ev = s.take_events();
-    deliver_ctx(cx.host, &ctx, &ev)?;
+    cx.deliver_events(&mut s)?;
     let Some(mut tmp_line) = status else {
         drop_stream(cx, s);
         cx.log_error("HTTP request failed!");
@@ -1120,8 +1152,7 @@ fn wrap_http_ex(
         last = Some(line);
     }
     crate::flush_stream_diags(cx.host, cx.fname)?;
-    let ev = s.take_events();
-    deliver_ctx(cx.host, &ctx, &ev)?;
+    cx.deliver_events(&mut s)?;
     if let Some(l) = last.take() {
         headers_parse(cx, l, None, response_code, &mut info)?;
     }
@@ -1135,10 +1166,7 @@ fn wrap_http_ex(
         }
         drop_stream(cx, s);
         let Some(location) = info.location.take() else {
-            cx.log_error(format!(
-                "HTTP request failed! {}",
-                String::from_utf8_lossy(c_str(&status_raw))
-            ));
+            cx.log_error([b"HTTP request failed! ".as_slice(), c_str(&status_raw)].concat());
             return Ok(None);
         };
         let lower_starts =
@@ -1174,9 +1202,9 @@ fn wrap_http_ex(
             } else {
                 location.clone()
             };
-            let mut np = c_str(&resource.scheme).to_vec();
+            let mut np = component(&resource.scheme).to_vec();
             np.extend_from_slice(b"://");
-            np.extend_from_slice(c_str(&resource.host));
+            np.extend_from_slice(component(&resource.host));
             if (use_ssl && resource.port != 443) || (!use_ssl && resource.port != 80) {
                 np.extend_from_slice(format!(":{}", resource.port).as_bytes());
             }
@@ -1185,21 +1213,18 @@ fn wrap_http_ex(
         } else {
             location.clone()
         };
-        let Some(new_resource) = parse_resource(&new_path) else {
-            cx.log_error(format!(
-                "Invalid redirect URL! {}",
-                String::from_utf8_lossy(c_str(&new_path))
-            ));
+        let Some(new_resource) = uri::parse_to_struct(cx.host, uri_parser, &new_path) else {
+            cx.log_error([b"Invalid redirect URL! ".as_slice(), c_str(&new_path)].concat());
             return Ok(None);
         };
         let default_port = if use_ssl { 443 } else { 80 };
         let port_or = |p: i64| if p != 0 { p } else { default_port };
-        let same_origin = !resource.scheme.is_empty()
-            && !new_resource.scheme.is_empty()
-            && resource.scheme.eq_ignore_ascii_case(&new_resource.scheme)
-            && !resource.host.is_empty()
-            && !new_resource.host.is_empty()
-            && resource.host.eq_ignore_ascii_case(&new_resource.host)
+        let same = |a: &Option<Vec<u8>>, b: &Option<Vec<u8>>| match (a, b) {
+            (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
+            _ => false,
+        };
+        let same_origin = same(&resource.scheme, &new_resource.scheme)
+            && same(&resource.host, &new_resource.host)
             && port_or(resource.port) == port_or(new_resource.port);
         // control characters in the user, password and path
         let starts_ci =
@@ -1212,13 +1237,10 @@ fn wrap_http_ex(
                 })
             };
             if has_cntrl(&new_resource.user)
-                || has_cntrl(&new_resource.pass)
+                || has_cntrl(&new_resource.password)
                 || has_cntrl(&new_resource.path)
             {
-                cx.log_error(format!(
-                    "Invalid redirect URL! {}",
-                    String::from_utf8_lossy(c_str(&new_path))
-                ));
+                cx.log_error([b"Invalid redirect URL! ".as_slice(), c_str(&new_path)].concat());
                 return Ok(None);
             }
         }
@@ -1290,6 +1312,31 @@ fn default_socket_timeout(host: &dyn Host) -> i64 {
         .unwrap_or(60)
 }
 
+/// `php_stream_display_wrapper_errors`: "fname(): caption: errors".
+pub(crate) fn display_errors(
+    host: &mut dyn Host,
+    fname: &str,
+    wrapper: &'static str,
+    caption: &str,
+    errors: &[Vec<u8>],
+) -> Result<(), Thrown> {
+    if host.has_pending_throw() {
+        return Ok(());
+    }
+    let mut msg = format!("{caption}: ").into_bytes();
+    if errors.is_empty() {
+        msg.extend_from_slice(b"operation failed");
+    } else {
+        let html = host
+            .ini_get(b"html_errors")
+            .is_some_and(|v| conv::to_bool(&Value::str(v)));
+        let br: &[u8] = if html { b"<br />\n" } else { b"\n" };
+        msg.extend_from_slice(&errors.join(br));
+    }
+    let e = StreamError::warning(Code::OpenFailed, wrapper, msg);
+    stream_errors::add(host, fname, e)
+}
+
 /// `php_stream_url_wrap_http` from builtin `fname`: the opened stream
 /// resource, or `None` after php's "Failed to open stream" warning. Sets the
 /// last response headers and the caller's `$http_response_header`.
@@ -1301,8 +1348,44 @@ pub fn open(
     ctx: &Value,
     only_headers: bool,
 ) -> Result<Option<Value>, Thrown> {
+    let r = open_logged(host, fname, url, mode, ctx, only_headers)?;
+    if let Err((wrapper, errors)) = &r {
+        display_errors(host, fname, wrapper, "Failed to open stream", errors)?;
+    }
+    Ok(r.ok())
+}
+
+/// [`open`] for another wrapper's opener: without REPORT_ERRORS.
+pub fn open_quietly(
+    host: &mut dyn Host,
+    fname: &str,
+    url: &[u8],
+    mode: &[u8],
+    ctx: &Value,
+) -> Result<Option<Value>, Thrown> {
+    Ok(open_logged(host, fname, url, mode, ctx, false)?.ok())
+}
+
+/// The opened stream, or the label of the wrapper that failed with the
+/// errors it logged.
+type Logged = Result<Value, (&'static str, Vec<Vec<u8>>)>;
+
+fn open_logged(
+    host: &mut dyn Host,
+    fname: &str,
+    url: &[u8],
+    mode: &[u8],
+    ctx: &Value,
+    only_headers: bool,
+) -> Result<Logged, Thrown> {
     if super::ftp_fopen_wrapper::is_ftp(url) {
-        return super::ftp_fopen_wrapper::open(host, fname, url, mode, ctx);
+        let r = super::ftp_fopen_wrapper::open_logged(host, fname, url, mode, ctx)?;
+        return Ok(r
+            .and_then(|s| {
+                let ctx = (!matches!(ctx, Value::Null)).then(|| ctx.clone());
+                host.stream_insert_fd(s, ctx).ok_or_else(Vec::new)
+            })
+            .map_err(|errors| ("ftp", errors)));
     }
     let mut cx = Cx {
         host,
@@ -1312,14 +1395,21 @@ pub fn open(
         only_headers,
         errors: Vec::new(),
         headers: None,
+        lent: None,
+        thrown: None,
     };
     let r = wrap_http_ex(&mut cx, url, PHP_URL_REDIRECT_MAX, WRAPPER_HEADER_INIT);
     let Cx {
         host,
         errors,
         headers,
+        lent,
+        thrown,
         ..
     } = cx;
+    if let (Err(_), Some(res)) = (&r, lent) {
+        host.stream_close(&res);
+    }
     // After the request: one made from its notification callback may have
     // stored its own headers here.
     let lines = headers
@@ -1331,29 +1421,24 @@ pub fn open(
     }
     let stream = r?;
     let Some(mut s) = stream else {
-        // php_stream_display_wrapper_errors
-        let msg = if errors.is_empty() {
-            "operation failed".to_string()
-        } else {
-            let html = host
-                .ini_get(b"html_errors")
-                .is_some_and(|v| conv::to_bool(&Value::str(v)));
-            errors.join(if html { "<br />\n" } else { "\n" })
-        };
-        crate::warn_arg(
-            host,
-            fname,
-            &strip_url_passwd(url),
-            &format!("Failed to open stream: {msg}"),
-        )?;
-        return Ok(None);
+        if let Some(t) = thrown {
+            return Err(t);
+        }
+        return Ok(Err(("http", errors)));
     };
     if let Some(sock) = s.sock_mut() {
         sock.wrapper = Some("http");
         sock.uri = Some(url.to_vec());
     }
+    if let Some(t) = thrown {
+        // fopen() has a stream to return, any other function closes it
+        s.abandon(host, fname == "fopen");
+        return Err(t);
+    }
     let ctx = (!matches!(ctx, Value::Null)).then(|| ctx.clone());
-    Ok(host.stream_insert_fd(s, ctx))
+    Ok(host
+        .stream_insert_fd(s, ctx)
+        .ok_or_else(|| ("http", Vec::new())))
 }
 
 /// `fopen`-style open from builtin `fname`: the context argument (the
@@ -1369,28 +1454,34 @@ pub fn open_arg(
         Some(v @ Value::Resource(_)) => v,
         _ => host.default_stream_context(),
     };
+    open_allowed(host, fname, url, mode, &ctx)
+}
+
+/// [`open_arg`] where C passes no context at all.
+pub fn open_without_context(
+    host: &mut dyn Host,
+    fname: &str,
+    url: &[u8],
+    mode: &[u8],
+) -> Result<Option<Value>, Thrown> {
+    open_allowed(host, fname, url, mode, &Value::Null)
+}
+
+fn open_allowed(
+    host: &mut dyn Host,
+    fname: &str,
+    url: &[u8],
+    mode: &[u8],
+    ctx: &Value,
+) -> Result<Option<Value>, Thrown> {
     let allowed = host
         .ini_get(b"allow_url_fopen")
         .is_none_or(|v| conv::to_bool(&Value::str(v)));
     if !allowed {
-        let scheme = crate::main::streams::split_scheme(url).0.to_vec();
-        crate::warn(
-            host,
-            fname,
-            &format!(
-                "{}:// wrapper is disabled in the server configuration by allow_url_fopen=0",
-                String::from_utf8_lossy(&scheme)
-            ),
-        )?;
-        crate::warn_arg(
-            host,
-            fname,
-            &strip_url_passwd(url),
-            "Failed to open stream: no suitable wrapper could be found",
-        )?;
+        crate::url_refused(host, fname, url, "allow_url_fopen")?;
         return Ok(None);
     }
-    open(host, fname, url, mode, &ctx, false)
+    open(host, fname, url, mode, ctx, false)
 }
 
 /// Open `url` and read it to the end, after seeking to `offset` and at
@@ -1413,7 +1504,9 @@ pub fn get_contents(
         libc::SEEK_END
     };
     if offset != 0 && !host.stream_seek(&res, offset, whence) {
-        crate::warn(host, fname, "Stream does not support seeking")?;
+        let msg = "Stream does not support seeking";
+        let e = StreamError::warning(Code::SeekNotSupported, "http", msg);
+        stream_errors::add(host, fname, e)?;
         crate::warn(
             host,
             fname,
@@ -1422,18 +1515,7 @@ pub fn get_contents(
         host.stream_close(&res);
         return Ok(None);
     }
-    let mut out = Vec::new();
-    match maxlen {
-        None => out = host.stream_read(&res, -1).unwrap_or_default(),
-        Some(max) => {
-            while out.len() < max && !host.stream_eof(&res) {
-                match host.stream_read(&res, (max - out.len()) as i64) {
-                    Some(b) if !b.is_empty() => out.extend_from_slice(&b),
-                    _ => break,
-                }
-            }
-        }
-    }
+    let out = super::file::copy_to_mem(host, &res, maxlen);
     crate::flush_stream_diags(host, fname)?;
     host.stream_close(&res);
     Ok(Some(out))

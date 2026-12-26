@@ -10,8 +10,8 @@ use crate::{Host, Thrown};
 // ---------------------------------------------------------------------------
 
 fn fn_levenshtein(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let a = conv::to_string_bytes(&args[0]);
-    let b = conv::to_string_bytes(&args[1]);
+    let a = conv::to_str(&args[0]);
+    let b = conv::to_str(&args[1]);
     let cost_ins = args.get(2).map(|v| conv::to_int(&deref(v))).unwrap_or(1);
     let cost_rep = args.get(3).map(|v| conv::to_int(&deref(v))).unwrap_or(1);
     let cost_del = args.get(4).map(|v| conv::to_int(&deref(v))).unwrap_or(1);

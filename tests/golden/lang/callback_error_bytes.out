@@ -1,0 +1,18 @@
+0: TypeError preg_replace_callback(): Argument #2 ($callback) must be a valid callback, function "n\377\303o" not found or invalid function name
+1: TypeError usort(): Argument #2 ($callback) must be a valid callback, function "n\377\303o" not found or invalid function name
+2: TypeError array_map(): Argument #1 ($callback) must be a valid callback or null, function "n\377\303o" not found or invalid function name
+3: TypeError call_user_func(): Argument #1 ($callback) must be a valid callback, function "n\377\303o" not found or invalid function name
+4: TypeError set_error_handler(): Argument #1 ($callback) must be a valid callback or null, function "n\377\303o" not found or invalid function name
+5: TypeError set_exception_handler(): Argument #1 ($callback) must be a valid callback or null, function "n\377\303o" not found or invalid function name
+6: TypeError set_exception_handler(): Argument #1 ($callback) must be a valid callback or null, no array or string given
+7: TypeError register_shutdown_function(): Argument #1 ($callback) must be a valid callback, class "A\351" not found
+8: TypeError iterator_apply(): Argument #2 ($callback) must be a valid callback, function "n\377\303o" not found or invalid function name
+9: TypeError Failed to create closure from callable: function "n\377\303o" not found or invalid function name
+[2] ob_start(): function "n\377\303o" not found or invalid function name
+[8] ob_start(): Failed to create buffer
+10: no exception
+11: TypeError header_register_callback(): Argument #1 ($callback) must be a valid callback, function "n\377\303o" not found or invalid function name
+12: TypeError stream_context_create(): Argument #1 ($options) must be an array with valid callbacks as values, function "n\377\303o" not found or invalid function name
+13: TypeError spl_autoload_register(): Argument #1 ($callback) must be a valid callback or null, function "n\377\303o" not found or invalid function name
+14: TypeError CallbackFilterIterator::__construct(): Argument #2 ($callback) must be a valid callback, function "n\377\303o" not found or invalid function name
+15: TypeError array_filter(): Argument #2 ($callback) must be a valid callback or null, class ArrayObject does not have a method "n\377\303o"

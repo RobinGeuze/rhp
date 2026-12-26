@@ -1,0 +1,21 @@
+Modification of ArrayObject during sorting is prohibited
+  {closure
+  {closure
+  uasort
+  ArrayObject->uasort
+Modification of ArrayObject during sorting is prohibited
+  {closure
+  {closure
+  uasort
+  ArrayObject->uasort
+Modification of ArrayObject during sorting is prohibited
+  ArrayObject->offsetSet
+  {closure
+  {closure
+  uasort
+  ArrayObject->uasort
+Modification of ArrayObject during sorting is prohibited
+  {closure
+  {closure
+  uasort
+  ArrayObject->uasort

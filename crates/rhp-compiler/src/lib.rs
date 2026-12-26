@@ -33,6 +33,7 @@ mod constexpr;
 mod control;
 mod cvs;
 mod decl;
+mod doc_comments;
 mod expr;
 mod file;
 mod fold;

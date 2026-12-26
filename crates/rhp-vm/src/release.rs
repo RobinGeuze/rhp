@@ -395,7 +395,7 @@ impl Walk<'_> {
 /// How many handles share what `v` refers to; 0 for a value that can't
 /// hold an object.
 #[inline(always)]
-fn handles_of(v: &Value) -> usize {
+pub(crate) fn handles_of(v: &Value) -> usize {
     match v {
         Value::Object(h) => Rc::strong_count(h),
         Value::Array(a) => a.ref_count(),

@@ -132,6 +132,19 @@ impl TypeMask {
     }
 }
 
+/// Take the `n` arguments at `at`, which a function has no parameters for.
+///
+/// # Safety
+/// They are there.
+#[cold]
+#[inline(never)]
+unsafe fn more_args(at: *mut Value, n: usize) -> RareBox {
+    let mut rare = RareBox::default();
+    let take = |i| std::ptr::replace(at.add(i), Value::Null);
+    rare.make().extra_args = (0..n).map(take).collect();
+    rare
+}
+
 /// How a function can be called and returned from directly.
 struct Shape {
     nregs: u16,
@@ -429,12 +442,13 @@ impl Vm {
     /// nothing of the general path. A reference to a by-value argument is
     /// read, and an int converted (php converts the arguments in their order
     /// too, up to the first that is refused). `weak`: the caller is known to
-    /// be in coercive typing mode.
+    /// be in coercive typing mode. `MORE`: a function of the program may get
+    /// more arguments than it has parameters.
     ///
     /// # Safety
     /// There are `argc` values at `window`.
     #[inline(always)]
-    unsafe fn args_fit(
+    unsafe fn args_fit<const MORE: bool>(
         &self,
         t: &Target,
         s: &Shape,
@@ -443,10 +457,16 @@ impl Vm {
         called: Option<ClassId>,
         weak: bool,
     ) -> bool {
-        if argc > s.nparams || argc < s.required {
+        if argc < s.required || (argc > s.nparams && (!MORE || s.internal)) {
             return false;
         }
-        for i in 0..argc as usize {
+        for i in s.nparams..argc {
+            let v = &mut *window.add(i as usize);
+            if matches!(v, Value::Ref(_) | Value::Undef) && !settle(v) {
+                return false;
+            }
+        }
+        for i in 0..argc.min(s.nparams) as usize {
             let v = &mut *window.add(i);
             if matches!(v, Value::Ref(_) | Value::Undef) && !settle(v) {
                 return false;
@@ -470,7 +490,7 @@ impl Vm {
     /// [`Vm::args_fit`] said yes. `t` has a place for `this`, and as many
     /// captures as the closure.
     #[inline(always)]
-    unsafe fn push_direct(
+    unsafe fn push_direct<const MORE: bool>(
         &mut self,
         t: &'static Target,
         s: &Shape,
@@ -481,7 +501,9 @@ impl Vm {
     ) {
         let proto = &t.f.proto;
         let n = s.nregs as usize;
-        let (at, frame, vm_size, vm_page) = self.stack.reserve(n);
+        let given = if MORE { argc.min(s.nparams) } else { argc };
+        let more = (argc - given) as usize;
+        let (at, frame, vm_size, vm_page) = self.stack.reserve(n, more);
         let regs = at.as_ptr();
         for i in 0..n {
             regs.add(i).write(Value::Undef);
@@ -492,7 +514,7 @@ impl Vm {
             }
         }
         let params = regs.add(s.first as usize);
-        for i in 0..argc as usize {
+        for i in 0..given as usize {
             // The value moves (php moves arguments into the callee's
             // frame, so they go with it).
             std::ptr::copy_nonoverlapping(window.add(i), params.add(i), 1);
@@ -529,7 +551,11 @@ impl Vm {
             global_scope: false,
             closure: how.closure.cloned(),
             variadic_args: None,
-            rare: RareBox::default(),
+            rare: if more > 0 {
+                more_args(window.add(given as usize), more)
+            } else {
+                RareBox::default()
+            },
             internal_caller: how.internal_caller,
             direct: (u8::from(how.discard) * DISCARDED)
                 | (u8::from(how.capture) * CAPTURED)
@@ -569,7 +595,7 @@ impl Vm {
         }
         let window = caller.regs.base().add(base as usize);
         debug_assert!(s.this != Reg::MAX || matches!(this, This::None));
-        if !self.args_fit(t, s, window, argc, called, !caller.proto.strict_types) {
+        if !self.args_fit::<false>(t, s, window, argc, called, !caller.proto.strict_types) {
             return false;
         }
         let this = match this {
@@ -584,7 +610,7 @@ impl Vm {
             internal_caller: t.class.is_some() && caller.proto.is_internal(),
             closure: None,
         };
-        self.push_direct(t, s, this, called, (window, argc), how);
+        self.push_direct::<false>(t, s, this, called, (window, argc), how);
         true
     }
 
@@ -607,7 +633,7 @@ impl Vm {
             return false;
         }
         let window = caller.regs.base().add(base as usize);
-        if !self.args_fit(
+        if !self.args_fit::<false>(
             t,
             s,
             window,
@@ -626,7 +652,7 @@ impl Vm {
             closure: Some(cd),
         };
         let this = s.bound_this(cd);
-        self.push_direct(t, s, this, cd.bound_static, (window, argc), how);
+        self.push_direct::<false>(t, s, this, cd.bound_static, (window, argc), how);
         true
     }
 
@@ -651,7 +677,7 @@ impl Vm {
         // SAFETY: `argc` is at most the length. What the arguments leave
         // behind is null.
         unsafe {
-            if !self.args_fit(t, s, window, argc, called, false) {
+            if !self.args_fit::<true>(t, s, window, argc, called, false) {
                 return false;
             }
             let how = Entry {
@@ -665,7 +691,7 @@ impl Vm {
                 Some(cd) => s.bound_this(cd),
                 None => this.map(|o| Value::Object(o.clone())),
             };
-            self.push_direct(t, s, this, called, (window, argc), how);
+            self.push_direct::<true>(t, s, this, called, (window, argc), how);
         }
         true
     }
@@ -693,7 +719,7 @@ impl Vm {
             return false;
         };
         let weak = !self.stack[top].proto.strict_types;
-        if !self.args_fit(t, s, window, argc, called, weak) {
+        if !self.args_fit::<true>(t, s, window, argc, called, weak) {
             return false;
         }
         let how = Entry {
@@ -708,7 +734,7 @@ impl Vm {
             Some(cd) => s.bound_this(cd),
             None => this.map(|o| Value::Object(o.clone())),
         };
-        self.push_direct(t, s, this, called, (window, argc), how);
+        self.push_direct::<true>(t, s, this, called, (window, argc), how);
         true
     }
 
@@ -736,7 +762,7 @@ impl Vm {
         // null.
         unsafe {
             let window = args.as_mut_ptr();
-            if !self.args_fit(t, s, window, 2, Some(called), weak) {
+            if !self.args_fit::<false>(t, s, window, 2, Some(called), weak) {
                 return false;
             }
             let how = Entry {
@@ -747,7 +773,7 @@ impl Vm {
                 closure: None,
             };
             let this = this.map(|o| Value::Object(o.clone()));
-            self.push_direct(t, s, this, Some(called), (window, 2), how);
+            self.push_direct::<false>(t, s, this, Some(called), (window, 2), how);
         }
         true
     }

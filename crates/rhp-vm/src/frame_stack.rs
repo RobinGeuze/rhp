@@ -153,12 +153,17 @@ impl FrameStack {
         page
     }
 
-    /// Room for a frame with `n` registers of the arena: its registers and
-    /// itself, both uninitialized, its size in php's stack and whether that
-    /// took a new page. [`FrameStack::push_reserved`] pushes it.
+    /// Room for a frame with `n` registers of the arena (and `more` surplus
+    /// arguments, which php has on its stack too): its registers and itself,
+    /// both uninitialized, its size in php's stack and whether that took a
+    /// new page. [`FrameStack::push_reserved`] pushes it.
     #[inline(always)]
-    pub(crate) fn reserve(&mut self, n: usize) -> (NonNull<Value>, *mut Frame, u32, bool) {
-        let size = (FRAME_SLOTS + n) * 16;
+    pub(crate) fn reserve(
+        &mut self,
+        n: usize,
+        more: usize,
+    ) -> (NonNull<Value>, *mut Frame, u32, bool) {
+        let size = (FRAME_SLOTS + n + more) * 16;
         let page = self.take_room(size);
         if self.frames.len() == self.frames.capacity() {
             self.grow();

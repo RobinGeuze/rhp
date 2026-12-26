@@ -189,7 +189,9 @@ impl Vm {
                 Some(Callback::User(t, this, Some(cls)))
             }
             Value::Str(class) => {
-                let cls = self.callable_class(class.as_bytes(), scope)?;
+                // (A frame without `$this` has none to give.)
+                let seen = scope.filter(|_| self.current_this(top).is_some());
+                let cls = self.callable_class(class.as_bytes(), seen)?;
                 let (t, is_static) = self.callable_method(cls, name, scope)?;
                 is_static.then_some(Callback::User(t, None, Some(cls)))
             }

@@ -644,7 +644,7 @@ impl Rare {
     /// Whether a frame with these can go like one without.
     fn holds_nothing(&self) -> bool {
         self.pending.is_empty()
-            && self.extra_args.is_empty()
+            && self.extra_args.iter().all(|v| release::handles_of(v) == 0)
             && self.dyn_vars.0.is_none()
             && self.fe_live.is_empty()
             && self.include.is_none()

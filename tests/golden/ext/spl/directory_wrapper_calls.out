@@ -1,0 +1,99 @@
+== scandir
+[scandir(): Failed to open directory: No such file or directory]
+[scandir(): (errno 2): No such file or directory]
+bool(false)
+== scandir desc
+[scandir(): Failed to open directory: No such file or directory]
+[scandir(): (errno 2): No such file or directory]
+bool(false)
+== di
+UnexpectedValueException: DirectoryIterator::__construct(): Failed to open directory: No such file or directory
+== di twice
+UnexpectedValueException: DirectoryIterator::__construct(): Failed to open directory: No such file or directory
+== di clone
+UnexpectedValueException: DirectoryIterator::__construct(): Failed to open directory: No such file or directory
+== fi
+UnexpectedValueException: FilesystemIterator::__construct(): Failed to open directory: No such file or directory
+== fi flags
+UnexpectedValueException: FilesystemIterator::__construct(): Failed to open directory: No such file or directory
+== rdi
+UnexpectedValueException: RecursiveDirectoryIterator::__construct(): Failed to open directory: No such file or directory
+== rii
+UnexpectedValueException: RecursiveDirectoryIterator::__construct(): Failed to open directory: No such file or directory
+== dir
+[dir(): Failed to open directory: No such file or directory]
+Error: Call to a member function read() on false
+== opendir
+[opendir(): Failed to open directory: No such file or directory]
+TypeError: readdir(): Argument #1 ($dir_handle) must be of type resource or null, false given
+== glob
+int(0)
+== w scandir fail
+[scandir(): Failed to open directory: No such file or directory]
+[scandir(): (errno 2): No such file or directory]
+bool(false)
+== w opendir fail
+[opendir(): Failed to open directory: No such file or directory]
+bool(false)
+== w dir fail
+[dir(): Failed to open directory: No such file or directory]
+bool(false)
+== w di fail
+UnexpectedValueException: DirectoryIterator::__construct(): Failed to open directory: No such file or directory
+== w rdi fail
+UnexpectedValueException: RecursiveDirectoryIterator::__construct(): Failed to open directory: No such file or directory
+== wn scandir fail
+[scandir(): Failed to open directory: "WN::dir_opendir" is not implemented]
+[scandir(): (errno 2): No such file or directory]
+bool(false)
+== wn opendir fail
+[opendir(): Failed to open directory: "WN::dir_opendir" is not implemented]
+bool(false)
+== wn dir fail
+[dir(): Failed to open directory: "WN::dir_opendir" is not implemented]
+bool(false)
+== wn di fail
+UnexpectedValueException: DirectoryIterator::__construct(): Failed to open directory: "WN::dir_opendir" is not implemented
+== wn rdi fail
+UnexpectedValueException: RecursiveDirectoryIterator::__construct(): Failed to open directory: "WN::dir_opendir" is not implemented
+== wp scandir fail
+[scandir(): WP::dir_readdir is not implemented!]
+array(0) {
+}
+== wp opendir fail
+== wp dir fail
+== wp di fail
+UnexpectedValueException: DirectoryIterator::__construct(): WP::dir_readdir is not implemented!
+== wp rdi fail
+UnexpectedValueException: RecursiveDirectoryIterator::__construct(): WP::dir_readdir is not implemented!
+== none scandir fail
+[scandir(): Unable to find the wrapper "none" - did you forget to enable it when you configured PHP?]
+[scandir(): Failed to open directory: No such file or directory]
+[scandir(): (errno 2): No such file or directory]
+bool(false)
+== none opendir fail
+[opendir(): Unable to find the wrapper "none" - did you forget to enable it when you configured PHP?]
+[opendir(): Failed to open directory: No such file or directory]
+bool(false)
+== none dir fail
+[dir(): Unable to find the wrapper "none" - did you forget to enable it when you configured PHP?]
+[dir(): Failed to open directory: No such file or directory]
+bool(false)
+== none di fail
+UnexpectedValueException: DirectoryIterator::__construct(): Unable to find the wrapper "none" - did you forget to enable it when you configured PHP?
+== none rdi fail
+UnexpectedValueException: RecursiveDirectoryIterator::__construct(): Unable to find the wrapper "none" - did you forget to enable it when you configured PHP?
+[file_get_contents(): Failed to open stream: No such file or directory]
+== after enoent
+[scandir(): Failed to open directory: No such file or directory]
+[scandir(): (errno 2): No such file or directory]
+bool(false)
+[mkdir(): File exists]
+== after eexist
+[scandir(): Failed to open directory: No such file or directory]
+[scandir(): (errno 2): No such file or directory]
+bool(false)
+== missing dir
+[scandir(): Failed to open directory: No such file or directory]
+[scandir(): (errno 2): No such file or directory]
+bool(false)

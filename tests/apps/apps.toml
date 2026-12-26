@@ -188,6 +188,32 @@ smoke = [
     "GET /nope 404",
 ]
 
+# Drupal 11 on SQLite, installed and filled by setup.php with drush: the
+# standard profile and recipes, two languages, comments, layouts, moderation.
+[[app]]
+name = "drupal-11"
+pr_passes = ["server"]
+pr_console = false
+framework = "drupal"
+version = "11"
+docroot = "web"
+front_controller = "web/index.php"
+console = "vendor/bin/drush.php"
+install = "composer install --no-scripts --no-interaction"
+setup = ["composer drupal:scaffold", "php setup.php"]
+lint = ["vendor", "web"]
+known_refused = "known-refused.txt"
+known_requests = "known-passing-requests.txt"
+console_list = "console.toml"
+known_console = "known-passing-console.txt"
+smoke = [
+    "GET / 200",
+    "GET /node/2 200",
+    "GET /user/login 200",
+    "GET /admin 403",
+    "GET /nope 404",
+]
+
 # A WooCommerce store on the same WordPress, with ACF and Yoast SEO: setup
 # reuses the wordpress-7.2 fixture's installation, then activates the plugins
 # and fills the store (seed.php).

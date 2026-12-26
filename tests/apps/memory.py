@@ -13,8 +13,11 @@ under `php -n` and `rhp -n`, and the growth of the process is compared.
 growth between the 200th and the last job is compared.
 
 The limit is relative to php's own growth: twice as much, and at least
-FLOOR KB more, which allocators need to settle (a leak of 60 bytes a round is
-over it). A row over the limit is measured again under both, twice at most.
+FLOOR KB more, which allocators need to settle (a leak of 64 bytes a round is
+over it). The rows in COLLECTED leave garbage for the cycle collector, which
+starts at 10,000 objects: they run ten times as many rounds, so that the
+warm-up is past that, and may grow COLLECTED_FLOOR KB more, as rhp's heap
+settles in steps of 4 MB. A row over the limit is measured again under both, twice at most.
 Exit code 1 when a row stays over it. php is $RHP_PHP or `php`, rhp $RHP or
 target/release/rhp.
 """
@@ -31,13 +34,20 @@ REPO = HERE.parent.parent
 GROW = HERE / "memory/grow.php"
 WORKER = HERE / "laravel-ecosystem-13"
 FLOOR = 1200
+COLLECTED = {"cycle", "closure-cycle"}
+COLLECTED_FLOOR = 6000
 TRIES = 3
+ROUNDS = 20000
 
 
-def limit(php):
+def limit(name, php):
     """The growth in KB that is allowed when php grew by `php` KB."""
     php = max(php, 0)  # one that gave memory back
-    return max(2 * php, php + FLOOR)
+    return max(2 * php, php + (COLLECTED_FLOOR if name in COLLECTED else FLOOR))
+
+
+def rounds_of(row, rounds):
+    return rounds * 10 if row in COLLECTED else rounds
 
 
 def run(cmd, **kw):
@@ -72,9 +82,10 @@ def check(name, measure, php, rhp):
     """Print a row; True when rhp's growth is within the limit."""
     for n in range(1, TRIES + 1):
         a, b = measure(php), measure(rhp)
-        ok = b <= limit(a)
+        allowed = limit(name, a)
+        ok = b <= allowed
         print(
-            f"{'ok  ' if ok else 'OVER'}  {name:<18} php {a:>7} KB  rhp {b:>7} KB  limit {limit(a):>7} KB",
+            f"{'ok  ' if ok else 'OVER'}  {name:<18} php {a:>7} KB  rhp {b:>7} KB  limit {allowed:>7} KB",
             flush=True,
         )
         if ok:
@@ -86,7 +97,7 @@ def check(name, measure, php, rhp):
 def main(argv):
     php = os.environ.get("RHP_PHP", "php")
     rhp = os.environ.get("RHP") or str(REPO / "target/release/rhp")
-    rounds, rows, laravel = 20000, [], False
+    rounds, rows, laravel = ROUNDS, [], False
     args = iter(argv)
     for a in args:
         if a in ("-h", "--help"):
@@ -113,7 +124,7 @@ def main(argv):
         over = [
             r
             for r in rows or known
-            if not check(r, lambda engine: grow(engine, r, rounds), php, rhp)
+            if not check(r, lambda engine: grow(engine, r, rounds_of(r, rounds)), php, rhp)
         ]
     if over:
         sys.exit(f"rhp grows more than php: {', '.join(over)}")

@@ -242,13 +242,16 @@ included), taken by each engine from its own response.
    | `log-timestamp` | Masks ISO 8601 and `Y-m-d H:i:s` timestamps in stderr and in written files |
    | `sqlite-dump` | Shows a written SQLite database (any file starting with `SQLite format 3`) as `sqlite3 <copy> .dump` prints it (with its write-ahead log; blobs that are text are shown as text), then applies the other file rules to that text. The bytes differ between any two runs (page layout, free list, change counter) |
    | `clock` | With `clock = true` in the corpus: masks the times an engine took from the clock during its run (`<TSNOW>`, `<DTNOW>`, `<MINUTENOW>`, ...) and a whole number of minutes, hours or days after (`<TSNOW+86400>`). Any other time stays, so another date in the data is a difference |
+   | `body-length` | With `body_length = true` in the corpus: a `Content-Length` that is the size of the received body becomes `<BODY>` (pages with random ids vary in length). Any other value stays, so a wrong length is a difference |
    | `mask:<name>` | Applies a corpus `[[mask]]` (`name`, `pattern`, `replace`, `in = ["body", "headers", "stderr", "files", "paths"]` where `paths` renames written files, and `pass = [...]` to limit it to some passes) |
 
 4. The files each engine created, changed or deleted under the state dirs,
    such as compiled Blade views, the Twig cache and session files, are
    normalized the same way and compared as the pseudo-request `@files`.
 
-When the run ends, the state dirs are put back as they were found.
+When the run ends, the state dirs are put back as they were found, with the
+times of files and directories (Drupal names a compiled template after its
+directory's time).
 `--check-known known-passing-requests.txt` fails only when a listed id is not
 `SAME`. Ids that are newly `SAME` are printed as hints. `--write-known`
 regenerates a list. Run it twice to check determinism.
@@ -397,7 +400,8 @@ python3 tests/apps/memory.py --worker      # a queue worker of laravel-ecosystem
 
 Compares how much a process grows under rhp with how much it grows under
 php; the limit (twice php's growth, and at least 1200 KB more than it) and
-the retries are in the docstring. `stream_context_create` is not in the list
+the retries are in the docstring. The rows whose garbage waits for the cycle
+collector run ten times as many rounds, with a limit of their own. `stream_context_create` is not in the list
 yet: rhp keeps about 2 KB for each context (a note in `grow.php` says so).
 The nightly's `memory` job runs both.
 

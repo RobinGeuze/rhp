@@ -310,9 +310,10 @@ class MysqlWire(unittest.TestCase):
 
 class Memory(unittest.TestCase):
     def test_limit(self):
-        self.assertEqual(memory.limit(100), 100 + memory.FLOOR)
-        self.assertEqual(memory.limit(10000), 20000)
-        self.assertEqual(memory.limit(-7000), memory.FLOOR)
+        self.assertEqual(memory.limit("row", 100), 100 + memory.FLOOR)
+        self.assertEqual(memory.limit("row", 10000), 20000)
+        self.assertEqual(memory.limit("row", -7000), memory.FLOOR)
+        self.assertEqual(memory.limit("cycle", 100), 100 + memory.COLLECTED_FLOOR)
 
     def check(self, *sizes):
         sizes = iter(sizes)
@@ -324,6 +325,15 @@ class Memory(unittest.TestCase):
 
     def test_noise_is_measured_again(self):
         self.assertTrue(self.check(30, 9000, 30, 40))
+
+    def test_64_bytes_a_round_are_over_the_limit(self):
+        for row in ("exception", *memory.COLLECTED):
+            leaked = memory.rounds_of(row, memory.ROUNDS) * 64 // 1024
+            self.assertGreater(leaked, memory.limit(row, 0), row)
+
+    def test_the_warm_up_fills_the_cycle_collectors_buffer(self):
+        for row in memory.COLLECTED:
+            self.assertGreater(memory.rounds_of(row, memory.ROUNDS) // 5, 10000)
 
 
 class Matrix(unittest.TestCase):

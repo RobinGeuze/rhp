@@ -3511,7 +3511,7 @@ fn fn_array_splice(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
     let mut removed = PhpArray::new();
     // A list moves to the new table when destroying what it loses runs no
     // code.
-    let cut = offset as usize..(offset + length.max(0)) as usize;
+    let cut = offset as usize..offset.saturating_add(length.max(0)) as usize;
     drop(arr);
     if let Value::Array(a) = &mut *rc.borrow_mut() {
         let list = a.make_mut().list_mut().filter(|l| {

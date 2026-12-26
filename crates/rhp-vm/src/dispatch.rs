@@ -2726,10 +2726,22 @@ impl Vm {
                     // value was read: `$a[0] = $a` reads an undefined `$a`):
                     // `assign_path` / `make_ref_path` see `Undef` as null.
                     Instr::LvalCv { cv } => {
-                        // SAFETY: the running frame's.
-                        if let Some(n) = unsafe { self.assign_direct(top, proto, regs, ip, cv) } {
-                            unsafe { (*fp).ip = ip.add(n) };
-                            stay!();
+                        // Not for a write to a property itself (`$o->p = v`
+                        // has a way of its own) or by an object's handler.
+                        // SAFETY: the running frame's; a write is three
+                        // instructions at least when the second is a property.
+                        let other = if let Instr::LvalProp { .. } = next_instr!() {
+                            matches!(unsafe { *ip.add(2) }, Instr::AssignLval { .. })
+                        } else {
+                            matches!(reg!(cv), Value::Object(_))
+                        };
+                        if !other {
+                            // SAFETY: the running frame's.
+                            let n = unsafe { self.assign_direct(top, proto, regs, ip, cv) };
+                            if let Some(n) = n {
+                                unsafe { (*fp).ip = ip.add(n) };
+                                stay!();
+                            }
                         }
                         self.cursor_root = CursorRoot::Cv(cv);
                         self.cursor_global = None;

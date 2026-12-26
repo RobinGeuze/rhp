@@ -6,7 +6,12 @@
 
 use rhp_difftest::{diff_source, php_available, Rng};
 
+/// One script at a time: the C library's locale is the process's, and each
+/// request here resets it when it ends (`parse_url_bytes_match_php` sets it).
+static ONE_REQUEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn expect_match(name: &str, src: &str) {
+    let _guard = ONE_REQUEST.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(why) = diff_source(src.as_bytes()).failure() {
         panic!("[{name}] {why}\n--- source ---\n{src}");
     }

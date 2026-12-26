@@ -10,13 +10,13 @@ line3"
 bool(false)
 [true,0,true,16]
 
-Warning: fseek(): Stream does not support seeking in /Users/robing/gits/rhp/.claude/worktrees/rest/w8-apps/tests/cli/stdin_state/state.inc on line 17
+Warning: fseek(): Stream does not support seeking in {DIR}/state.inc on line 17
 int(-1)
 [true,0,true,16]
 string(0) ""
 [true,0,true,16]
 
-Warning: rewind(): Stream does not support seeking in /Users/robing/gits/rhp/.claude/worktrees/rest/w8-apps/tests/cli/stdin_state/state.inc on line 23
+Warning: rewind(): Stream does not support seeking in {DIR}/state.inc on line 23
 int(0)
 string(0) ""
 string(0) ""

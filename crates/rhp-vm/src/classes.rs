@@ -731,7 +731,7 @@ fn verify_hooked_props(
     class_name: &PhpStr,
     id: ClassId,
     props: &mut IndexMap<PhpStr, PropEntry, FxBuildHasher>,
-) -> Result<(), String> {
+) -> Result<(), (String, u32)> {
     let _ = classes;
     let cn = lossless(class_name.as_bytes()).into_owned();
     for pe in props.values_mut() {
@@ -741,9 +741,13 @@ fn verify_hooked_props(
         let Some(hooks) = pe.hooks.clone() else {
             continue;
         };
+        // Of a class without a parent, checked once the hooks are compiled.
+        let ends = hooks.iter().flatten().map(|h| h.proto.meta.end_line);
+        let line = ends.max().unwrap_or(0);
+        let fail = |msg: String| Err((msg, line));
         let pn = lossless(pe.name.as_bytes()).into_owned();
         if pe.virt && (!pe.no_default || pe.init.is_some()) {
-            return Err(format!(
+            return fail(format!(
                 "Cannot specify default value for virtual hooked property {cn}::${pn}"
             ));
         }
@@ -755,7 +759,7 @@ fn verify_hooked_props(
         for (kind, h) in hooks.iter().enumerate() {
             let Some(h) = h else { continue };
             if kind == 0 && h.proto.returns_ref && !pe.virt && hooks[1].is_some() {
-                return Err(format!(
+                return fail(format!(
                     "Get hook of backed property {cn}::{pn} with set hook may not return by reference"
                 ));
             }
@@ -764,7 +768,7 @@ fn verify_hooked_props(
             }
         }
         if abstract_error {
-            return Err(format!(
+            return fail(format!(
                 "Abstract property {cn}::${pn} must specify at least one abstract hook"
             ));
         }
@@ -774,7 +778,7 @@ fn verify_hooked_props(
             } else {
                 "get-only"
             };
-            return Err(format!(
+            return fail(format!(
                 "{prefix} virtual property {cn}::${pn} must not specify asymmetric visibility"
             ));
         }
@@ -1898,7 +1902,13 @@ impl Vm {
             }
         }
         if link_err.is_none() {
-            link_err = verify_hooked_props(&self.classes, &proto.name, id, &mut props).err();
+            if let Err((msg, line)) =
+                verify_hooked_props(&self.classes, &proto.name, id, &mut props)
+            {
+                let own = parent.is_none() && line != 0;
+                let line = if own { line } else { proto.decl_line };
+                return Err(self.link_fatal_at(proto, line, 64, &msg));
+            }
         }
         if let Some(msg) = link_err {
             return Err(self.link_fatal(proto, 64, &msg));
@@ -2311,12 +2321,23 @@ impl Vm {
     /// An E_COMPILE_ERROR (64) / E_ERROR (1) raised while linking `proto`,
     /// reported at its declaration.
     pub(crate) fn link_fatal(&mut self, proto: &ClassProto, level: i64, msg: &str) -> Thrown {
+        self.link_fatal_at(proto, proto.decl_line, level, msg)
+    }
+
+    /// [`Vm::link_fatal`] at a line of its own.
+    pub(crate) fn link_fatal_at(
+        &mut self,
+        proto: &ClassProto,
+        line: u32,
+        level: i64,
+        msg: &str,
+    ) -> Thrown {
         if rhp_builtins::soap::throw_fatal(self, level, &rhp_values::text::bytes(msg)) {
             return Thrown::Exit(255);
         }
         let trace = self.fatal_trace();
         let file = proto.decl_file.as_bytes().to_vec();
-        let line = proto.decl_line as i64;
+        let line = i64::from(line);
         self.last_error = Some((
             level,
             rhp_values::text::bytes(msg).into_owned(),

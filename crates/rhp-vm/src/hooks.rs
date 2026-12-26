@@ -1124,7 +1124,20 @@ impl Vm {
                                 lossless(vname.as_bytes())
                             );
                             let proto = self.class(id).proto.clone();
-                            return Err(self.link_fatal(&proto, 64, &msg));
+                            // Compiling the hook checks it, unless a class is
+                            // not known yet.
+                            let named = |t: &rhp_bytecode::TypeHint| {
+                                !t.groups.is_empty()
+                                    || t.kinds
+                                        .iter()
+                                        .any(|k| matches!(k, rhp_bytecode::TypeKind::Named(_)))
+                            };
+                            let line = if named(&pt) || named(&vt) {
+                                proto.decl_line
+                            } else {
+                                set.proto.meta.end_line
+                            };
+                            return Err(self.link_fatal_at(&proto, line, 64, &msg));
                         }
                     }
                 }

@@ -306,6 +306,23 @@ impl<'s> FileCtx<'s> {
         }
     }
 
+    /// Whether a compile error was recorded for something in `span`.
+    pub(crate) fn fails_in(&self, span: &std::ops::Range<u32>) -> bool {
+        self.fatal
+            .borrow()
+            .as_ref()
+            .is_some_and(|(o, _, _)| span.contains(o))
+    }
+
+    /// The compile error recorded for something in `span` is one of `line`.
+    pub(crate) fn fatal_moves(&self, span: std::ops::Range<u32>, line: u32) {
+        if let Some((o, l, _)) = self.fatal.borrow_mut().as_mut() {
+            if span.contains(o) {
+                *l = line;
+            }
+        }
+    }
+
     /// Whether the compile error recorded so far is the one at `offset`.
     pub(crate) fn fails_at(&self, offset: u32) -> bool {
         self.fatal

@@ -1217,7 +1217,12 @@ pub(crate) fn lint_source(
             diags,
         }) => {
             vm.emit_parse_diags(compiled_as.as_bytes(), &diags);
-            vm.report_parse_error(class, &message, compiled_as, line);
+            let at = if line == 0 {
+                "[no active file]"
+            } else {
+                compiled_as
+            };
+            vm.report_parse_error(class, &message, at, line);
             false
         }
         Err(IncludeError::Compile {

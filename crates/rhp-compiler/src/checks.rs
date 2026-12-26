@@ -273,6 +273,12 @@ fn check_members(cx: &FileCtx, d: &Decl, cname: &str, backed: bool) {
                         }
                     }
                 }
+                // (Its line is that of the first name.)
+                if let Some(t) = tu.trait_names.iter().next() {
+                    let sp = tu.span();
+                    let line = cx.line_of(t.span().start.offset);
+                    cx.fatal_moves(sp.start.offset..sp.end.offset, line);
+                }
             }
             ClassLikeMember::Constant(c) => {
                 let vis = modifiers_visibility(&c.modifiers);

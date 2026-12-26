@@ -1857,6 +1857,9 @@ impl Vm {
             {
                 free(self, *a);
                 free(self, *b);
+            } else if let Some(Instr::AssignLval { src, .. }) = proto.code.get(at as usize) {
+                // (OP_DATA before the dimension.)
+                free(self, *src);
             }
             for c in proto
                 .arg_ranges

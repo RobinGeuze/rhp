@@ -734,6 +734,31 @@ impl Vm {
         cut
     }
 
+    /// `$limit` cut a trace off before stack frame `i`. A frameless call
+    /// running there would have taken the file and line from the frame it
+    /// called (php moves them when it adds the call's own frame).
+    fn keep_call_site(&self, out: &mut PhpArray, i: usize) {
+        let call = self.native_calls.iter().rev().find(|n| n.caller == i);
+        if !call.is_some_and(|n| n.frameless_icall) {
+            return;
+        }
+        let file = ArrayKey::Str("file".into());
+        let Some((at, Value::Array(last))) = out.iter().last() else {
+            return;
+        };
+        if last.get(&file).is_some() {
+            return;
+        }
+        let mut e = PhpArray::new();
+        e.insert(file, Value::Str(self.stack[i].proto.debug.file.clone()));
+        let line = self.current_line(i) as i64;
+        e.insert(ArrayKey::Str("line".into()), Value::Int(line));
+        for (k, v) in last.iter() {
+            e.insert(k, v.clone());
+        }
+        out.insert(at, Value::Array(e));
+    }
+
     /// The trace frames of the running stack; `innermost`: it is the
     /// running context's (not a fiber resumer's below it). `free` gets the
     /// positions of the frameless calls, which `limit` (0: none) does not
@@ -800,6 +825,7 @@ impl Vm {
         let mut include_file: Option<Value> = None;
         for i in (0..self.stack.len()).rev() {
             if full(&out, free) {
+                self.keep_call_site(&mut out, i);
                 return out;
             }
             // A builtin the engine called with no frame running (a shutdown

@@ -24,8 +24,8 @@ use rhp_values::{Thrown, Value};
 
 use crate::calls::{builtin_arg_count_error, NativeCall};
 use crate::direct::{
-    clear, kind_of, settle, Kinds, ANY, ARRAY, BOOL, CLOSURE, FLOAT, INT, NULL, OBJECT, RESOURCE,
-    STR,
+    clear, kind_of, settle, Kinds, ANY, ARRAY, BOOL, CLOSURE, FLOAT, INT, NULL, OBJECT, REF,
+    RESOURCE, STR,
 };
 use crate::dispatch::is_scalar;
 use crate::Vm;
@@ -39,6 +39,8 @@ pub(crate) struct OnWindow {
     b: &'static builtins::Builtin,
     /// Per argument: the kinds that its parameter takes as they are.
     takes: Box<[Kinds]>,
+    /// What has to be behind the references among them that have a type.
+    refs: Box<[(usize, Kinds)]>,
     /// The objects among them that have to be of a class.
     classes: Box<[(usize, &'static str)]>,
     /// Answers without a call, or `None` for whatever is not plain.
@@ -59,9 +61,9 @@ pub(crate) struct OnWindow {
     dynamic: bool,
 }
 
-/// zpp of these depends on more than the kinds of the arguments: `implode`
-/// converts the elements, `strtr` has forms.
-const BY_ARGUMENTS: &[&str] = &["implode", "join", "strtr"];
+/// zpp of these depends on more than the kinds of the arguments: with one it
+/// converts the elements.
+const BY_ARGUMENTS: &[&str] = &["implode", "join"];
 
 impl OnWindow {
     /// For a call with `argc` arguments, in prelude code when `internal`. `None`: always
@@ -83,8 +85,8 @@ impl OnWindow {
         ];
         let argc = argc as usize;
         if general.iter().any(|&f| flags.contains(f))
-            || sig.is_some_and(|s| s.deprecated() || (0..argc).any(|i| s.by_ref(i)))
-            || BY_ARGUMENTS.contains(&b.name)
+            || sig.is_some_and(|s| s.deprecated())
+            || argc == 1 && BY_ARGUMENTS.contains(&b.name)
             || builtin_arg_count_error(b, argc).is_some()
         {
             return None;
@@ -99,6 +101,7 @@ impl OnWindow {
                 Some(sig) => takes(sig, argc, icall)?,
                 None => vec![ANY; argc].into(),
             },
+            refs: sig.map_or(Box::default(), |sig| refs(sig, argc, icall)),
             classes: match sig {
                 Some(sig) => classes(sig, argc, icall),
                 None => Box::default(),
@@ -133,11 +136,12 @@ impl OnWindow {
 /// `argc` arguments. `None` when that depends on more than the kind.
 fn takes(sig: &'static Func, argc: usize, icall: bool) -> Option<Box<[Kinds]>> {
     const SCALAR: Kinds = BOOL | INT | FLOAT | STR;
-    let mut takes = vec![ANY; argc];
+    let by_ref = |i| if sig.by_ref(i) { REF } else { ANY };
+    let mut takes: Vec<Kinds> = (0..argc).map(by_ref).collect();
     let Some(sps) = signatures::scalar_params_for(sig, argc, icall) else {
         return Some(takes.into());
     };
-    for sp in &sps.params {
+    for sp in sps.params.iter().filter(|sp| !sp.by_ref) {
         let end = if sp.variadic { argc } else { sp.pos + 1 };
         for (i, t) in takes.iter_mut().enumerate().take(end).skip(sp.pos) {
             let null = if sp.nullable { NULL } else { 0 };
@@ -173,6 +177,25 @@ fn takes(sig: &'static Func, argc: usize, icall: bool) -> Option<Box<[Kinds]>> {
     Some(takes.into())
 }
 
+/// What `Vm::coerce_builtin_args` keeps behind the references that [`takes`]
+/// has: an array, mostly.
+fn refs(sig: &'static Func, argc: usize, icall: bool) -> Box<[(usize, Kinds)]> {
+    let Some(sps) = signatures::scalar_params_for(sig, argc, icall) else {
+        return Box::default();
+    };
+    let of = |sp: &signatures::ScalarParam| {
+        let null = if sp.nullable { NULL } else { 0 };
+        let object = match sp.kind {
+            Zpp::ArrayOrObject => OBJECT | CLOSURE,
+            _ => 0,
+        };
+        let end = if sp.variadic { argc } else { sp.pos + 1 };
+        (sp.pos..end.min(argc)).map(move |i| (i, ARRAY | null | object))
+    };
+    let by_ref = sps.params.iter().filter(|sp| sp.by_ref);
+    by_ref.flat_map(of).collect()
+}
+
 /// The arguments of [`takes`]' `OBJECT`s that have a class, with it.
 fn classes(sig: &'static Func, argc: usize, icall: bool) -> Box<[(usize, &'static str)]> {
     let Some(sps) = signatures::scalar_params_for(sig, argc, icall) else {
@@ -180,6 +203,7 @@ fn classes(sig: &'static Func, argc: usize, icall: bool) -> Box<[(usize, &'stati
     };
     sps.params
         .iter()
+        .filter(|sp| !sp.by_ref)
         .filter(|sp| matches!(sp.kind, Zpp::Object | Zpp::ObjectOrStr | Zpp::ObjectOrLong))
         .map(|sp| (sp, sp.class()))
         .filter(|(_, class)| *class != "object")
@@ -308,6 +332,14 @@ impl Vm {
         for (i, takes) in d.takes.iter().enumerate() {
             let v = &mut *w.add(i);
             if takes & kind_of(v) == 0 && !(settle(v) && takes & kind_of(v) != 0) {
+                return None;
+            }
+        }
+        for &(i, kinds) in &d.refs {
+            let Value::Ref(rc) = &*w.add(i) else {
+                return None;
+            };
+            if kinds & kind_of(&*rc.try_borrow().ok()?) == 0 {
                 return None;
             }
         }

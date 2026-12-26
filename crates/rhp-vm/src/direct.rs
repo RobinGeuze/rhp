@@ -37,6 +37,8 @@ pub(crate) const FLOAT: Kinds = 1 << 4;
 pub(crate) const STR: Kinds = 1 << 5;
 pub(crate) const ARRAY: Kinds = 1 << 6;
 pub(crate) const OBJECT: Kinds = 1 << 7;
+/// Of a builtin's parameter by reference alone.
+pub(crate) const REF: Kinds = 1 << 8;
 pub(crate) const CLOSURE: Kinds = 1 << 9;
 pub(crate) const RESOURCE: Kinds = 1 << 10;
 /// `true` or `false` alone, looked at when `BOOL` is not in the set.
@@ -44,8 +46,8 @@ const TRUE: Kinds = 1 << 11;
 const FALSE: Kinds = 1 << 12;
 pub(crate) const ANY: Kinds = NULL | BOOL | INT | FLOAT | STR | ARRAY | OBJECT | CLOSURE | RESOURCE;
 
-/// The kind of `v`; one that no set has for a reference and an undefined
-/// value.
+/// The kind of `v`; one that no set (but [`REF`]) has for a reference and an
+/// undefined value.
 #[inline(always)]
 pub(crate) fn kind_of(v: &Value) -> Kinds {
     1 << v.tag()

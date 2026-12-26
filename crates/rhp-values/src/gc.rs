@@ -648,6 +648,8 @@ pub fn object_freed(id: u32) {
 
 /// The index mark of a root waiting for the due run.
 const DEFERRED: u32 = u32::MAX - 1;
+/// The index of an array [`exempt`] keeps out of the buffer.
+const EXEMPT: u32 = u32::MAX;
 
 /// An array at `addr` is being freed (see [`object_freed`]).
 #[inline]
@@ -791,7 +793,48 @@ pub fn slot_of(v: &Value) -> u32 {
         Value::Array(a) => Node::Arr(Rc::downgrade(&a.0)),
         _ => return 0,
     };
-    with(|st| st.buf.try_borrow().map(|b| b.slot_of(&node)).unwrap_or(0))
+    match with(|st| st.buf.try_borrow().map(|b| b.slot_of(&node)).unwrap_or(0)) {
+        EXEMPT => 0,
+        idx => idx,
+    }
+}
+
+/// `v`, an array of the engine's own that the caller keeps, and the arrays
+/// in it are no possible roots: php has no such value to release. Not what
+/// is under the string key `skip` (a value of the script's). The caller must
+/// [`unexempt`] it before letting go of it.
+pub fn exempt(v: &Value, skip: &str) {
+    each_array(v, skip, &mut |b, key| {
+        if b.index_of(key) == 0 {
+            b.set_index(key, EXEMPT);
+        }
+    });
+}
+
+/// Ends [`exempt`].
+pub fn unexempt(v: &Value, skip: &str) {
+    each_array(v, skip, &mut |b, key| {
+        if b.index_of(key) == EXEMPT {
+            b.set_index(key, 0);
+        }
+    });
+}
+
+fn each_array(v: &Value, skip: &str, f: &mut dyn FnMut(&mut Buf, Key)) {
+    let Value::Array(a) = v else { return };
+    if a.0.is_empty() {
+        return;
+    }
+    with(|st| {
+        if let Ok(mut b) = st.buf.try_borrow_mut() {
+            f(&mut b, Key::Addr(Rc::as_ptr(&a.0) as usize));
+        }
+    });
+    for (k, v) in a.iter() {
+        if !matches!(k, crate::ArrayKey::Str(k) if k.as_bytes() == skip.as_bytes()) {
+            each_array(v, skip, f);
+        }
+    }
 }
 
 /// gc_add_garbage: put `v` in the buffer as garbage; its slot.
@@ -946,6 +989,121 @@ pub fn add_times(collector: u64, dtor: u64, free: u64) {
         st.dtor_time.set(st.dtor_time.get() + dtor);
         st.free_time.set(st.free_time.get() + free);
     })
+}
+
+/// The engine is gone and its request over: what is still alive are cycles
+/// (php frees the whole request heap). `left` is what the engine held at
+/// the end and the buffer has the rest: every cycle was left by a release
+/// that made it a possible root. Nothing here is needed any more, so each
+/// value is emptied, not checked.
+pub fn free_all(left: Vec<Value>) {
+    // no run may become due any more
+    with(|st| {
+        st.active.set(true);
+        st.due.set(false);
+    });
+    let mut todo = left;
+    // (kept, so that no address is used twice)
+    let mut seen: FxHashMap<usize, Value> = FxHashMap::default();
+    loop {
+        while let Some(v) = todo.pop() {
+            free_one(v, &mut seen, &mut todo);
+        }
+        seen.clear();
+        for s in take_nodes() {
+            todo.extend(s.upgrade());
+        }
+        if todo.is_empty() {
+            break;
+        }
+    }
+}
+
+/// Whether `v` may be part of a cycle.
+pub fn may_hold(v: &Value) -> bool {
+    match v {
+        Value::Object(_) | Value::Closure(_) | Value::Ref(_) => true,
+        Value::Array(a) => !a.0.is_empty(),
+        _ => false,
+    }
+}
+
+/// Every buffered value; the buffer is empty after.
+fn take_nodes() -> Vec<Node> {
+    with(|st| {
+        let Ok(mut b) = st.buf.try_borrow_mut() else {
+            return Vec::new();
+        };
+        let slots = std::mem::take(&mut b.slots);
+        let deferred = std::mem::take(&mut b.deferred);
+        b.unused.clear();
+        b.first_unused = FIRST_ROOT;
+        b.num_roots = 0;
+        b.by_handle.clear();
+        b.by_addr.clear();
+        drop(b);
+        counted(st, || {
+            st.arrays.set(0);
+            st.handles.set(0);
+        });
+        st.last.set(0);
+        let nodes: Vec<Node> = slots
+            .iter()
+            .filter_map(|s| s.node().cloned())
+            .chain(deferred.into_iter().map(|(n, _)| n))
+            .collect();
+        for n in &nodes {
+            n.set_buffered(false);
+        }
+        nodes
+    })
+}
+
+/// Empty `v` unless this was its last holder, whose going frees it.
+fn free_one(v: Value, seen: &mut FxHashMap<usize, Value>, todo: &mut Vec<Value>) {
+    let addr = match &v {
+        Value::Object(h) if Rc::strong_count(h) > 1 => {
+            // (what it held is freed or buffered)
+            crate::gc_free_object(h);
+            return;
+        }
+        Value::Ref(r) => {
+            if let Ok(mut inner) = r.try_borrow_mut() {
+                let inner = std::mem::replace(&mut *inner, Value::Null);
+                if may_hold(&inner) {
+                    todo.push(inner);
+                }
+            }
+            return;
+        }
+        Value::Closure(c) if Rc::strong_count(c) > 1 => Rc::as_ptr(c) as usize,
+        Value::Array(a) if Rc::strong_count(&a.0) > 1 => Rc::as_ptr(&a.0) as usize,
+        _ => {
+            drop(v);
+            return;
+        }
+    };
+    if seen.contains_key(&addr) {
+        return;
+    }
+    let mut add = |x: &Value| {
+        if may_hold(x) {
+            todo.push(x.clone());
+        }
+    };
+    match &v {
+        Value::Closure(c) => {
+            crate::gc_free_closure(c);
+            c.captures.iter().for_each(&mut add);
+            c.wrapped.iter().for_each(|w| add(w));
+            if let Some(t) = &c.bound_this {
+                add(&Value::Object(t.clone()));
+            }
+        }
+        Value::Array(a) => a.values().for_each(&mut add),
+        _ => {}
+    }
+    seen.insert(addr, v);
 }
 
 /// gc_reset and the start of a request: an empty buffer, php's defaults.

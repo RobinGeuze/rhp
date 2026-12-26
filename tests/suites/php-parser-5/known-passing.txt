@@ -1,0 +1,1944 @@
+# Tests of this suite that pass under php and rhp (tests/suites/README.md).
+# One `Class::test` per line, sorted; regenerate with `suites.py compare --write-known`.
+PhpParser\BuilderFactoryTest::testArgs
+PhpParser\BuilderFactoryTest::testAttribute
+PhpParser\BuilderFactoryTest::testCalls
+PhpParser\BuilderFactoryTest::testConcat
+PhpParser\BuilderFactoryTest::testConcatInvalidExpr
+PhpParser\BuilderFactoryTest::testConcatOneError
+PhpParser\BuilderFactoryTest::testConstFetches
+PhpParser\BuilderFactoryTest::testFactory with data set #0
+PhpParser\BuilderFactoryTest::testFactory with data set #1
+PhpParser\BuilderFactoryTest::testFactory with data set #10
+PhpParser\BuilderFactoryTest::testFactory with data set #11
+PhpParser\BuilderFactoryTest::testFactory with data set #12
+PhpParser\BuilderFactoryTest::testFactory with data set #2
+PhpParser\BuilderFactoryTest::testFactory with data set #3
+PhpParser\BuilderFactoryTest::testFactory with data set #4
+PhpParser\BuilderFactoryTest::testFactory with data set #5
+PhpParser\BuilderFactoryTest::testFactory with data set #6
+PhpParser\BuilderFactoryTest::testFactory with data set #7
+PhpParser\BuilderFactoryTest::testFactory with data set #8
+PhpParser\BuilderFactoryTest::testFactory with data set #9
+PhpParser\BuilderFactoryTest::testFactoryClassConst
+PhpParser\BuilderFactoryTest::testIntegration
+PhpParser\BuilderFactoryTest::testInvalidIdentifier
+PhpParser\BuilderFactoryTest::testInvalidIdentifierOrExpr
+PhpParser\BuilderFactoryTest::testInvalidNameOrExpr
+PhpParser\BuilderFactoryTest::testInvalidVar
+PhpParser\BuilderFactoryTest::testNamedArgs
+PhpParser\BuilderFactoryTest::testPropertyFetch
+PhpParser\BuilderFactoryTest::testVal
+PhpParser\BuilderFactoryTest::testVar
+PhpParser\BuilderHelpersTest::testNormalizeAttribute
+PhpParser\BuilderHelpersTest::testNormalizeDocComment
+PhpParser\BuilderHelpersTest::testNormalizeIdentifier
+PhpParser\BuilderHelpersTest::testNormalizeIdentifierOrExpr
+PhpParser\BuilderHelpersTest::testNormalizeName
+PhpParser\BuilderHelpersTest::testNormalizeNameInvalidType
+PhpParser\BuilderHelpersTest::testNormalizeNameOrExpInvalidType
+PhpParser\BuilderHelpersTest::testNormalizeNameOrExpr
+PhpParser\BuilderHelpersTest::testNormalizeNode
+PhpParser\BuilderHelpersTest::testNormalizeStmt
+PhpParser\BuilderHelpersTest::testNormalizeStmtInvalidType
+PhpParser\BuilderHelpersTest::testNormalizeType
+PhpParser\BuilderHelpersTest::testNormalizeTypeNullableMixed
+PhpParser\BuilderHelpersTest::testNormalizeTypeNullableNever
+PhpParser\BuilderHelpersTest::testNormalizeTypeNullableVoid
+PhpParser\BuilderHelpersTest::testNormalizeValue
+PhpParser\BuilderHelpersTest::testNormalizeValueEnum
+PhpParser\Builder\ClassConstTest::testAddAttribute
+PhpParser\Builder\ClassConstTest::testAddConst
+PhpParser\Builder\ClassConstTest::testDocComment
+PhpParser\Builder\ClassConstTest::testModifiers
+PhpParser\Builder\ClassConstTest::testType
+PhpParser\Builder\ClassConstTest::testValues with data set #0
+PhpParser\Builder\ClassConstTest::testValues with data set #1
+PhpParser\Builder\ClassConstTest::testValues with data set #2
+PhpParser\Builder\ClassConstTest::testValues with data set #3
+PhpParser\Builder\ClassConstTest::testValues with data set #4
+PhpParser\Builder\ClassConstTest::testValues with data set #5
+PhpParser\Builder\ClassConstTest::testValues with data set #6
+PhpParser\Builder\ClassConstTest::testValues with data set #7
+PhpParser\Builder\ClassConstTest::testValues with data set #8
+PhpParser\Builder\ClassTest::testAbstract
+PhpParser\Builder\ClassTest::testAddAttribute
+PhpParser\Builder\ClassTest::testDocComment
+PhpParser\Builder\ClassTest::testEmptyName
+PhpParser\Builder\ClassTest::testExtendsImplements
+PhpParser\Builder\ClassTest::testFinal
+PhpParser\Builder\ClassTest::testInvalidDocComment
+PhpParser\Builder\ClassTest::testInvalidName
+PhpParser\Builder\ClassTest::testInvalidStmtError
+PhpParser\Builder\ClassTest::testReadonly
+PhpParser\Builder\ClassTest::testStatementOrder
+PhpParser\Builder\EnumCaseTest::testAddAttribute
+PhpParser\Builder\EnumCaseTest::testDocComment
+PhpParser\Builder\EnumCaseTest::testValues with data set #0
+PhpParser\Builder\EnumCaseTest::testValues with data set #1
+PhpParser\Builder\EnumTest::testAddAttribute
+PhpParser\Builder\EnumTest::testDocComment
+PhpParser\Builder\EnumTest::testEmptyName
+PhpParser\Builder\EnumTest::testImplements
+PhpParser\Builder\EnumTest::testInvalidDocComment
+PhpParser\Builder\EnumTest::testInvalidName
+PhpParser\Builder\EnumTest::testInvalidStmtError
+PhpParser\Builder\EnumTest::testSetScalarType
+PhpParser\Builder\EnumTest::testStatementOrder
+PhpParser\Builder\FunctionTest::testAddAttribute
+PhpParser\Builder\FunctionTest::testAddNonStmt
+PhpParser\Builder\FunctionTest::testDocComment
+PhpParser\Builder\FunctionTest::testInvalidNullableVoidType
+PhpParser\Builder\FunctionTest::testInvalidParamError
+PhpParser\Builder\FunctionTest::testParams
+PhpParser\Builder\FunctionTest::testReturnByRef
+PhpParser\Builder\FunctionTest::testReturnType
+PhpParser\Builder\FunctionTest::testStmts
+PhpParser\Builder\InterfaceTest::testAddAttribute
+PhpParser\Builder\InterfaceTest::testAddConst
+PhpParser\Builder\InterfaceTest::testAddMethod
+PhpParser\Builder\InterfaceTest::testDocComment
+PhpParser\Builder\InterfaceTest::testEmpty
+PhpParser\Builder\InterfaceTest::testExtending
+PhpParser\Builder\InterfaceTest::testFullFunctional
+PhpParser\Builder\InterfaceTest::testInvalidStmtError
+PhpParser\Builder\InterfaceTest::testOrder
+PhpParser\Builder\MethodTest::testAddAttribute
+PhpParser\Builder\MethodTest::testAddStmtToAbstractMethodError
+PhpParser\Builder\MethodTest::testDocComment
+PhpParser\Builder\MethodTest::testInvalidParamError
+PhpParser\Builder\MethodTest::testMakeMethodWithStmtsAbstractError
+PhpParser\Builder\MethodTest::testModifiers
+PhpParser\Builder\MethodTest::testParams
+PhpParser\Builder\MethodTest::testReturnByRef
+PhpParser\Builder\MethodTest::testReturnType
+PhpParser\Builder\MethodTest::testStmts
+PhpParser\Builder\NamespaceTest::testCreation
+PhpParser\Builder\ParamTest::testAddAttribute
+PhpParser\Builder\ParamTest::testByRef
+PhpParser\Builder\ParamTest::testDefaultValues with data set #0
+PhpParser\Builder\ParamTest::testDefaultValues with data set #1
+PhpParser\Builder\ParamTest::testDefaultValues with data set #2
+PhpParser\Builder\ParamTest::testDefaultValues with data set #3
+PhpParser\Builder\ParamTest::testDefaultValues with data set #4
+PhpParser\Builder\ParamTest::testDefaultValues with data set #5
+PhpParser\Builder\ParamTest::testDefaultValues with data set #6
+PhpParser\Builder\ParamTest::testDefaultValues with data set #7
+PhpParser\Builder\ParamTest::testDefaultValues with data set #8
+PhpParser\Builder\ParamTest::testInvalidTypeError
+PhpParser\Builder\ParamTest::testMakePrivate
+PhpParser\Builder\ParamTest::testMakeProtected
+PhpParser\Builder\ParamTest::testMakePublic
+PhpParser\Builder\ParamTest::testMakeReadonly
+PhpParser\Builder\ParamTest::testTypes with data set #0
+PhpParser\Builder\ParamTest::testTypes with data set #1
+PhpParser\Builder\ParamTest::testTypes with data set #10
+PhpParser\Builder\ParamTest::testTypes with data set #11
+PhpParser\Builder\ParamTest::testTypes with data set #12
+PhpParser\Builder\ParamTest::testTypes with data set #13
+PhpParser\Builder\ParamTest::testTypes with data set #14
+PhpParser\Builder\ParamTest::testTypes with data set #15
+PhpParser\Builder\ParamTest::testTypes with data set #16
+PhpParser\Builder\ParamTest::testTypes with data set #17
+PhpParser\Builder\ParamTest::testTypes with data set #18
+PhpParser\Builder\ParamTest::testTypes with data set #19
+PhpParser\Builder\ParamTest::testTypes with data set #2
+PhpParser\Builder\ParamTest::testTypes with data set #20
+PhpParser\Builder\ParamTest::testTypes with data set #3
+PhpParser\Builder\ParamTest::testTypes with data set #4
+PhpParser\Builder\ParamTest::testTypes with data set #5
+PhpParser\Builder\ParamTest::testTypes with data set #6
+PhpParser\Builder\ParamTest::testTypes with data set #7
+PhpParser\Builder\ParamTest::testTypes with data set #8
+PhpParser\Builder\ParamTest::testTypes with data set #9
+PhpParser\Builder\ParamTest::testVariadic
+PhpParser\Builder\ParamTest::testVoidTypeError
+PhpParser\Builder\PropertyTest::testAbstractWithoutHook
+PhpParser\Builder\PropertyTest::testAddAttribute
+PhpParser\Builder\PropertyTest::testAddHook
+PhpParser\Builder\PropertyTest::testDefaultValues with data set #0
+PhpParser\Builder\PropertyTest::testDefaultValues with data set #1
+PhpParser\Builder\PropertyTest::testDefaultValues with data set #2
+PhpParser\Builder\PropertyTest::testDefaultValues with data set #3
+PhpParser\Builder\PropertyTest::testDefaultValues with data set #4
+PhpParser\Builder\PropertyTest::testDefaultValues with data set #5
+PhpParser\Builder\PropertyTest::testDefaultValues with data set #6
+PhpParser\Builder\PropertyTest::testDefaultValues with data set #7
+PhpParser\Builder\PropertyTest::testDefaultValues with data set #8
+PhpParser\Builder\PropertyTest::testDocComment
+PhpParser\Builder\PropertyTest::testModifiers
+PhpParser\Builder\TraitTest::testAddAttribute
+PhpParser\Builder\TraitTest::testGetMethods
+PhpParser\Builder\TraitTest::testGetProperties
+PhpParser\Builder\TraitTest::testInvalidStmtError
+PhpParser\Builder\TraitTest::testStmtAddition
+PhpParser\Builder\TraitUseAdaptationTest::testAsMake
+PhpParser\Builder\TraitUseAdaptationTest::testAsOnNotAlias
+PhpParser\Builder\TraitUseAdaptationTest::testInsteadof
+PhpParser\Builder\TraitUseAdaptationTest::testInsteadofOnNotPrecedence
+PhpParser\Builder\TraitUseAdaptationTest::testInsteadofWithoutTrait
+PhpParser\Builder\TraitUseAdaptationTest::testMakeOnNotAlias
+PhpParser\Builder\TraitUseAdaptationTest::testMultipleMake
+PhpParser\Builder\TraitUseAdaptationTest::testUndefinedType
+PhpParser\Builder\TraitUseTest::testAnd
+PhpParser\Builder\TraitUseTest::testInvalidAdaptationNode
+PhpParser\Builder\TraitUseTest::testWith
+PhpParser\Builder\UseTest::testCreation
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/blockComments.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/commentAtEndOfClass.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/comments.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/comments.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/comments.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/emptyFile.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/eofError.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/eofError.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/lexerErrors.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/lexerErrors.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/lexerErrors.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/lexerErrors.test#3"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/lexerErrors.test#4"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#10"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#11"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#12"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#13"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#14"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#15"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#16"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#17"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#18"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#19"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#20"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#21"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#22"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#23"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#24"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#25"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#3"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#4"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#5"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#6"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#7"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#8"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/errorHandling/recovery.test#9"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/alternative_array_syntax.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/alternative_array_syntax.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/argumentList.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/argumentList.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/arrayDef.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/arrayDestructuring.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/arrayEmptyElemens.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/arraySpread.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/arrow_function.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/assign.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/assignNewByRef.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/assignNewByRef.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/cast.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/clone.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/closure.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/closure_use_trailing_comma.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/comparison.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/concatPrecedence.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/concatPrecedence.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/constant_expr.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/dynamicClassConst.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/errorSuppress.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/exit.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/exprInIsset.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/exprInList.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/fetchAndCall/args.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/fetchAndCall/constFetch.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/fetchAndCall/constantDeref.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/fetchAndCall/funcCall.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/fetchAndCall/namedArgs.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/fetchAndCall/newDeref.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/fetchAndCall/objectAccess.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/fetchAndCall/simpleArrayAccess.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/fetchAndCall/staticCall.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/fetchAndCall/staticPropertyFetch.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/firstClassCallables.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/includeAndEval.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/issetAndEmpty.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/keywordsInNamespacedName.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/listReferences.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/listWithKeys.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/logic.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/match.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/match.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/match.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/match.test#3"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/match.test#4"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/math.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/new.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/newDeref.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/newWithoutClass.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/nullsafe.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/partialFunctionApplication.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/partialFunctionApplication.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/pipe.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/print.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/shellExec.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/ternaryAndCoalesce.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/throw.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/trailingCommas.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/uvs/constDeref.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/uvs/globalNonSimpleVarError.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/uvs/indirectCall.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/uvs/isset.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/uvs/misc.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/uvs/new.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/uvs/newInstanceofExpr.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/uvs/staticProperty.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/varVarPos.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/expr/variable.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/formattingAttributes.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/nopPositions.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/nopPositions.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/constantString.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/docString.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/docStringNewlines.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/encapsedNegVarOffset.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/encapsedString.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/explicitOctal.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/flexibleDocString.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/flexibleDocStringErrors.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/float.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/int.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/invalidOctal.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/invalidOctal.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/magicConst.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/numberSeparators.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/unicodeEscape.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/unicodeEscape.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/unicodeEscape.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/unicodeEscape.test#3"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/unicodeEscape.test#4"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/unicodeEscape.test#5"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/unicodeEscape.test#6"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/unicodeEscape.test#7"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/unicodeEscape.test#8"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/scalar/unicodeEscape.test#9"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/semiReserved.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/attributes.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/blocklessStatement.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/abstract.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/anonymous.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/asymmetric_visibility.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/asymmetric_visibility.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/class_position.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/class_position.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/class_position.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/conditional.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/constModifierErrors.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/constModifierErrors.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/constModifierErrors.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/constModifierErrors.test#3"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/constModifiers.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/enum.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/enum_with_string.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/final.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/implicitPublic.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/interface.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/modifier_error.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/modifier_error.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/modifier_error.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/modifier_error.test#3"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/modifier_error.test#4"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/modifier_error.test#5"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/modifier_error.test#6"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/modifier_error.test#7"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/name.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/name.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/name.test#10"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/name.test#11"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/name.test#12"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/name.test#13"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/name.test#14"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/name.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/name.test#3"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/name.test#4"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/name.test#5"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/name.test#6"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/name.test#7"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/name.test#8"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/name.test#9"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/php4Style.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/propertyTypes.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/property_hooks.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/property_hooks.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/property_hooks.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/property_hooks.test#3"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/property_hooks.test#4"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/property_hooks.test#5"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/property_hooks.test#6"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/property_modifiers.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/property_promotion.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/readonly.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/readonly.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/readonlyAnonyous.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/readonlyAsClassName.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/readonlyAsClassName.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/readonlyMethod.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/shortEchoAsIdentifier.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/simple.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/staticMethod.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/staticMethod.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/staticMethod.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/staticMethod.test#3"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/staticMethod.test#4"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/staticMethod.test#5"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/staticType.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/trait.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/class/typedConstants.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/const.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/controlFlow.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/declare.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/echo.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/builtinTypeDeclarations.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/byRef.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/clone_function.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/conditional.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/defaultValues.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/disjointNormalFormTypes.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/exit_die_function.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/fn.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/intersectionTypes.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/invalidVoidParam.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/neverType.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/nullFalseTrueTypes.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/nullFalseTrueTypes.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/nullableTypes.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/parameters_trailing_comma.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/parameters_trailing_comma.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/parameters_trailing_comma.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/readonlyFunction.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/returnTypes.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/specialVars.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/typeDeclarations.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/typeVersions.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/typeVersions.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/typeVersions.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/typeVersions.test#3"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/typeVersions.test#4"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/typeVersions.test#5"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/unionTypes.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/validVoidParam.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/variadic.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/function/variadicDefaultValue.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/generator/basic.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/generator/yieldPrecedence.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/generator/yieldUnaryPrecedence.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/haltCompiler.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/haltCompiler.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/haltCompiler.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/haltCompilerInvalidSyntax.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/haltCompilerOffset.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/haltCompilerOutermostScope.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/hashbang.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/if.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/inlineHTML.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/loop/do.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/loop/for.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/loop/foreach.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/loop/while.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/multiCatch.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/alias.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/braced.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/commentAfterNamespace.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/groupUse.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/groupUseErrors.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/groupUseErrors.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/groupUseErrors.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/groupUsePositions.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/groupUseTrailingComma.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/invalidName.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/invalidName.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/invalidName.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/mix.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/mix.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/name.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/nested.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/notBraced.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/nsAfterHashbang.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/outsideStmt.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/outsideStmt.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/outsideStmtInvalid.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/outsideStmtInvalid.test#1"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/namespace/outsideStmtInvalid.test#2"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/newInInitializer.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/switch.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/tryCatch.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/tryCatch_without_variable.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/tryWithoutCatch.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/unset.test#0"
+PhpParser\CodeParsingTest::testParse with data set "test/code/parser/stmt/voidCast.test#0"
+PhpParser\CommentTest::testGetters
+PhpParser\CommentTest::testReformatting with data set #0
+PhpParser\CommentTest::testReformatting with data set #1
+PhpParser\CommentTest::testReformatting with data set #2
+PhpParser\CommentTest::testReformatting with data set #3
+PhpParser\CommentTest::testReformatting with data set #4
+PhpParser\CommentTest::testReformatting with data set #5
+PhpParser\CommentTest::testReformatting with data set #6
+PhpParser\CommentTest::testReformatting with data set #7
+PhpParser\CommentTest::testReformatting with data set #8
+PhpParser\CommentTest::testReformatting with data set #9
+PhpParser\CompatibilityTest::testAliases1
+PhpParser\CompatibilityTest::testAliases2
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #0
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #1
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #10
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #11
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #12
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #13
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #14
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #15
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #16
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #17
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #18
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #19
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #2
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #20
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #21
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #22
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #23
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #24
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #25
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #26
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #27
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #28
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #29
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #3
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #30
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #31
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #32
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #33
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #34
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #35
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #36
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #37
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #38
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #39
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #4
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #40
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #41
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #42
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #43
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #44
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #45
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #46
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #47
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #48
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #49
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #5
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #50
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #51
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #52
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #53
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #54
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #55
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #56
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #57
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #58
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #59
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #6
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #7
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #8
+PhpParser\ConstExprEvaluatorTest::testEvaluate with data set #9
+PhpParser\ConstExprEvaluatorTest::testEvaluateFails
+PhpParser\ConstExprEvaluatorTest::testEvaluateFallbackMagicConst
+PhpParser\ConstExprEvaluatorTest::testEvaluateFallbackPipeOperator
+PhpParser\ConstExprEvaluatorTest::testEvaluateSilently with data set #0
+PhpParser\ConstExprEvaluatorTest::testEvaluateSilently with data set #1
+PhpParser\ConstExprEvaluatorTest::testUnpackingNonArrayFails
+PhpParser\ErrorHandler\CollectingTest::testHandleError
+PhpParser\ErrorHandler\ThrowingTest::testHandleError
+PhpParser\ErrorTest::testColumnInfo with data set #0
+PhpParser\ErrorTest::testColumnInfo with data set #1
+PhpParser\ErrorTest::testColumnInfo with data set #10
+PhpParser\ErrorTest::testColumnInfo with data set #11
+PhpParser\ErrorTest::testColumnInfo with data set #2
+PhpParser\ErrorTest::testColumnInfo with data set #3
+PhpParser\ErrorTest::testColumnInfo with data set #4
+PhpParser\ErrorTest::testColumnInfo with data set #5
+PhpParser\ErrorTest::testColumnInfo with data set #6
+PhpParser\ErrorTest::testColumnInfo with data set #7
+PhpParser\ErrorTest::testColumnInfo with data set #8
+PhpParser\ErrorTest::testColumnInfo with data set #9
+PhpParser\ErrorTest::testConstruct
+PhpParser\ErrorTest::testInvalidPosInfo
+PhpParser\ErrorTest::testNoColumnInfo
+PhpParser\ErrorTest::testSetMessageAndLine
+PhpParser\ErrorTest::testUnknownLine
+PhpParser\Internal\DifferTest::testDiff with data set #0
+PhpParser\Internal\DifferTest::testDiff with data set #1
+PhpParser\Internal\DifferTest::testDiff with data set #2
+PhpParser\Internal\DifferTest::testDiff with data set #3
+PhpParser\Internal\DifferTest::testDiff with data set #4
+PhpParser\Internal\DifferTest::testDiff with data set #5
+PhpParser\Internal\DifferTest::testDiff with data set #6
+PhpParser\Internal\DifferTest::testDiffWithReplacements with data set #0
+PhpParser\Internal\DifferTest::testDiffWithReplacements with data set #1
+PhpParser\Internal\DifferTest::testDiffWithReplacements with data set #2
+PhpParser\Internal\DifferTest::testDiffWithReplacements with data set #3
+PhpParser\Internal\DifferTest::testNonContiguousIndices
+PhpParser\JsonDecoderTest::testDecodingError with data set #0
+PhpParser\JsonDecoderTest::testDecodingError with data set #1
+PhpParser\JsonDecoderTest::testDecodingError with data set #2
+PhpParser\JsonDecoderTest::testDecodingError with data set #3
+PhpParser\JsonDecoderTest::testDecodingError with data set #4
+PhpParser\JsonDecoderTest::testRoundTrip
+PhpParser\LexerTest::testDefaultErrorHandler
+PhpParser\LexerTest::testError with data set #0
+PhpParser\LexerTest::testError with data set #1
+PhpParser\LexerTest::testError with data set #2
+PhpParser\LexerTest::testError with data set #3
+PhpParser\LexerTest::testError with data set #4
+PhpParser\LexerTest::testError with data set #5
+PhpParser\LexerTest::testGetTokens
+PhpParser\LexerTest::testLex with data set #0
+PhpParser\LexerTest::testLex with data set #1
+PhpParser\Lexer\EmulativeTest::testDefaultErrorHandler
+PhpParser\Lexer\EmulativeTest::testError with data set #0
+PhpParser\Lexer\EmulativeTest::testError with data set #1
+PhpParser\Lexer\EmulativeTest::testError with data set #2
+PhpParser\Lexer\EmulativeTest::testError with data set #3
+PhpParser\Lexer\EmulativeTest::testError with data set #4
+PhpParser\Lexer\EmulativeTest::testError with data set #5
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #0
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #1
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #10
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #11
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #12
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #13
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #14
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #15
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #16
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #17
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #18
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #19
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #2
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #20
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #21
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #22
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #23
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #24
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #25
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #26
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #27
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #28
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #29
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #3
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #30
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #31
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #32
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #33
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #34
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #35
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #36
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #37
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #38
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #39
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #4
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #40
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #41
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #42
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #43
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #44
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #45
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #46
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #47
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #48
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #49
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #5
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #50
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #51
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #52
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #53
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #54
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #55
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #56
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #57
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #58
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #59
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #6
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #7
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #8
+PhpParser\Lexer\EmulativeTest::testErrorAfterEmulation with data set #9
+PhpParser\Lexer\EmulativeTest::testGetTokens
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #0
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #1
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #10
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #11
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #12
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #13
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #14
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #15
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #16
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #17
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #18
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #19
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #2
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #20
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #21
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #22
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #23
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #24
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #25
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #26
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #27
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #28
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #29
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #3
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #30
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #31
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #32
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #33
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #34
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #35
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #36
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #37
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #38
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #39
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #4
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #40
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #41
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #42
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #43
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #44
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #45
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #46
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #47
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #48
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #49
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #5
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #50
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #51
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #52
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #53
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #54
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #55
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #56
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #57
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #58
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #59
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #6
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #7
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #8
+PhpParser\Lexer\EmulativeTest::testLeaveStuffAloneInStrings with data set #9
+PhpParser\Lexer\EmulativeTest::testLex with data set #0
+PhpParser\Lexer\EmulativeTest::testLex with data set #1
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #0
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #1
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #10
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #11
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #12
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #13
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #14
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #15
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #16
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #17
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #18
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #19
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #2
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #20
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #21
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #22
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #23
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #24
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #25
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #26
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #27
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #28
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #29
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #3
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #30
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #31
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #32
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #33
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #34
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #35
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #36
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #37
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #38
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #39
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #4
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #40
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #41
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #42
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #43
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #44
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #45
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #46
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #47
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #48
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #49
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #5
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #50
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #51
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #52
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #53
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #54
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #55
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #56
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #57
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #58
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #59
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #6
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #7
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #8
+PhpParser\Lexer\EmulativeTest::testLexNewFeatures with data set #9
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterNullsafeObjectOperator with data set #0
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterNullsafeObjectOperator with data set #1
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterNullsafeObjectOperator with data set #10
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterNullsafeObjectOperator with data set #11
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterNullsafeObjectOperator with data set #12
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterNullsafeObjectOperator with data set #2
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterNullsafeObjectOperator with data set #3
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterNullsafeObjectOperator with data set #4
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterNullsafeObjectOperator with data set #5
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterNullsafeObjectOperator with data set #6
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterNullsafeObjectOperator with data set #7
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterNullsafeObjectOperator with data set #8
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterNullsafeObjectOperator with data set #9
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperator with data set #0
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperator with data set #1
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperator with data set #10
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperator with data set #11
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperator with data set #12
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperator with data set #2
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperator with data set #3
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperator with data set #4
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperator with data set #5
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperator with data set #6
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperator with data set #7
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperator with data set #8
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperator with data set #9
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperatorWithComment
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperatorWithSpaces with data set #0
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperatorWithSpaces with data set #1
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperatorWithSpaces with data set #10
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperatorWithSpaces with data set #11
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperatorWithSpaces with data set #12
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperatorWithSpaces with data set #2
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperatorWithSpaces with data set #3
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperatorWithSpaces with data set #4
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperatorWithSpaces with data set #5
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperatorWithSpaces with data set #6
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperatorWithSpaces with data set #7
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperatorWithSpaces with data set #8
+PhpParser\Lexer\EmulativeTest::testNoReplaceKeywordsAfterObjectOperatorWithSpaces with data set #9
+PhpParser\Lexer\EmulativeTest::testReplaceKeywords with data set #0
+PhpParser\Lexer\EmulativeTest::testReplaceKeywords with data set #1
+PhpParser\Lexer\EmulativeTest::testReplaceKeywords with data set #10
+PhpParser\Lexer\EmulativeTest::testReplaceKeywords with data set #11
+PhpParser\Lexer\EmulativeTest::testReplaceKeywords with data set #12
+PhpParser\Lexer\EmulativeTest::testReplaceKeywords with data set #2
+PhpParser\Lexer\EmulativeTest::testReplaceKeywords with data set #3
+PhpParser\Lexer\EmulativeTest::testReplaceKeywords with data set #4
+PhpParser\Lexer\EmulativeTest::testReplaceKeywords with data set #5
+PhpParser\Lexer\EmulativeTest::testReplaceKeywords with data set #6
+PhpParser\Lexer\EmulativeTest::testReplaceKeywords with data set #7
+PhpParser\Lexer\EmulativeTest::testReplaceKeywords with data set #8
+PhpParser\Lexer\EmulativeTest::testReplaceKeywords with data set #9
+PhpParser\Lexer\EmulativeTest::testReplaceKeywordsUppercase with data set #0
+PhpParser\Lexer\EmulativeTest::testReplaceKeywordsUppercase with data set #1
+PhpParser\Lexer\EmulativeTest::testReplaceKeywordsUppercase with data set #10
+PhpParser\Lexer\EmulativeTest::testReplaceKeywordsUppercase with data set #11
+PhpParser\Lexer\EmulativeTest::testReplaceKeywordsUppercase with data set #12
+PhpParser\Lexer\EmulativeTest::testReplaceKeywordsUppercase with data set #2
+PhpParser\Lexer\EmulativeTest::testReplaceKeywordsUppercase with data set #3
+PhpParser\Lexer\EmulativeTest::testReplaceKeywordsUppercase with data set #4
+PhpParser\Lexer\EmulativeTest::testReplaceKeywordsUppercase with data set #5
+PhpParser\Lexer\EmulativeTest::testReplaceKeywordsUppercase with data set #6
+PhpParser\Lexer\EmulativeTest::testReplaceKeywordsUppercase with data set #7
+PhpParser\Lexer\EmulativeTest::testReplaceKeywordsUppercase with data set #8
+PhpParser\Lexer\EmulativeTest::testReplaceKeywordsUppercase with data set #9
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #0
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #1
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #10
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #11
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #12
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #13
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #14
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #15
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #16
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #17
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #18
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #19
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #2
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #3
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #4
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #5
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #6
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #7
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #8
+PhpParser\Lexer\EmulativeTest::testTargetVersion with data set #9
+PhpParser\ModifiersTest::testToString
+PhpParser\ModifiersTest::testToStringInvalid
+PhpParser\NameContextTest::testGetPossibleNames with data set #0
+PhpParser\NameContextTest::testGetPossibleNames with data set #1
+PhpParser\NameContextTest::testGetPossibleNames with data set #10
+PhpParser\NameContextTest::testGetPossibleNames with data set #11
+PhpParser\NameContextTest::testGetPossibleNames with data set #12
+PhpParser\NameContextTest::testGetPossibleNames with data set #13
+PhpParser\NameContextTest::testGetPossibleNames with data set #14
+PhpParser\NameContextTest::testGetPossibleNames with data set #15
+PhpParser\NameContextTest::testGetPossibleNames with data set #16
+PhpParser\NameContextTest::testGetPossibleNames with data set #17
+PhpParser\NameContextTest::testGetPossibleNames with data set #18
+PhpParser\NameContextTest::testGetPossibleNames with data set #19
+PhpParser\NameContextTest::testGetPossibleNames with data set #2
+PhpParser\NameContextTest::testGetPossibleNames with data set #20
+PhpParser\NameContextTest::testGetPossibleNames with data set #21
+PhpParser\NameContextTest::testGetPossibleNames with data set #22
+PhpParser\NameContextTest::testGetPossibleNames with data set #3
+PhpParser\NameContextTest::testGetPossibleNames with data set #4
+PhpParser\NameContextTest::testGetPossibleNames with data set #5
+PhpParser\NameContextTest::testGetPossibleNames with data set #6
+PhpParser\NameContextTest::testGetPossibleNames with data set #7
+PhpParser\NameContextTest::testGetPossibleNames with data set #8
+PhpParser\NameContextTest::testGetPossibleNames with data set #9
+PhpParser\NodeAbstractTest::testAttributes
+PhpParser\NodeAbstractTest::testChange with data set #0
+PhpParser\NodeAbstractTest::testConstruct with data set #0
+PhpParser\NodeAbstractTest::testGetDocComment with data set #0
+PhpParser\NodeAbstractTest::testIteration with data set #0
+PhpParser\NodeAbstractTest::testJsonSerialization
+PhpParser\NodeAbstractTest::testSetDocComment
+PhpParser\NodeDumperTest::testDump with data set #0
+PhpParser\NodeDumperTest::testDump with data set #1
+PhpParser\NodeDumperTest::testDump with data set #2
+PhpParser\NodeDumperTest::testDump with data set #3
+PhpParser\NodeDumperTest::testDumpWithPositions
+PhpParser\NodeDumperTest::testError
+PhpParser\NodeFinderTest::testFind
+PhpParser\NodeFinderTest::testFindFirst
+PhpParser\NodeFinderTest::testFindFirstInstanceOf
+PhpParser\NodeFinderTest::testFindInstanceOf
+PhpParser\NodeTraverserTest::testDontTraverseChildren
+PhpParser\NodeTraverserTest::testDontTraverseCurrentAndChildren
+PhpParser\NodeTraverserTest::testInvalidDeepArray
+PhpParser\NodeTraverserTest::testInvalidReturn with data set #0
+PhpParser\NodeTraverserTest::testInvalidReturn with data set #1
+PhpParser\NodeTraverserTest::testInvalidReturn with data set #2
+PhpParser\NodeTraverserTest::testInvalidReturn with data set #3
+PhpParser\NodeTraverserTest::testInvalidReturn with data set #4
+PhpParser\NodeTraverserTest::testInvalidReturn with data set #5
+PhpParser\NodeTraverserTest::testInvalidReturn with data set #6
+PhpParser\NodeTraverserTest::testInvalidReturn with data set #7
+PhpParser\NodeTraverserTest::testInvalidReturn with data set #8
+PhpParser\NodeTraverserTest::testInvalidReturn with data set #9
+PhpParser\NodeTraverserTest::testMerge
+PhpParser\NodeTraverserTest::testModifying
+PhpParser\NodeTraverserTest::testNoCloneNodes
+PhpParser\NodeTraverserTest::testNonModifying
+PhpParser\NodeTraverserTest::testRemoveFromEnter
+PhpParser\NodeTraverserTest::testRemoveFromLeave
+PhpParser\NodeTraverserTest::testRemovingVisitor
+PhpParser\NodeTraverserTest::testReplaceWithNull
+PhpParser\NodeTraverserTest::testReturnArrayFromEnter
+PhpParser\NodeTraverserTest::testStopTraversal
+PhpParser\NodeVisitor\FindingVisitorTest::testFindAll
+PhpParser\NodeVisitor\FindingVisitorTest::testFindVariables
+PhpParser\NodeVisitor\FirstFindingVisitorTest::testFindFirstVariable
+PhpParser\NodeVisitor\FirstFindingVisitorTest::testFindNone
+PhpParser\NodeVisitor\NameResolverTest::testAddDeclarationNamespacedName
+PhpParser\NodeVisitor\NameResolverTest::testAddOriginalNames
+PhpParser\NodeVisitor\NameResolverTest::testAddRuntimeResolvedNamespacedName
+PhpParser\NodeVisitor\NameResolverTest::testAttributeOnlyMode
+PhpParser\NodeVisitor\NameResolverTest::testClassNameIsCaseInsensitive
+PhpParser\NodeVisitor\NameResolverTest::testError with data set #0
+PhpParser\NodeVisitor\NameResolverTest::testError with data set #1
+PhpParser\NodeVisitor\NameResolverTest::testError with data set #2
+PhpParser\NodeVisitor\NameResolverTest::testError with data set #3
+PhpParser\NodeVisitor\NameResolverTest::testError with data set #4
+PhpParser\NodeVisitor\NameResolverTest::testError with data set #5
+PhpParser\NodeVisitor\NameResolverTest::testError with data set #6
+PhpParser\NodeVisitor\NameResolverTest::testNoResolveSpecialName
+PhpParser\NodeVisitor\NameResolverTest::testResolveLocations
+PhpParser\NodeVisitor\NameResolverTest::testResolveNames
+PhpParser\NodeVisitor\NameResolverTest::testSpecialClassNamesAreCaseInsensitive
+PhpParser\NodeVisitor\NodeConnectingVisitorTest::testConnectsNodeToItsParentNodeAndItsSiblingNodes
+PhpParser\NodeVisitor\NodeConnectingVisitorTest::testWeakReferences
+PhpParser\NodeVisitor\ParentConnectingVisitorTest::testConnectsChildNodeToParentNode
+PhpParser\NodeVisitor\ParentConnectingVisitorTest::testWeakReferences
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #0
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #1
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #10
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #11
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #12
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #13
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #14
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #15
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #16
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #17
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #18
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #19
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #2
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #20
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #21
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #22
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #23
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #24
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #25
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #26
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #27
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #28
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #29
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #3
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #30
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #31
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #32
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #33
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #34
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #35
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #36
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #37
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #38
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #39
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #4
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #5
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #6
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #7
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #8
+PhpParser\Node\Expr\CallableLikeTest::testGetArg with data set #9
+PhpParser\Node\Expr\CallableLikeTest::testGetArgWithPlaceholders with data set #0
+PhpParser\Node\Expr\CallableLikeTest::testGetArgWithPlaceholders with data set #1
+PhpParser\Node\Expr\CallableLikeTest::testGetArgWithPlaceholders with data set #2
+PhpParser\Node\Expr\CallableLikeTest::testGetArgWithPlaceholders with data set #3
+PhpParser\Node\Expr\CallableLikeTest::testGetArgWithPlaceholders with data set #4
+PhpParser\Node\Expr\CallableLikeTest::testIsFirstClassCallable with data set #0
+PhpParser\Node\Expr\CallableLikeTest::testIsFirstClassCallable with data set #1
+PhpParser\Node\Expr\CallableLikeTest::testIsFirstClassCallable with data set #2
+PhpParser\Node\Expr\CallableLikeTest::testIsFirstClassCallable with data set #3
+PhpParser\Node\Expr\CallableLikeTest::testIsFirstClassCallable with data set #4
+PhpParser\Node\Expr\CallableLikeTest::testIsFirstClassCallable with data set #5
+PhpParser\Node\Expr\CallableLikeTest::testIsFirstClassCallable with data set #6
+PhpParser\Node\Expr\CallableLikeTest::testIsFirstClassCallable with data set #7
+PhpParser\Node\Expr\CallableLikeTest::testIsFirstClassCallable with data set #8
+PhpParser\Node\Expr\CallableLikeTest::testIsFirstClassCallable with data set #9
+PhpParser\Node\Expr\CallableLikeTest::testIsPartialFunctionApplication with data set #0
+PhpParser\Node\Expr\CallableLikeTest::testIsPartialFunctionApplication with data set #1
+PhpParser\Node\Expr\CallableLikeTest::testIsPartialFunctionApplication with data set #10
+PhpParser\Node\Expr\CallableLikeTest::testIsPartialFunctionApplication with data set #11
+PhpParser\Node\Expr\CallableLikeTest::testIsPartialFunctionApplication with data set #2
+PhpParser\Node\Expr\CallableLikeTest::testIsPartialFunctionApplication with data set #3
+PhpParser\Node\Expr\CallableLikeTest::testIsPartialFunctionApplication with data set #4
+PhpParser\Node\Expr\CallableLikeTest::testIsPartialFunctionApplication with data set #5
+PhpParser\Node\Expr\CallableLikeTest::testIsPartialFunctionApplication with data set #6
+PhpParser\Node\Expr\CallableLikeTest::testIsPartialFunctionApplication with data set #7
+PhpParser\Node\Expr\CallableLikeTest::testIsPartialFunctionApplication with data set #8
+PhpParser\Node\Expr\CallableLikeTest::testIsPartialFunctionApplication with data set #9
+PhpParser\Node\IdentifierTest::testConstructorThrows
+PhpParser\Node\IdentifierTest::testIsSpecialClassName with data set #0
+PhpParser\Node\IdentifierTest::testIsSpecialClassName with data set #1
+PhpParser\Node\IdentifierTest::testIsSpecialClassName with data set #2
+PhpParser\Node\IdentifierTest::testIsSpecialClassName with data set #3
+PhpParser\Node\IdentifierTest::testToString
+PhpParser\Node\NameTest::testConcat
+PhpParser\Node\NameTest::testConstruct
+PhpParser\Node\NameTest::testGet
+PhpParser\Node\NameTest::testInvalidArg
+PhpParser\Node\NameTest::testInvalidEmptyArray
+PhpParser\Node\NameTest::testInvalidEmptyString
+PhpParser\Node\NameTest::testIsSpecialClassName with data set #0
+PhpParser\Node\NameTest::testIsSpecialClassName with data set #1
+PhpParser\Node\NameTest::testIsSpecialClassName with data set #2
+PhpParser\Node\NameTest::testIsSpecialClassName with data set #3
+PhpParser\Node\NameTest::testIsSpecialClassName with data set #4
+PhpParser\Node\NameTest::testNameTypes
+PhpParser\Node\NameTest::testSlice
+PhpParser\Node\NameTest::testSliceLengthTooLarge
+PhpParser\Node\NameTest::testSliceLengthTooLargeWithOffset
+PhpParser\Node\NameTest::testSliceLengthTooSmall
+PhpParser\Node\NameTest::testSliceOffsetTooLarge
+PhpParser\Node\NameTest::testSliceOffsetTooSmall
+PhpParser\Node\NameTest::testToString
+PhpParser\Node\ParamTest::testModifiers with data set #0
+PhpParser\Node\ParamTest::testModifiers with data set #1
+PhpParser\Node\ParamTest::testModifiers with data set #2
+PhpParser\Node\ParamTest::testModifiers with data set #3
+PhpParser\Node\ParamTest::testModifiers with data set #4
+PhpParser\Node\ParamTest::testNoModifiers
+PhpParser\Node\ParamTest::testNonPromotedPropertyIsNotPublic
+PhpParser\Node\ParamTest::testPromotedPropertyWithoutVisibilityModifier
+PhpParser\Node\ParamTest::testSetVisibility
+PhpParser\Node\PropertyHookTest::testGetStmts
+PhpParser\Node\PropertyHookTest::testGetStmtsSetHookFromParser
+PhpParser\Node\PropertyHookTest::testGetStmtsSetHookWithoutPropertyName
+PhpParser\Node\PropertyHookTest::testGetStmtsUnknownHook
+PhpParser\Node\PropertyHookTest::testModifiers with data set #0
+PhpParser\Node\PropertyHookTest::testNoModifiers
+PhpParser\Node\Scalar\DNumberTest::testRawValue
+PhpParser\Node\Scalar\MagicConstTest::testGetName with data set #0
+PhpParser\Node\Scalar\MagicConstTest::testGetName with data set #1
+PhpParser\Node\Scalar\MagicConstTest::testGetName with data set #2
+PhpParser\Node\Scalar\MagicConstTest::testGetName with data set #3
+PhpParser\Node\Scalar\MagicConstTest::testGetName with data set #4
+PhpParser\Node\Scalar\MagicConstTest::testGetName with data set #5
+PhpParser\Node\Scalar\MagicConstTest::testGetName with data set #6
+PhpParser\Node\Scalar\MagicConstTest::testGetName with data set #7
+PhpParser\Node\Scalar\NumberTest::testRawValue
+PhpParser\Node\Scalar\StringTest::testCreate with data set #0
+PhpParser\Node\Scalar\StringTest::testCreate with data set #1
+PhpParser\Node\Scalar\StringTest::testCreate with data set #10
+PhpParser\Node\Scalar\StringTest::testCreate with data set #11
+PhpParser\Node\Scalar\StringTest::testCreate with data set #12
+PhpParser\Node\Scalar\StringTest::testCreate with data set #13
+PhpParser\Node\Scalar\StringTest::testCreate with data set #2
+PhpParser\Node\Scalar\StringTest::testCreate with data set #3
+PhpParser\Node\Scalar\StringTest::testCreate with data set #4
+PhpParser\Node\Scalar\StringTest::testCreate with data set #5
+PhpParser\Node\Scalar\StringTest::testCreate with data set #6
+PhpParser\Node\Scalar\StringTest::testCreate with data set #7
+PhpParser\Node\Scalar\StringTest::testCreate with data set #8
+PhpParser\Node\Scalar\StringTest::testCreate with data set #9
+PhpParser\Node\Scalar\StringTest::testParseEscapeSequences with data set #0
+PhpParser\Node\Scalar\StringTest::testParseEscapeSequences with data set #1
+PhpParser\Node\Scalar\StringTest::testParseEscapeSequences with data set #2
+PhpParser\Node\Scalar\StringTest::testParseEscapeSequences with data set #3
+PhpParser\Node\Scalar\StringTest::testParseEscapeSequences with data set #4
+PhpParser\Node\Scalar\StringTest::testParseEscapeSequences with data set #5
+PhpParser\Node\Scalar\StringTest::testParseEscapeSequences with data set #6
+PhpParser\Node\Scalar\StringTest::testParseEscapeSequences with data set #7
+PhpParser\Node\Scalar\StringTest::testParseEscapeSequences with data set #8
+PhpParser\Node\Scalar\StringTest::testParseEscapeSequences with data set #9
+PhpParser\Node\Scalar\StringTest::testRawValue
+PhpParser\Node\Stmt\ClassConstTest::testModifiers with data set #0
+PhpParser\Node\Stmt\ClassConstTest::testModifiers with data set #1
+PhpParser\Node\Stmt\ClassConstTest::testModifiers with data set #2
+PhpParser\Node\Stmt\ClassConstTest::testModifiers with data set #3
+PhpParser\Node\Stmt\ClassConstTest::testNoModifiers
+PhpParser\Node\Stmt\ClassMethodTest::testFunctionLike
+PhpParser\Node\Stmt\ClassMethodTest::testImplicitPublic with data set #0
+PhpParser\Node\Stmt\ClassMethodTest::testImplicitPublic with data set #1
+PhpParser\Node\Stmt\ClassMethodTest::testImplicitPublic with data set #2
+PhpParser\Node\Stmt\ClassMethodTest::testMagic with data set #0
+PhpParser\Node\Stmt\ClassMethodTest::testMagic with data set #1
+PhpParser\Node\Stmt\ClassMethodTest::testMagic with data set #10
+PhpParser\Node\Stmt\ClassMethodTest::testMagic with data set #11
+PhpParser\Node\Stmt\ClassMethodTest::testMagic with data set #12
+PhpParser\Node\Stmt\ClassMethodTest::testMagic with data set #13
+PhpParser\Node\Stmt\ClassMethodTest::testMagic with data set #14
+PhpParser\Node\Stmt\ClassMethodTest::testMagic with data set #2
+PhpParser\Node\Stmt\ClassMethodTest::testMagic with data set #3
+PhpParser\Node\Stmt\ClassMethodTest::testMagic with data set #4
+PhpParser\Node\Stmt\ClassMethodTest::testMagic with data set #5
+PhpParser\Node\Stmt\ClassMethodTest::testMagic with data set #6
+PhpParser\Node\Stmt\ClassMethodTest::testMagic with data set #7
+PhpParser\Node\Stmt\ClassMethodTest::testMagic with data set #8
+PhpParser\Node\Stmt\ClassMethodTest::testMagic with data set #9
+PhpParser\Node\Stmt\ClassMethodTest::testModifiers with data set #0
+PhpParser\Node\Stmt\ClassMethodTest::testModifiers with data set #1
+PhpParser\Node\Stmt\ClassMethodTest::testModifiers with data set #2
+PhpParser\Node\Stmt\ClassMethodTest::testModifiers with data set #3
+PhpParser\Node\Stmt\ClassMethodTest::testModifiers with data set #4
+PhpParser\Node\Stmt\ClassMethodTest::testModifiers with data set #5
+PhpParser\Node\Stmt\ClassMethodTest::testNoModifiers
+PhpParser\Node\Stmt\ClassTest::testGetConstants
+PhpParser\Node\Stmt\ClassTest::testGetMethod
+PhpParser\Node\Stmt\ClassTest::testGetMethods
+PhpParser\Node\Stmt\ClassTest::testGetProperties
+PhpParser\Node\Stmt\ClassTest::testGetProperty
+PhpParser\Node\Stmt\ClassTest::testGetTraitUses
+PhpParser\Node\Stmt\ClassTest::testIsAbstract
+PhpParser\Node\Stmt\ClassTest::testIsFinal
+PhpParser\Node\Stmt\InterfaceTest::testGetConstants
+PhpParser\Node\Stmt\InterfaceTest::testGetMethods
+PhpParser\Node\Stmt\PropertyTest::testIsAbstract
+PhpParser\Node\Stmt\PropertyTest::testIsFinal
+PhpParser\Node\Stmt\PropertyTest::testModifiers with data set #0
+PhpParser\Node\Stmt\PropertyTest::testModifiers with data set #1
+PhpParser\Node\Stmt\PropertyTest::testModifiers with data set #2
+PhpParser\Node\Stmt\PropertyTest::testModifiers with data set #3
+PhpParser\Node\Stmt\PropertyTest::testModifiers with data set #4
+PhpParser\Node\Stmt\PropertyTest::testNoModifiers
+PhpParser\Node\Stmt\PropertyTest::testSetVisibility
+PhpParser\Node\Stmt\PropertyTest::testStaticImplicitlyPublic
+PhpParser\ParserFactoryTest::testCreate
+PhpParser\Parser\Php7Test::testAttributeAssignment
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #0
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #1
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #10
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #11
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #12
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #13
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #14
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #15
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #16
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #17
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #18
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #19
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #2
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #20
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #21
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #22
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #23
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #24
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #25
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #26
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #27
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #28
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #29
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #3
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #30
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #31
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #32
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #33
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #34
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #35
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #36
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #37
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #38
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #39
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #4
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #40
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #41
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #42
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #43
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #44
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #45
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #46
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #5
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #6
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #7
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #8
+PhpParser\Parser\Php7Test::testExtraAttributes with data set #9
+PhpParser\Parser\Php7Test::testGetTokens
+PhpParser\Parser\Php7Test::testInvalidToken
+PhpParser\Parser\Php7Test::testListKindAttribute
+PhpParser\Parser\Php7Test::testParserThrowsLexerError
+PhpParser\Parser\Php7Test::testParserThrowsSpecialError
+PhpParser\Parser\Php7Test::testParserThrowsSyntaxError
+PhpParser\Parser\Php8Test::testAttributeAssignment
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #0
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #1
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #10
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #11
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #12
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #13
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #14
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #15
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #16
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #17
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #18
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #19
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #2
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #20
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #21
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #22
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #23
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #24
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #25
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #26
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #27
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #28
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #29
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #3
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #30
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #31
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #32
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #33
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #34
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #35
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #36
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #37
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #38
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #39
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #4
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #40
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #41
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #42
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #43
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #44
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #45
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #46
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #5
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #6
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #7
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #8
+PhpParser\Parser\Php8Test::testExtraAttributes with data set #9
+PhpParser\Parser\Php8Test::testGetTokens
+PhpParser\Parser\Php8Test::testInvalidToken
+PhpParser\Parser\Php8Test::testListKindAttribute
+PhpParser\Parser\Php8Test::testParserThrowsLexerError
+PhpParser\Parser\Php8Test::testParserThrowsSpecialError
+PhpParser\Parser\Php8Test::testParserThrowsSyntaxError
+PhpParser\PhpVersionTest::testConstruction
+PhpParser\PhpVersionTest::testEquals
+PhpParser\PhpVersionTest::testInvalidVersion
+PhpParser\PrettyPrinterTest::testArraySyntaxDefault
+PhpParser\PrettyPrinterTest::testCommentBeforeInlineHTML
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/addingParamType.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/addingPropertyType.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/addingPropertyType.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/anonClasses.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/anonClasses.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/arrayInsertionWithComments.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/arrayInsertionWithComments.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/arrayInsertionWithComments.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/arrayInsertionWithComments.test#3"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/arrayInsertionWithComments.test#4"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/array_spread.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/array_spread.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/arrow_function.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/arrow_function.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/arrow_function.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/arrow_function.test#3"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/arrow_function.test#4"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/arrow_function.test#5"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/arrow_function.test#6"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/attributes.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/attributes.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/attributes.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/attributes.test#3"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/attributes.test#4"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/basic.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/basic.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/basic.test#10"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/basic.test#11"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/basic.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/basic.test#3"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/basic.test#4"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/basic.test#5"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/basic.test#6"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/basic.test#7"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/basic.test#8"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/basic.test#9"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/blockConversion.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/blockConversion.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/classMethodNop.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/classMethodNop.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/classMethodNop.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/classMethodNop.test#3"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/closure.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/comments.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/comments.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/comments.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/comments.test#3"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/constants.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/constants.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/delAfterIdentifier.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/emptyListInsertion.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/emptyListInsertion.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/emptyListInsertion.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/emptyListInsertion.test#3"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/enum.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/enum.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/enum.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/enum.test#3"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/enum.test#4"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/enum.test#5"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/enum.test#6"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/enum.test#7"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/fixup.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/fixup.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/group_use.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/indent.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/indent.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/indent.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/indent.test#3"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/indent.test#4"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/inlineHtml.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/inlineHtml.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/inlineHtml.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/inlineHtml.test#3"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/inlineHtml.test#4"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/inlineHtml.test#5"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/inlineHtml.test#6"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/insertionOfNullable.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/insertionOfNullable.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/insertionOfNullable.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#10"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#11"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#12"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#13"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#14"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#15"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#16"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#17"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#18"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#19"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#20"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#21"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#22"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#23"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#24"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#3"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#4"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#5"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#6"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#7"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#8"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertion.test#9"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listInsertionIndentation.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listRemoval.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listRemoval.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listRemoval.test#10"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listRemoval.test#11"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listRemoval.test#12"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listRemoval.test#13"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listRemoval.test#14"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listRemoval.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listRemoval.test#3"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listRemoval.test#4"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listRemoval.test#5"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listRemoval.test#6"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listRemoval.test#7"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listRemoval.test#8"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/listRemoval.test#9"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/match.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/match.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/match.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/match.test#3"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/match.test#4"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/modifierChange.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/modifierChange.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/modifierChange.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/modifierChange.test#3"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/modifierChange.test#4"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/namedArgs.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/namedArgs.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/namedArgs.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/nopCommentAtEnd.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/property_hooks.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/property_hooks.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/property_hooks.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/property_hooks.test#3"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/property_hooks.test#4"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/property_hooks.test#5"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/removalViaNull.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/removalViaNull.test#1"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/removalViaNull.test#2"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/removingPropertyType.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/rewriteVariableInterpolationString.test#0"
+PhpParser\PrettyPrinterTest::testFormatPreservingPrint with data set "test/code/formatPreservation/traitAlias.test#0"
+PhpParser\PrettyPrinterTest::testInvalidIndent
+PhpParser\PrettyPrinterTest::testInvalidNewline
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #0
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #1
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #10
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #11
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #12
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #13
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #14
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #15
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #16
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #17
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #18
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #19
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #2
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #20
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #21
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #22
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #23
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #24
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #25
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #26
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #27
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #28
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #29
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #3
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #30
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #31
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #32
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #4
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #5
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #6
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #7
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #8
+PhpParser\PrettyPrinterTest::testKindAttributes with data set #9
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/comments.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/comments.test#1"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/comments.test#2"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/commentsInCommaList.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/anonymousClass.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/arrayDestructuring.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/arraySpread.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/arrow_function.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/call.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/cast.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/closure.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/constant_deref.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/docStrings.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/docStrings.test#1"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/dynamicClassConstFetch.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/firstClassCallables.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/include.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/intrinsics.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/list.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/literals.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/match.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/namedArgs.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/newDerefParentheses.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/newDerefParentheses.test#1"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/newVariable.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/nullsafe.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/numbers.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/operators.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/parentheses.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/partialFunctionApplication.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/pipe.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/shortArraySyntax.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/stringEscaping.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/throw.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/uvs.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/variables.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/yield.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/expr/yield.test#1"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/indent.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/indent.test#1"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/indent.test#2"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/nestedInlineHTML.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/alias.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/asymmetric_visibility.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/attributes.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/attributes.test#1"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/block.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/break_continue.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/class.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/class_const.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/const.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/declare.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/disjointNormalFormTypes.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/do_while.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/enum.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/for.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/foreach.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/function_signatures.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/global_static_variables.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/goto.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/groupUse.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/if.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/intersection_types.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/multiCatch.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/namespaces.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/namespaces.test#1"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/nullable_types.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/param_comments.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/param_comments.test#1"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/properties.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/property_hooks.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/property_promotion.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/property_promotion.test#1"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/readonly_class.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/staticType.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/switch.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/throw.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/traitUse.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/tryCatch.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/tryCatch_without_variable.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/union_types.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/voidCast.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrint with data set "test/code/prettyPrinter/stmt/while.test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrintExpr
+PhpParser\PrettyPrinterTest::testPrettyPrintFile with data set "test/code/prettyPrinter/inlineHTMLandPHPtest.file-test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrintFile with data set "test/code/prettyPrinter/inlineHTMLandPHPtest.file-test#1"
+PhpParser\PrettyPrinterTest::testPrettyPrintFile with data set "test/code/prettyPrinter/inlineHTMLandPHPtest.file-test#2"
+PhpParser\PrettyPrinterTest::testPrettyPrintFile with data set "test/code/prettyPrinter/inlineHTMLandPHPtest.file-test#3"
+PhpParser\PrettyPrinterTest::testPrettyPrintFile with data set "test/code/prettyPrinter/inlineHTMLandPHPtest.file-test#4"
+PhpParser\PrettyPrinterTest::testPrettyPrintFile with data set "test/code/prettyPrinter/inlineHTMLandPHPtest.file-test#5"
+PhpParser\PrettyPrinterTest::testPrettyPrintFile with data set "test/code/prettyPrinter/onlyInlineHTML.file-test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrintFile with data set "test/code/prettyPrinter/onlyInlineHTML.file-test#1"
+PhpParser\PrettyPrinterTest::testPrettyPrintFile with data set "test/code/prettyPrinter/onlyPHP.file-test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrintFile with data set "test/code/prettyPrinter/onlyPHP.file-test#1"
+PhpParser\PrettyPrinterTest::testPrettyPrintFile with data set "test/code/prettyPrinter/stmt/haltCompiler.file-test#0"
+PhpParser\PrettyPrinterTest::testPrettyPrintFile with data set "test/code/prettyPrinter/stmt/haltCompiler.file-test#1"
+PhpParser\PrettyPrinterTest::testPrettyPrintWithError
+PhpParser\PrettyPrinterTest::testPrettyPrintWithErrorInClassConstFetch
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/blockComments.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/commentAtEndOfClass.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/comments.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/comments.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/comments.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/emptyFile.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/eofError.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/eofError.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/lexerErrors.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/lexerErrors.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/lexerErrors.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/lexerErrors.test#3"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/lexerErrors.test#4"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#10"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#11"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#12"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#13"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#14"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#15"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#16"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#17"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#18"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#19"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#20"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#21"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#22"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#23"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#24"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#25"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#3"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#4"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#5"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#6"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#7"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#8"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/errorHandling/recovery.test#9"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/alternative_array_syntax.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/alternative_array_syntax.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/argumentList.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/argumentList.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/arrayDef.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/arrayDestructuring.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/arrayEmptyElemens.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/arraySpread.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/arrow_function.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/assign.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/assignNewByRef.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/assignNewByRef.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/cast.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/clone.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/closure.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/closure_use_trailing_comma.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/comparison.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/concatPrecedence.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/concatPrecedence.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/constant_expr.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/dynamicClassConst.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/errorSuppress.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/exit.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/exprInIsset.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/exprInList.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/fetchAndCall/args.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/fetchAndCall/constFetch.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/fetchAndCall/constantDeref.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/fetchAndCall/funcCall.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/fetchAndCall/namedArgs.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/fetchAndCall/newDeref.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/fetchAndCall/objectAccess.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/fetchAndCall/simpleArrayAccess.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/fetchAndCall/staticCall.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/fetchAndCall/staticPropertyFetch.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/firstClassCallables.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/includeAndEval.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/issetAndEmpty.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/keywordsInNamespacedName.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/listReferences.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/listWithKeys.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/logic.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/match.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/match.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/match.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/match.test#3"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/match.test#4"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/math.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/new.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/newDeref.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/newWithoutClass.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/nullsafe.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/partialFunctionApplication.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/partialFunctionApplication.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/pipe.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/print.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/shellExec.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/ternaryAndCoalesce.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/throw.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/trailingCommas.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/uvs/constDeref.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/uvs/globalNonSimpleVarError.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/uvs/indirectCall.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/uvs/isset.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/uvs/misc.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/uvs/new.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/uvs/newInstanceofExpr.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/uvs/staticProperty.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/varVarPos.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/expr/variable.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/formattingAttributes.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/nopPositions.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/nopPositions.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/constantString.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/docString.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/docStringNewlines.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/encapsedNegVarOffset.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/encapsedString.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/explicitOctal.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/flexibleDocString.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/flexibleDocStringErrors.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/float.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/int.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/invalidOctal.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/invalidOctal.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/magicConst.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/numberSeparators.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/unicodeEscape.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/unicodeEscape.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/unicodeEscape.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/unicodeEscape.test#3"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/unicodeEscape.test#4"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/unicodeEscape.test#5"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/unicodeEscape.test#6"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/unicodeEscape.test#7"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/unicodeEscape.test#8"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/scalar/unicodeEscape.test#9"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/semiReserved.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/attributes.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/blocklessStatement.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/abstract.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/anonymous.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/asymmetric_visibility.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/asymmetric_visibility.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/class_position.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/class_position.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/class_position.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/conditional.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/constModifierErrors.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/constModifierErrors.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/constModifierErrors.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/constModifierErrors.test#3"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/constModifiers.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/enum.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/enum_with_string.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/final.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/implicitPublic.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/interface.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/modifier_error.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/modifier_error.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/modifier_error.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/modifier_error.test#3"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/modifier_error.test#4"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/modifier_error.test#5"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/modifier_error.test#6"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/modifier_error.test#7"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/name.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/name.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/name.test#10"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/name.test#11"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/name.test#12"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/name.test#13"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/name.test#14"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/name.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/name.test#3"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/name.test#4"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/name.test#5"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/name.test#6"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/name.test#7"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/name.test#8"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/name.test#9"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/php4Style.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/propertyTypes.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/property_hooks.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/property_hooks.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/property_hooks.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/property_hooks.test#3"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/property_hooks.test#4"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/property_hooks.test#5"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/property_hooks.test#6"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/property_modifiers.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/property_promotion.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/readonly.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/readonly.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/readonlyAnonyous.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/readonlyAsClassName.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/readonlyAsClassName.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/readonlyMethod.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/shortEchoAsIdentifier.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/simple.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/staticMethod.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/staticMethod.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/staticMethod.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/staticMethod.test#3"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/staticMethod.test#4"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/staticMethod.test#5"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/staticType.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/trait.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/class/typedConstants.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/const.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/controlFlow.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/declare.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/echo.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/builtinTypeDeclarations.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/byRef.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/clone_function.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/conditional.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/defaultValues.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/disjointNormalFormTypes.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/exit_die_function.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/fn.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/intersectionTypes.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/invalidVoidParam.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/neverType.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/nullFalseTrueTypes.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/nullFalseTrueTypes.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/nullableTypes.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/parameters_trailing_comma.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/parameters_trailing_comma.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/parameters_trailing_comma.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/readonlyFunction.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/returnTypes.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/specialVars.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/typeDeclarations.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/typeVersions.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/typeVersions.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/typeVersions.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/typeVersions.test#3"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/typeVersions.test#4"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/typeVersions.test#5"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/unionTypes.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/validVoidParam.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/variadic.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/function/variadicDefaultValue.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/generator/basic.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/generator/yieldPrecedence.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/generator/yieldUnaryPrecedence.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/haltCompiler.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/haltCompiler.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/haltCompiler.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/haltCompilerInvalidSyntax.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/haltCompilerOffset.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/haltCompilerOutermostScope.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/hashbang.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/if.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/inlineHTML.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/loop/do.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/loop/for.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/loop/foreach.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/loop/while.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/multiCatch.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/alias.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/braced.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/commentAfterNamespace.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/groupUse.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/groupUseErrors.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/groupUseErrors.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/groupUseErrors.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/groupUsePositions.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/groupUseTrailingComma.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/invalidName.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/invalidName.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/invalidName.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/mix.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/mix.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/name.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/nested.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/notBraced.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/nsAfterHashbang.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/outsideStmt.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/outsideStmt.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/outsideStmtInvalid.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/outsideStmtInvalid.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/namespace/outsideStmtInvalid.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/newInInitializer.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/switch.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/tryCatch.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/tryCatch_without_variable.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/tryWithoutCatch.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/unset.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/parser/stmt/voidCast.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/comments.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/comments.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/comments.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/commentsInCommaList.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/anonymousClass.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/arrayDestructuring.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/arraySpread.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/arrow_function.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/call.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/cast.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/closure.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/constant_deref.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/docStrings.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/docStrings.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/dynamicClassConstFetch.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/firstClassCallables.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/include.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/intrinsics.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/list.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/literals.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/match.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/namedArgs.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/newDerefParentheses.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/newDerefParentheses.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/newVariable.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/nullsafe.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/numbers.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/operators.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/parentheses.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/partialFunctionApplication.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/pipe.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/shortArraySyntax.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/stringEscaping.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/throw.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/uvs.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/variables.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/yield.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/expr/yield.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/indent.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/indent.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/indent.test#2"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/nestedInlineHTML.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/alias.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/asymmetric_visibility.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/attributes.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/attributes.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/block.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/break_continue.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/class.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/class_const.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/const.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/declare.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/disjointNormalFormTypes.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/do_while.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/enum.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/for.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/foreach.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/function_signatures.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/global_static_variables.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/goto.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/groupUse.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/if.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/intersection_types.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/multiCatch.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/namespaces.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/namespaces.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/nullable_types.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/param_comments.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/param_comments.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/properties.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/property_hooks.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/property_promotion.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/property_promotion.test#1"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/readonly_class.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/staticType.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/switch.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/throw.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/traitUse.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/tryCatch.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/tryCatch_without_variable.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/union_types.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/voidCast.test#0"
+PhpParser\PrettyPrinterTest::testRoundTripPrint with data set "test/code/prettyPrinter/stmt/while.test#0"
+PhpParser\PrettyPrinterTest::testUnnaturalLiterals with data set #0
+PhpParser\PrettyPrinterTest::testUnnaturalLiterals with data set #1
+PhpParser\PrettyPrinterTest::testUnnaturalLiterals with data set #2
+PhpParser\PrettyPrinterTest::testUnnaturalLiterals with data set #3
+PhpParser\PrettyPrinterTest::testUnnaturalLiterals with data set #4
+PhpParser\PrettyPrinterTest::testUnnaturalLiterals with data set #5
+PhpParser\PrettyPrinterTest::testUnnaturalLiterals with data set #6
+PhpParser\PrettyPrinterTest::testUnnaturalLiterals with data set #7
+PhpParser\PrettyPrinterTest::testWindowsNewline
+PhpParser\TokenTest::testGetTokenName
+PhpParser\TokenTest::testIs
+PhpParser\TokenTest::testIsIgnorable with data set #0
+PhpParser\TokenTest::testIsIgnorable with data set #1
+PhpParser\TokenTest::testIsIgnorable with data set #2
+PhpParser\TokenTest::testIsIgnorable with data set #3
+PhpParser\TokenTest::testIsIgnorable with data set #4
+PhpParser\TokenTest::testToString

@@ -1,0 +1,119 @@
+0 r(): Argument #1 ($a) could not be passed by reference
+#0 refused_reference_arguments.php(7): {closure:refused_reference_arguments.php:6}()
+#1 {main}
+1 Closure::__invoke(): Argument #1 ($a) could not be passed by reference
+#0 refused_reference_arguments.php(7): {closure:refused_reference_arguments.php:6}()
+#1 {main}
+2 
+Warning: r(): Argument #1 ($a) must be passed by reference, value given in refused_reference_arguments.php on line 6
+"1s"
+3 
+Warning: r(): Argument #1 ($a) must be passed by reference, value given in refused_reference_arguments.php on line 6
+"1s"
+4 r(): Argument #1 ($a) could not be passed by reference
+#0 refused_reference_arguments.php(7): {closure:refused_reference_arguments.php:6}()
+#1 {main}
+5 "1s"
+6 "1s"
+7 "1s"
+8 "1s"
+9 true
+10 true
+11 array_push(): Argument #1 ($array) could not be passed by reference
+#0 refused_reference_arguments.php(7): {closure:refused_reference_arguments.php:6}()
+#1 {main}
+12 array_push(): Argument #1 ($array) must be of type array, null given
+#0 refused_reference_arguments.php(6): array_push(NULL, 2)
+#1 refused_reference_arguments.php(7): {closure:refused_reference_arguments.php:6}()
+#2 {main}
+13 array_push(): Argument #1 ($array) must be of type array, null given
+#0 refused_reference_arguments.php(6): array_push(NULL, 2)
+#1 refused_reference_arguments.php(6): Closure->__invoke(NULL, 2)
+#2 refused_reference_arguments.php(7): {closure:refused_reference_arguments.php:6}()
+#3 {main}
+14 preg_match(): Argument #3 ($matches) could not be passed by reference
+#0 refused_reference_arguments.php(7): {closure:refused_reference_arguments.php:6}()
+#1 {main}
+15 true
+16 Closure::__invoke(): Argument #1 ($a) could not be passed by reference
+#0 refused_reference_arguments.php(7): {closure:refused_reference_arguments.php:7}()
+#1 {main}
+17 Closure::__invoke(): Argument #1 ($array) could not be passed by reference
+#0 refused_reference_arguments.php(7): {closure:refused_reference_arguments.php:7}()
+#1 {main}
+18 
+Warning: Closure::__invoke(): Argument #1 ($a) must be passed by reference, value given in refused_reference_arguments.php on line 7
+"1s"
+19 true
+20 {closure:{closure:refused_reference_arguments.php:7}:7}(): Argument #1 could not be passed by reference
+#0 refused_reference_arguments.php(7): {closure:refused_reference_arguments.php:7}()
+#1 {main}
+21 Closure::__invoke(): Argument #1 could not be passed by reference
+#0 refused_reference_arguments.php(7): {closure:refused_reference_arguments.php:7}()
+#1 {main}
+22 [1,2]
+23 [1,2]
+24 [[1,2]]
+25 ["1s"]
+26 ["1s"]
+27 r(): Argument #1 ($a) could not be passed by reference
+#0 refused_reference_arguments.php(7): {closure:refused_reference_arguments.php:7}()
+#1 {main}
+28 Too few arguments to function r(), 0 passed in refused_reference_arguments.php on line 7 and exactly 1 expected
+#0 refused_reference_arguments.php(7): r()
+#1 refused_reference_arguments.php(7): {closure:refused_reference_arguments.php:7}()
+#2 {main}
+-- a traversable unpacked into a builtin
+
+Warning: Cannot pass by-reference argument 1 of array_push() by unpacking a Traversable, passing by-value instead in refused_reference_arguments.php on line 10
+
+Warning: Cannot pass by-reference argument 1 of array_pop() by unpacking a Traversable, passing by-value instead in refused_reference_arguments.php on line 10
+
+Warning: Cannot pass by-reference argument 1 of array_splice() by unpacking a Traversable, passing by-value instead in refused_reference_arguments.php on line 10
+
+Warning: Cannot pass by-reference argument 1 of end() by unpacking a Traversable, passing by-value instead in refused_reference_arguments.php on line 10
+
+Warning: Cannot pass by-reference argument 1 of settype() by unpacking a Traversable, passing by-value instead in refused_reference_arguments.php on line 10
+
+Warning: Cannot pass by-reference argument 3 of preg_match() by unpacking a Traversable, passing by-value instead in refused_reference_arguments.php on line 10
+int(3)
+int(2)
+array(2) {
+  [0]=>
+  int(2)
+  [1]=>
+  int(3)
+}
+int(3)
+bool(true)
+int(1)
+
+Warning: Cannot pass by-reference argument 1 of array_push() by unpacking a Traversable, passing by-value instead in refused_reference_arguments.php on line 11
+int(3)
+-- bools from comparison callbacks
+
+Deprecated: array_udiff(): Returning bool from comparison function is deprecated, return an integer less than, equal to, or greater than zero in refused_reference_arguments.php on line 14
+bool(true)
+array_uintersect
+Deprecated: array_uintersect(): Returning bool from comparison function is deprecated, return an integer less than, equal to, or greater than zero in refused_reference_arguments.php on line 15
+{"1":2,"2":3}
+array_diff_ukey
+Deprecated: array_diff_ukey(): Returning bool from comparison function is deprecated, return an integer less than, equal to, or greater than zero in refused_reference_arguments.php on line 15
+{"2":3}
+array_intersect_ukey
+Deprecated: array_intersect_ukey(): Returning bool from comparison function is deprecated, return an integer less than, equal to, or greater than zero in refused_reference_arguments.php on line 15
+[1,2]
+array_diff_uassoc
+Deprecated: array_diff_uassoc(): Returning bool from comparison function is deprecated, return an integer less than, equal to, or greater than zero in refused_reference_arguments.php on line 15
+[1,2,3]
+array_intersect_uassoc
+Deprecated: array_intersect_uassoc(): Returning bool from comparison function is deprecated, return an integer less than, equal to, or greater than zero in refused_reference_arguments.php on line 15
+[]
+array_udiff_assoc{"2":3}
+array_uintersect_assoc[1,2]
+
+Deprecated: array_udiff_uassoc(): Returning bool from comparison function is deprecated, return an integer less than, equal to, or greater than zero in refused_reference_arguments.php on line 16
+[1,2,3]
+Deprecated: array_uintersect_uassoc(): Returning bool from comparison function is deprecated, return an integer less than, equal to, or greater than zero in refused_reference_arguments.php on line 16
+[]
+array_udiff(): Returning bool from comparison function is deprecated, return an integer less than, equal to, or greater than zero

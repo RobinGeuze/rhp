@@ -1,0 +1,38 @@
+== php://filter/resource=data:,a=1
+false parse_ini_file(): Failed to open stream: operation failed
+== php://filter/read=string.toupper/resource=data:,a=1
+false parse_ini_file(): Failed to open stream: operation failed
+== php://filter/read=string.toupper/resource=DATA:,a=1
+false parse_ini_file(): Failed to open stream: operation failed
+== php://filter/read=string.toupper/resource=data://text/plain,a=1
+false parse_ini_file(): Failed to open stream: operation failed
+== PHP://FILTER/read=string.toupper/resource=data:,a=1
+false parse_ini_file(): Failed to open stream: operation failed
+== php://filter/read=string.rot13/resource=php://filter/read=string.toupper/resource=data:,a=1
+false parse_ini_file(): Failed to open stream: operation failed
+== php://filter/read=string.toupper/resource=http://127.0.0.1:1/
+false parse_ini_file(): Failed to open stream: operation failed
+== php://filter/read=string.toupper/resource=rem://x
+false parse_ini_file(): Failed to open stream: operation failed
+== php://filter/read=string.toupper/resource=vfs://x
+{"U":"1"} 
+== php://filter/read=string.toupper/resource=INI
+{"A":"1"} 
+== php://filter/read=string.rot13/resource=php://filter/read=string.toupper/resource=INI
+{"N":"1"} 
+== php://filter/read=string.toupper/resource=php://memory
+[] 
+== php://stdin
+false parse_ini_file(): Failed to open stream: operation failed
+== PHP://STDIN
+false parse_ini_file(): Failed to open stream: operation failed
+== php://fd/0
+false parse_ini_file(): Failed to open stream: operation failed
+== php://input
+false parse_ini_file(): Failed to open stream: operation failed
+== php://filter/read=string.toupper/resource=php://stdin
+false parse_ini_file(): Failed to open stream: operation failed
+== php://filter/read=string.toupper/resource=php://input
+false parse_ini_file(): Failed to open stream: operation failed
+== php://filter/read=string.toupper/resource=php://fd/0
+false parse_ini_file(): Failed to open stream: operation failed

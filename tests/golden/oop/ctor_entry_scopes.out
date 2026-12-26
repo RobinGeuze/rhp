@@ -1,0 +1,70 @@
+Priv made Priv 0
+dtor Priv 0
+Call to protected Prot::__construct() from scope Priv
+Priv made Priv 0
+dtor Priv 0
+Call to protected Prot::__construct() from scope Priv
+Call to private Priv::__construct() from scope Other
+Call to protected Prot::__construct() from scope Other
+Call to private Priv::__construct() from scope Other
+Call to protected Prot::__construct() from scope Other
+Call to private Priv::__construct() from scope Kid
+Kid made Prot 0
+dtor Prot 0
+Call to private Priv::__construct() from scope Kid
+Kid made Prot 0
+dtor Prot 0
+Priv made Priv 1
+dtor Priv 1
+Call to protected Prot::__construct() from scope Priv
+Priv made Priv 1
+dtor Priv 1
+Call to protected Prot::__construct() from scope Priv
+Call to private Priv::__construct() from scope Other
+Call to protected Prot::__construct() from scope Other
+Call to private Priv::__construct() from scope Other
+Call to protected Prot::__construct() from scope Other
+Call to private Priv::__construct() from scope Kid
+Kid made Prot 1
+dtor Prot 1
+Call to private Priv::__construct() from scope Kid
+Kid made Prot 1
+dtor Prot 1
+Call to protected Prot::__construct() from global scope
+dtor Prot 7
+7
+Call to protected Prot::__construct() from scope Other
+dtor Prot 7
+7
+Call to protected Prot::__construct() from global scope
+dtor Priv 4
+4
+Base Base Base 0 | Base Base 0
+SubA SubA Base 0/dflt | Base Base 0
+SubB SubB Base 0 | Base Base 0
+SubC none | Base Base 0
+Base Base Base 1 | Base Base 1
+SubA SubA Base 1/dflt | Base Base 1
+SubB SubB Base 1 | Base Base 1
+SubC none | Base Base 1
+Error: Cannot instantiate abstract class Abs
+Error: Cannot instantiate interface Ifc
+Error: Cannot instantiate enum En
+Error: Cannot instantiate trait Tr
+load Missing
+Error: Class "Missing" not found
+load Late
+Error: Undefined constant "LATE_A"
+Error: Call to private Late::__construct() from global scope
+Error: Instantiation of class Closure is not allowed
+Error: The "Generator" class is reserved for internal use and cannot be manually instantiated
+Error: Cannot instantiate abstract class Abs
+Error: Cannot instantiate interface Ifc
+Error: Cannot instantiate enum En
+Error: Cannot instantiate trait Tr
+load Missing
+Error: Class "Missing" not found
+Error: Call to private Late::__construct() from global scope
+Error: Call to private Late::__construct() from global scope
+Error: Instantiation of class Closure is not allowed
+Error: The "Generator" class is reserved for internal use and cannot be manually instantiated

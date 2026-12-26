@@ -214,7 +214,7 @@ pub fn check(report: &Report, known: &[String]) -> (Vec<String>, Vec<String>) {
 }
 
 const HEADER: &str = "\
-# Internal-class surface rows where rhp differs from php 8.5
+# Internal-class surface rows where rhp differs from php 8.6
 # (`rhp-difftest api`, tools/rhp-difftest/src/api.rs): `- row` php has and
 # rhp lacks, `+ row` rhp has and php lacks. Only shrink this list (`--check-known`
 # names the FIXED rows); rewrite it with

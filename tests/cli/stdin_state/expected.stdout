@@ -1,0 +1,48 @@
+== file
+[false,0,false,0]
+string(6) "line1
+"
+[false,11,false,6]
+string(2) "li"
+[false,9,false,8]
+string(9) "ne2
+line3"
+[true,0,true,17]
+bool(false)
+[true,0,true,17]
+int(0)
+[false,0,false,1]
+string(3) "ine"
+[false,13,false,4]
+int(0)
+string(1) "l"
+string(2) "in"
+[false,0,false,3]
+string(14) "e1
+line2
+line3"
+== pipe
+[false,0,false,false]
+string(6) "line1
+"
+[false,11,false,5]
+string(2) "li"
+[false,9,false,7]
+string(9) "ne2
+line3"
+[true,0,true,16]
+bool(false)
+[true,0,true,16]
+
+Warning: fseek(): Stream does not support seeking in {DIR}/state.inc on line 17
+int(-1)
+[true,0,true,16]
+string(0) ""
+[true,0,true,16]
+
+Warning: rewind(): Stream does not support seeking in {DIR}/state.inc on line 23
+int(0)
+string(0) ""
+string(0) ""
+[true,0,true,16]
+string(0) ""

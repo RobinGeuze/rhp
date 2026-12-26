@@ -1,0 +1,147 @@
+-- instance ?
+Closure [ <user> public method {closure} ] {
+  {closure}
+
+  - Parameters [1] {
+    Parameter #0 [ <required> string $source ]
+  }
+}
+partial XMLReader
+bool(true)
+bool(true)
+string(1) "a"
+Data must be loaded before reading
+-- instance ...
+Closure [ <internal:xmlreader> public method XML ] {
+
+  - Parameters [3] {
+    Parameter #0 [ <required> string $source ]
+    Parameter #1 [ <optional> ?string $encoding = null ]
+    Parameter #2 [ <optional> int $flags = 0 ]
+  }
+}
+XML XMLReader
+bool(true)
+bool(true)
+string(1) "a"
+Data must be loaded before reading
+-- instance ?, ...
+Closure [ <user> public method {closure} ] {
+  {closure}
+
+  - Bound Variables [1] {
+      Variable #0 [ $encoding ]
+  }
+
+  - Parameters [2] {
+    Parameter #0 [ <required> string $source ]
+    Parameter #1 [ <optional> int $flags = 0 ]
+  }
+}
+partial XMLReader
+bool(true)
+bool(true)
+string(1) "a"
+Data must be loaded before reading
+-- named
+Closure [ <user> public method {closure} ] {
+  {closure}
+
+  - Bound Variables [1] {
+      Variable #0 [ $flags ]
+  }
+
+  - Parameters [1] {
+    Parameter #0 [ <required> string $source ]
+  }
+}
+partial XMLReader
+bool(true)
+bool(true)
+string(1) "a"
+Data must be loaded before reading
+-- of the callable
+Closure [ <user> public method {closure} ] {
+  {closure}
+
+  - Bound Variables [1] {
+      Variable #0 [ $fn ]
+  }
+
+  - Parameters [1] {
+    Parameter #0 [ <required> string $source ]
+  }
+}
+partial XMLReader
+bool(true)
+bool(true)
+string(1) "a"
+Data must be loaded before reading
+-- array callable
+Closure [ <user> public method {closure} ] {
+  {closure}
+
+  - Parameters [1] {
+    Parameter #0 [ <required> string $source ]
+  }
+}
+partial XMLReader
+bool(true)
+bool(true)
+string(1) "a"
+Data must be loaded before reading
+-- static
+Closure [ <user> static public method {closure} ] {
+  {closure}
+
+  - Parameters [1] {
+    Parameter #0 [ <required> string $source ]
+  }
+}
+partial null
+string(9) "XMLReader"
+-- static ...
+Closure [ <internal:xmlreader> static public method XML ] {
+
+  - Parameters [3] {
+    Parameter #0 [ <required> string $source ]
+    Parameter #1 [ <optional> ?string $encoding = null ]
+    Parameter #2 [ <optional> int $flags = 0 ]
+  }
+}
+XML null
+string(9) "XMLReader"
+-- subclass
+Closure [ <user> public method {closure} ] {
+  {closure}
+
+  - Parameters [1] {
+    Parameter #0 [ <required> string $source ]
+  }
+}
+partial Sub
+bool(true)
+bool(true)
+string(1) "b"
+bool(true)
+string(1) "a"
+-- parent
+Closure [ <user> static public method {closure} ] {
+  {closure}
+
+  - Parameters [1] {
+    Parameter #0 [ <required> string $source ]
+  }
+}
+partial null
+string(9) "XMLReader"
+-- extra
+ArgumentCountError: Partial application of XMLReader::XML() expects at most 3 arguments, 4 given
+-- too few
+ArgumentCountError: XMLReader::XML(): Argument #1 ($source) not passed
+-- pipe
+bool(true)
+bool(true)
+string(1) "r"
+bool(true)
+string(1) "b"

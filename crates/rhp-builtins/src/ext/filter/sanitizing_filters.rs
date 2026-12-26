@@ -5,11 +5,8 @@ use rhp_values::{conv, Value};
 use super::*;
 use crate::{Host, Thrown};
 
-fn bytes(value: &Value) -> Vec<u8> {
-    match value {
-        Value::Str(s) => s.as_bytes().to_vec(),
-        v => conv::to_string_bytes(v),
-    }
+fn bytes(value: &Value) -> rhp_values::PhpStr {
+    conv::to_str(value)
 }
 
 /// `php_filter_encode_html`: the bytes set in `chars` as `&#N;`.
@@ -75,7 +72,7 @@ pub(super) fn php_filter_string(
     flags: i64,
     _options: Option<&Value>,
 ) -> Result<bool, Thrown> {
-    let s = strip(bytes(value), flags);
+    let s = strip(bytes(value).to_vec(), flags);
     let mut enc = encode_set(flags);
     if flags & FILTER_FLAG_NO_ENCODE_QUOTES == 0 {
         enc[b'\'' as usize] = true;
@@ -101,7 +98,7 @@ pub(super) fn php_filter_encoded(
     _options: Option<&Value>,
 ) -> Result<bool, Thrown> {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
-    let s = strip(bytes(value), flags);
+    let s = strip(bytes(value).to_vec(), flags);
     let mut out = Vec::with_capacity(s.len());
     for b in s {
         if ALNUM.contains(&b) || b"-._".contains(&b) {
@@ -122,7 +119,7 @@ pub(super) fn php_filter_special_chars(
     flags: i64,
     _options: Option<&Value>,
 ) -> Result<bool, Thrown> {
-    let s = strip(bytes(value), flags);
+    let s = strip(bytes(value).to_vec(), flags);
     let mut enc = [false; 256];
     for b in *b"'\"<>&" {
         enc[b as usize] = true;
@@ -162,7 +159,7 @@ pub(super) fn php_filter_unsafe_raw(
     let s = bytes(value);
     // Only when flags are set
     if flags != 0 && !s.is_empty() {
-        let s = strip(s, flags);
+        let s = strip(s.to_vec(), flags);
         *value = Value::str(encode_html(&s, &encode_set(flags)));
     } else if flags & FILTER_FLAG_EMPTY_STRING_NULL != 0 && s.is_empty() {
         *value = Value::Null;
@@ -249,7 +246,7 @@ pub(super) fn php_filter_add_slashes(
 ) -> Result<bool, Thrown> {
     let s = bytes(value);
     let mut out = Vec::with_capacity(s.len());
-    for b in s {
+    for b in s.iter().copied() {
         match b {
             b'\'' | b'"' | b'\\' => out.extend_from_slice(&[b'\\', b]),
             0 => out.extend_from_slice(b"\\0"),

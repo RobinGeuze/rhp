@@ -1,0 +1,48 @@
+== q.phar
+first alias: PharException: Cannot open archive "DIR/q.phar", alias is already in use by existing archive
+second alias: PharException: Cannot open archive "DIR/q.phar", alias is already in use by existing archive
+== q.phar.tar
+first alias: PharException: phar error: Unable to add tar-based phar "DIR/q.phar.tar" to phar registry
+second alias: PharException: phar error: Unable to add tar-based phar "DIR/q.phar.tar" to phar registry
+== q.phar.zip
+first alias: PharException: phar error: Unable to add zip-based phar "DIR/q.phar.zip" with explicit alias, alias is already in use
+second alias: bool(true)
+== q.tar
+first alias: PharException: phar error: Unable to add tar-based phar "DIR/q.tar" to phar registry
+second alias: PharException: phar error: Unable to add tar-based phar "DIR/q.tar" to phar registry
+== q.zip
+first alias: PharException: phar error: Unable to add zip-based phar "DIR/q.zip" with explicit alias, alias is already in use
+second alias: bool(true)
+== a directory
+loadPhar: [8] Phar::loadPhar(): Read of 8192 bytes failed with errno=21 Is a directory
+PharException: internal corruption of phar "DIR/dir.phar" (truncated entry)
+unlinkArchive: [8] Phar::unlinkArchive(): Read of 8192 bytes failed with errno=21 Is a directory
+PharException: Unknown phar archive "dir.phar": internal corruption of phar "DIR/dir.phar" (truncated entry)
+no name: PharException: unable to open phar for reading ""
+== the stub of a zip archive, compressed
+getStub: [2] Phar::getStub(): Stream filter zlib.inflate is seekable only to start position
+[8] Phar::getStub(): zlib: data error
+RuntimeException: Unable to read stub
+stub
+getStub: [2] Phar::getStub(): Stream filter bzip2.decompress is seekable only to start position
+[8] Phar::getStub(): bzip2 decompression failed
+RuntimeException: Unable to read stub
+stub
+== a name with a NUL
+count: int(1)
+foreach: RuntimeException: Cannot access phar file entry '/a' in archive 'DIR/nul.phar'
+recursive: RuntimeException: Cannot access phar file entry '/a' in archive 'DIR/nul.phar'
+== without the wrapper
+canWrite: bool(true)
+running: string(0) ""
+isValidPharFilename: bool(true)
+count: int(1)
+addFromString: NULL
+new: UnexpectedValueException: RecursiveDirectoryIterator::__construct(): Unable to find the wrapper "phar" - did you forget to enable it when you configured PHP?
+file_exists: [2] file_exists(): Unable to find the wrapper "phar" - did you forget to enable it when you configured PHP?
+bool(false)
+canWrite: bool(true)
+loadPhar: bool(true)
+stopBuffering: NULL
+count: int(2)
+entry: string(1) "2"

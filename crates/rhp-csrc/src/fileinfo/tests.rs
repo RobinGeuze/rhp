@@ -5,7 +5,7 @@ use super::*;
 
 #[test]
 fn reports_libmagic_5_46() {
-    assert_eq!(version(), 546);
+    assert_eq!(version(), 548);
 }
 
 #[test]

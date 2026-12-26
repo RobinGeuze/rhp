@@ -35,28 +35,34 @@ string(1) "1"
 string(7) "1000000"
 array(3) {
   ["pcre.backtrack_limit"]=>
-  array(3) {
+  array(4) {
     ["global_value"]=>
     string(7) "1000000"
     ["local_value"]=>
+    string(7) "1000000"
+    ["builtin_default_value"]=>
     string(7) "1000000"
     ["access"]=>
     int(7)
   }
   ["pcre.jit"]=>
-  array(3) {
+  array(4) {
     ["global_value"]=>
     string(1) "1"
     ["local_value"]=>
+    string(1) "1"
+    ["builtin_default_value"]=>
     string(1) "1"
     ["access"]=>
     int(7)
   }
   ["pcre.recursion_limit"]=>
-  array(3) {
+  array(4) {
     ["global_value"]=>
     string(6) "100000"
     ["local_value"]=>
+    string(6) "100000"
+    ["builtin_default_value"]=>
     string(6) "100000"
     ["access"]=>
     int(7)
@@ -87,5 +93,5 @@ string(3) "utc"
 bool(true)
 NULL
 int(0)
-ValueError: usleep(): Argument #1 ($microseconds) must be greater than or equal to 0
+ValueError: usleep(): Argument #1 ($microseconds) must be between 0 and 4294967295
 bool(true)

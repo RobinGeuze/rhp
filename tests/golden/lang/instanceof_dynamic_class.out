@@ -1,0 +1,43 @@
+  2: Undefined variable $u2
+Class name must be a valid object or a string
+Class name must be a valid object or a string
+Class name must be a valid object or a string
+Class name must be a valid object or a string
+bool(false)
+bool(true)
+bool(false)
+bool(true)
+Class name must be a valid object or a string
+  2: Undefined variable $u2
+Class name must be a valid object or a string
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+int(1)
+int(1)
+int(2)
+int(1)
+int(1)
+int(9)
+int(1)
+array(1) {
+  [0]=>
+  string(1) "a"
+}
+  2: Undefined variable $und
+NULL
+  2: Undefined variable $z1
+  2: Undefined variable $und
+  8192: Creation of dynamic property O::$q is deprecated
+  8192: Creation of dynamic property O::$p is deprecated
+  2: Undefined variable $und
+  8192: Creation of dynamic property O::$zz is deprecated
+  2: Undefined variable $und
+  2: Undefined variable $und
+  2: Undefined variable $y1
+int(5)
+string(2) "27"

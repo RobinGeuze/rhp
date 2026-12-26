@@ -1,0 +1,8 @@
+
+Deprecated: b1(): Implicitly marking parameter $q as nullable is deprecated, the explicit nullable type must be used instead in compile_diag_redeclare.inc on line 2
+
+Deprecated: Using ${var} in strings is deprecated, use {$var} instead in compile_diag_redeclare.inc on line 4
+
+Fatal error: Cannot redeclare function a1() (previously declared in compile_diag_redeclare.php:6) in compile_diag_redeclare.inc on line 3
+Stack trace:
+#0 {main}

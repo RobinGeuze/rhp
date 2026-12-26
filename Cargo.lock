@@ -967,6 +967,7 @@ dependencies = [
  "sha1",
  "sha2",
  "sha3",
+ "smallvec",
  "whirlpool",
  "xxhash-rust",
 ]
@@ -1054,6 +1055,7 @@ name = "rhp-values"
 version = "0.0.0"
 dependencies = [
  "bstr",
+ "corosensei",
  "indexmap",
  "libc",
  "rustc-hash",
@@ -1066,6 +1068,7 @@ version = "0.0.0"
 dependencies = [
  "corosensei",
  "indexmap",
+ "libc",
  "rhp-builtins",
  "rhp-bytecode",
  "rhp-sapi",

@@ -334,5 +334,5 @@ size_t rhp_fi_strlcat(char *dst, const char *src, size_t siz)
 
 /* Layouts and constants src/fileinfo mirrors. */
 _Static_assert(MAGIC_MIME_TYPE == 0x10 && MAGIC_MIME_ENCODING == 0x400, "magic.h flags");
-_Static_assert(MAGIC_VERSION == 546, "libmagic version");
+_Static_assert(MAGIC_VERSION == 548, "libmagic version");
 _Static_assert(sizeof(struct rhp_fi_stat) == 4 + 4 + 12 * 8, "rhp_fi_stat layout");

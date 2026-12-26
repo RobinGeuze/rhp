@@ -1,0 +1,125 @@
+-- IntlNumberRangeFormatter
+bool(true)
+bool(false)
+array(8) {
+  ["COLLAPSE_AUTO"]=>
+  int(0)
+  ["COLLAPSE_NONE"]=>
+  int(1)
+  ["COLLAPSE_UNIT"]=>
+  int(2)
+  ["COLLAPSE_ALL"]=>
+  int(3)
+  ["IDENTITY_FALLBACK_SINGLE_VALUE"]=>
+  int(0)
+  ["IDENTITY_FALLBACK_APPROXIMATELY_OR_SINGLE_VALUE"]=>
+  int(1)
+  ["IDENTITY_FALLBACK_APPROXIMATELY"]=>
+  int(2)
+  ["IDENTITY_FALLBACK_RANGE"]=>
+  int(3)
+}
+Method [ <internal:intl, ctor> private method __construct ] {
+
+  - Parameters [0] {
+  }
+}
+Method [ <internal:intl> static public method createFromSkeleton ] {
+
+  - Parameters [4] {
+    Parameter #0 [ <required> string $skeleton ]
+    Parameter #1 [ <required> string $locale ]
+    Parameter #2 [ <required> int $collapse ]
+    Parameter #3 [ <required> int $identityFallback ]
+  }
+  - Return [ IntlNumberRangeFormatter ]
+}
+Method [ <internal:intl> public method format ] {
+
+  - Parameters [2] {
+    Parameter #0 [ <required> int|float $start ]
+    Parameter #1 [ <required> int|float $end ]
+  }
+  - Return [ string ]
+}
+Method [ <internal:intl> public method getErrorCode ] {
+
+  - Parameters [0] {
+  }
+  - Return [ int ]
+}
+Method [ <internal:intl> public method getErrorMessage ] {
+
+  - Parameters [0] {
+  }
+  - Return [ string ]
+}
+new: Error: Call to private IntlNumberRangeFormatter::__construct() from global scope (0)
+constructor: Error: Cannot directly construct IntlNumberRangeFormatter, use createFromSkeleton method instead (0)
+without constructor: ReflectionException: Class IntlNumberRangeFormatter is an internal class marked as final that cannot be instantiated without invoking its constructor (0)
+clone: Error: Trying to clone an uncloneable object of class IntlNumberRangeFormatter (0)
+serialize: Exception: Serialization of 'IntlNumberRangeFormatter' is not allowed (0)
+property: Error: Cannot create dynamic property IntlNumberRangeFormatter::$x (0)
+locale length: ValueError: IntlNumberRangeFormatter::createFromSkeleton(): Argument #2 ($locale) must be no longer than 156 characters (0)
+locale: ValueError: IntlNumberRangeFormatter::createFromSkeleton(): Argument #2 ($locale) "xx-invalid-locale-name" is invalid (0)
+collapse: ValueError: IntlNumberRangeFormatter::createFromSkeleton(): Argument #3 ($collapse) must be one of IntlNumberRangeFormatter::COLLAPSE_AUTO, IntlNumberRangeFormatter::COLLAPSE_NONE, IntlNumberRangeFormatter::COLLAPSE_UNIT, or IntlNumberRangeFormatter::COLLAPSE_ALL (0)
+fallback: ValueError: IntlNumberRangeFormatter::createFromSkeleton(): Argument #4 ($identityFallback) must be one of IntlNumberRangeFormatter::IDENTITY_FALLBACK_SINGLE_VALUE, IntlNumberRangeFormatter::IDENTITY_FALLBACK_APPROXIMATELY_OR_SINGLE_VALUE, IntlNumberRangeFormatter::IDENTITY_FALLBACK_APPROXIMATELY, or IntlNumberRangeFormatter::IDENTITY_FALLBACK_RANGE (0)
+skeleton: IntlException: IntlNumberRangeFormatter::createFromSkeleton(): Failed to create the number skeleton (0)
+  65811 IntlNumberRangeFormatter::createFromSkeleton(): Failed to create the number skeleton: U_NUMBER_SKELETON_SYNTAX_ERROR
+skeleton: IntlException: IntlNumberRangeFormatter::createFromSkeleton(): Failed to create the number skeleton (0)
+  65811 IntlNumberRangeFormatter::createFromSkeleton(): Failed to create the number skeleton: U_NUMBER_SKELETON_SYNTAX_ERROR
+string(11) "1.00–2.50"
+string(38) "-3.00 – 9,223,372,036,854,775,807.00"
+string(4) "4.00"
+int(0)
+string(12) "U_ZERO_ERROR"
+string(1) "7"
+string(1) "7"
+string(2) "~7"
+string(5) "7–7"
+type: TypeError: IntlNumberRangeFormatter::format(): Argument #1 ($start) must be of type int|float, string given (0)
+-- keyword names
+keyword: 'Calendar'
+unknown keyword: 'nosuch'
+value: 'Euro'
+missing value: ''
+long name: false
+  1 Locale::getDisplayKeywordValue(): name too long: U_ILLEGAL_ARGUMENT_ERROR
+NUL: ValueError: Locale::getDisplayKeyword(): Argument #1 ($keyword) must not contain any null bytes (0)
+NUL 2: ValueError: locale_get_display_keyword_value(): Argument #2 ($keyword) must not contain any null bytes (0)
+NUL 3: ValueError: locale_get_display_keyword_value(): Argument #3 ($displayLocale) must not contain any null bytes (0)
+-- pattern skeletons
+skeleton: 'yyyyMMdd'
+base: 'yMd'
+skeleton: 'yMMMMdHHmmss'
+base: 'yMMMMdHms'
+skeleton: 'EEEEah'
+base: 'EEEEah'
+skeleton: ''
+base: ''
+skeleton: false
+  10 IntlDatePatternGenerator::getSkeleton(): Pattern is not a valid UTF-8 string: U_INVALID_CHAR_FOUND
+base: false
+  10 IntlDatePatternGenerator::getBaseSkeleton(): Pattern is not a valid UTF-8 string: U_INVALID_CHAR_FOUND
+-- Spoofchecker
+skeleton: 'paypal'
+same: true
+empty: ''
+bad UTF-8: false
+  10 Spoofchecker::getSkeleton(): Failed to convert input string to UTF-16: U_INVALID_CHAR_FOUND
+bidi: '6cd790'
+bidi bad UTF-8: false
+  10 Spoofchecker::getBidiSkeleton(): Failed to convert input string to UTF-16: U_INVALID_CHAR_FOUND
+direction: ValueError: Spoofchecker::getBidiSkeleton(): Argument #1 ($direction) must be either Spoofchecker::LTR or Spoofchecker::RTL (0)
+confusable direction: ValueError: Spoofchecker::areBidiConfusable(): Argument #1 ($direction) must be either Spoofchecker::LTR or Spoofchecker::RTL (0)
+confusable: true
+int(2)
+different: false
+int(0)
+confusable: true
+int(2)
+different: false
+int(0)
+[2] Spoofchecker::setChecks(): (1) U_ILLEGAL_ARGUMENT_ERROR
+checks: NULL
+  1 U_ILLEGAL_ARGUMENT_ERROR

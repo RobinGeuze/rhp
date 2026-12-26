@@ -8,4 +8,6 @@ bool(false)
 caught t M1
 caught t M2
 caught t M3
+
+Deprecated: Calling is_a() with a string when $allow_string is false in autoload_exceptions.php on line 16
 bool(false)

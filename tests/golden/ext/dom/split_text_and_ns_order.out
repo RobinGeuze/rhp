@@ -1,0 +1,32 @@
+array(3) {
+  [0]=>
+  string(3) "x&y"
+  [1]=>
+  string(4) "é<z"
+  [2]=>
+  string(48) "<?xml version="1.0"?>
+<a>x&amp;y&#xE9;&lt;z</a>
+"
+}
+array(2) {
+  [0]=>
+  string(2) "a&"
+  [1]=>
+  string(5) "amp;b"
+}
+array(3) {
+  [0]=>
+  string(1) "a"
+  [1]=>
+  string(3) "b&c"
+  [2]=>
+  string(7) "DOMText"
+}
+xmlns:b=urn:b  xmlns
+xmlns=urn:d xmlns:b xmlns:a
+xmlns:a=urn:a xmlns z
+z=0 xmlns:a y
+y=1 z a:k
+a:k=v y 
+string(140) "<?xml version="1.0" encoding="UTF-8"?>
+<r xmlns:b="urn:b" xmlns="urn:d" xmlns:a="urn:a" z="0" y="1" a:k="v"><a:c xmlns:e="urn:e" q="1"/></r>"

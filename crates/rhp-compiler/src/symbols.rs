@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use crate::parse::cst::{Node, Program, Sequence, Statement, UseItem, UseItems, UseType};
 use mago_span::HasSpan;
-use rhp_values::E_WARNING;
+use rhp_values::{E_DEPRECATED, E_WARNING};
 
 use crate::checks::is_reserved_class_name;
 use crate::file::FileCtx;
@@ -264,6 +264,28 @@ fn use_one(
         );
         return None;
     }
+    let word = new.as_slice();
+    if word == b"_" || word.eq_ignore_ascii_case(b"let") || word.eq_ignore_ascii_case(b"is") {
+        let msg = match kind {
+            CLASS => Some(format!(
+                "Using \"{}\" as a class name is deprecated",
+                s(&new)
+            )),
+            FUNCTION if word == b"_" => None,
+            _ => Some(format!(
+                "Using \"{}\" as a {} name is deprecated since 8.6",
+                s(&new),
+                if kind == FUNCTION {
+                    "function"
+                } else {
+                    "constant"
+                }
+            )),
+        };
+        if let Some(msg) = msg {
+            cx.diag(E_DEPRECATED, at, msg);
+        }
+    }
     let type_str = match kind {
         CLASS => "",
         FUNCTION => " function",
@@ -369,6 +391,13 @@ fn declarations(cx: &FileCtx, node: Node, st: &mut State, top: bool) -> Option<(
         }
     }
     if kind == FUNCTION {
+        if lc == b"__autoload" {
+            cx.fatal(
+                at,
+                "__autoload() is no longer supported, use spl_autoload_register() instead".into(),
+            );
+            return None;
+        }
         if short.eq_ignore_ascii_case(b"assert") {
             cx.fatal(
                 at,

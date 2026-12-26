@@ -14,6 +14,12 @@ Status: policy (Phase L). It replaces the "pure-Rust by default" stance of
   `crates/rhp-csrc` (see [Compiled from source](#compiled-from-source-rhp-csrc)).
   LGPL C (libmbfl) goes in a crate of its own, `crates/rhp-mbfl-sys` (see
   [Licences](#licences)).
+- **mysqlnd is ported, not compiled.** php's MySQL client library is its own
+  C as well, but it is written on the Zend engine (zvals, streams, the
+  memory manager, resources) and parses what a server sends, so it is Rust:
+  [`mysql.md`](./mysql.md). rhp links no MySQL library. mysqlnd's TLS and RSA
+  go through ext/openssl's libssl and libcrypto and its compression through
+  zlib, as in php.
 - **Where php-src owns the data** (stubs, entity tables, Bison tables), rhp
   generates it from php-src.
 - A pure-Rust crate replaces library behaviour only with evidence: it is
@@ -41,8 +47,8 @@ Status: policy (Phase L). It replaces the "pure-Rust by default" stance of
 
 | Kind | Linked | Examples |
 |---|---|---|
-| Code rhp compiles: php-src C, frozen vendored libraries | static | php-src's crypt C, timelib, libavifinfo, lexbor, argon2 (in `rhp-csrc`); libmbfl and php_unicode.c (in `rhp-mbfl-sys`, LGPL) |
-| A third-party library whose static archive is the build php links | static | PCRE2, ICU, OpenSSL, libcurl, libsqlite3, libsodium, libxml2 on Linux, oniguruma on macOS |
+| Code rhp compiles: php-src C, frozen vendored libraries | static | php-src's crypt C, timelib, libavifinfo, lexbor, uriparser, argon2 (in `rhp-csrc`); libmbfl and php_unicode.c (in `rhp-mbfl-sys`, LGPL) |
+| A third-party library whose static archive is the build php links | static | PCRE2, ICU, OpenSSL, libcurl, libsqlite3, libsodium, oniguruma on macOS |
 | The listed exceptions below | dynamic | |
 
 A static archive is "the build php links" when it comes from the same package
@@ -53,13 +59,17 @@ mac, the `-dev` package's `.a` on Debian/Ubuntu.
 rather than linking dynamically quietly.
 
 - OS libraries that php also takes from the OS and that ship no static
-  archive. macOS `/usr/lib`: libxml2, libxslt, libiconv, libz, libbz2,
+  archive. macOS `/usr/lib`: libxml2, libxslt, libexslt, libiconv, libz, libbz2,
   libedit, libffi, and what Homebrew's libcurl takes from the SDK
   (libicucore, libldap, libgssapi_krb5, libresolv, frameworks). Linux:
   glibc's iconv.
 - Libraries with no static archive of php's version: libzip (Homebrew's
   libzip and Debian/Ubuntu's libzip-dev ship only the shared library),
-  oniguruma on Linux (libonig-dev ships only libonig.so).
+  oniguruma on Linux (libonig-dev ships only libonig.so), libxslt and
+  libexslt on Linux (libxslt1-dev ships only the shared libraries).
+- libxml2 on Linux, although libxml2-dev has an archive: libxslt.so loads
+  libxml2.so, and ext/xsl hands libxslt the trees ext/dom made, so there
+  must be one copy of libxml2 in the process. php links it dynamically too.
 - libgd, whose codec libraries have no complete set of static archives
   (libavif with aom, dav1d, rav1e and SVT-AV1; libheif, libtiff and
   fontconfig on Debian/Ubuntu). php's `--with-external-gd` loads the shared
@@ -74,11 +84,7 @@ rather than linking dynamically quietly.
   replaces the probe where php was configured against another build of
   libgd than the one it loads: CI's php says it has AVIF, Ubuntu's libgd
   has it disabled, and the native-deps action passes php's answer on.
-  `RHP_GD_QUANT` covers a source patch the same way: Debian's php (so
-  packages.sury.org's, and CI's) makes `imagetruecolortopalette()` select
-  libgd's older quantiser (`GD_QUANT_JQUANT`) where php's own gd.c takes
-  the default, libimagequant. Without the variable rhp does what php's
-  source does; `native-deps/gd-build-env.sh` asks the php for both values.
+  `native-deps/gd-build-env.sh` asks the php for the value.
 - libedit (ext/readline) on Linux: php's readline extension loads the
   distro's libedit.so; libedit-dev's archive would also need libtinfo's.
   On macOS it is the SDK's /usr/lib/libedit, as listed above.
@@ -109,20 +115,22 @@ Today rhp-builtins links:
 | Library | macOS | Debian/Ubuntu |
 |---|---|---|
 | PCRE2 (libpcre2-8) | static, Homebrew pcre2 | static, libpcre2-dev (CI: php's release, see below) |
-| libxml2 | dynamic, the SDK's /usr/lib/libxml2.2.dylib (php's; found with `xcrun --show-sdk-path`) | static, libxml2-dev (CI: php's release, see below) |
+| libxml2 | dynamic, the SDK's /usr/lib/libxml2.2.dylib (php's; found with `xcrun --show-sdk-path`) | dynamic, libxml2-dev (the copy libxslt.so loads; php's) |
+| libxslt, libexslt (ext/xsl) | dynamic, the SDK's /usr/lib/libxslt.1.dylib and libexslt.0.dylib (php's) | dynamic, libxslt1-dev, calling the libxml2 above |
 | ICU (libicui18n, libicuuc, libicudata) | static, Homebrew icu4c@79 (keg-only; php's formula) | static, libicu-dev (CI: 78.2, the release php links) |
 | OpenSSL (libcrypto, libssl) | static, Homebrew openssl@4 | static, libssl-dev |
 | zlib (via libz-sys; also crc32, adler32) | dynamic, /usr/lib/libz | dynamic, zlib1g |
 | iconv | dynamic, the SDK's /usr/lib/libiconv.2.dylib | glibc's (libc) |
 | bzip2 (bzip2 `=0.6.1`, default features off, features `bzip2-sys` and `static`) | static, bzip2-sys's bundled C libbz2 1.0.8 | static, bzip2-sys's bundled C libbz2 1.0.8 |
-| php-src crypt C (via rhp-csrc) | static, compiled from php-8.5.14 | the same |
-| libavifinfo (via rhp-csrc) | static, compiled from php-8.5.14's ext/standard/libavifinfo | the same |
-| libmagic 5.46 with php's patches and magic database (via rhp-csrc) | static, compiled from php-8.5.14's ext/fileinfo | the same |
-| timelib 2022.17 with php's embedded tz database 2026.6 (via rhp-csrc) | static, compiled from php-8.5.14's ext/date/lib | the same |
-| lexbor 2.7.0 with php's patches (via rhp-csrc) | static, compiled from php-8.5.14's ext/lexbor | the same |
+| php-src crypt C (via rhp-csrc) | static, compiled from php-8.6.1 | the same |
+| libavifinfo (via rhp-csrc) | static, compiled from php-8.6.1's ext/standard/libavifinfo | the same |
+| libmagic 5.48 with php's patches and magic database (via rhp-csrc) | static, compiled from php-8.6.1's ext/fileinfo | the same |
+| timelib 2026.03 with php's embedded tz database 2026.6 (via rhp-csrc) | static, compiled from php-8.6.1's ext/date/lib | the same |
+| lexbor 2.7.0 with php's patches (via rhp-csrc) | static, compiled from php-8.6.1's ext/lexbor | the same |
+| uriparser 1.0.3 (via rhp-csrc) | static, compiled from php-8.6.1's ext/uri/uriparser | the same |
 | argon2 (via rhp-csrc) | static, compiled from release 20190702 | the same |
 | libcurl | static, Homebrew curl (keg-only), with its Homebrew dependencies (nghttp2, nghttp3, ngtcp2, libssh2, libpsl, zstd, brotli) static; OpenSSL is the row above | static, libcurl4-openssl-dev; its dependencies dynamic (see above), OpenSSL the row above |
-| libmbfl, php_unicode.c (via rhp-mbfl-sys; feature `mbstring-libmbfl`, on by default) | static, compiled from php-8.5.14 | the same |
+| libmbfl, php_unicode.c (via rhp-mbfl-sys; feature `mbstring-libmbfl`, on by default) | static, compiled from php-8.6.1 | the same |
 | libgmp | dynamic, Homebrew gmp | dynamic, libgmp-dev |
 | libzip | dynamic, Homebrew libzip (its own zlib, bzip2, xz and zstd links) | dynamic, libzip-dev |
 | oniguruma (libonig; mbstring's mb_ereg*) | static, Homebrew oniguruma | dynamic, libonig-dev (no static archive) |
@@ -190,10 +198,10 @@ dynamically (zlib1g-dev, libzstd-dev). The native-deps action installs them.
 
 php reports `OPENSSL_VERSION_TEXT` from the headers it was compiled against.
 A Homebrew bottle built before an openssl@4 update reports the older headers
-(php 8.5.12_1: 4.0.3, while the library and the headers rhp builds against
-are 4.1.0), so tests do not compare the header constants; the "linked" check
+(the php 8.5.12_1 bottle: 4.0.3, while the library and the headers rhp built against
+were 4.1.0; php 8.6.1's agree at 4.1.1), so tests do not compare the header constants; the "linked" check
 compares the library version. `PCRE_VERSION_MINOR` is a header constant too
-(the 8.5.14 bottle has 49 and loads PCRE2 10.50): `ref_build.rs` compares it
+(the php 8.6.1 bottle, like 8.5.14's, has 49 and loads PCRE2 10.50): `ref_build.rs` compares it
 only when php's header and library agree.
 
 **Never a silent fallback.** A missing library or static archive is a build
@@ -233,7 +241,7 @@ and libcrypto), so each library is linked once.
 
 **Checks.** `crates/rhp-cli/tests/ref_build.rs` requires the "linked" section
 of `tools/capture-ref-build.php` to print the same under rhp and the host's
-php 8.5. CI prints what its php links (the setup-php action's last step).
+php 8.6. CI prints what its php links (the setup-php action's last step).
 
 On CI, php is not always the distro's build. setup-php's php on Ubuntu 26.04
 ships its own `libpcre2-8.so` (PCRE2 10.47, against which it was compiled)
@@ -241,21 +249,19 @@ next to the distro's 10.46, outside dpkg. It becomes the copy php loads once
 `ldconfig` runs, so the setup-php action runs `ldconfig` straight away. The
 native-deps action then compares the PCRE2 and libxml2 versions php reports
 (`PCRE_VERSION`, `LIBXML_LOADED_VERSION`) with the distro's `-dev` packages.
-ICU has no source build: when php's `INTL_ICU_VERSION` is not the distro's
-libicu-dev, the job fails. For PCRE2 or libxml2 that differ,
-`build-from-source.sh` builds php's release from the upstream tarball,
-checked against `.github/actions/native-deps/sha256sums` (PCRE2: the
-checksums Homebrew's formula pins; libxml2: GNOME's published ones), static
-only, and points `PKG_CONFIG_PATH` at it. libxml2 is
-configured like Debian/Ubuntu's build where that changes parsing (zlib on,
-ICU off). A release with no recorded checksum fails the job; add its
-checksum.
+ICU and libxml2 have no source build: when php's `INTL_ICU_VERSION` is not
+the distro's libicu-dev, or its libxml2 not libxml2-dev's, the job fails. For
+a PCRE2 that differs, `build-from-source.sh` builds php's release from the
+upstream tarball, checked against `.github/actions/native-deps/sha256sums`
+(the checksums Homebrew's formula pins), static only, and points
+`PKG_CONFIG_PATH` at it. A release with no recorded checksum fails the job;
+add its checksum.
 The `php` input names a php that is not the one on PATH (the nightly
 sanitizer build uses php-src's bundled PCRE2).
 `otool -L target/release/rhp` (or `ldd`) shows no libpcre2, libicu, libssl,
-libcrypto or libcurl (and on Linux no libxml2); `nm` shows the `pcre2_*` and
+libcrypto or libcurl; `nm` shows the `pcre2_*` and
 `curl_*` symbols. rhp-builtins' `pcre2_is_linked_statically`,
-`libxml2_is_linked_statically`, `icu_is_linked_statically`,
+`icu_is_linked_statically`,
 `openssl_is_linked_statically`, `oniguruma_is_linked_statically` and `libcurl_is_linked_statically` tests
 check its own test binary, which is linked straight from the crate. The last
 also requires `curl_version_info()` to report the version of the curl.h rhp
@@ -322,14 +328,20 @@ archives, except LGPL C (see [Licences](#licences)):
   twice; the sync script keeps the "slim" branch parse_tz.c compiles, which
   gives a byte-identical object at a third of the size. ext/lexbor's lexbor
   (the modules ext/dom uses: core, css, dom, encoding, html, ns, tag,
-  selectors) builds from config.m4's source list (the `lexbor` feature);
+  selectors, and ext/uri's: url, punycode, unicode) builds from config.m4's source list (the `lexbor` feature);
   its emalloc setup is `glue/lexbor.c`, its prefix header is generated by
   `tools/gen-prefix-lexbor.sh`, and the build script exports the headers
   and the prefix (`DEP_RHP_CSRC_LEXBOR_INCLUDE`/`_PREFIX`) for ext/dom's
   glue in rhp-builtins, which also needs libxml2's headers. That glue
   (`ext/dom/html5c`, generated from php's ext/dom sources) links php's own
   functions under `rhp_` names too (head.c), so the archive exports none
-  of lexbor's or php's symbol names.
+  of lexbor's or php's symbol names. ext/uri uses the url module through
+  `src/lexbor/url.rs`, over the opaque pointers of `glue/lexbor_url.c`.
+  Its uriparser (the `uriparser`
+  feature) needs neither php nor lexbor: `src/uriparser` mirrors its structs
+  (a test compares them with `glue/uriparser.c`), owns them and gives them
+  php's fallible allocator; its prefix header is generated by
+  `tools/gen-prefix-uriparser.sh`.
 - **Frozen libraries**, whose last release is the one php links: the argon2
   reference C 20190702 in `vendor/argon2`, copied by
   `crates/rhp-csrc/tools/sync-argon2.sh` from the release tarball, checked
@@ -397,7 +409,7 @@ racy in php's ZTS builds too.
 
 **Memory.** The shim's `emalloc`, `erealloc` and `ecalloc` go through Rust's
 global allocator, so C allocations count against `memory_limit` as php's
-do. php 8.5's libmbfl grows its buffers with the fallible
+do. php's libmbfl grows its buffers with the fallible
 `safe_ferealloc`: past the limit it fails, the conversion stops, and the
 error waits for the VM's next check, as php delays it. The shim's version
 does the same (`rhp_values::mem::reserve_realloc`). emalloc blocks are
@@ -405,10 +417,13 @@ allocated byte-aligned (the system allocator still returns them
 malloc-aligned; a block that isn't is allocated again 16-aligned), so a
 string the C returns becomes a Rust `Vec<u8>` in place
 (`rhp_csrc::emalloc_into_vec`), and mbstring reads its string arguments
-without copying them: a call holds its data once, as in php.
+without copying them: a call holds its data once, as in php. lexbor grows
+arrays by a constant, which is cheap only while php's huge blocks grow in
+place: its big blocks get uncounted room when they grow, and stop growing
+past the limit (`rhp_csrc_erealloc_room`).
 
 **timelib's tz database.** rhp always uses php's embedded database
-(`timezone_version_get()` is its version, 2026.6 for php 8.5.14), as php.net
+(`timezone_version_get()` is its version, 2026.6 for php 8.6.1), as php.net
 and Homebrew builds do. CI's php is Debian/Ubuntu's build, patched to read the
 system zoneinfo: it reports `"Olson" Timezone Database Version => 0.system`
 (and `Timezone Database => internal`; setup-php's library report, run
@@ -440,14 +455,20 @@ the "linked" section for that reason.
 - LGPL only as a dynamic system library (libgmp), or vendored in its own
   default-on feature crate: rhp ships its source, so users can relink. That
   crate gets an exact licence expression (libmbfl: `rhp-mbfl-sys`,
-  `LGPL-2.1-only AND PHP-3.01 AND MIT`).
+  `LGPL-2.1-only AND BSD-3-Clause AND MIT`).
   Never compile or transliterate libbcmath's LGPL arithmetic.
+  ext/bcmath ports bcmath.c (BSD-3-Clause) and does its arithmetic itself,
+  in base 10^9, with num-bigint for long products and quotients, roots and
+  modular powers (`ext/bcmath/dec.rs`). What it says when a power is too big
+  comes from bcmath.c and from what the installed php prints, not from
+  libbcmath's sources.
 - On macOS a linked library's own dependencies are linked statically when
   Homebrew ships an archive for them, but only those in `STATIC_DEPS`
   (`crates/rhp-builtins/build/native.rs`); any other fails the build until
   its licence has been checked and its notice added.
-- Code ported from php-src is under the PHP License 3.01 (Zend Engine
-  License 2.00 for most of `Zend/`; each file's header says which). Keep both
+- php-src is under the Modified BSD License (BSD-3-Clause) since 8.6. Code
+  ported from an earlier release stays under the PHP License 3.01 (Zend
+  Engine License 2.00 for most of `Zend/`). Keep all three
   notices and php's acknowledgement in `THIRD-PARTY-NOTICES`.
 - Some php-src files carry a licence of their own in their header (php-src
   lists most of them in README.REDIST.BINS). Porting one means adding its own
@@ -565,7 +586,7 @@ One VM per OS thread (see the web SAPI plan). For C libraries:
     before `__destruct`, as php does. The payload's `Drop` (php's `free_obj`) has
     no host; it frees only what `dtor_obj` would have skipped. See
     [object-handlers.md](./object-handlers.md).
-- **OpenSSL's library context.** php 8.5 runs ext/openssl in its own
+- **OpenSSL's library context.** php runs ext/openssl in its own
   `OSSL_LIB_CTX` (`openssl.libctx=custom`, the default): one per thread
   (module globals under ZTS), loaded with `CONF_modules_load_file_ex` from
   the default openssl.cnf, and passed to the `*_ex` calls and fetches. rhp
@@ -580,13 +601,21 @@ One VM per OS thread (see the web SAPI plan). For C libraries:
   session on the socket's own descriptor with `SSL_set_fd`, as php does, so
   the errno-based errors (`SSL: Connection reset by peer`) and the
   EAGAIN/poll retry loop are php's. Stream reads and writes happen inside the
-  VM without a host: the TLS layer queues its warnings
-  (`plain_wrapper::push_diag`) and the code that ran the operation reports them
-  under its builtin; peer certificates for `capture_peer_cert` come back to
+  VM without a host: the TLS layer queues its warnings as stream errors
+  (`plain_wrapper::push_diag`) and the builtin that ran the operation reports
+  them as it returns (`main/streams/stream_errors.rs`); peer certificates for `capture_peer_cert` come back to
   a caller with a host, which wraps them in `OpenSSLCertificate` objects.
   What php calls back into PHP from inside a read (the context notifier's
   progress and completed events, `reneg_limit_callback`) is recorded by the
   read (`plain_wrapper::NotifyEvent`) and delivered right after it.
+  The session, PSK and early data options (`session_new_cb`,
+  `psk_client_cb`, `early_data_cb`, ...; `ext/openssl/xp_ssl/callbacks.rs`,
+  with `Openssl\Session` and `Openssl\Psk` in `session.rs`) call PHP in the
+  middle of the handshake, as php does: the handshake owns the session and
+  borrows neither the stream nor the host while it runs. A session ticket
+  that arrives with a read, or a session OpenSSL drops during one, is queued
+  and delivered where the stream was read: its callback runs once the read
+  has ended, where php runs it inside the read.
   The verify, passphrase, SNI and ALPN callbacks read their data from a
   per-session allocation behind the SSL's ex_data and run under
   ext/openssl's `guard`. `SSL_CTX_new` takes no library context, as in php.
@@ -597,8 +626,9 @@ One VM per OS thread (see the web SAPI plan). For C libraries:
   extensions) are read from the headers' configuration.h by build.rs.
 - **The http:// wrapper** (`ext/standard/http_fopen_wrapper.rs`) opens
   its connection through the socket transports, so https:// is the TLS
-  layer above. URLs are parsed by `ext/standard/url.rs`, a port of
-  `php_url_parse_ex2`.
+  layer above. URLs are parsed by the parser the `uri_parser_class`
+  context option names (ext/uri's registry), by default
+  `ext/standard/url.rs`, a port of `php_url_parse_ex2`.
 - **Guard aborts.** A C library that can abort the process needs size
   checks first: with one VM per thread, an abort kills every request.
   libgmp aborts when a number would need more than `INT_MAX` limbs (php
@@ -664,7 +694,8 @@ Tables php-src owns are generated, committed, and checked by
 | `html-tables` | php-src `ext/standard/html_tables/` (+ `html_tables.h` for HTML5 ties) | `rhp-builtins/src/ext/standard/html_tables.rs` | CI job `generated` (php-src checkout) |
 | `intl-consts` | php-src `ext/intl` stubs: global constants' and the class constants of every intl class: names, types, `@cvalue`, `#if` guards and attributes (values come from the linked ICU's headers when `ext/intl/shim.cpp` compiles) | `rhp-builtins/src/ext/intl/consts.h`, `class_consts.h` | CI job `generated` (php-src checkout) |
 | `parser` | the release tarball (`tools/php-dist.sha256`): Bison's `zend_language_parser.{c,h}`, `zend_ini_parser.{c,h}`; the numbers of the grammar rules whose actions rhp runs | `ext/tokenizer/ids.rs`, `zend/*_parser_tables.rs` | CI job `generated` (tarball cached on the pin) |
-| `dumps` | the reference php: `tools/capture-ref-build.php tables`, plus constants gated on a newer library (`CONST_EXTRAS`) | `main/ini_table.rs`, `const_modules.rs`, `func_modules.rs` | `cargo test` on the reference host |
+| `dumps` | the reference php: `tools/capture-ref-build.php tables`, plus constants gated on a newer library (`CONST_EXTRAS`) | `main/ini_table.rs`, `main/ini_order.rs`, `class_modules.rs`, `const_modules.rs`, `func_modules.rs` | `cargo test` on the reference host |
 | `curl-consts` | php-src `ext/curl/curl.stub.php` (names, `@cvalue`, `LIBCURL_VERSION_NUM` gates, `#[\Deprecated]`) and `curl_private.h` | `ext/curl/consts.rs`, `ext/curl/consts.c` (values from the linked curl.h) | CI job `generated` (php-src checkout) |
 | `zip-consts` | php-src `ext/zip/php_zip.stub.php`: `ZipArchive`'s constants, `@cvalue`, `#ifdef` guards, attributes | `ext/zip/consts.h` (values from the linked zip.h, through `ext/zip/shim.c`) | CI job `generated` (php-src checkout) |
+| `mysqlnd-tables` | php-src `ext/mysqlnd`: the statistics (`mysqlnd_enum_n_def.h`, `mysqlnd_statistics.c`) and the character sets (`mysqlnd_charset.c`) | `ext/mysqlnd/tables.rs` | CI job `generated` (php-src checkout) |
 | `sockets-consts` | php-src `ext/sockets/sockets.stub.php`: the constants, `@cvalue`, `#if` guards | `ext/sockets/consts.h` (values from the system's socket headers, through `ext/sockets/shim.c`) | CI job `generated` (php-src checkout) |

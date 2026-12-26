@@ -228,7 +228,7 @@ fn offset_id(secs: i64) -> Result<Vec<u8>, String> {
     let hours = offset_mins / 60;
     let minutes = (offset_mins - hours * 60).abs();
     if offset_mins <= -24 * 60 || offset_mins >= 24 * 60 {
-        return Err("object has an time zone offset that's too large".into());
+        return Err("object has a time zone offset that is too large".into());
     }
     Ok(format!("GMT{hours:+03}:{minutes:02}").into_bytes())
 }
@@ -326,6 +326,7 @@ pub(super) fn process_argument(
     arg: Option<&Value>,
     err: Option<&RefCell<IntlError>>,
     fname: &str,
+    (arg_num, pname): (usize, &str),
 ) -> Result<Option<Zone>, Thrown> {
     let id: Vec<u8> = match arg.map(crate::zend::zpp::deref) {
         None | Some(Value::Null) => default_zone_name()?,
@@ -358,13 +359,11 @@ pub(super) fn process_argument(
                 Some(s) => s,
                 None => {
                     let class = host.object_class_name(&v).unwrap_or_default();
-                    return Err(Thrown::error(
-                        "Error",
-                        format!(
-                            "Object of class {} could not be converted to string",
-                            String::from_utf8_lossy(&class)
-                        ),
-                    ));
+                    return Err(Thrown::type_error(format!(
+                        "{fname}(): Argument #{arg_num} (${pname}) Object of class {} could not \
+                         be converted to string",
+                        rhp_values::text::lossless(&class)
+                    )));
                 }
             }
         }
@@ -850,6 +849,6 @@ pub(super) fn fn_helper(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
                 .expect("a zone");
             Ok(to_datetimezone(host, &zone, &to.err, &f)?.unwrap_or(Value::Bool(false)))
         }
-        other => unreachable!("IntlTimeZone::{other}"),
+        other => Err(super::common::not_implemented("IntlTimeZone", other)),
     }
 }

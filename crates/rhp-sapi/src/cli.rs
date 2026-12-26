@@ -140,11 +140,11 @@ pub fn main_bytes(raw: &[Vec<u8>]) -> i32 {
                 let banner = crate::version_banner("cli");
                 let lit = banner.replace('\\', "\\\\").replace('\'', "\\'");
                 let code = format!("echo '{lit}';");
-                return crate::run_cli(Script::Code(code), ini, Vec::new(), ini_files);
+                return crate::run_cli(Script::Code(code), ini, Vec::new(), ini_files, false);
             }
             Opt::Char(b'i', _) => {
                 let code = "phpinfo(INFO_ALL & ~INFO_CREDITS);".to_string();
-                return crate::run_cli(Script::Code(code), ini, Vec::new(), ini_files);
+                return crate::run_cli(Script::Code(code), ini, Vec::new(), ini_files, false);
             }
             // print_modules / print_extensions: the module names sorted
             // with strcasecmp, then the Zend extensions.
@@ -153,7 +153,7 @@ pub fn main_bytes(raw: &[Vec<u8>]) -> i32 {
                     mode: CliMode::Modules,
                     file: None,
                 };
-                return crate::run_cli(script, ini, Vec::new(), ini_files);
+                return crate::run_cli(script, ini, Vec::new(), ini_files, false);
             }
             _ => {}
         }
@@ -380,6 +380,13 @@ impl Run {
         let mode = self.mode;
         let script_file = self.script_file.clone();
         let mode_script = |mode: CliMode, file: Option<String>| Script::Mode { mode, file };
+        // cli_seek_file_begin, before the request starts, whatever the mode.
+        if let Some(f) = &script_file {
+            if std::fs::File::open(f).is_err() {
+                eprintln!("Could not open input file: {f}");
+                return 1;
+            }
+        }
         let script = match mode {
             // PHP_CLI_MODE_LINT: each file in turn, as its own request,
             // until the operands end or reach `--`; a failure leaves
@@ -403,14 +410,11 @@ impl Run {
             // php_strip_whitespace() print the same.
             Mode::Highlight | Mode::Strip => {
                 let path = match &script_file {
-                    Some(f) => {
-                        if std::fs::File::open(f).is_err() {
-                            eprintln!("Could not open input file: {f}");
-                            return 1;
-                        }
-                        f.clone()
+                    Some(f) => f.clone(),
+                    None => {
+                        rhp_builtins::highlight_stdin();
+                        "php://stdin".to_string()
                     }
-                    None => "php://stdin".to_string(),
                 };
                 let lit = path.replace('\\', "\\\\").replace('\'', "\\'");
                 let code = if mode == Mode::Highlight {
@@ -421,13 +425,6 @@ impl Run {
                 Script::Code(code)
             }
             Mode::ProcessStdin => {
-                // cli_seek_file_begin, before the request starts.
-                if let Some(f) = &script_file {
-                    if std::fs::File::open(f).is_err() {
-                        eprintln!("Could not open input file: {f}");
-                        return 1;
-                    }
-                }
                 let bytes = |s: &Option<String>| s.as_ref().map(|s| s.as_bytes().to_vec());
                 let mode = CliMode::ProcessStdin {
                     begin: bytes(&self.exec_begin),
@@ -453,32 +450,27 @@ impl Run {
             }
             Mode::ShowIniDiff => return self.run_mode(CliMode::ShowIniDiff, ini, ini_files),
             Mode::Standard | Mode::Direct => {
-                match (script_file, self.exec_direct.clone()) {
+                // php wipes its arguments for -H before it runs, the -r code
+                // among them.
+                let code = self.exec_direct.clone();
+                let code = code.map(|c| if self.hide_argv { String::new() } else { c });
+                match (script_file, code) {
                     // The shell runs instead of the script.
                     _ if self.interactive && mode == Mode::Standard => Script::Shell,
                     (Some(file), None) => Script::File(file),
-                    // php wipes its arguments for -H before it runs, the
-                    // -r code among them.
-                    (None, Some(code)) => {
-                        Script::Code(if self.hide_argv { String::new() } else { code })
-                    }
+                    (None, Some(code)) => Script::Code(code),
                     (None, None) => Script::Stdin,
-                    // php runs the code with the file as `$argv[0]` and
-                    // `SCRIPT_FILENAME`.
-                    (Some(_), Some(_)) => {
-                        eprintln!("rhp: -r after -f is not supported");
-                        return 1;
-                    }
+                    (Some(file), Some(code)) => Script::CodeFor { code, file },
                 }
             }
         };
         let rest = raw[optind..].to_vec();
-        crate::run_cli(script, ini, rest, ini_files)
+        crate::run_cli(script, ini, rest, ini_files, self.hide_argv)
     }
 
     /// A mode with no script and no arguments.
     fn run_mode(&self, mode: CliMode, ini: Vec<(String, String)>, files: crate::IniFiles) -> i32 {
         let script = Script::Mode { mode, file: None };
-        crate::run_cli(script, ini, Vec::new(), files)
+        crate::run_cli(script, ini, Vec::new(), files, self.hide_argv)
     }
 }

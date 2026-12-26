@@ -1,0 +1,18 @@
+string(3) "PHP"
+string(5) "STDIO"
+string(1) "r"
+string(47) "php://filter/read=string.toupper/resource=f.txt"
+  2: fopen(): Unable to locate filter "resource=data:,x"
+  2: fopen(): Unable to create filter (resource=data:,x)
+string(3) "PHP"
+string(7) "RFC2397"
+string(1) "r"
+string(29) "php://filter/resource=data:,x"
+  2: fopen(): Unable to locate filter "resource=f.txt"
+  2: fopen(): Unable to create filter (resource=f.txt)
+string(7) "zipped
+"
+  2: fopen(): Cannot cast a filtered stream on this system
+  2: fopen(): Failed to open stream: operation failed
+bool(false)
+bool(false)

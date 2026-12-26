@@ -1,0 +1,21 @@
+["{closure:run():9}[\"v\"]","array_map[\"Closure\",[\"v\",\"w\"]]"]
+["{closure:{closure:run():9}:13}[7]","array_map[\"Closure\",[7,8]]","{closure:run():9}[\"v\"]","array_map[\"Closure\",[\"v\",\"w\"]]"]
+["{closure:{closure:run():9}:13}[8]","array_map[\"Closure\",[7,8]]","{closure:run():9}[\"v\"]","array_map[\"Closure\",[\"v\",\"w\"]]"]
+["{closure:run():9}[\"w\"]","array_map[\"Closure\",[\"v\",\"w\"]]"]
+["{closure:{closure:run():9}:13}[7]","array_map[\"Closure\",[7,8]]","{closure:run():9}[\"w\"]","array_map[\"Closure\",[\"v\",\"w\"]]"]
+["{closure:{closure:run():9}:13}[8]","array_map[\"Closure\",[7,8]]","{closure:run():9}[\"w\"]","array_map[\"Closure\",[\"v\",\"w\"]]"]
+[["v7-v8","w7-w8"],["changed"],"str!!"]
+["{closure:run():16}[[\"a\"]]","preg_replace_callback[\"\\\/[ab]\\\/\",\"Closure\",\"str!!ab\",5]"]
+["{closure:run():16}[[\"b\"]]","preg_replace_callback[\"\\\/[ab]\\\/\",\"Closure\",\"str!!ab\",5]"]
+["str!!A1B1","gone"]
+21 6
+at 5 ["{closure:{closure:run():23}:23}[5]","array_filter[[5],\"Closure\"]","{closure:run():23}[5]","array_map[\"Closure\",[5]]"]
+["{closure:{closure:run():26}:26}[\"p\"]","array_map[\"Closure\",[\"p\",\"q\"]]","{closure:run():26}[]","Fiberresume[\"one\"]"]
+["{closure:{closure:run():26}:26}[\"q\"]","array_map[\"Closure\",[\"p\",\"q\"]]","{closure:run():26}[]","Fiberresume[\"two\"]"]
+[[["p",2],["q",2]],["one","two"]]
+Implicit conversion from float 2.5 to int loses precision ["str_repeat[\"ab\",2.5]"]
+array_sum(): Addition is not supported on type string ["array_sum[[1,\"x\"]]"]
+[{"k":1},"abab",2,1]
+1 2 [20,40] 3 3
+exit
+2 shutdown

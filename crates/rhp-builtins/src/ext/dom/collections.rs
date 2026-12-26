@@ -19,7 +19,7 @@ fn class(host: &dyn Host, h: &ObjectHandle) -> String {
     super::class_of(host, &Value::Object(h.clone()))
 }
 
-fn not_array(host: &dyn Host, h: &ObjectHandle) -> Thrown {
+pub(super) fn not_array(host: &dyn Host, h: &ObjectHandle) -> Thrown {
     Thrown::error(
         "Error",
         format!("Cannot use object of type {} as array", class(host, h)),
@@ -654,7 +654,7 @@ pub fn tl_replace(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Th
         if st.contains(&new_token) && new_token != token {
             st.del_at(pos);
         } else {
-            st.buckets[pos] = Some(new_token);
+            st.buckets[pos] = Some(new_token.to_vec());
         }
     }
     tl_update(&d);
@@ -698,7 +698,7 @@ pub fn tl_value(_: &mut Cx, d: &Rc<DomObject>) -> Result<Option<Value>, Thrown> 
 }
 
 pub fn tl_value_write(_: &mut Cx, d: &Rc<DomObject>, v: Value) -> Result<(), Thrown> {
-    let s = conv::to_string_bytes(&v);
+    let s = conv::to_str(&v);
     if s.contains(&0) {
         return Err(Thrown::error(
             "ValueError",
@@ -750,7 +750,9 @@ fn tl_offset(host: &mut dyn Host, v: &Value) -> Result<Option<i64>, Thrown> {
             let id = r.id as i64;
             host.emit_diagnostic(
                 crate::E_WARNING,
-                format!("Resource ID#{id} used as offset, casting to integer ({id})").as_bytes(),
+                &rhp_values::text::bytes(&format!(
+                    "Resource ID#{id} used as offset, casting to integer ({id})"
+                )),
             )?;
             Some(id)
         }

@@ -296,7 +296,7 @@ pub(super) fn fn_helper(_host: &mut dyn Host, args: &[Value]) -> Result<Value, T
             Value::Null
         }
         "valid" => Value::Bool(zoi.current.borrow().is_some()),
-        other => unreachable!("IntlIterator::{other}"),
+        other => return Err(super::common::not_implemented("IntlIterator", other)),
     })
 }
 
@@ -316,6 +316,6 @@ pub(super) fn fn_parts_helper(host: &mut dyn Host, args: &[Value]) -> Result<Val
             a.push(Value::str(b"getrulestatus".to_vec()));
             host.call_callable(&Value::Array(a), &[])
         }
-        other => unreachable!("IntlPartsIterator::{other}"),
+        other => Err(super::common::not_implemented("IntlPartsIterator", other)),
     }
 }

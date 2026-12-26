@@ -14,7 +14,7 @@ use crate::{Host, Thrown};
 pub(crate) fn fn_soundex(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     // soundex_table[c-'A'] for A..Z; '0' means "no code" (vowel / h / w / y).
     const TABLE: &[u8; 26] = b"01230120022455012623010202";
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let mut out = Vec::with_capacity(4);
     let mut last = 0u8;
     for &b in &s {

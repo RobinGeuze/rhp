@@ -1,0 +1,16 @@
+[true,false,true,false,false,true,true]
+[false,true,false,true,false,false,true]
+e
+e
+bool(false)
+e
+array(2) {
+  [0]=>
+  int(2)
+  [1]=>
+  bool(true)
+}
+bool(false)
+bool(true)
+bool(true)
+bool(false)

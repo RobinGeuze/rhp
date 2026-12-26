@@ -1,0 +1,104 @@
+-- an unset variable is an offset of 0
+float(12.5)
+int(4)
+float(12)
+int(2)
+int(12)
+int(2)
+float(5)
+string(3) "USD"
+int(5)
+float(5)
+int(5)
+float(12)
+float(5)
+bool(false)
+int(0)
+int(2)
+int(2)
+int(0)
+int(2)
+int(-2)
+int(0)
+-- a text that does not convert still writes the offset
+bool(false)
+int(1)
+bool(false)
+int(1)
+bool(false)
+int(1)
+bool(false)
+int(1)
+bool(false)
+int(1)
+bool(false)
+int(1)
+bool(false)
+int(1)
+bool(false)
+int(1)
+bool(false)
+int(1)
+bool(false)
+int(1)
+bool(false)
+int(1)
+bool(false)
+int(1)
+bool(false)
+int(0)
+bool(false)
+int(0)
+bool(false)
+int(0)
+bool(false)
+int(0)
+bool(false)
+int(0)
+bool(false)
+int(0)
+-- the status of formatCurrency()
+formatCurrency 455552: '€1.50'
+int(0)
+bool(false)
+formatCurrency 45: false
+  0 NumberFormatter::formatCurrency(): Number formatting failed: U_ZERO_ERROR
+int(1)
+bool(false)
+formatCurrency : '¤1.50'
+int(0)
+bool(false)
+formatCurrency ff: false
+  10 NumberFormatter::formatCurrency(): Currency conversion to UTF-16 failed: U_INVALID_CHAR_FOUND
+int(10)
+bool(false)
+-- MessageFormatter's error getters keep the global error
+parse: false
+  6 MessageFormatter::parse(): Parsing failed: U_MESSAGE_PARSE_ERROR
+getErrorCode: 6
+  6 MessageFormatter::parse(): Parsing failed: U_MESSAGE_PARSE_ERROR
+getErrorMessage: 'MessageFormatter::parse(): Parsing failed: U_MESSAGE_PARSE_ERROR'
+  6 MessageFormatter::parse(): Parsing failed: U_MESSAGE_PARSE_ERROR
+msgfmt_get_error_code: 6
+  6 MessageFormatter::parse(): Parsing failed: U_MESSAGE_PARSE_ERROR
+-- locales
+range: IntlNumberRangeFormatter
+number: NumberFormatter
+list: IntlListFormatter
+range: ValueError: ff2220697320696e76616c6964 IntlNumberRangeFormatter::createFromSkeleton(): Argument #2 ($locale) "?" is invalid
+number: ValueError: ff2220697320696e76616c6964 NumberFormatter::__construct(): Argument #1 ($locale) "?" is invalid
+list: ValueError: ff2220697320696e76616c6964 IntlListFormatter::__construct(): Argument #1 ($locale) "?" is invalid
+date: ValueError: fffe2220697320696e76616c6964 IntlDateFormatter::__construct(): Argument #1 ($locale) "??" is invalid
+-- arguments
+Spoofchecker: ArgumentCountError:  Spoofchecker::__construct() expects exactly 0 arguments, 1 given
+reasonText: ValueError:  UConverter::reasonText(): Argument #1 ($reason) must be a UConverter::REASON_* constant
+toUCallback: NULL
+string(4) "kept"
+formatObject: TypeError:  IntlDateFormatter::formatObject(): Argument #1 ($datetime) must be of type object, true given
+resource: NULL
+  2 resourcebundle_get(): Cannot load resource element 'a': U_MISSING_RESOURCE_ERROR
+collator: Error:  Object not initialized
+  0 Collator::getStrength(): Object not initialized: U_ZERO_ERROR
+collator: Error:  Object not initialized
+collator: IntlException:  Collator::getStrength(): Object not initialized
+  0 Collator::getStrength(): Object not initialized: U_ZERO_ERROR

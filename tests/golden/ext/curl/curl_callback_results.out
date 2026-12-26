@@ -1,0 +1,18 @@
+== an object counts as 1, also when the warning is thrown
+[Object of class stdClass could not be converted to int]
+bool(true)
+int(0)
+[Object of class Closure could not be converted to int]
+bool(true)
+int(0)
+[Object of class stdClass could not be converted to int]
+ErrorException
+int(0)
+[Object of class Closure could not be converted to int]
+ErrorException
+int(0)
+== a read callback that returns a reference
+bool(true)
+string(1) "q"
+bool(true)
+string(0) ""

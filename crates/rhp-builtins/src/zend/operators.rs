@@ -45,7 +45,7 @@ pub fn incompatible_double_to_long_error(host: &mut dyn Host, d: f64) -> Result<
 pub fn nan_coerced(host: &mut dyn Host, ty: &str) -> Result<(), Thrown> {
     host.emit_diagnostic(
         crate::E_WARNING,
-        format!("unexpected NAN value was coerced to {ty}").as_bytes(),
+        &rhp_values::text::bytes(&format!("unexpected NAN value was coerced to {ty}")),
     )
 }
 

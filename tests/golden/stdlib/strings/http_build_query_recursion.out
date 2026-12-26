@@ -1,3 +1,7 @@
 x=1
+
+Deprecated: http_build_query(): Passing an object for argument #1 $data to http_build_query() is deprecated, call get_object_vars() first instead in http_build_query_recursion.php on line 14
+
+Deprecated: http_build_query(): object values within argument #1 $data to http_build_query() being interpreted as arrays is deprecated, instead the $data argument should be preprocessed with get_object_vars() in http_build_query_recursion.php on line 14
 a=1&list%5B0%5D=2&list%5B1%5D=3
 2103

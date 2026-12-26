@@ -1,0 +1,58 @@
+[8192] http_build_query(): object values within argument #1 $data to http_build_query() being interpreted as arrays is deprecated, instead the $data argument should be preprocessed with get_object_vars()
+string(3) "x=1"
+[8192] http_build_query(): object values within argument #1 $data to http_build_query() being interpreted as arrays is deprecated, instead the $data argument should be preprocessed with get_object_vars()
+[8192] http_build_query(): object values within argument #1 $data to http_build_query() being interpreted as arrays is deprecated, instead the $data argument should be preprocessed with get_object_vars()
+string(0) ""
+[8192] http_build_query(): Passing an object for argument #1 $data to http_build_query() is deprecated, call get_object_vars() first instead
+string(0) ""
+TypeError: http_build_query(): Argument #4 ($encoding_type) must be of type int, string given
+[8192] Implicit conversion from float 1.5 to int loses precision
+string(7) "a+b=c+d"
+[8192] Implicit conversion from float-string "2.5" to int loses precision
+string(11) "a%20b=c%20d"
+string(11) "a%20b=c%20d"
+TypeError: http_build_query(): Argument #4 ($encoding_type) must be of type int, string given
+TypeError: http_build_query(): Argument #4 ($encoding_type) must be of type int, float given
+string(7) "a+b=c+d"
+[8192] http_build_query(): Passing null to parameter #4 ($encoding_type) of type int is deprecated
+string(7) "a+b=c+d"
+[2] Array to string conversion
+Error: Object of class O could not be converted to string
+[2] Object of class O could not be converted to int
+[2] Array to string conversion
+ValueError: setcookie(): "samesite" option must be "Strict", "Lax", "None", or ""
+ValueError: proc_open(): Argument #4 ($cwd) must not contain any null bytes
+ValueError: proc_open(): Argument #4 ($cwd) must not contain any null bytes
+TypeError: proc_open(): Argument #2 ($descriptor_spec) must be of type array, int given
+ValueError: proc_open(): Argument #1 ($command) must not be empty
+bool(true)
+ValueError: TCP/IP option is not available for error logging
+bool(true)
+[2] ini_get_all(): Extension "Core" cannot be found
+bool(false)
+bool(true)
+[2] ini_get_all(): Extension "Date" cannot be found
+bool(false)
+[2] ini_get_all(): Extension "SPL" cannot be found
+bool(false)
+bool(true)
+[2] ini_get_all(): Extension "" cannot be found
+bool(false)
+AssertionError: a
+[8192] ini_set(): assert.exception INI setting is deprecated
+[2] assert(): a failed
+bool(false)
+[2] assert():  failed
+bool(false)
+bool(true)
+bool(true)
+array(3) {
+  [0]=>
+  bool(false)
+  [1]=>
+  bool(false)
+  [2]=>
+  bool(false)
+}
+bool(true)
+bool(false)

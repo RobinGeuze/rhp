@@ -1,0 +1,7 @@
+Cannot access uninitialized non-nullable property A::$t by reference
+Typed static property A::$t must not be accessed before initialization
+Cannot access uninitialized non-nullable property A::$t by reference
+Cannot access uninitialized non-nullable property A::$t by reference
+Cannot access uninitialized non-nullable property A::$t by reference
+1
+NULL

@@ -1,0 +1,16 @@
+isset: no copy
+empty: no copy
+guard: no copy
+read: no copy
+coalesce: no copy
+exists: no copy
+count: no copy
+nested: no copy
+assign: no copy
+static: no copy
+other: no copy
+deep: no copy
+dynamic: no copy
+globals: no copy
+match: no copy
+ternary: no copy

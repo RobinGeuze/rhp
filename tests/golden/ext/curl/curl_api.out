@@ -140,7 +140,7 @@ curl_setopt(): The CURLOPT_HTTPHEADER option must have an array value
 curl_setopt(): Argument #3 ($value) must be a valid callback for option CURLOPT_WRITEFUNCTION, function "no_such_fn" not found or invalid function name
 curl_setopt_array(): Argument #2 ($options) must be a valid callback for option CURLOPT_HEADERFUNCTION, function "no_such_fn" not found or invalid function name
 curl_setopt(): supplied argument is not a valid File-Handle resource
-curl_setopt(): cURL option must not contain any null bytes
+curl_setopt(): cURL option CURLOPT_URL must not contain any null bytes
 curl_setopt(): Disabling safe uploads is no longer supported
 curl_setopt(): Argument #2 ($option) must be of type int, string given
 curl_multi_setopt(): Argument #2 ($option) is not a valid cURL multi option

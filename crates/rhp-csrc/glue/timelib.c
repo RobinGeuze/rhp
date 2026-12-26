@@ -76,6 +76,9 @@ static const size_t layout[] = {
 	S(timelib_posix_str),
 	L(timelib_posix_str, dst_offset), L(timelib_posix_str, dst_begin),
 	L(timelib_posix_str, dst_end),
+	S(timelib_duration),
+	L(timelib_duration, seconds), L(timelib_duration, nanoseconds),
+	L(timelib_duration, negative),
 };
 
 const size_t *rhp_timelib_layout(size_t *n)

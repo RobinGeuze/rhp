@@ -44,7 +44,7 @@ fn arg(a: &[Value], i: usize) -> Value {
 /// scope; other callables stay as they are.
 pub(crate) fn keep_callback(host: &dyn Host, cb: Value) -> Value {
     match cb {
-        Value::Array(_) => host.wrap_callable(cb),
+        Value::Array(_) => host.keep_callable(cb),
         cb => cb,
     }
 }
@@ -89,8 +89,9 @@ fn driver_method(cx: &mut Cx, m: &str, this: &Value, a: &[Value]) -> Result<Valu
     };
     cx.host.emit_diagnostic(
         crate::E_DEPRECATED,
-        format!("Method {fname}() is deprecated since 8.5, use Pdo\\Sqlite::{new}() instead")
-            .as_bytes(),
+        &rhp_values::text::bytes(&format!(
+            "Method {fname}() is deprecated since 8.5, use Pdo\\Sqlite::{new}() instead"
+        )),
     )?;
     let (min, max) = match m {
         "CreateFunction" => (2, 4),
@@ -326,6 +327,12 @@ fn open_blob(cx: &mut Cx, this: &Value, a: &[Value]) -> Result<Value, Thrown> {
     let column = c_string(&conv::to_string_bytes(&arg(a, 1)));
     let rowid = conv::to_int(&arg(a, 2));
     let dbname = match arg(a, 3) {
+        // An explicit null is deprecated, and names no database.
+        Value::Null if a.len() > 3 => {
+            let m = "Passing null to parameter #4 ($dbname) of type ?string is deprecated";
+            cx.docref(crate::E_DEPRECATED, m)?;
+            c_string(b"")
+        }
         Value::Null => c_string(b"main"),
         v => c_string(&conv::to_string_bytes(&v)),
     };
@@ -353,7 +360,8 @@ fn open_blob(cx: &mut Cx, this: &Value, a: &[Value]) -> Result<Value, Thrown> {
             "Unable to open blob: {}",
             String::from_utf8_lossy(unsafe { sys::cstr(sys::sqlite3_errmsg(db)) })
         );
-        cx.host.emit_diagnostic(crate::E_WARNING, msg.as_bytes())?;
+        cx.host
+            .emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&msg))?;
         return Ok(Value::Bool(false));
     }
     let size = unsafe { sys::sqlite3_blob_bytes(blob) }.max(0) as usize;
@@ -379,6 +387,36 @@ struct BlobStream {
     readonly: bool,
     /// The connection stays open while the blob does.
     _conn: std::rc::Rc<sqlite_driver::Handle>,
+}
+
+impl BlobStream {
+    /// The seek op: its result and the stream's new position.
+    fn seek_to(&mut self, offset: i64, whence: i32) -> (i32, i64) {
+        match whence {
+            libc::SEEK_SET => {
+                if offset < 0 || self.size < offset as usize {
+                    self.position = self.size;
+                    (-1, -1)
+                } else {
+                    self.position = offset as usize;
+                    (0, offset)
+                }
+            }
+            libc::SEEK_END => {
+                if offset > 0 {
+                    self.position = self.size;
+                    (-1, -1)
+                } else if self.size < (-offset) as usize {
+                    self.position = 0;
+                    (-1, -1)
+                } else {
+                    self.position = self.size - (-offset) as usize;
+                    (0, self.position as i64)
+                }
+            }
+            _ => (-1, self.position as i64),
+        }
+    }
 }
 
 impl StreamOps for BlobStream {
@@ -450,33 +488,11 @@ impl StreamOps for BlobStream {
         true
     }
 
-    fn seek(&mut self, offset: i64, whence: i32) -> (i32, i64) {
-        match whence {
-            libc::SEEK_SET => {
-                if offset < 0 || self.size < offset as usize {
-                    self.position = self.size;
-                    (-1, -1)
-                } else {
-                    self.position = offset as usize;
-                    (0, offset)
-                }
-            }
-            libc::SEEK_END => {
-                if offset > 0 {
-                    self.position = self.size;
-                    (-1, -1)
-                } else if self.size < (-offset) as usize {
-                    self.position = 0;
-                    (-1, -1)
-                } else {
-                    self.position = self.size - (-offset) as usize;
-                    (0, self.position as i64)
-                }
-            }
-            _ => (-1, self.position as i64),
-        }
+    fn seek(&mut self, offset: i64, whence: i32, newoffs: &mut i64) -> i32 {
+        let (ret, at) = self.seek_to(offset, whence);
+        *newoffs = at;
+        ret
     }
-
     fn stat(&mut self) -> Option<StatInfo> {
         Some(StatInfo {
             size: self.size as u64,
@@ -484,12 +500,12 @@ impl StreamOps for BlobStream {
         })
     }
 
-    fn close(&mut self, _host: &mut dyn Host) -> Result<(), Thrown> {
+    fn close(&mut self, _host: &mut dyn Host) -> Result<bool, Thrown> {
         if !self.blob.is_null() {
             unsafe { sys::sqlite3_blob_close(self.blob) };
             self.blob = ptr::null_mut();
         }
-        Ok(())
+        Ok(true)
     }
 }
 

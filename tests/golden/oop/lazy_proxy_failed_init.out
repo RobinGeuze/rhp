@@ -1,0 +1,44 @@
+Exception: failed
+lazy ghost object(C)#5 (1) {
+  ["a"]=>
+  uninitialized(int)
+  ["b"]=>
+  uninitialized(int)
+  ["c"]=>
+  string(3) "raw"
+}
+bool(true)
+TypeError: Lazy object initializer must return NULL or no value
+lazy ghost object(C)#8 (1) {
+  ["a"]=>
+  uninitialized(int)
+  ["b"]=>
+  uninitialized(int)
+  ["c"]=>
+  string(3) "raw"
+}
+bool(true)
+Exception: failed
+lazy proxy object(C)#4 (1) {
+  ["a"]=>
+  uninitialized(int)
+  ["b"]=>
+  uninitialized(int)
+  ["c"]=>
+  string(3) "raw"
+}
+bool(true)
+TypeError: Lazy proxy factory must return an instance of a class compatible with C, int returned
+lazy proxy object(C)#7 (1) {
+  ["a"]=>
+  uninitialized(int)
+  ["b"]=>
+  uninitialized(int)
+  ["c"]=>
+  string(3) "raw"
+}
+bool(true)
+ReflectionException: Cannot use skipLazyInitialization() on static property C::$s
+ReflectionException: Cannot use setRawValueWithoutLazyInitialization() on static property C::$s
+ReflectionException: Cannot use skipLazyInitialization() on virtual property C::$v
+ReflectionException: Cannot use setRawValueWithoutLazyInitialization() on virtual property C::$v

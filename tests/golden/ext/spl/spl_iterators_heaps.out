@@ -24,6 +24,7 @@ int(1)
 int(1)
 int(0)
 int(0)
+[8192] Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead
 bool(true)
 [8192] Method SplObjectStorage::attach() is deprecated since 8.5, use method SplObjectStorage::offsetSet() instead
 [8192] Method SplObjectStorage::contains() is deprecated since 8.5, use method SplObjectStorage::offsetExists() instead

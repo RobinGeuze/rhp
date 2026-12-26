@@ -1,0 +1,5 @@
+
+Fatal error: Allowed memory size of 20971520 bytes exhausted (tried to allocate 25001984 bytes) in {DIR}/main.php on line 5
+Stack trace:
+#0 {DIR}/main.php(5): SplFileObject->fread(25000000)
+#1 {main}

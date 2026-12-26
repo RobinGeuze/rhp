@@ -1,0 +1,13 @@
+WeakMap .= | Error: Cannot use object of type WeakMap as array | Error: Object K#N not contained in WeakMap
+WeakMap += | Error: Cannot use object of type WeakMap as array | Error: Object K#N not contained in WeakMap
+WeakMap ++ ok
+WeakMap ??= ok
+AA .= | Error: Cannot use object of type AA as array | LogicException: get
+AA += | Error: Cannot use object of type AA as array | LogicException: get
+AA ++ | LogicException: get
+AA ??= | LogicException: get
+SplObjectStorage .= | Error: Cannot use object of type SplObjectStorage as array | UnexpectedValueException: Object not found
+SplObjectStorage += | Error: Cannot use object of type SplObjectStorage as array | UnexpectedValueException: Object not found
+SplObjectStorage ++ | UnexpectedValueException: Object not found
+SplObjectStorage ??= ok
+get_object_vars(): Argument #1 ($object) must be of type object, string given

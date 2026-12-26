@@ -75,7 +75,7 @@ fn seed_words<const N: usize>(s: &[u8]) -> Option<[u64; N]> {
 
 /// `__random_engine($op, $this, ...$args)`.
 fn fn_random_engine(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let op = conv::to_string_bytes(&arg(args, 0));
+    let op = conv::to_str(&arg(args, 0));
     let this = arg(args, 1);
     let Some(state) = state_of(host, &this) else {
         return Ok(Value::Null);
@@ -259,7 +259,7 @@ const R: &str = "Random\\Randomizer";
 
 /// `__randomizer($op, $this, ...$args)`.
 fn fn_randomizer(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let op = conv::to_string_bytes(&arg(args, 0));
+    let op = conv::to_str(&arg(args, 0));
     let this = arg(args, 1);
     let Some(h) = object_handlers::object_of(&this) else {
         return Ok(Value::Null);
@@ -350,7 +350,7 @@ fn fn_randomizer(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             Ok(Value::str(out))
         }
         b"getBytesFromString" => {
-            let source = conv::to_string_bytes(&arg(args, 2));
+            let source = conv::to_str(&arg(args, 2));
             let length = int(args, 3);
             let m = format!("{R}::getBytesFromString");
             if source.is_empty() {
@@ -447,7 +447,7 @@ fn fn_randomizer(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 fn get_float(host: &mut &mut dyn Host, b: &Bound, args: &[Value]) -> Result<Value, Thrown> {
     let min = conv::to_float(&arg(args, 2));
     let max = conv::to_float(&arg(args, 3));
-    let boundary = conv::to_string_bytes(&arg(args, 4));
+    let boundary = conv::to_str(&arg(args, 4));
     let m = format!("{R}::getFloat");
     if !min.is_finite() {
         return Err(value_error(&m, 1, "min", "must be finite"));

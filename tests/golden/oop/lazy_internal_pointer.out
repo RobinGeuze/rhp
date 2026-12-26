@@ -1,0 +1,42 @@
+current [init][init]int(1)
+int(1)
+bool(false)
+int(1)
+int(1)
+no
+pos [init][init]int(1)
+int(1)
+bool(false)
+int(1)
+int(1)
+no
+key [init][init]string(1) "a"
+string(1) "a"
+bool(false)
+string(1) "a"
+string(1) "a"
+no
+next [init][init]int(2)
+int(2)
+bool(false)
+bool(false)
+bool(false)
+no
+prev [init][init]bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+no
+reset [init][init]int(1)
+int(1)
+bool(false)
+int(1)
+int(1)
+no
+end [init][init]int(2)
+int(2)
+bool(false)
+int(2)
+int(2)
+no

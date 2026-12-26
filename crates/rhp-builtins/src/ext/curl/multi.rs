@@ -26,6 +26,14 @@ pub(crate) struct Multi {
     push: Option<Value>,
 }
 
+impl Multi {
+    /// The values [`super::curl_multi_get_gc`] reports.
+    pub(super) fn gc_values(&self, out: &mut Vec<Value>) {
+        super::gc_add_fcc(&self.push, out);
+        out.extend(self.easyh.iter().cloned());
+    }
+}
+
 impl Drop for Multi {
     /// curl_multi_free_obj.
     fn drop(&mut self) {
@@ -77,6 +85,7 @@ pub(super) fn fn_curl_multi_init(host: &mut dyn Host, _args: &[Value]) -> Result
         push: None,
     };
     let id = h.borrow().id;
+    crate::registry::keeps_object_state();
     MULTI.with(|map| map.borrow_mut().insert(id, Rc::new(RefCell::new(m))));
     Ok(v)
 }

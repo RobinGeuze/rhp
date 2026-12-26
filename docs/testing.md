@@ -6,12 +6,12 @@ to it.
 
 ## The reference php
 
-The reference is php 8.5.14, the Homebrew build on macOS (aarch64). Its
+The reference is php 8.6.1, the Homebrew build on macOS (aarch64). Its
 version and build values live in `crates/rhp-builtins/src/version.rs`;
 `tools/capture-ref-build.php` prints them, and
 `crates/rhp-cli/tests/ref_build.rs` checks that rhp reports the same and links
 the same library versions as the php on the machine. CI uses setup-php's
-8.5.14 on Ubuntu, whose libraries (libxml2, ICU, curl, OpenSSL, libzip,
+8.6.1 on Ubuntu, whose libraries (libxml2, ICU, curl, OpenSSL, libzip,
 PCRE2, …) are newer than the mac's. Every test and harness finds php
 through `rhp_difftest::php_bin` (`php` from `PATH`; `RHP_PHP` overrides it)
 and php-cgi through `rhp_difftest::php_cgi` (the `php-cgi` next to that
@@ -25,9 +25,10 @@ tests/                         data only
   cli/CASE/                    CLI fixtures: a script, RUN.cmd, RUN.stdout, …
   cgi/NAME.php|.cgi            CGI fixtures
   curl_http/NAME.php|.out      curl fixtures
-  phpt/                        known-passing.txt, ignored.txt, php-src.ref
+  phpt/                        known-passing.txt, known-passing-mysql.txt,
+                               ignored.txt, php-src.ref, mysql.cnf
   api/                         known-differences.txt (internal-class surface)
-  apps/                        pinned Symfony / Laravel apps
+  apps/                        pinned applications (Symfony, Laravel, WordPress, Drupal, MediaWiki, ...)
   suites/                      frameworks' own PHPUnit suites, per-suite lists
   asan/                        ASan stress scripts, phpts.txt
 crates/rhp-cli/tests/          diff.rs (the goldens, in-process), and runs
@@ -63,9 +64,9 @@ own). A fixture's `.inc` files sit next to it.
 | live-php test | `tools/rhp-difftest/tests`, `crates/rhp-cli/tests` | php on the machine, at test time | skips |
 | CGI fixture | `tests/cgi/NAME.php` (+ `NAME.cgi`) | php-cgi on the machine | skips |
 | curl fixture | `tests/curl_http/NAME.php` + `NAME.out` | committed output of `php -n` against the test's local server | yes |
-| phpt ratchet | `tests/phpt/known-passing.txt` | php on the machine, per php-src `.phpt` | no (CI job) |
+| phpt ratchet | `tests/phpt/known-passing.txt`, `known-passing-mysql.txt` (needs a MySQL server) | php on the machine, per php-src `.phpt` | no (CI job) |
 | API surface | `tests/api/known-differences.txt` | php's internal classes, methods, properties and constants (Reflection) | skips |
-| apps | `tests/apps/` | lint list; php-cgi for the request diff | no (CI job; the debug/cold passes and network commands nightly) |
+| apps | `tests/apps/` | lint list; php-cgi for the request diff | no (CI job; the debug, cold and most server passes and network commands nightly) |
 | suites | `tests/suites/` | php runs the frameworks' PHPUnit suites; per-test known-passing lists | no (nightly job) |
 | ASan | `tests/asan/` | stress scripts print `ok`; `phpts.txt`, a subset of the ratchet, still matches | no (CI job) |
 
@@ -103,6 +104,11 @@ whose message holds a path (print `get_class($e)` and the message with the
 path removed), keep output independent of time, the machine, the
 environment and where the fixture sits, and refer to included files by
 `__DIR__`.
+`rhp-difftest golden` (`--write` and `--check`) and the golden test refuse an
+output that contains the checkout's path or a home directory. A fixture whose
+point is php's own diagnostics starts with
+`ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out));`, and sets
+`include_path` when a message prints it.
 
 **Golden policy:** a golden holds only output that is the same with every
 library version php may link. The no-php CI job runs the goldens against
@@ -156,6 +162,18 @@ passing because of rhp's own behaviour, not ones that pass only because the
 local php lacks an extension CI's php has (or the reverse). Tests whose
 output rhp can never print are on `tests/phpt/ignored.txt` and never run.
 
+The tests that need a MySQL server are on a list of their own,
+`tests/phpt/known-passing-mysql.txt`, which its own CI job runs with
+`--no-skipif`; how to run it is in the same README.
+
+**MySQL without a server.** Most of mysqlnd, mysqli and pdo_mysql can be
+tested against a server the test plays: `tests/cli/mysql_fake_server` (the
+server is a forked child in PHP, needs neither php nor MySQL, and prints what
+the client sent), and `tools/rhp-difftest/tests/mysqlnd.rs` (whole, broken and
+hostile replies, compared with php live). What only happens before a
+connection is in `tests/golden/ext/mysqli` and `tests/golden/ext/pdo_mysql`.
+Prefer these to a test that needs a server.
+
 **The API surface check** (`rhp-difftest api`, run by
 `tools/rhp-difftest/tests/api.rs`) dumps every internal class of the
 extensions both engines load through Reflection, under php and rhp: the
@@ -184,14 +202,20 @@ code that frees libxml2 trees. Bump the nightly on purpose. Add a
 script or a test there when you change how DOM, SimpleXML or XMLReader
 own nodes.
 
-**Apps** (`tests/apps/README.md`) are pinned Symfony and Laravel projects:
-a compile-only lint ratchet and a request diff of `rhp --cgi` against
-php-cgi.
+**Apps** (`tests/apps/README.md`) are pinned Symfony and Laravel projects
+and whole applications (WordPress with WooCommerce, a Laravel app with
+Filament and Livewire, Drupal, MediaWiki): a compile-only lint ratchet, a
+request diff of `rhp --cgi` and `rhp -S` against php's, and a console
+battery. `tests/apps/memory.py` compares how much long processes grow. `tests/apps/mysql_apps.py` runs the console batteries of WordPress,
+Laravel and Symfony with Doctrine on a MySQL server, and compares the
+database and the commands on the wire as well; it runs their request corpora
+there too, and compares the database they leave.
 
-**Suites** (`tests/suites/README.md`) run laravel/framework's, the
-Symfony components' and wordpress-develop's own PHPUnit suites under php
-and rhp, per test, in the nightly `suites` workflow: a test on a suite's
-`known-passing.txt` that php passes and rhp doesn't fails it.
+**Suites** (`tests/suites/README.md`) run the PHPUnit suites of Laravel,
+Symfony, WordPress, Doctrine and a dozen libraries under php and rhp, per
+test, in the nightly `suites` workflow: a test on a suite's
+`known-passing.txt` that php passes and rhp doesn't fails it, and so does a
+test that php runs and rhp leaves out.
 
 The dev tools (`tests/apps/tools.py`: PHPUnit, PHPStan, Psalm,
 PHP-CS-Fixer, Rector; a nightly big tier) and Composer
@@ -240,7 +264,7 @@ the canonical way:
 
 `rhp-difftest golden --check` re-runs php that way on every fixture
 (subdirectories included) and compares with the committed `.out`;
-`--write` rewrites them, and only on the reference build (php 8.5.14 on
+`--write` rewrites them, and only on the reference build (php 8.6.1 on
 macOS); `--filter SUBSTR` narrows either to matching names. Run `--check`
 against the reference build after changing a fixture and at every php
 version bump.
@@ -249,8 +273,8 @@ Some goldens print facts of the reference build: its configuration, and
 the versions and features of the libraries it links.
 `tests/golden/reference-only.txt` lists them, with the reason for each.
 `golden --check --portable` skips them; CI's php job runs it against its
-php 8.5.14 (Ubuntu, setup-php's libraries). The list came from running
-every golden under Ubuntu's php 8.5 with CI's library versions, not from
+php 8.6.1 (Ubuntu, setup-php's libraries). The list came from running
+every golden under Ubuntu's php (8.5 when this was written) with CI's library versions, not from
 CI itself: if CI's step finds another fixture, list it with its reason.
 A new golden whose output depends on the build belongs in a live-php test
 instead (the golden policy above); list it only when that can't be
@@ -258,7 +282,7 @@ avoided.
 
 Generated tables have their own `--check`: `rhp-difftest gen signatures`,
 `gen html-tables`, `gen parser`, `gen intl-consts`, `gen curl-consts`,
-`gen zip-consts`, `gen sockets-consts`, `gen readme` (see
+`gen zip-consts`, `gen sockets-consts`, `gen mysqlnd-tables`, `gen readme` (see
 `tools/rhp-difftest/src/gen/`).
 `gen readme` writes README.md's PHP test table from `tests/phpt`; `cargo
 test` checks it, and `gen readme --php-src` also recounts
@@ -272,9 +296,10 @@ test` checks it, and `gen readme --php-src` also recounts
 |---|---|
 | rustfmt, clippy | `cargo fmt --check`, `cargo clippy -D warnings` |
 | test (no php) | the whole `cargo test --workspace --all-targets`, with php removed: goldens, CLI and curl fixtures, unit tests; live-php tests skip |
-| php 8.5 (live) | only what compares with php: `php -l` on every prelude file (`crates/rhp-builtins/src/**/*.php`), rhp-difftest's tests, rhp-cli's tests except the goldens (the live tests, the CGI fixtures against the real php-cgi), `cli -- --check`, `golden --check --portable` |
+| php 8.6 (live) | only what compares with php: `php -l` on every prelude file (`crates/rhp-builtins/src/**/*.php`), rhp-difftest's tests, rhp-cli's tests except the goldens (the live tests, the CGI fixtures against the real php-cgi), `cli -- --check`, `golden --check --portable` |
 | release build | `cargo build --release -p rhp-cli -p rhp-difftest` once, as an artifact for the jobs below (with the licence files) |
 | phpt ratchet K/3 | the ratchet in three shards (`phpt --shard K/3`) |
+| phpt ratchet mysql | `known-passing-mysql.txt` against a `mysql:8.4` service |
 | generated tables | every `gen … --check` |
 | app NAME | per pinned app: smoke test, lint ratchet, request diff |
 | asan | its own AddressSanitizer build: `tests/asan` |

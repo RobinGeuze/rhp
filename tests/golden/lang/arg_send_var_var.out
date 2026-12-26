@@ -1,0 +1,18 @@
+int(1)
+int(1)
+int(1)
+int(3)
+int(1)
+int(1)
+int(4)
+string(5) "known"
+string(5) "later"
+array(1) {
+  ["x"]=>
+  string(3) "too"
+}
+[[1,2,3],["b"]]
+
+Warning: Undefined variable $nope in arg_send_var_var.php on line 33
+NULL
+int(1)

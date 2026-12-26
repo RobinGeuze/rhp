@@ -59,6 +59,11 @@ Roots that waited for the due run enter the buffer after it without
 checking the threshold again (php adds the triggering value directly), so
 destructors that make new cycles cannot chain runs.
 
+The descriptor arrays Reflection keeps for a class (rhp-vm `reflect_memo.rs`)
+are shared with the objects that show them, and php has no such arrays:
+`gc::exempt` marks them in the buffer's address index, so releasing one adds
+no root. `gc::unexempt` ends it before the memo lets go of them.
+
 ## The run (rhp-vm `gc.rs`)
 
 The counts are `Rc::strong_count`s, read but never changed. A run:
@@ -96,7 +101,9 @@ A fiber's machine stack holds values the walk cannot see. fiber_execute
 calls a closure callable directly, so its own hold on the callable and the
 arguments is counted; the arguments of a builtin call in progress are not
 traversed, as in php (zend_unfinished_execution_gc stops at internal
-frames), so a fiber suspended inside `Fiber::suspend($v)` keeps `$v`.
+frames), so a fiber suspended inside `Fiber::suspend($v)` keeps `$v`. Of a
+suspended frame of the prelude, which php has as an internal function, the
+walk sees only its object.
 
 An edge the walk cannot see counts as an outside reference: the value is
 kept, never freed early. Native payloads that hold values must list them
@@ -133,22 +140,30 @@ even while other garbage still holds the `Rc`; a garbage generator's state
 goes with it; garbage references are emptied; arrays go when the last
 holder does.
 
+## The end of a request
+
+php frees the whole request heap. rhp's values are `Rc`s, so what a request
+leaves in cycles is freed by `gc::free_all`, once the engine and its frames
+are gone: the buffered roots, and what the engine's own tables held (globals,
+statics, handlers, stream contexts, `RequestStateReset::left`), are emptied
+one by one until the buffer stays empty. Nothing is counted or destructed. A
+php-cli process skips it. `crates/rhp-sapi/tests/request_cycles.rs` checks
+that the memory stays level.
+
 ## Not done
 
-- "Lazy object was released during initialization": php notices that the
-  initializer dropped the last reference; rhp's callers hold their own
-  `Rc`, so the count cannot tell (gh15999_001).
 - foreach by reference holds the variable's reference (when it is one)
   but still iterates the variable live; only that loop's reference is a
   live temporary for the run (php's other live ranges are not modelled).
 
-- Generators: php's generator destructor runs pending `finally` blocks.
-  rhp's does when the last reference goes (generators.rs `gen_dtor`), but
-  a generator the cycle collector destroys only drops its frame.
-- A generator running inside a suspended fiber is also held by the Rust
-  call that resumed it (a method call's handle), so it is kept.
-- A fiber whose callable is not a plain closure (`[$obj, 'method']`, a
-  function name, a closure given named arguments) is started through
-  `call_callable_named`, whose holds are not counted: a suspended one in a
-  cycle is kept.
+- Generators: a cycle through a generator made from a closure that captures
+  the cycle's object, or is bound to it, is not collected (it goes at the
+  end of the request). Where a collected generator's function is a closure,
+  or its current key or value is part of the cycle, `gc_collect_cycles()`
+  returns less than php's (1 for php's 2 or 3).
+- A fiber suspended inside a callable that Rust code called
+  (`call_user_func`, `[$obj, 'method']()`, a `foreach` over a generator that
+  suspends, or the fiber's own function given by name or as `f(...)`) is held
+  by that call's handles, which the walk does not see: such a cycle is kept
+  until the end. A generator's own methods, however they are called, are seen.
 - "GC buffer overflow (GC disabled)" at a billion roots.

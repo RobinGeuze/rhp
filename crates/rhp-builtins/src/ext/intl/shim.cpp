@@ -15,6 +15,7 @@
 #include <unicode/parseerr.h>
 #include <unicode/usearch.h>
 #include <unicode/unum.h>
+#include <unicode/numberrangeformatter.h>
 #include <unicode/udat.h>
 #include <unicode/ucal.h>
 #include <unicode/utrans.h>
@@ -112,6 +113,7 @@ int rhp_intl_unum_format_symbol_count(void) { return UNUM_FORMAT_SYMBOL_COUNT; }
 /* sys.rs */
 static_assert(U_ZERO_ERROR == 0, "U_ZERO_ERROR");
 static_assert(U_ILLEGAL_ARGUMENT_ERROR == 1, "U_ILLEGAL_ARGUMENT_ERROR");
+static_assert(U_PARSE_ERROR == 9, "U_PARSE_ERROR");
 static_assert(U_INVALID_CHAR_FOUND == 10, "U_INVALID_CHAR_FOUND");
 static_assert(U_BUFFER_OVERFLOW_ERROR == 15, "U_BUFFER_OVERFLOW_ERROR");
 static_assert(U_STRING_NOT_TERMINATED_WARNING == -124, "U_STRING_NOT_TERMINATED_WARNING");

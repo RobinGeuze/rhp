@@ -98,26 +98,26 @@ if_ 9.223372036854776E+18: float(9.223372036854776E+18)
 if_ array (
   0 => 1,
 ): if_(): Argument #1 ($x) must be of type int|float, array given
-is ' 12': string(3) " 12"
-is '12 ': string(3) "12 "
-is '12abc': string(5) "12abc"
-is '1e2': string(3) "1e2"
-is '0x1A': string(4) "0x1A"
-is '': string(0) ""
-is ' ': string(1) " "
-is 'abc': string(3) "abc"
-is 1.0: int(1)
-is 1.0E+30: string(7) "1.0E+30"
-is INF: string(3) "INF"
-is -0.0: int(0)
-is true: int(1)
-is false: int(0)
-is 7: int(7)
-is '9223372036854775808': string(19) "9223372036854775808"
-is 9.223372036854776E+18: string(19) "9.2233720368548E+18"
-is array (
+is_ ' 12': string(3) " 12"
+is_ '12 ': string(3) "12 "
+is_ '12abc': string(5) "12abc"
+is_ '1e2': string(3) "1e2"
+is_ '0x1A': string(4) "0x1A"
+is_ '': string(0) ""
+is_ ' ': string(1) " "
+is_ 'abc': string(3) "abc"
+is_ 1.0: int(1)
+is_ 1.0E+30: string(7) "1.0E+30"
+is_ INF: string(3) "INF"
+is_ -0.0: int(0)
+is_ true: int(1)
+is_ false: int(0)
+is_ 7: int(7)
+is_ '9223372036854775808': string(19) "9223372036854775808"
+is_ 9.223372036854776E+18: string(19) "9.2233720368548E+18"
+is_ array (
   0 => 1,
-): is(): Argument #1 ($x) must be of type string|int, array given
+): is_(): Argument #1 ($x) must be of type string|int, array given
 fs ' 12': string(3) " 12"
 fs '12 ': string(3) "12 "
 fs '12abc': string(5) "12abc"

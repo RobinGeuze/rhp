@@ -1,0 +1,205 @@
+Implicit conversion from float 1.5 to int loses precision:7
+Undefined array key 1:7
+Implicit conversion from float 2.5 to int loses precision:8
+Undefined variable $u:8
+Implicit conversion from float 1.5 to int loses precision:9
+Implicit conversion from float 7.5 to int loses precision:10
+Undefined array key 7:10
+Implicit conversion from float 9.5 to int loses precision:11
+Implicit conversion from float 2.5 to int loses precision:11
+Implicit conversion from float 1.5 to int loses precision:13
+Implicit conversion from float 2.5 to int loses precision:13
+Undefined variable $u:13
+Implicit conversion from float 1.5 to int loses precision:14
+Implicit conversion from float 3.5 to int loses precision:14
+Undefined array key 3:14
+Using null as an array offset is deprecated, use an empty string instead:15
+Implicit conversion from float 1.5 to int loses precision:15
+Undefined variable $u:15
+Implicit conversion from float 4.5 to int loses precision:16
+Using null as an array offset is deprecated, use an empty string instead:16
+Undefined variable $u:16
+The float 1.0E+20 is not representable as an int, cast occurred:17
+The float NAN is not representable as an int, cast occurred:18
+Implicit conversion from float NAN to int loses precision:18
+The float NAN is not representable as an int, cast occurred:18
+Implicit conversion from float NAN to int loses precision:18
+Implicit conversion from float 1.5 to int loses precision:19
+String offset cast occurred:20
+Implicit conversion from float 1.5 to int loses precision:21
+array(4) {
+  [1]=>
+  int(2)
+  [2]=>
+  NULL
+  [7]=>
+  int(1)
+  [9]=>
+  array(1) {
+    [2]=>
+    int(3)
+  }
+}
+array(5) {
+  [1]=>
+  array(2) {
+    [2]=>
+    NULL
+    [3]=>
+    string(1) "x"
+  }
+  [""]=>
+  array(1) {
+    [1]=>
+    NULL
+  }
+  [4]=>
+  array(1) {
+    [""]=>
+    NULL
+  }
+  [7766279631452241920]=>
+  int(1)
+  [0]=>
+  int(4)
+}
+array(1) {
+  [1]=>
+  int(1)
+}
+string(3) "axc"
+object(ArrayObject)#2 (1) {
+  ["storage":"ArrayObject":private]=>
+  array(1) {
+    [1]=>
+    int(2)
+  }
+}
+Implicit conversion from float 1.5 to int loses precision:24
+NULL
+array(0) {
+}
+Implicit conversion from float 1.5 to int loses precision:24
+array(1) {
+  [0]=>
+  int(1)
+}
+Using null as an array offset is deprecated, use an empty string instead:24
+NULL
+array(0) {
+}
+Using null as an array offset is deprecated, use an empty string instead:24
+array(1) {
+  [0]=>
+  int(1)
+}
+Implicit conversion from float 1.5 to int loses precision:26
+NULL
+array(1) {
+  [0]=>
+  int(1)
+}
+Implicit conversion from float 1.5 to int loses precision:26
+NULL
+array(1) {
+  [0]=>
+  int(1)
+}
+Implicit conversion from float 1.5 to int loses precision:26
+int(1)
+array(1) {
+  [0]=>
+  int(1)
+}
+Implicit conversion from float 1.5 to int loses precision:26
+int(1)
+array(1) {
+  [0]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(1)
+  }
+}
+Undefined variable $undef:26
+NULL
+array(1) {
+  [0]=>
+  int(1)
+}
+Undefined variable $undef:26
+NULL
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  NULL
+}
+Undefined array key "q":26
+NULL
+array(1) {
+  [0]=>
+  int(1)
+}
+Undefined variable $undef:26
+NULL
+array(1) {
+  [0]=>
+  NULL
+}
+Using null as an array offset is deprecated, use an empty string instead:26
+NULL
+array(1) {
+  [0]=>
+  int(1)
+}
+Using null as an array offset is deprecated, use an empty string instead:26
+NULL
+array(1) {
+  [0]=>
+  int(1)
+}
+Using null as an array offset is deprecated, use an empty string instead:26
+int(1)
+array(1) {
+  [0]=>
+  int(1)
+}
+Using null as an array offset is deprecated, use an empty string instead:26
+int(1)
+array(1) {
+  [0]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [""]=>
+    int(1)
+  }
+}
+Undefined variable $undef:26
+NULL
+array(1) {
+  [0]=>
+  int(1)
+}
+Undefined variable $undef:26
+NULL
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  NULL
+}
+Undefined array key "q":26
+NULL
+array(1) {
+  [0]=>
+  int(1)
+}
+Undefined variable $undef:26
+NULL
+array(1) {
+  [0]=>
+  NULL
+}

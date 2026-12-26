@@ -1,0 +1,11 @@
+setInfo: Modification of SplObjectStorage during getHash() is prohibited
+0
+setInfo on empty: Modification of SplObjectStorage during getHash() is prohibited
+0
+clone: Modification of SplObjectStorage during getHash() is prohibited
+0
+clone empty ok
+1
+int(1)
+int(1)
+int(3)

@@ -1,0 +1,57 @@
+~WRITEFUNCTION
+collected
+~HEADERFUNCTION
+collected
+~READFUNCTION
+collected
+~PROGRESSFUNCTION
+collected
+~XFERINFOFUNCTION
+collected
+~DEBUGFUNCTION
+collected
+~FNMATCH_FUNCTION
+collected
+~PREREQFUNCTION
+collected
+~SSH_HOSTKEYFUNCTION
+collected
+~SEEKFUNCTION
+collected
+~PRIVATE
+collected
+== other forms of callables
+~invokable
+collected
+~first class
+collected
+~closure
+collected
+collected
+~counted
+int(2)
+collected
+== after a transfer, with copies
+bool(true)
+nothing
+bool(true)
+~used
+collected
+== postfields
+~post
+collected
+== multi handles
+~multi
+collected
+~push
+collected
+== a live handle keeps what it holds
+nothing
+bool(true)
+== collected inside a callback
+~inside
+nothing
+bool(true)
+nothing
+end
+~live

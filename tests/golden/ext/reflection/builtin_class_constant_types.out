@@ -1,0 +1,74 @@
+AllowDynamicProperties #[Attribute] [1]
+ArrayIterator public int: 2 250ee22b4d4d5a57d1f816c97d48b60f
+ArrayObject public int: 2 250ee22b4d4d5a57d1f816c97d48b60f
+Attribute #[Attribute] [1]
+Attribute public int: 9 aa478b195221bb7ab4c34758dfcf71d2
+CachingIterator public int: 6 3db6d9d4467a1db74dd5467bc90f56ef
+Collator public int: 24 d8614550d8365c98c15ededae7e3b901
+DOMNode public int: 6 b36949b3a496b3737a659f3c995f2afa
+DatePeriod public int: 2 5b7a7e749e4ffad6d2b39a0f742c1f81
+DateTimeInterface public string deprecated: 1 94dde02cb7191ab6debcd04fac3f10a2
+DateTimeInterface public string: 13 1bde49d2a23a678792f6bf741588aba9
+DateTimeZone public int: 14 5169d70ecb62d827c32988026729146d
+DelayedTargetValidation #[Attribute] [127]
+Deprecated #[Attribute] [87]
+Dom\Node public int: 6 b36949b3a496b3737a659f3c995f2afa
+FilesystemIterator public int: 12 19de34f720e6bba17950d8d3eb0934df
+IntlBreakIterator public int: 19 a63feaf43d5a9a9a037c25e588821f40
+IntlCalendar public int: 39 f00c5d3646420159dec14f72a238706b
+IntlChar public float: 1 875a3e0438ce52b62eee7ca1f576434d
+IntlChar public int: 664 54867477b11930d52e9bf86f36c4c77d
+IntlChar public string: 1 840cc3b0300b750b5b20d859328b2252
+IntlDateFormatter public int: 13 9861b66162ce50526f70272ab0c86c3e
+IntlListFormatter public int: 6 d43f0a556506c3fd3989ffdbe0be4798
+IntlNumberRangeFormatter public int: 8 2f28de4caaa16857da66b1f933ecc7f9
+IntlPartsIterator public int: 3 69d5026e3fd858b2fadabe38ebd6b604
+IntlTimeZone public int: 11 746b62e6f22166787178f9d797a6b7cc
+Io\Poll\FailedPollOperationException public int: 12 be0eb9e4653ebf53318246b0c4ed7f57
+Locale public int: 2 79b0c16fde37ff12b8071b545ac79864
+Locale public null: 1 87c6f70ebf0f1084885ff8c30a50eb93
+Locale public string: 7 dd9dfaaa56f90626cb91a6ade0184169
+MultipleIterator public int: 4 b31b248c1e731b5362a9262e897bb08f
+NoDiscard #[Attribute] [6]
+Normalizer public int: 10 1c2a7477ed02491f7cc41a70c0ae25f7
+NumberFormatter public int deprecated: 1 a1aa5e323b9008b24c36bc2cd253055c
+NumberFormatter public int: 82 a5bde4a6968b4dc8b85b03ca38e34511
+Override #[Attribute] [28]
+PDO public - deprecated: 7 d92d116d309d635937182fb8b1235541
+PDO public int: 73 018b9956d6ee2f91e01e96c40467fdbe
+PDO public string: 1 b6b613fb4c8216406f88febb257494df
+Pdo\Sqlite public int: 19 a01d6e99ca2f53ee2629552a683588d4
+Phar public int: 16 c2d9a940c0dd744a295aefb6a6004eb3
+RecursiveArrayIterator public int: 1 6952afac4e5702099200bbf7f2e3dbd1
+RecursiveIteratorIterator public int: 4 975d6f9b67a7b697c77df3f2da9b9910
+RecursiveTreeIterator public int: 8 dacad1644040795970e1192f2c2a6c3d
+ReflectionAttribute public int: 1 b8bf6960c09fade5e1f3b5a3af087eb5
+ReflectionClass public int: 6 8ad781b1c44519029bc7a5ce6b923abb
+ReflectionClassConstant public int: 4 7ae5fbb1ae526935b3b6ce5bc96b59f6
+ReflectionFunction public int: 1 8f9a7f1bbf0dbbbedbe48bebe7a906d9
+ReflectionMethod public int: 6 375afe8a92d84cb0733e3fcc85e15142
+ReflectionProperty public int: 10 1048c4643738ad589655066af55b9756
+RegexIterator public int: 7 0c1850aa5395cc8567c7b1f90ee43f62
+ReturnTypeWillChange #[Attribute] [4]
+SQLite3 public int: 37 868e1867fc448ab55e9004c9d0c1fc30
+SQLite3Stmt public int: 3 9f22a5cb335a4ee4bf3bc0a15283cb24
+SensitiveParameter #[Attribute] [32]
+SplDoublyLinkedList public int: 4 88abea40e59873f28c4ff44415fae395
+SplFileObject public int: 4 9b81e467551d2072bcb2153a0398595f
+SplPriorityQueue public int: 3 428390c2bac2e3accc8c8dc64d5e606d
+Spoofchecker public int: 21 78c56cfb42a345288cbbf7ade41b79e0
+Transliterator public int: 2 aaa2b7d6b7935b2a986045e259439827
+UConverter public int: 41 2e44dea97f2dbf98d6d1e467a37a3124
+XMLReader public int: 22 3225dc93584b269305e0edca104be2c7
+ZipArchive public int deprecated: 1 52d5e7dc3e9a8be19cf9df237cef5511
+ZipArchive public int: 108 2b83ed3892c0601daf120f15b47cc4b8
+ZipArchive public string: 1 766ba2dd2ecf51bc319873c48e0aa476
+__PHP_Incomplete_Class #[AllowDynamicProperties] []
+stdClass #[AllowDynamicProperties] []
+Constant [ public string ATOM ] { Y-m-d\TH:i:sP }
+Method [ <internal:standard, prototype UnitEnum> static public method cases ] {
+
+  - Parameters [0] {
+  }
+  - Return [ array ]
+}

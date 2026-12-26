@@ -1,0 +1,66 @@
+set 5
+string(1) "B"
+NULL
+string(1) "B"
+set 8
+string(1) "B"
+NULL
+object(B)#2 (1) {
+  ["w"]=>
+  int(3)
+}
+set 9
+string(1) "B"
+array(1) {
+  [0]=>
+  NULL
+}
+object(Closure)#8 (2) {
+  ["function"]=>
+  string(10) "P::$h::get"
+  ["this"]=>
+  object(B)#2 (1) {
+    ["w"]=>
+    int(3)
+  }
+}
+$h::get P
+ReflectionException: Given object is not an instance of the class this method was declared in
+ReflectionException: Trying to invoke non static method P::$h::get() without an object
+ArgumentCountError: Too few arguments to function P::$h::set(), 0 passed and exactly 1 expected
+string(1) "B"
+Error: Call to undefined method B::$h::get()
+Error: Call to undefined method B::$h::get()
+Error: Unknown named parameter $value
+int(6)
+NULL
+int(12)
+int(12)
+NULL
+object(B)#2 (1) {
+  ["w"]=>
+  int(9)
+}
+int(18)
+array(1) {
+  [0]=>
+  NULL
+}
+object(Closure)#13 (2) {
+  ["function"]=>
+  string(10) "B::$w::get"
+  ["this"]=>
+  object(B)#2 (1) {
+    ["w"]=>
+    int(10)
+  }
+}
+$w::get B
+ReflectionException: Given object is not an instance of the class this method was declared in
+ReflectionException: Trying to invoke non static method B::$w::get() without an object
+ArgumentCountError: Too few arguments to function B::$w::set(), 0 passed and exactly 1 expected
+int(20)
+Error: Call to undefined method B::$w::get()
+Error: Call to undefined method B::$w::get()
+NULL
+string(1) "q"

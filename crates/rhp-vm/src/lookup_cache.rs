@@ -15,13 +15,13 @@
 //! id is reused (a class whose linking failed is removed), the VM empties
 //! them all ([`Vm::flush_lookup_caches`]).
 
-use std::cell::{Cell, OnceCell};
+use std::cell::UnsafeCell;
 
 use rhp_values::{ClassId, PhpStr};
 
 use crate::Vm;
 
-/// Slots per class and kind; a power of two.
+/// Slots per class and kind (of methods: at first); a power of two.
 const SLOTS: usize = 16;
 /// Slots of the VM's class-name cache; a power of two.
 const CLASS_SLOTS: usize = 256;
@@ -56,29 +56,42 @@ fn slot(hash: u64, scope: u32, n: usize) -> usize {
     (x >> 40) as usize & (n - 1)
 }
 
-/// A lazily allocated two-way table: a key's slot and its neighbour. Its
-/// size (a power of two) is chosen when it is first filled.
+/// A two-way table: a key's slot and its neighbour. It has no block until
+/// it is first filled, and grows, up to a size its user chooses, when a key
+/// finds both its slots taken: most classes of a program that loads a
+/// thousand test classes have a few of their hundreds of methods called.
 #[derive(Default)]
-struct Table(OnceCell<Box<[Cell<Entry>]>>);
+struct Table(UnsafeCell<Box<[Entry]>>);
 
 impl Table {
+    /// The block: empty, or a power of two entries.
     #[inline(always)]
-    fn find(&self, hash: u64, scope: u32) -> Option<&Cell<Entry>> {
-        let t = self.0.get()?;
-        let i = slot(hash, scope, t.len());
-        let c = &t[i];
-        let e = c.get();
-        if e.hash == hash && e.scope == scope {
-            return Some(c);
+    fn entries(&self) -> &[Entry] {
+        // SAFETY: a cell of this thread. `put` and `refresh` are the only
+        // ones to write to it; neither calls anything that looks here, and
+        // the borrow made here ends in the function of this module that
+        // asked for it, before any of them runs.
+        unsafe { &*self.0.get() }
+    }
+
+    /// The position of a key's entry.
+    #[inline(always)]
+    fn find(t: &[Entry], hash: u64, scope: u32) -> Option<usize> {
+        if t.is_empty() {
+            return None;
         }
-        let c = &t[i ^ 1];
-        let e = c.get();
-        (e.hash == hash && e.scope == scope).then_some(c)
+        let i = slot(hash, scope, t.len());
+        let has = |e: &Entry| e.hash == hash && e.scope == scope;
+        if has(&t[i]) {
+            return Some(i);
+        }
+        has(&t[i ^ 1]).then_some(i ^ 1)
     }
 
     #[inline(always)]
     fn get(&self, hash: u64, scope: u32, key: usize) -> Option<Hit> {
-        let e = self.find(hash, scope)?.get();
+        let t = self.entries();
+        let e = &t[Self::find(t, hash, scope)?];
         Some(Hit {
             at: e.at as usize,
             same_key: e.key == key && key != 0,
@@ -88,38 +101,63 @@ impl Table {
     /// Remember `key` as the string that last matched the entry.
     #[inline]
     fn refresh(&self, hash: u64, scope: u32, key: usize) {
-        if let Some(c) = self.find(hash, scope) {
-            c.set(Entry { key, ..c.get() });
+        // SAFETY: see `entries`; nothing else runs while this borrow lives.
+        let t = unsafe { &mut *self.0.get() };
+        if let Some(i) = Self::find(t, hash, scope) {
+            t[i].key = key;
         }
     }
 
-    #[cold]
-    fn put(&self, hash: u64, scope: u32, at: u32, key: usize, n: usize) {
-        // Engine data php keeps in the op_array's run-time cache: not
-        // counted in memory_get_usage().
-        let t = rhp_values::mem::uncounted(|| {
-            self.0
-                .get_or_init(|| (0..n).map(|_| Cell::new(Entry::default())).collect())
-        });
-        // Two ways: a key whose slot is taken goes to its neighbour, so two
-        // keys a loop uses together (a property read from the class's
-        // scope and from outside) don't evict each other on every pass.
-        let i = slot(hash, scope, t.len());
-        let i = if t[i].get().hash != 0 && t[i ^ 1].get().hash == 0 {
+    /// Put `e` in one of its two slots, over what is there if it must.
+    /// Two ways: a key whose slot is taken goes to its neighbour, so two
+    /// keys a loop uses together (a property read from the class's scope
+    /// and from outside) don't evict each other on every pass.
+    fn place(t: &mut [Entry], e: Entry) {
+        let i = slot(e.hash, e.scope, t.len());
+        let i = if t[i].hash != 0 && t[i ^ 1].hash == 0 {
             i ^ 1
         } else {
             i
         };
-        t[i].set(Entry {
-            hash,
-            scope,
-            at,
-            key,
-        });
+        t[i] = e;
+    }
+
+    /// Add an entry to a table of at most `n` slots.
+    #[cold]
+    fn put(&self, hash: u64, scope: u32, at: u32, key: usize, n: usize) {
+        debug_assert!(n.is_power_of_two() && n >= SLOTS);
+        // SAFETY: see `entries`; nothing else runs while this borrow lives
+        // (the allocator does not come here).
+        let t = unsafe { &mut *self.0.get() };
+        let full = t.is_empty() || {
+            let i = slot(hash, scope, t.len());
+            t[i].hash != 0 && t[i ^ 1].hash != 0
+        };
+        if full && t.len() < n {
+            // Engine data php keeps in the op_array's run-time cache: not
+            // counted in memory_get_usage().
+            rhp_values::mem::uncounted(|| {
+                let size = (4 * t.len()).clamp(SLOTS, n);
+                let mut wider = vec![Entry::default(); size].into_boxed_slice();
+                for e in t.iter().filter(|e| e.hash != 0) {
+                    Self::place(&mut wider, *e);
+                }
+                *t = wider;
+            });
+        }
+        Self::place(
+            t,
+            Entry {
+                hash,
+                scope,
+                at,
+                key,
+            },
+        );
     }
 }
 
-/// Method-cache slots for a class of `n` methods: room for each (php
+/// The most method-cache slots of a class of `n` methods: room for each (php
 /// caches per call site, so a class with many methods never thrashes).
 fn method_slots(n: usize) -> usize {
     (2 * n).next_power_of_two().clamp(SLOTS, 1024)
@@ -279,6 +317,8 @@ impl Vm {
         }
         // A name's entry may now hold another class's id.
         self.class_names = ClassNameCache::default();
+        self.reflect_memo.flush();
+        self.flush_sites();
     }
 }
 

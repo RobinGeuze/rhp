@@ -1,0 +1,68 @@
+bool(false)
+  pos 0 0 eof false
+bool(false)
+  pos 0 0 eof false
+bool(false)
+  pos 0 0 eof false
+int(0)
+  pos 0 0 eof false
+int(7)
+  pos 10 7 eof false
+3456789
+int(2)
+  pos 5 2 eof false
+int(7)
+  pos 10 7 eof false
+int(5)
+  pos 5 5 eof false
+int(0)
+  pos 100 0 eof false
+int(10)
+  pos 10 10 eof false
+int(10)
+  pos 10 10 eof false
+int(4)
+  pos 5 4 eof false
+int(5)
+  pos 10 5 eof true
+int(0)
+  pos 10 0 eof true
+int(4)
+  pos 4 4 eof false
+
+Notice: stream_copy_to_stream(): Write of 2 bytes failed with errno=9 Bad file descriptor in stream_copy_to_stream_failures.php on line 8
+bool(false)
+  pos 6 0 eof true
+bool(false)
+  pos 10 0 eof true
+int(4)
+  pos 4 4 eof false
+int(2)
+  pos 3 2 eof true
+int(0)
+  pos 9 0 eof true
+int(3)
+  pos 3 3 eof true
+int(2)
+  pos 2 2 eof true
+
+Warning: stream_copy_to_stream(): Stream does not support seeking in stream_copy_to_stream_failures.php on line 8
+
+Warning: stream_copy_to_stream(): Failed to seek to position 1 in the stream in stream_copy_to_stream_failures.php on line 8
+bool(false)
+  pos 0 0 eof false
+bool(false)
+bool(false)
+
+Warning: stream_copy_to_stream(): Failed to seek to position 1 in the stream in stream_copy_to_stream_failures.php on line 20
+bool(false)
+   [SeekNotSupported|stream|2|T] Stream does not support seeking
+bool(false)
+int(10)
+  pos 10 10 eof true
+bool(false)
+  pos 10 0 eof true
+bool(false)
+  pos 10 0 eof true
+bool(false)
+  pos 0 0 eof false

@@ -1,0 +1,47 @@
+#0 iterators_foreach_trace.php(20): I->endChildren()
+#1 iterators_foreach_trace.php(17): {closure:iterators_foreach_trace.php:20}()
+#2 iterators_foreach_trace.php(20): show(Object(Closure))
+#3 {main}
+
+#0 [internal function]: N->endChildren()
+#1 iterators_foreach_trace.php(9): RecursiveIteratorIterator->next()
+#2 iterators_foreach_trace.php(21): N->next()
+#3 iterators_foreach_trace.php(17): {closure:iterators_foreach_trace.php:21}()
+#4 iterators_foreach_trace.php(21): show(Object(Closure))
+#5 {main}
+
+#0 [internal function]: I->endChildren()
+#1 iterators_foreach_trace.php(22): RecursiveIteratorIterator->next()
+#2 iterators_foreach_trace.php(17): {closure:iterators_foreach_trace.php:22}()
+#3 iterators_foreach_trace.php(22): show(Object(Closure))
+#4 {main}
+
+#0 [internal function]: I->endChildren()
+#1 iterators_foreach_trace.php(23): iterator_to_array(Object(I), false)
+#2 iterators_foreach_trace.php(17): {closure:iterators_foreach_trace.php:23}()
+#3 iterators_foreach_trace.php(23): show(Object(Closure))
+#4 {main}
+
+#0 iterators_foreach_trace.php(24): A->valid()
+#1 iterators_foreach_trace.php(17): {closure:iterators_foreach_trace.php:24}()
+#2 iterators_foreach_trace.php(24): show(Object(Closure))
+#3 {main}
+
+#0 [internal function]: A->valid()
+#1 [internal function]: CachingIterator->rewind()
+#2 iterators_foreach_trace.php(25): RecursiveIteratorIterator->rewind()
+#3 iterators_foreach_trace.php(17): {closure:iterators_foreach_trace.php:25}()
+#4 iterators_foreach_trace.php(25): show(Object(Closure))
+#5 {main}
+
+#0 [internal function]: A->valid()
+#1 iterators_foreach_trace.php(26): IteratorIterator->rewind()
+#2 iterators_foreach_trace.php(17): {closure:iterators_foreach_trace.php:26}()
+#3 iterators_foreach_trace.php(26): show(Object(Closure))
+#4 {main}
+
+#0 iterators_foreach_trace.php(27): H->compare(2, 3)
+#1 iterators_foreach_trace.php(17): {closure:iterators_foreach_trace.php:27}()
+#2 iterators_foreach_trace.php(27): show(Object(Closure))
+#3 {main}
+

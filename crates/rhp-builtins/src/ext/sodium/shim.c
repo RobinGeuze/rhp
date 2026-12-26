@@ -165,6 +165,46 @@ const struct rhp_sodium_const rhp_sodium_consts[] = {
 	L("SODIUM_CRYPTO_CORE_RISTRETTO255_SCALARBYTES", crypto_core_ristretto255_SCALARBYTES)
 	L("SODIUM_CRYPTO_CORE_RISTRETTO255_NONREDUCEDSCALARBYTES", crypto_core_ristretto255_NONREDUCEDSCALARBYTES)
 #endif
+#ifdef crypto_ipcrypt_KEYBYTES
+	L("SODIUM_CRYPTO_IPCRYPT_BYTES", crypto_ipcrypt_BYTES)
+	L("SODIUM_CRYPTO_IPCRYPT_KEYBYTES", crypto_ipcrypt_KEYBYTES)
+	L("SODIUM_CRYPTO_IPCRYPT_ND_KEYBYTES", crypto_ipcrypt_ND_KEYBYTES)
+	L("SODIUM_CRYPTO_IPCRYPT_ND_TWEAKBYTES", crypto_ipcrypt_ND_TWEAKBYTES)
+	L("SODIUM_CRYPTO_IPCRYPT_ND_INPUTBYTES", crypto_ipcrypt_ND_INPUTBYTES)
+	L("SODIUM_CRYPTO_IPCRYPT_ND_OUTPUTBYTES", crypto_ipcrypt_ND_OUTPUTBYTES)
+	L("SODIUM_CRYPTO_IPCRYPT_NDX_KEYBYTES", crypto_ipcrypt_NDX_KEYBYTES)
+	L("SODIUM_CRYPTO_IPCRYPT_NDX_TWEAKBYTES", crypto_ipcrypt_NDX_TWEAKBYTES)
+	L("SODIUM_CRYPTO_IPCRYPT_NDX_INPUTBYTES", crypto_ipcrypt_NDX_INPUTBYTES)
+	L("SODIUM_CRYPTO_IPCRYPT_NDX_OUTPUTBYTES", crypto_ipcrypt_NDX_OUTPUTBYTES)
+	L("SODIUM_CRYPTO_IPCRYPT_PFX_KEYBYTES", crypto_ipcrypt_PFX_KEYBYTES)
+	L("SODIUM_CRYPTO_IPCRYPT_PFX_BYTES", crypto_ipcrypt_PFX_BYTES)
+#endif
+#ifdef crypto_xof_shake128_STATEBYTES
+	L("SODIUM_CRYPTO_XOF_SHAKE128_BLOCKBYTES", crypto_xof_shake128_BLOCKBYTES)
+	L("SODIUM_CRYPTO_XOF_SHAKE128_STATEBYTES", crypto_xof_shake128_STATEBYTES)
+	L("SODIUM_CRYPTO_XOF_SHAKE256_BLOCKBYTES", crypto_xof_shake256_BLOCKBYTES)
+	L("SODIUM_CRYPTO_XOF_SHAKE256_STATEBYTES", crypto_xof_shake256_STATEBYTES)
+	L("SODIUM_CRYPTO_XOF_TURBOSHAKE128_BLOCKBYTES", crypto_xof_turboshake128_BLOCKBYTES)
+	L("SODIUM_CRYPTO_XOF_TURBOSHAKE128_STATEBYTES", crypto_xof_turboshake128_STATEBYTES)
+	L("SODIUM_CRYPTO_XOF_TURBOSHAKE256_BLOCKBYTES", crypto_xof_turboshake256_BLOCKBYTES)
+	L("SODIUM_CRYPTO_XOF_TURBOSHAKE256_STATEBYTES", crypto_xof_turboshake256_STATEBYTES)
+#endif
+#ifdef crypto_kem_PUBLICKEYBYTES
+	L("SODIUM_CRYPTO_KEM_PUBLICKEYBYTES", crypto_kem_PUBLICKEYBYTES)
+	L("SODIUM_CRYPTO_KEM_SECRETKEYBYTES", crypto_kem_SECRETKEYBYTES)
+	L("SODIUM_CRYPTO_KEM_CIPHERTEXTBYTES", crypto_kem_CIPHERTEXTBYTES)
+	L("SODIUM_CRYPTO_KEM_SHAREDSECRETBYTES", crypto_kem_SHAREDSECRETBYTES)
+	L("SODIUM_CRYPTO_KEM_SEEDBYTES", crypto_kem_SEEDBYTES)
+	L("SODIUM_CRYPTO_KEM_KEYPAIRBYTES", crypto_kem_SECRETKEYBYTES + crypto_kem_PUBLICKEYBYTES)
+#endif
+#ifdef crypto_kem_mlkem768_PUBLICKEYBYTES
+	L("SODIUM_CRYPTO_KEM_MLKEM768_PUBLICKEYBYTES", crypto_kem_mlkem768_PUBLICKEYBYTES)
+	L("SODIUM_CRYPTO_KEM_MLKEM768_SECRETKEYBYTES", crypto_kem_mlkem768_SECRETKEYBYTES)
+	L("SODIUM_CRYPTO_KEM_MLKEM768_CIPHERTEXTBYTES", crypto_kem_mlkem768_CIPHERTEXTBYTES)
+	L("SODIUM_CRYPTO_KEM_MLKEM768_SHAREDSECRETBYTES", crypto_kem_mlkem768_SHAREDSECRETBYTES)
+	L("SODIUM_CRYPTO_KEM_MLKEM768_SEEDBYTES", crypto_kem_mlkem768_SEEDBYTES)
+	L("SODIUM_CRYPTO_KEM_MLKEM768_KEYPAIRBYTES", crypto_kem_mlkem768_SECRETKEYBYTES + crypto_kem_mlkem768_PUBLICKEYBYTES)
+#endif
 	{ 0, 0 }
 };
 
@@ -196,7 +236,9 @@ const char *rhp_sodium_header_version(void)
 /* Which optional parts php compiles (the stub's #ifdefs): bit 0 AES-GCM,
  * 1 AEGIS-128L, 2 AEGIS-256, 3 XChaCha20-Poly1305 AEAD, 4 secretstream,
  * 5 pwhash (Argon2), 6 scrypt, 7 XChaCha20 stream, 8 base64, 9 Ristretto255,
- * 10 pwhash_str_needs_rehash, 11 Argon2id, 12 crypto_kdf_PRIMITIVE. */
+ * 10 pwhash_str_needs_rehash, 11 Argon2id, 12 crypto_kdf_PRIMITIVE,
+ * 13 ipcrypt with bin2ip/ip2bin (1.0.21+), 14 XOF (1.0.21+), 15 KEM and
+ * 16 ML-KEM768 (1.0.22+). */
 unsigned rhp_sodium_features(void)
 {
 	unsigned f = 0;
@@ -238,6 +280,18 @@ unsigned rhp_sodium_features(void)
 #endif
 #ifdef crypto_kdf_PRIMITIVE
 	f |= 1u << 12;
+#endif
+#ifdef crypto_ipcrypt_KEYBYTES
+	f |= 1u << 13;
+#endif
+#ifdef crypto_xof_shake128_STATEBYTES
+	f |= 1u << 14;
+#endif
+#ifdef crypto_kem_PUBLICKEYBYTES
+	f |= 1u << 15;
+#endif
+#ifdef crypto_kem_mlkem768_PUBLICKEYBYTES
+	f |= 1u << 16;
 #endif
 	return f;
 }
@@ -283,6 +337,107 @@ AEGIS(aegis256, 1)
 AEGIS(aegis128l, 0)
 AEGIS(aegis256, 0)
 #endif
+
+/* The parts newer than the oldest libsodium php takes, through the shim for
+ * the same reason: without them the wrappers fail and are never called. */
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#ifdef crypto_ipcrypt_KEYBYTES
+# define IPCRYPT(...) __VA_ARGS__; return 0
+#else
+# define IPCRYPT(...) return -1
+#endif
+int rhp_sodium_ip2bin(unsigned char *bin, const char *ip, size_t len)
+{
+#ifdef crypto_ipcrypt_KEYBYTES
+	return sodium_ip2bin(bin, ip, len);
+#else
+	return -1;
+#endif
+}
+char *rhp_sodium_bin2ip(char *ip, size_t maxlen, const unsigned char *bin)
+{
+#ifdef crypto_ipcrypt_KEYBYTES
+	return sodium_bin2ip(ip, maxlen, bin);
+#else
+	return 0;
+#endif
+}
+int rhp_sodium_ipcrypt_keygen(unsigned char *k) { IPCRYPT(crypto_ipcrypt_keygen(k)); }
+int rhp_sodium_ipcrypt_ndx_keygen(unsigned char *k) { IPCRYPT(crypto_ipcrypt_ndx_keygen(k)); }
+int rhp_sodium_ipcrypt_pfx_keygen(unsigned char *k) { IPCRYPT(crypto_ipcrypt_pfx_keygen(k)); }
+int rhp_sodium_ipcrypt_encrypt(unsigned char *out, const unsigned char *in, const unsigned char *k)
+{ IPCRYPT(crypto_ipcrypt_encrypt(out, in, k)); }
+int rhp_sodium_ipcrypt_decrypt(unsigned char *out, const unsigned char *in, const unsigned char *k)
+{ IPCRYPT(crypto_ipcrypt_decrypt(out, in, k)); }
+int rhp_sodium_ipcrypt_pfx_encrypt(unsigned char *out, const unsigned char *in, const unsigned char *k)
+{ IPCRYPT(crypto_ipcrypt_pfx_encrypt(out, in, k)); }
+int rhp_sodium_ipcrypt_pfx_decrypt(unsigned char *out, const unsigned char *in, const unsigned char *k)
+{ IPCRYPT(crypto_ipcrypt_pfx_decrypt(out, in, k)); }
+int rhp_sodium_ipcrypt_nd_encrypt(unsigned char *out, const unsigned char *in, const unsigned char *t, const unsigned char *k)
+{ IPCRYPT(crypto_ipcrypt_nd_encrypt(out, in, t, k)); }
+int rhp_sodium_ipcrypt_nd_decrypt(unsigned char *out, const unsigned char *in, const unsigned char *k)
+{ IPCRYPT(crypto_ipcrypt_nd_decrypt(out, in, k)); }
+int rhp_sodium_ipcrypt_ndx_encrypt(unsigned char *out, const unsigned char *in, const unsigned char *t, const unsigned char *k)
+{ IPCRYPT(crypto_ipcrypt_ndx_encrypt(out, in, t, k)); }
+int rhp_sodium_ipcrypt_ndx_decrypt(unsigned char *out, const unsigned char *in, const unsigned char *k)
+{ IPCRYPT(crypto_ipcrypt_ndx_decrypt(out, in, k)); }
+
+/* The XOF states are caller-allocated: in mod.rs's `Aligned`, 512 bytes
+ * aligned to 64. */
+#ifdef crypto_xof_shake128_STATEBYTES
+# define XOF_CALL(v, f, st, ...) crypto_xof_##v##f((crypto_xof_##v##_state *) (st), __VA_ARGS__)
+# define XOF(v) \
+int rhp_sodium_xof_##v(unsigned char *out, size_t outlen, const unsigned char *in, unsigned long long inlen) \
+{ return crypto_xof_##v(out, outlen, in, inlen); } \
+int rhp_sodium_xof_##v##_init(void *st) \
+{ return crypto_xof_##v##_init((crypto_xof_##v##_state *) st); } \
+int rhp_sodium_xof_##v##_init_with_domain(void *st, unsigned char domain) \
+{ return XOF_CALL(v, _init_with_domain, st, domain); } \
+int rhp_sodium_xof_##v##_update(void *st, const unsigned char *in, unsigned long long inlen) \
+{ return XOF_CALL(v, _update, st, in, inlen); } \
+int rhp_sodium_xof_##v##_squeeze(void *st, unsigned char *out, size_t outlen) \
+{ return XOF_CALL(v, _squeeze, st, out, outlen); }
+# define FITS(v) _Static_assert(sizeof(crypto_xof_##v##_state) <= 512 && _Alignof(crypto_xof_##v##_state) <= 64, #v);
+FITS(shake128)
+FITS(shake256)
+FITS(turboshake128)
+FITS(turboshake256)
+#else
+# define XOF(v) \
+int rhp_sodium_xof_##v(unsigned char *out, size_t outlen, const unsigned char *in, unsigned long long inlen) \
+{ return -1; } \
+int rhp_sodium_xof_##v##_init(void *st) { return -1; } \
+int rhp_sodium_xof_##v##_init_with_domain(void *st, unsigned char domain) { return -1; } \
+int rhp_sodium_xof_##v##_update(void *st, const unsigned char *in, unsigned long long inlen) { return -1; } \
+int rhp_sodium_xof_##v##_squeeze(void *st, unsigned char *out, size_t outlen) { return -1; }
+#endif
+XOF(shake128)
+XOF(shake256)
+XOF(turboshake128)
+XOF(turboshake256)
+
+#define KEM(name, fn) \
+int rhp_sodium_##name##_keypair(unsigned char *pk, unsigned char *sk) \
+{ return KEM_CALL(fn##_keypair(pk, sk)); } \
+int rhp_sodium_##name##_seed_keypair(unsigned char *pk, unsigned char *sk, const unsigned char *seed) \
+{ return KEM_CALL(fn##_seed_keypair(pk, sk, seed)); } \
+int rhp_sodium_##name##_enc(unsigned char *ct, unsigned char *ss, const unsigned char *pk) \
+{ return KEM_CALL(fn##_enc(ct, ss, pk)); } \
+int rhp_sodium_##name##_dec(unsigned char *ss, const unsigned char *ct, const unsigned char *sk) \
+{ return KEM_CALL(fn##_dec(ss, ct, sk)); }
+#ifdef crypto_kem_PUBLICKEYBYTES
+# define KEM_CALL(x) x
+#else
+# define KEM_CALL(x) -1
+#endif
+KEM(kem, crypto_kem)
+#undef KEM_CALL
+#ifdef crypto_kem_mlkem768_PUBLICKEYBYTES
+# define KEM_CALL(x) x
+#else
+# define KEM_CALL(x) -1
+#endif
+KEM(mlkem768, crypto_kem_mlkem768)
 
 /* php's internal limits, not constants of its own. */
 const struct rhp_sodium_const rhp_sodium_internal[] = {

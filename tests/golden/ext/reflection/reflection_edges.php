@@ -94,7 +94,10 @@ echo "-- closure __invoke\n";
 $cl = function (int $a, &$b, ...$c): int { return $a; };
 $im = new ReflectionMethod($cl, '__invoke');
 var_dump($im->name, $im->class, $im->isInternal(), $im->getFileName(), $im->getModifiers(), $im->getNumberOfParameters(), (string)$im->getReturnType());
-var_dump($im->invoke(fn($a) => $a * 2, 21));
+$ref = 0;
+var_dump($im->invokeArgs(clone $cl, [42, &$ref]));
+// Since 8.6 a closure of another function is refused.
+t(fn() => $im->invoke(fn($a) => $a * 2, 21));
 t(fn() => $im->invoke(new stdClass, 1));
 var_dump((new ReflectionObject($cl))->hasMethod('__INVOKE'), (new ReflectionObject($cl))->getMethod('__INVOKE')->name, (new ReflectionClass($cl))->hasMethod('__invoke'));
 t(fn() => new ReflectionMethod('Closure', '__invoke'));

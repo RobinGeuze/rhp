@@ -16,15 +16,16 @@ use crate::ext::standard::file::{
     int_arg, path_param, resolve_include_path, str_arg, stream_param, stream_seek,
 };
 use crate::main::network::{parse_network_address, sock_name, sockaddr_text};
+use crate::main::streams::errno;
 use crate::main::streams::plain_wrapper::{poll_fd, FdStream, SockInfo};
+use crate::main::streams::stream_errors::{self, Code, StreamError, OF_STREAM};
 use crate::main::streams::xp_socket::{
-    ctx_socket_opt, default_sock_tv, default_socket_timeout, escape_persistent_key,
-    persistent_lookup, register_stream, setsockopt_int, strerror, timeout_tv, xport_client,
-    xport_server, Opened, TIMEOUT_ERR,
+    default_sock_tv, default_socket_timeout, escape_persistent_key, persistent_lookup,
+    register_stream, set_accepted_options, strerror, timeout_tv, xport_client_as, xport_server,
+    Opened, TIMEOUT_ERR,
 };
-use crate::main::streams::{errno, split_scheme};
 use crate::zend::zpp::{zpp_double_or_null, zpp_long, zpp_string, zval_value_name};
-use crate::{Host, StreamKind, Thrown};
+use crate::{Host, Thrown};
 
 fn set_blocking_impl(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Value, Thrown> {
     let (res, _) = crate::ext::standard::file::stream_param(host, args, 0, fname, "stream")?;
@@ -128,9 +129,12 @@ fn parse_context_params(
     {
         host.set_stream_context_notifier(ctx, None);
         if let Some(err) = host.callable_error(&cb) {
-            return Err(Thrown::type_error(format!(
-                "{fname}(): Argument #1 ($context) must be an array with valid callbacks as values, {err}"
-            )));
+            let arg = if fname == "stream_context_create" {
+                "options"
+            } else {
+                "context"
+            };
+            return Err(err.type_error(host, &format!("{fname}(): Argument #1 (${arg}) must be an array with valid callbacks as values, ")));
         }
         host.set_stream_context_notifier(ctx, Some(cb));
         crate::ext::standard::http_fopen_wrapper::reset_progress(host, ctx);
@@ -147,15 +151,19 @@ fn parse_context_params(
 /// `decode_context_param` for a function's first argument.
 fn context_param(host: &mut dyn Host, args: &[Value], fname: &str) -> Result<Value, Thrown> {
     let v = args.first().map(deref).unwrap_or(Value::Null);
+    let name = match fname {
+        "stream_context_get_options" => "stream_or_context",
+        _ => "context",
+    };
     if !matches!(v, Value::Resource(_)) {
         return Err(Thrown::type_error(format!(
-            "{fname}(): Argument #1 ($context) must be of type resource, {} given",
+            "{fname}(): Argument #1 (${name}) must be of type resource, {} given",
             crate::zend::zpp::zval_value_name(host, &v)
         )));
     }
     host.resolve_stream_context(&v).ok_or_else(|| {
         Thrown::type_error(format!(
-            "{fname}(): Argument #1 ($context) must be a valid stream/context"
+            "{fname}(): Argument #1 (${name}) must be a valid stream/context"
         ))
     })
 }
@@ -183,7 +191,8 @@ fn fn_stream_context_get_params(host: &mut dyn Host, args: &[Value]) -> Result<V
 }
 
 fn fn_stream_context_get_options(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    match host.stream_context_options(&deref(&args[0])) {
+    let ctx = context_param(host, args, "stream_context_get_options")?;
+    match host.stream_context_options(&ctx) {
         Value::Null => Ok(Value::Array(rhp_values::PhpArray::new())),
         v => Ok(v),
     }
@@ -219,7 +228,7 @@ fn fn_stream_context_set_option(host: &mut dyn Host, args: &[Value]) -> Result<V
             parse_context_options(host, &ctx, &opts)?;
         }
         w => {
-            let wrapper = conv::to_string_bytes(&w.unwrap_or(Value::Null));
+            let wrapper = conv::to_str(&w.unwrap_or(Value::Null));
             let option = match args.get(2).map(deref) {
                 None | Some(Value::Null) => {
                     return Err(crate::zend::zpp::value_error(
@@ -229,7 +238,7 @@ fn fn_stream_context_set_option(host: &mut dyn Host, args: &[Value]) -> Result<V
                         "cannot be null when argument #2 ($wrapper_or_options) is a string",
                     ))
                 }
-                Some(v) => conv::to_string_bytes(&v),
+                Some(v) => conv::to_str(&v),
             };
             let Some(value) = args.get(3).map(deref) else {
                 return Err(crate::zend::zpp::value_error(
@@ -253,7 +262,7 @@ fn fn_stream_context_set_options(host: &mut dyn Host, args: &[Value]) -> Result<
     Ok(Value::Bool(true))
 }
 
-/// `stream_copy_to_stream($from, $to, ?int $length = null, int $offset = 0)`:
+/// `stream_copy_to_stream($from, $to, ?int $length, int $offset, $context)`:
 /// seek `$from` to `$offset` (when > 0), then copy up to `$length` bytes
 /// (null or negative = everything; php casts it to size_t).
 fn fn_stream_copy_to_stream(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -269,6 +278,8 @@ fn fn_stream_copy_to_stream(host: &mut dyn Host, args: &[Value]) -> Result<Value
         }
     };
     let pos = args.get(3).map(|v| conv::to_int(&deref(v))).unwrap_or(0);
+    check_context_param(host, args, 4, "stream_copy_to_stream")?;
+    fetch_context(host, args, 4, "stream_copy_to_stream");
     if pos > 0
         && !crate::ext::standard::file::stream_seek(
             host,
@@ -285,29 +296,131 @@ fn fn_stream_copy_to_stream(host: &mut dyn Host, args: &[Value]) -> Result<Value
         )?;
         return Ok(Value::Bool(false));
     }
+    let (ok, copied) = copy_to_stream(host, &src, &dst, maxlen);
+    Ok(if ok {
+        Value::Int(copied as i64)
+    } else {
+        Value::Bool(false)
+    })
+}
+
+/// `php_stream_copy_to_stream_ex`: at most `maxlen` bytes (`None`:
+/// PHP_STREAM_COPY_ALL). Whether nothing failed, and how many bytes went
+/// over.
+pub(crate) fn copy_to_stream(
+    host: &mut dyn Host,
+    src: &Value,
+    dst: &Value,
+    maxlen: Option<usize>,
+) -> (bool, usize) {
+    use crate::main::streams::stream_errors;
     if maxlen == Some(0) {
-        return Ok(Value::Int(0));
+        return (true, 0);
     }
+    // php_io_copy(), between two descriptors, reports no failure and does
+    // not note the end of the source, or a timeout, on its stream.
+    let by_fd = copies_by_fd(host, src, dst);
+    let timed_out = host.stream_sock_info(src).map(|s| s.timed_out);
+    let start = host.stream_tell(src);
+    let ended = by_fd && host.stream_eof(src);
+    let queued = if by_fd {
+        stream_errors::abort()
+    } else {
+        Vec::new()
+    };
     let mut total = 0usize;
-    loop {
-        let chunk = match maxlen {
-            Some(m) => (m - total).min(8192),
-            None => 8192,
-        };
+    let ok = 'copy: loop {
+        let chunk = maxlen.map_or(8192, |m| (m - total).min(8192));
         if chunk == 0 {
-            break;
+            break true;
         }
-        match host.stream_read(&src, chunk as i64) {
-            Some(b) if !b.is_empty() => {
-                host.stream_write(&dst, &b);
-                total += b.len();
+        let data = match host.stream_read(src, chunk as i64) {
+            Some(b) if !b.is_empty() => b,
+            // (waiting for a socket's data that did not come is no failure;
+            // a non-blocking read(2) without data is one)
+            None if by_fd => break host.stream_sock_info(src).is_some_and(|s| s.timed_out),
+            Some(_) if by_fd => break host.stream_fd_mut(src).is_none_or(|f| f.eof_flag()),
+            r => break r.is_some(),
+        };
+        let mut rest = &data[..];
+        while !rest.is_empty() {
+            match host.stream_write(dst, rest) {
+                Some(n) if n > 0 => {
+                    total += n;
+                    rest = rest.get(n..).unwrap_or_default();
+                }
+                Some(0) if by_fd => break 'copy sendfile_may_stop(host, src, dst, total),
+                _ => break 'copy false,
             }
-            // a failed read fails the copy
-            None => return Ok(Value::Bool(false)),
-            _ => break,
+        }
+    };
+    if by_fd {
+        stream_errors::abort();
+        for e in queued {
+            stream_errors::push(e);
+        }
+        if let (Some(t), Some(s)) = (
+            timed_out,
+            host.stream_fd_mut(src).and_then(|f| f.sock_mut()),
+        ) {
+            s.timed_out = t;
+        }
+        match host.stream_fd_mut(src) {
+            _ if ended => {}
+            Some(f) => f.eof = false,
+            None => {
+                if let Some(at) = start {
+                    host.stream_seek(src, at + total as i64, libc::SEEK_SET);
+                }
+            }
         }
     }
-    Ok(Value::Int(total as i64))
+    (ok, total)
+}
+
+/// Whether a copy whose target takes nothing right now (EAGAIN) ends well:
+/// php_io_macos_sendfile() and php_io_linux_sendfile(), which copy from a
+/// file to a socket (on Linux to a pipe too), report what went out. Any
+/// other copy fails.
+fn sendfile_may_stop(host: &mut dyn Host, src: &Value, dst: &Value, sent: usize) -> bool {
+    if host.stream_kind(src) != Some(crate::StreamKind::File) {
+        return false;
+    }
+    let socket = host.stream_sock_info(dst).is_some();
+    if cfg!(target_os = "linux") {
+        // (with nothing sent it falls back to write(2))
+        sent > 0 && (socket || host.stream_kind(dst) == Some(crate::StreamKind::Pipe))
+    } else {
+        socket
+    }
+}
+
+/// Whether both streams cast to a descriptor for copying
+/// (PHP_STREAM_AS_FD_FOR_COPY): files, pipes and sockets with nothing read
+/// ahead, no TLS, no filters and no notifier.
+fn copies_by_fd(host: &mut dyn Host, src: &Value, dst: &Value) -> bool {
+    let mut files = 0;
+    for s in [src, dst] {
+        // (php://output has no descriptor, a popen() stream is a FILE*)
+        if !matches!(host.stream_select_fd(s), Some((_, false)))
+            || host.stream_filtered(s, true)
+            || host.stream_filtered(s, false)
+            || super::file::is_popen_stream(host, s)
+            || host.stream_fd_mut(s).is_some_and(|f| f.tls_active())
+            || host
+                .stream_context_of(s)
+                .is_some_and(|c| host.stream_context_notifier(&c).is_some())
+        {
+            return false;
+        }
+        files += (host.stream_kind(s) == Some(crate::StreamKind::File)) as i32;
+    }
+    // (only a stream with read filters, or data read ahead, answers this)
+    if host.stream_get_record(src, 0, b"").is_some() {
+        return false;
+    }
+    // copy_file_range(2) refuses O_APPEND
+    !(files == 2 && host.stream_mode(dst).is_some_and(|m| m.contains(&b'a')))
 }
 
 /// `apply_filter_to_stream`: stream_filter_append / stream_filter_prepend.
@@ -414,6 +527,36 @@ fn context_arg(host: &mut dyn Host, args: &[Value], i: usize) -> Value {
     }
 }
 
+/// The `$context` argument at `i` of `fname`, as `Z_PARAM_RESOURCE_OR_NULL`
+/// parses it.
+fn check_context_param(
+    host: &dyn Host,
+    args: &[Value],
+    i: usize,
+    fname: &str,
+) -> Result<(), Thrown> {
+    match args.get(i).map(deref) {
+        None | Some(Value::Null | Value::Resource(_)) => Ok(()),
+        Some(v) => Err(Thrown::type_error(format!(
+            "{fname}(): Argument #{} ($context) must be of type resource or null, {} given",
+            i + 1,
+            zval_value_name(host, &v)
+        ))),
+    }
+}
+
+/// `php_stream_context_from_zval(zcontext, 0)` for a function that only
+/// reports its errors on the context ([`stream_errors`]). Another kind of
+/// resource throws a TypeError once the function is done, as in C.
+fn fetch_context(host: &mut dyn Host, args: &[Value], i: usize, fname: &str) {
+    let v = context_arg(host, args, i);
+    if !host.is_stream_context(&v) {
+        host.set_pending_throw(Thrown::type_error(format!(
+            "{fname}(): supplied resource is not a valid Stream-Context resource"
+        )));
+    }
+}
+
 fn fn_stream_socket_server(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let fname = "stream_socket_server";
     let address = zpp_string(host, args, 0, fname, "address")?;
@@ -509,7 +652,18 @@ fn fn_stream_socket_client(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     }
     let connect = flags & STREAM_CLIENT_CONNECT != 0;
     let asynchronous = flags & STREAM_CLIENT_ASYNC_CONNECT != 0;
-    match xport_client(host, fname, &address, connect, asynchronous, tv, &ctx)? {
+    let persistent = persistent_key.is_some();
+    let opened = xport_client_as(
+        host,
+        fname,
+        &address,
+        connect,
+        asynchronous,
+        tv,
+        &ctx,
+        persistent,
+    )?;
+    match opened {
         Opened::Ok(stream) => Ok(register_stream(
             host,
             *stream,
@@ -542,6 +696,15 @@ fn fn_stream_socket_client(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     }
 }
 
+fn accept_failed(host: &mut dyn Host, fname: &str, why: &str) -> Result<(), Thrown> {
+    let e = StreamError::warning(
+        Code::AcceptFailed,
+        OF_STREAM,
+        format!("Accept failed: {why}"),
+    );
+    stream_errors::add(host, fname, e)
+}
+
 fn fn_stream_socket_accept(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let fname = "stream_socket_accept";
     let srv = stream_arg(host, args, 0, fname, "socket")?;
@@ -557,13 +720,10 @@ fn fn_stream_socket_accept(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     };
     let tv = timeout_tv(timeout);
     let (Some(info), Some(fd)) = (host.stream_sock_info(&srv), host.stream_fd(&srv)) else {
-        crate::warn(host, fname, "Accept failed: Unknown error")?;
+        accept_failed(host, fname, "Unknown error")?;
         return Ok(Value::Bool(false));
     };
     let srv_ctx = host.stream_context_of(&srv);
-    let nodelay = srv_ctx
-        .as_ref()
-        .is_some_and(|c| ctx_socket_opt(host, c, "tcp_nodelay").is_some_and(|v| conv::to_bool(&v)));
     // php_openssl_tcp_sockop_accept: the client bit leaves the server's
     // method once a client is accepted with enable_on_connect.
     let tls = host.stream_fd_mut(&srv).and_then(|f| {
@@ -594,12 +754,10 @@ fn fn_stream_socket_accept(host: &mut dyn Host, args: &[Value]) -> Result<Value,
         }
     }
     let Some(c) = client else {
-        crate::warn(host, fname, &format!("Accept failed: {}", strerror(error)))?;
+        accept_failed(host, fname, &strerror(error))?;
         return Ok(Value::Bool(false));
     };
-    if nodelay {
-        setsockopt_int(c.as_raw_fd(), libc::IPPROTO_TCP, libc::TCP_NODELAY, 1);
-    }
+    set_accepted_options(host, srv_ctx.as_ref(), c.as_raw_fd());
     let mut ci = SockInfo::new(info.stream_type, info.timeout);
     ci.blocked = info.blocked;
     if cfg!(target_os = "linux") {
@@ -610,13 +768,18 @@ fn fn_stream_socket_accept(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     if let Some((enable, method)) = tls {
         cs.tls = Some(Box::new(SslSock::new(false, method, None)));
         if enable {
-            let ok = xp_ssl::crypto_on_connect(host, &mut cs, srv_ctx.as_ref(), method)?;
+            let ok = cs.crypto_accept(host, &srv, srv_ctx.as_ref(), method)?;
             crate::flush_stream_diags(host, fname)?;
             if !ok {
-                crate::warn(host, fname, "Failed to enable crypto")?;
-                // php allocated the client stream before closing it
-                host.consume_resource_ids(1);
-                crate::warn(host, fname, "Accept failed: Cannot enable crypto")?;
+                let msg = "Failed to enable crypto";
+                let e = StreamError::warning(Code::ProtocolError, OF_STREAM, msg);
+                stream_errors::add(host, fname, e)?;
+                // php allocated the client stream before closing it (one
+                // given to a TLS callback has its id already)
+                if !cs.has_tls_resource() {
+                    host.consume_resource_ids(1);
+                }
+                accept_failed(host, fname, "Cannot enable crypto")?;
                 return Ok(Value::Bool(false));
             }
         }
@@ -670,6 +833,7 @@ fn fn_stream_socket_pair(host: &mut dyn Host, args: &[Value]) -> Result<Value, T
     let domain = zpp_long(host, args, 0, fname, "domain")?;
     let ty = zpp_long(host, args, 1, fname, "type")?;
     let proto = zpp_long(host, args, 2, fname, "protocol")?;
+    check_context_param(host, args, 3, fname)?;
     let mut pair = [0 as libc::c_int; 2];
     if unsafe { libc::socketpair(domain as i32, ty as i32, proto as i32, pair.as_mut_ptr()) } != 0 {
         let e = errno();
@@ -680,6 +844,7 @@ fn fn_stream_socket_pair(host: &mut dyn Host, args: &[Value]) -> Result<Value, T
         )?;
         return Ok(Value::Bool(false));
     }
+    fetch_context(host, args, 3, fname);
     let tv = default_sock_tv(host);
     let mut out = PhpArray::new();
     for fd in pair {
@@ -725,6 +890,13 @@ fn fn_stream_socket_sendto(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     let (Some(_), Some(fd)) = (host.stream_sock_info(&s), host.stream_fd(&s)) else {
         return Ok(Value::Int(-1));
     };
+    // php_stream_xport_sendto
+    if (flags & STREAM_OOB != 0 || addr.is_some()) && host.stream_filtered(&s, true) {
+        let msg = "Cannot write OOB data, or data to a targeted address on a filtered stream";
+        let e = StreamError::warning(Code::FilterFailed, OF_STREAM, msg);
+        stream_errors::add(host, fname, e)?;
+        return Ok(Value::Int(-1));
+    }
     let f = if flags & STREAM_OOB != 0 {
         libc::MSG_OOB
     } else {
@@ -745,7 +917,8 @@ fn fn_stream_socket_sendto(host: &mut dyn Host, args: &[Value]) -> Result<Value,
     };
     if r < 0 {
         let e = errno();
-        crate::warn(host, fname, &format!("{}\n", strerror(e)))?;
+        let e = StreamError::warning(Code::NetworkSendFailed, OF_STREAM, strerror(e));
+        stream_errors::add(host, fname, e)?;
         return Ok(Value::Int(-1));
     }
     Ok(Value::Int(r as i64))
@@ -918,6 +1091,9 @@ fn fn_stream_set_read_buffer(host: &mut dyn Host, args: &[Value]) -> Result<Valu
     if let Some(r) = us::set_option(host, &s, us::OPTION_READ_BUFFER, mode, ptr) {
         return Ok(Value::Int(if r == 0 { 0 } else { -1 }));
     }
+    if let Some(f) = host.stream_fd_mut(&s) {
+        f.unbuffered = size == 0;
+    }
     Ok(Value::Int(0))
 }
 
@@ -1079,6 +1255,9 @@ pub fn constants() -> Vec<(&'static str, Value)> {
         ("STREAM_NOTIFY_SEVERITY_ERR", i(2)),
         ("STREAM_PEEK", i(STREAM_PEEK)),
         ("STREAM_OOB", i(STREAM_OOB)),
+        ("STREAM_CRYPTO_STATUS_NONE", i(0)),
+        ("STREAM_CRYPTO_STATUS_WANT_READ", i(1)),
+        ("STREAM_CRYPTO_STATUS_WANT_WRITE", i(2)),
         ("STREAM_CRYPTO_METHOD_ANY_CLIENT", i(127)),
         ("STREAM_CRYPTO_METHOD_SSLv2_CLIENT", i(3)),
         ("STREAM_CRYPTO_METHOD_SSLv3_CLIENT", i(5)),
@@ -1117,6 +1296,33 @@ fn select_array(v: Option<&Value>) -> Option<PhpArray> {
     }
 }
 
+/// _php_stream_cast's warning for stream `el`.
+fn select_unsupported(host: &mut dyn Host, el: &Value) {
+    let Some(m) = host.stream_meta(el) else {
+        return;
+    };
+    let label = match m.wrapper_type {
+        "" => "stream",
+        w => w,
+    };
+    let msg = format!(
+        "Cannot represent a stream of type {} as a select()able descriptor",
+        m.stream_type
+    );
+    let e = StreamError::warning(Code::CastNotSupported, label, msg);
+    if let Err(t) = stream_errors::add(host, "stream_select", e) {
+        host.set_pending_throw(t);
+    }
+}
+
+/// The end of stream_select's operation, before it goes on to throw or
+/// warn on its own: an exception the report threw stays pending.
+fn select_end(host: &mut dyn Host) {
+    if let Err(t) = stream_errors::end(host, "stream_select") {
+        host.set_pending_throw(t);
+    }
+}
+
 fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let arrays = [
         select_array(args.first()),
@@ -1136,6 +1342,8 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     };
     let sec = long_or_null(args.get(3).map(deref))?;
     let usec = long_or_null(args.get(4).map(deref))?;
+    check_context_param(host, args, 5, "stream_select")?;
+    fetch_context(host, args, 5, "stream_select");
 
     let mut sets: [libc::fd_set; 3] = unsafe { std::mem::zeroed() };
     for s in sets.iter_mut() {
@@ -1143,6 +1351,7 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     }
     let mut max_fd: RawFd = 0;
     let mut nsets = 0;
+    let mut spare = None;
     // php's `php_stream_from_zval_no_verify` on an element that is not a
     // stream raises a TypeError but carries on: the select still runs (and
     // rewrites the arrays) before the exception surfaces.
@@ -1151,30 +1360,25 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
         if let Some(a) = a {
             for el in a.values() {
                 let el = deref(el);
-                if let Some((fd, _)) = select_fd(host, &el)? {
+                if let Some((fd, _)) = select_fd(host, &el, &mut spare)? {
+                    if fd < 0 {
+                        // (a socket that was never connected)
+                        continue;
+                    }
+                    // (PHP_SAFE_FD_SET: one too large is refused below)
                     if (fd as usize) < libc::FD_SETSIZE {
                         unsafe { libc::FD_SET(fd, &mut sets[i]) };
-                        max_fd = max_fd.max(fd);
-                        nsets += 1;
                     }
+                    max_fd = max_fd.max(fd);
+                    nsets += 1;
                 } else if !matches!(el, Value::Resource(_)) {
                     pending.get_or_insert_with(|| {
                         Thrown::type_error(
                             "stream_select(): supplied argument is not a valid stream resource",
                         )
                     });
-                } else if let Some(m) = host.stream_meta(&el) {
-                    let warned = crate::warn(
-                        host,
-                        "stream_select",
-                        &format!(
-                            "Cannot represent a stream of type {} as a select()able descriptor",
-                            m.stream_type
-                        ),
-                    );
-                    if let Err(t) = warned {
-                        host.set_pending_throw(t);
-                    }
+                } else if host.stream_meta(&el).is_some() {
+                    select_unsupported(host, &el);
                 } else {
                     // A closed stream or another kind of resource.
                     pending.get_or_insert_with(|| {
@@ -1186,23 +1390,33 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
             }
         }
     }
-    // (php chains the TypeError as the ValueError's previous exception.)
-    if nsets == 0 {
-        let none = Thrown::error("ValueError", "No stream arrays were passed");
-        if host.has_pending_throw() || pending.is_some() {
-            if let Some(t) = pending {
-                host.set_pending_throw(t);
-            }
-            host.set_pending_throw(none);
+    // The TypeError (and what the operation's end throws) is the previous
+    // exception of a ValueError.
+    let fail = |host: &mut dyn Host, pending: Option<Thrown>, message: &str| {
+        if let Some(t) = pending {
+            host.set_pending_throw(t);
+        }
+        select_end(host);
+        let t = Thrown::error("ValueError", message);
+        if host.has_pending_throw() {
+            host.set_pending_throw(t);
             return Ok(Value::Bool(false));
         }
-        return Err(none);
+        Err(t)
+    };
+    if nsets == 0 {
+        return fail(host, pending, "No stream arrays were passed");
+    }
+    if max_fd >= libc::FD_SETSIZE as i32 {
+        crate::main::network::fd_setsize_warning(host, "stream_select", max_fd)?;
+        return pending.map_or(Ok(Value::Bool(false)), Err);
     }
     if sec.is_none() && usec.is_some_and(|u| u != 0) {
-        return Err(Thrown::error(
-            "ValueError",
+        return fail(
+            host,
+            pending,
             "stream_select(): Argument #5 ($microseconds) must be null when argument #4 ($seconds) is null",
-        ));
+        );
     }
     let mut tv = libc::timeval {
         tv_sec: 0,
@@ -1212,16 +1426,18 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     if let Some(sec) = sec {
         let usec = usec.unwrap_or(0);
         if sec < 0 {
-            return Err(Thrown::error(
-                "ValueError",
+            return fail(
+                host,
+                pending,
                 "stream_select(): Argument #4 ($seconds) must be greater than or equal to 0",
-            ));
+            );
         }
         if usec < 0 {
-            return Err(Thrown::error(
-                "ValueError",
+            return fail(
+                host,
+                pending,
                 "stream_select(): Argument #5 ($microseconds) must be greater than or equal to 0",
-            ));
+            );
         }
         tv.tv_sec = (sec + usec / 1_000_000) as libc::time_t;
         tv.tv_usec = (usec % 1_000_000) as libc::suseconds_t;
@@ -1232,7 +1448,11 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     if let Some(r) = &arrays[0] {
         let mut ready = PhpArray::new();
         for (k, el) in r.iter() {
-            if let Some((_, true)) = host.stream_select_fd(&deref(el)) {
+            let el_v = deref(el);
+            // (a stream without a descriptor counts too)
+            if matches!(host.stream_select_fd(&el_v), Some((_, true)))
+                || host.stream_meta(&el_v).is_some_and(|m| m.unread_bytes > 0)
+            {
                 ready.insert(k.clone(), el.clone());
             }
         }
@@ -1255,6 +1475,7 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     let n = unsafe { libc::select(max_fd + 1, &mut rp[0], &mut wp[0], &mut ep[0], tvp) };
     if n == -1 {
         let e = errno();
+        select_end(host);
         crate::warn(
             host,
             "stream_select",
@@ -1265,24 +1486,52 @@ fn fn_stream_select(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
         )?;
         return pending.map_or(Ok(Value::Bool(false)), Err);
     }
+    // (the casts below are outside the operation: errors of their own)
+    select_end(host);
     for (i, a) in arrays.iter().enumerate() {
         let Some(a) = a else { continue };
         let mut kept = PhpArray::new();
         for (k, el) in a.iter() {
-            if let Some((fd, _)) = select_fd(host, &deref(el))? {
-                if (fd as usize) < libc::FD_SETSIZE && unsafe { libc::FD_ISSET(fd, &sets[i]) } {
+            if let Some((fd, _)) = select_fd(host, &deref(el), &mut spare)? {
+                if (0..libc::FD_SETSIZE as RawFd).contains(&fd)
+                    && unsafe { libc::FD_ISSET(fd, &sets[i]) }
+                {
                     kept.insert(k.clone(), el.clone());
                 }
             }
+            select_end(host);
         }
         write_ref(args.get(i), Value::Array(kept));
     }
     pending.map_or(Ok(Value::Int(n as i64)), Err)
 }
 
+/// `php_stream_fopen_tmpfile`, already unlinked.
+pub(crate) fn tmpfile() -> Option<OwnedFd> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::env::temp_dir().join("phpXXXXXX");
+    let mut name = [path.as_os_str().as_bytes(), b"\0"].concat();
+    unsafe {
+        let fd = libc::mkstemp(name.as_mut_ptr() as *mut libc::c_char);
+        if fd < 0 {
+            return None;
+        }
+        libc::unlink(name.as_ptr() as *const libc::c_char);
+        libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+        Some(OwnedFd::from_raw_fd(fd))
+    }
+}
+
 /// php_stream_cast(PHP_STREAM_AS_FD_FOR_SELECT) with errors shown: a user
 /// stream casts to the stream its `stream_cast` returns.
-fn select_fd(host: &mut dyn Host, el: &Value) -> Result<Option<(RawFd, bool)>, Thrown> {
+///
+/// A php://temp stream still in memory (a data: URL is one too) casts to a
+/// temporary file, always ready: `spare` is an empty one for all of them.
+fn select_fd(
+    host: &mut dyn Host,
+    el: &Value,
+    spare: &mut Option<OwnedFd>,
+) -> Result<Option<(RawFd, bool)>, Thrown> {
     let Value::Resource(r) = el else {
         return Ok(None);
     };
@@ -1291,23 +1540,29 @@ fn select_fd(host: &mut dyn Host, el: &Value) -> Result<Option<(RawFd, bool)>, T
     let inner = us::with(host, el, |s, h| s.cast(h, us::CAST_FOR_SELECT, true, me));
     host.stream_no_fclose(el, was);
     let Some(inner) = inner else {
-        return Ok(host.stream_select_fd(el));
+        let temp = |m: &crate::StreamMeta| matches!(m.stream_type, "TEMP" | "RFC2397");
+        return Ok(match host.stream_select_fd(el) {
+            None if host.stream_meta(el).as_ref().is_some_and(temp) => {
+                if spare.is_none() {
+                    *spare = tmpfile();
+                }
+                spare.as_ref().map(|f| (f.as_raw_fd(), false))
+            }
+            None if host
+                .stream_fd_mut(el)
+                .is_some_and(|f| f.sock().is_some() && f.raw_fd().is_none()) =>
+            {
+                Some((-1, false))
+            }
+            fd => fd,
+        });
     };
     let Some(inner) = inner else {
         return Ok(None);
     };
-    let fd = select_fd(host, &inner)?;
+    let fd = select_fd(host, &inner, spare)?;
     if fd.is_none() {
-        if let Some(m) = host.stream_meta(&inner) {
-            crate::warn(
-                host,
-                "stream_select",
-                &format!(
-                    "Cannot represent a stream of type {} as a select()able descriptor",
-                    m.stream_type
-                ),
-            )?;
-        }
+        select_unsupported(host, &inner);
     }
     Ok(fd)
 }
@@ -1332,11 +1587,28 @@ fn fn_stream_context_get_default(host: &mut dyn Host, args: &[Value]) -> Result<
 /// `stream_context_set_default(array $options)`: the default context, with
 /// `$options` applied.
 fn fn_stream_context_set_default(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    // php_stream_context_options_has_error_settings
+    let key = |k: &str| ArrayKey::from_bytes(k.as_bytes());
+    if let Some(Value::Array(opts)) = args.first().map(deref) {
+        if let Some(Value::Array(o)) = opts.get(&key("stream")).map(deref) {
+            let set = |k: &&str| o.get(&key(k)).is_some();
+            if ["error_mode", "error_store", "error_handler"]
+                .iter()
+                .any(set)
+            {
+                host.default_stream_context();
+                return Err(Thrown::error(
+                    "ValueError",
+                    "Stream error handling options cannot be set on the default context",
+                ));
+            }
+        }
+    }
     fn_stream_context_get_default(host, args)
 }
 
 fn fn_stream_get_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let (h, kind) = stream_param(host, args, 0, "stream_get_contents", "stream")?;
+    let (h, _) = stream_param(host, args, 0, "stream_get_contents", "stream")?;
     let maxlen = int_arg(args, 1, -1);
     let offset = int_arg(args, 2, -1);
     if maxlen < -1 {
@@ -1369,23 +1641,8 @@ fn fn_stream_get_contents(host: &mut dyn Host, args: &[Value]) -> Result<Value, 
             return Ok(Value::Bool(false));
         }
     }
-    if maxlen == 0 {
-        return Ok(Value::str(""));
-    }
-    if maxlen > 0 && kind == StreamKind::Memory {
-        // _php_stream_copy_to_mem: one read returns at most a buffer's worth
-        // from an extension's stream (zip entries), so read on to `$length`.
-        let mut out = Vec::new();
-        while out.len() < maxlen as usize && !host.stream_eof(&h) {
-            match host.stream_read(&h, maxlen - out.len() as i64) {
-                Some(b) if !b.is_empty() => out.extend_from_slice(&b),
-                _ => break,
-            }
-        }
-        return Ok(Value::str(out));
-    }
-    // php_stream_copy_to_mem failing still returns ""
-    Ok(Value::str(host.stream_read(&h, maxlen).unwrap_or_default()))
+    let maxlen = usize::try_from(maxlen).ok();
+    Ok(Value::str(super::file::copy_to_mem(host, &h, maxlen)))
 }
 
 fn fn_stream_get_meta_data(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -1500,7 +1757,7 @@ fn get_line(host: &mut dyn Host, h: &Value, max: i64, ending: &[u8]) -> Result<V
     if (out.len() as i64) < max && !eof && host.stream_push_back(h, &out) {
         return Ok(Value::Bool(false));
     }
-    if out.is_empty() && eof {
+    if out.is_empty() {
         return Ok(Value::Bool(false));
     }
     Ok(Value::str(out))
@@ -1508,36 +1765,30 @@ fn get_line(host: &mut dyn Host, h: &Value, max: i64, ending: &[u8]) -> Result<V
 
 fn fn_stream_is_local(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let v = args.first().map(deref).unwrap_or(Value::Null);
+    check_context_param(host, args, 1, "stream_is_local")?;
     if let Value::Resource(_) = v {
         let (h, _) = stream_param(host, args, 0, "stream_is_local", "stream")?;
-        // A stream without a wrapper (pipe, socket) is not local in php.
-        let wrapperless = host
+        // `wrapper && !wrapper->is_url` (a pipe or a socket has no wrapper)
+        if let Some(is_url) = us::with(host, &h, |s, _| s.wrapper.is_url) {
+            return Ok(Value::Bool(!is_url));
+        }
+        let remote = host
             .stream_meta(&h)
-            .is_some_and(|m| m.wrapper_type.is_empty());
-        return Ok(Value::Bool(!wrapperless));
+            .is_some_and(|m| matches!(m.wrapper_type, "" | "http" | "ftp" | "RFC2397"));
+        return Ok(Value::Bool(!remote));
     }
-    let url = conv::to_string_bytes(&v);
-    let (scheme, _) = split_scheme(&url);
-    let lower = scheme.to_ascii_lowercase();
-    // Wrappers with is_url=1 in php: http, https, ftp, ftps, data (rfc2397).
-    let is_url = matches!(
-        lower.as_slice(),
-        b"http" | b"https" | b"ftp" | b"ftps" | b"data"
-    );
-    // php also treats "data:" (no slashes) as the rfc2397 wrapper.
-    let is_data = url.len() >= 5 && url[..5].eq_ignore_ascii_case(b"data:");
-    Ok(Value::Bool(!(is_url || is_data)))
+    let url = conv::to_str(&v);
+    fetch_context(host, args, 1, "stream_is_local");
+    let is_url = super::file::locate_is_url(host, "stream_is_local", &url)?;
+    Ok(Value::Bool(is_url == Some(false)))
 }
 
 /// `stream_supports_lock`: plain-file and fd streams lock (flock).
 fn fn_stream_supports_lock(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let (h, _) = stream_param(host, args, 0, "stream_supports_lock", "stream")?;
-    if let Some(r) = us::set_option(host, &h, us::OPTION_LOCKING, 0, Some(0)) {
-        return Ok(Value::Bool(r == 0));
-    }
-    Ok(Value::Bool(
-        crate::ext::standard::file::plain_fd(host, &h).is_some(),
-    ))
+    Ok(Value::Bool(crate::ext::standard::file::supports_lock(
+        host, &h,
+    )))
 }
 
 fn fn_stream_resolve_include_path(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

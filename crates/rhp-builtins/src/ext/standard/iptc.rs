@@ -92,7 +92,7 @@ impl Embed<'_> {
 }
 
 fn fn_iptcembed(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let mut iptc = conv::to_string_bytes(&deref(&args[0]));
+    let mut iptc = conv::to_string_bytes(&args[0]);
     let path = crate::zend::zpp::path_param(host, args, 1, "iptcembed", "filename")?;
     let spool = args.get(2).map_or(0, |v| conv::to_int(&deref(v)));
     if !crate::main::fopen_wrappers::check(host, "iptcembed", &path, true)? {
@@ -166,7 +166,7 @@ fn fn_iptcembed(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_iptcparse(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&deref(&args[0]));
+    let s = conv::to_str(&args[0]);
     // php reads one past the end: the string's NUL terminator.
     let at = |i: usize| s.get(i).copied().unwrap_or(0);
     let n = s.len();

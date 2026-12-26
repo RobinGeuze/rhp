@@ -1,0 +1,8 @@
+8192 CachingIterator::offsetSet(): Passing null to parameter #1 ($key) of type string is deprecated
+8192 CachingIterator::offsetExists(): Passing null to parameter #1 ($key) of type string is deprecated
+8192 CachingIterator::offsetGet(): Passing null to parameter #1 ($key) of type string is deprecated
+bool(true)
+int(1)
+8192 CachingIterator::offsetUnset(): Passing null to parameter #1 ($key) of type string is deprecated
+2 Object of class K could not be converted to int
+int(1)

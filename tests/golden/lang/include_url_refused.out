@@ -1,0 +1,143 @@
+data, include
+  include(): data:// wrapper is disabled in the server configuration by allow_url_include=0
+  include(): Failed to open stream: no suitable wrapper could be found
+  include(): Failed opening 'data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+data, include_once
+  include_once(): data:// wrapper is disabled in the server configuration by allow_url_include=0
+  include_once(): Failed to open stream: no suitable wrapper could be found
+  include_once(): Failed opening 'data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+data://, include
+  include(): data:// wrapper is disabled in the server configuration by allow_url_include=0
+  include(): Failed to open stream: no suitable wrapper could be found
+  include(): Failed opening 'data://text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+data://, include_once
+  include_once(): data:// wrapper is disabled in the server configuration by allow_url_include=0
+  include_once(): Failed to open stream: no suitable wrapper could be found
+  include_once(): Failed opening 'data://text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+filter, data, include
+  include(): Failed to open stream: operation failed
+  include(): Failed opening 'php://filter/resource=data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+filter, data, include_once
+  include_once(): Failed to open stream: operation failed
+  include_once(): Failed opening 'php://filter/resource=data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+filter, data://, include
+  include(): Failed to open stream: operation failed
+  include(): Failed opening 'php://filter/resource=data://text/plain;base64,PD9waHAgZWNobyAiUkFOXG4iOw==' for inclusion (include_path='PATH')
+bool(false)
+filter, data://, include_once
+  include_once(): Failed to open stream: operation failed
+  include_once(): Failed opening 'php://filter/resource=data://text/plain;base64,PD9waHAgZWNobyAiUkFOXG4iOw==' for inclusion (include_path='PATH')
+bool(false)
+filter with rot13, data, include
+  include(): Failed to open stream: operation failed
+  include(): Failed opening 'php://filter/read=string.rot13/resource=data:text/plain,%3C%3Fcuc+rpub+%22ENA%5Ca%22%3B' for inclusion (include_path='PATH')
+bool(false)
+filter with rot13, data, include_once
+  include_once(): Failed to open stream: operation failed
+  include_once(): Failed opening 'php://filter/read=string.rot13/resource=data:text/plain,%3C%3Fcuc+rpub+%22ENA%5Ca%22%3B' for inclusion (include_path='PATH')
+bool(false)
+filter in filter, include
+  include(): Failed to open stream: operation failed
+  include(): Failed opening 'php://filter/read=string.toupper/resource=php://filter/resource=data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+filter in filter, include_once
+  include_once(): Failed to open stream: operation failed
+  include_once(): Failed opening 'php://filter/read=string.toupper/resource=php://filter/resource=data:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+upper case, include
+  Error: No URL resource specified
+upper case, include_once
+  Error: No URL resource specified
+upper case scheme, include
+  include(): Failed to open stream: operation failed
+  include(): Failed opening 'PHP://filter/resource=DATA:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+upper case scheme, include_once
+  include_once(): Failed to open stream: operation failed
+  include_once(): Failed opening 'PHP://filter/resource=DATA:text/plain,%3C%3Fphp+echo+%22RAN%5Cn%22%3B' for inclusion (include_path='PATH')
+bool(false)
+input, include
+  include(): Failed to open stream: operation failed
+  include(): Failed opening 'php://input' for inclusion (include_path='PATH')
+bool(false)
+input, include_once
+  include_once(): Failed to open stream: operation failed
+  include_once(): Failed opening 'php://input' for inclusion (include_path='PATH')
+bool(false)
+filter, input, include
+  include(): Failed to open stream: operation failed
+  include(): Failed opening 'php://filter/resource=php://input' for inclusion (include_path='PATH')
+bool(false)
+filter, input, include_once
+  include_once(): Failed to open stream: operation failed
+  include_once(): Failed opening 'php://filter/resource=php://input' for inclusion (include_path='PATH')
+bool(false)
+stdin, include
+  include(): Failed to open stream: operation failed
+  include(): Failed opening 'php://stdin' for inclusion (include_path='PATH')
+bool(false)
+stdin, include_once
+  include_once(): Failed to open stream: operation failed
+  include_once(): Failed opening 'php://stdin' for inclusion (include_path='PATH')
+bool(false)
+filter, stdin, include
+  include(): Failed to open stream: operation failed
+  include(): Failed opening 'php://filter/resource=php://stdin' for inclusion (include_path='PATH')
+bool(false)
+filter, stdin, include_once
+  include_once(): Failed to open stream: operation failed
+  include_once(): Failed opening 'php://filter/resource=php://stdin' for inclusion (include_path='PATH')
+bool(false)
+fd, include
+  include(): Failed to open stream: operation failed
+  include(): Failed opening 'php://fd/0' for inclusion (include_path='PATH')
+bool(false)
+fd, include_once
+  include_once(): Failed to open stream: operation failed
+  include_once(): Failed opening 'php://fd/0' for inclusion (include_path='PATH')
+bool(false)
+filter, http, include
+  include(): Failed to open stream: operation failed
+  include(): Failed opening 'php://filter/resource=http://127.0.0.1:1/x' for inclusion (include_path='PATH')
+bool(false)
+filter, http, include_once
+  include_once(): Failed to open stream: operation failed
+  include_once(): Failed opening 'php://filter/resource=http://127.0.0.1:1/x' for inclusion (include_path='PATH')
+bool(false)
+filter, local file, include
+  include(): Unable to locate filter "resource=LOCAL"
+  include(): Unable to create filter (resource=LOCAL)
+RAN
+int(1)
+filter, local file, include_once
+  include_once(): Unable to locate filter "resource=LOCAL"
+  include_once(): Unable to create filter (resource=LOCAL)
+bool(true)
+filter in filter, local file, include
+  include(): Unable to locate filter "resource=LOCAL"
+  include(): Unable to create filter (resource=LOCAL)
+  include(): Unable to locate filter "resource=php:"
+  include(): Unable to create filter (resource=php:)
+  include(): Unable to locate filter "filter"
+  include(): Unable to create filter (filter)
+  include(): Unable to locate filter "resource=LOCAL"
+  include(): Unable to create filter (resource=LOCAL)
+RAN
+int(1)
+filter in filter, local file, include_once
+  include_once(): Unable to locate filter "resource=LOCAL"
+  include_once(): Unable to create filter (resource=LOCAL)
+  include_once(): Unable to locate filter "resource=php:"
+  include_once(): Unable to create filter (resource=php:)
+  include_once(): Unable to locate filter "filter"
+  include_once(): Unable to create filter (filter)
+  include_once(): Unable to locate filter "resource=LOCAL"
+  include_once(): Unable to create filter (resource=LOCAL)
+bool(true)
+16 addresses done

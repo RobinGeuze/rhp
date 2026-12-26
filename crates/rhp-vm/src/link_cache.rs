@@ -109,6 +109,19 @@ impl Cache {
     }
 }
 
+/// A request starts: let go of the declarations of the last one that are
+/// gone (opcache off, eval). Their empty blocks would lie scattered over the
+/// memory of its bytecode, which the allocator could not use again as a
+/// whole.
+pub(crate) fn forget_dead() {
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if !c.seen.is_empty() {
+            rhp_values::mem::uncounted(|| c.seen.retain(|_, w| w.strong_count() > 0));
+        }
+    });
+}
+
 /// One cached link.
 struct Linked {
     /// Keeps the declaration (and so its address) alive.

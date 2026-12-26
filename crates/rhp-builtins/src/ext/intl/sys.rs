@@ -50,6 +50,7 @@ pub type UBool = i8;
 
 pub const U_ZERO_ERROR: UErrorCode = 0;
 pub const U_ILLEGAL_ARGUMENT_ERROR: UErrorCode = 1;
+pub const U_PARSE_ERROR: UErrorCode = 9;
 pub const U_INVALID_CHAR_FOUND: UErrorCode = 10;
 pub const U_BUFFER_OVERFLOW_ERROR: UErrorCode = 15;
 pub const U_UNSUPPORTED_ERROR: UErrorCode = 16;
@@ -212,6 +213,13 @@ icu! {
     pub fn uloc_getDisplayVariant(
         l: *const c_char, disp: *const c_char, buf: *mut UChar, cap: i32, status: *mut UErrorCode,
     ) -> i32;
+    pub fn uloc_getDisplayKeyword(
+        keyword: *const c_char, disp: *const c_char, buf: *mut UChar, cap: i32, status: *mut UErrorCode,
+    ) -> i32;
+    pub fn uloc_getDisplayKeywordValue(
+        l: *const c_char, keyword: *const c_char, disp: *const c_char, buf: *mut UChar, cap: i32,
+        status: *mut UErrorCode,
+    ) -> i32;
     pub fn uloc_getDisplayName(
         l: *const c_char, disp: *const c_char, buf: *mut UChar, cap: i32, status: *mut UErrorCode,
     ) -> i32;
@@ -227,10 +235,6 @@ icu! {
     pub fn uenum_next(e: *mut UEnumeration, len: *mut i32, status: *mut UErrorCode) -> *const c_char;
     pub fn uenum_close(e: *mut UEnumeration);
 
-    pub fn unum_open(
-        style: i32, pattern: *const UChar, pattern_len: i32, locale: *const c_char,
-        perr: *mut UParseError, status: *mut UErrorCode,
-    ) -> *mut UNumberFormat;
     pub fn unum_close(f: *mut UNumberFormat);
     pub fn unum_clone(f: *const UNumberFormat, status: *mut UErrorCode) -> *mut UNumberFormat;
     pub fn unum_format(
@@ -245,23 +249,6 @@ icu! {
         f: *const UNumberFormat, n: f64, buf: *mut UChar, cap: i32, pos: *mut UFieldPosition,
         status: *mut UErrorCode,
     ) -> i32;
-    pub fn unum_formatDoubleCurrency(
-        f: *const UNumberFormat, n: f64, currency: *mut UChar, buf: *mut UChar, cap: i32,
-        pos: *mut UFieldPosition, status: *mut UErrorCode,
-    ) -> i32;
-    pub fn unum_parse(
-        f: *const UNumberFormat, text: *const UChar, len: i32, pos: *mut i32, status: *mut UErrorCode,
-    ) -> i32;
-    pub fn unum_parseInt64(
-        f: *const UNumberFormat, text: *const UChar, len: i32, pos: *mut i32, status: *mut UErrorCode,
-    ) -> i64;
-    pub fn unum_parseDouble(
-        f: *const UNumberFormat, text: *const UChar, len: i32, pos: *mut i32, status: *mut UErrorCode,
-    ) -> f64;
-    pub fn unum_parseDoubleCurrency(
-        f: *const UNumberFormat, text: *const UChar, len: i32, pos: *mut i32, currency: *mut UChar,
-        status: *mut UErrorCode,
-    ) -> f64;
     pub fn unum_getAttribute(f: *const UNumberFormat, attr: i32) -> i32;
     pub fn unum_setAttribute(f: *mut UNumberFormat, attr: i32, value: i32);
     pub fn unum_getDoubleAttribute(f: *const UNumberFormat, attr: i32) -> f64;
@@ -348,6 +335,10 @@ icu! {
         c: *const USpoofChecker, a: *const c_char, a_len: i32, b: *const c_char, b_len: i32,
         status: *mut UErrorCode,
     ) -> i32;
+    pub fn uspoof_getSkeletonUTF8(
+        c: *const USpoofChecker, ty: u32, id: *const c_char, len: i32, dest: *mut c_char, cap: i32,
+        status: *mut UErrorCode,
+    ) -> i32;
     pub fn uspoof_setAllowedLocales(c: *mut USpoofChecker, locales: *const c_char, status: *mut UErrorCode);
     pub fn uspoof_setChecks(c: *mut USpoofChecker, checks: i32, status: *mut UErrorCode);
     pub fn uspoof_setAllowedChars(c: *mut USpoofChecker, set: *const USet, status: *mut UErrorCode);
@@ -394,6 +385,10 @@ icu! {
     pub fn udatpg_close(g: *mut std::ffi::c_void);
     pub fn udatpg_clone(g: *const std::ffi::c_void, status: *mut UErrorCode) -> *mut std::ffi::c_void;
     pub fn udatpg_getSkeleton(
+        g: *mut std::ffi::c_void, pattern: *const UChar, len: i32, buf: *mut UChar, cap: i32,
+        status: *mut UErrorCode,
+    ) -> i32;
+    pub fn udatpg_getBaseSkeleton(
         g: *mut std::ffi::c_void, pattern: *const UChar, len: i32, buf: *mut UChar, cap: i32,
         status: *mut UErrorCode,
     ) -> i32;

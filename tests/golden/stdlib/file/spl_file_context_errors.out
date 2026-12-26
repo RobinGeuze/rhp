@@ -1,0 +1,88 @@
+== nope 0
+RuntimeException 0 SplFileObject::__construct(): Failed to open stream: No such file or directory
+== nope 1
+RuntimeException 0 SplFileInfo::openFile(): Failed to open stream: No such file or directory
+== foo://x 0
+RuntimeException 0 SplFileObject::__construct(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+== foo://x 1
+RuntimeException 0 SplFileInfo::openFile(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+== . 0
+LogicException 0 Cannot use SplFileObject with directories
+== . 1
+LogicException 0 Cannot use SplFileObject with directories
+== data:,x 0
+SplFileObject
+== data:,x 1
+SplFileObject
+== nope 0
+RuntimeException 0 Cannot open file 'nope'
+   [OpenFailed|plainfile|2|T] Failed to open stream: No such file or directory
+== nope 1
+RuntimeException 0 Cannot open file 'nope'
+   [OpenFailed|plainfile|2|T] Failed to open stream: No such file or directory
+== foo://x 0
+RuntimeException 0 SplFileObject::__construct(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+== foo://x 1
+RuntimeException 0 SplFileInfo::openFile(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+== . 0
+LogicException 0 Cannot use SplFileObject with directories
+== . 1
+LogicException 0 Cannot use SplFileObject with directories
+== data:,x 0
+SplFileObject
+== data:,x 1
+SplFileObject
+== nope 0
+StreamException 21 Failed to open stream: No such file or directory
+   [OpenFailed|plainfile|2|T] Failed to open stream: No such file or directory
+== nope 1
+StreamException 21 Failed to open stream: No such file or directory
+   [OpenFailed|plainfile|2|T] Failed to open stream: No such file or directory
+== foo://x 0
+RuntimeException 0 SplFileObject::__construct(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+== foo://x 1
+RuntimeException 0 SplFileInfo::openFile(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+== . 0
+LogicException 0 Cannot use SplFileObject with directories
+== . 1
+LogicException 0 Cannot use SplFileObject with directories
+== data:,x 0
+SplFileObject
+== data:,x 1
+SplFileObject
+== nope 0
+H:OpenFailed Failed to open stream: No such file or directory
+RuntimeException 0 Cannot open file 'nope'
+   [OpenFailed|plainfile|2|T] Failed to open stream: No such file or directory
+== nope 1
+H:OpenFailed Failed to open stream: No such file or directory
+RuntimeException 0 Cannot open file 'nope'
+   [OpenFailed|plainfile|2|T] Failed to open stream: No such file or directory
+== foo://x 0
+RuntimeException 0 SplFileObject::__construct(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+== foo://x 1
+RuntimeException 0 SplFileInfo::openFile(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+== . 0
+LogicException 0 Cannot use SplFileObject with directories
+== . 1
+LogicException 0 Cannot use SplFileObject with directories
+== data:,x 0
+SplFileObject
+== data:,x 1
+SplFileObject
+== nope 0
+RuntimeException 0 SplFileObject::__construct(): Failed to open stream: No such file or directory
+== nope 1
+RuntimeException 0 SplFileInfo::openFile(): Failed to open stream: No such file or directory
+== foo://x 0
+RuntimeException 0 SplFileObject::__construct(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+== foo://x 1
+RuntimeException 0 SplFileInfo::openFile(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?
+== . 0
+LogicException 0 Cannot use SplFileObject with directories
+== . 1
+LogicException 0 Cannot use SplFileObject with directories
+== data:,x 0
+SplFileObject
+== data:,x 1
+SplFileObject

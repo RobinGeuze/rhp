@@ -9,7 +9,8 @@ use crate::cst::cst::ExpressionStatement;
 use crate::cst::cst::Statement;
 use crate::cst::sequence::Sequence;
 use crate::error::ParseError;
-use crate::parser::MAX_RECURSION_DEPTH;
+use crate::parser::deep;
+use crate::parser::max_recursion_depth;
 use crate::parser::Parser;
 
 impl<'arena, A> Parser<'_, 'arena, A>
@@ -18,7 +19,7 @@ where
 {
     pub(crate) fn parse_statement(&mut self) -> Result<Statement<'arena>, ParseError> {
         self.state.recursion_depth += 1;
-        if self.state.recursion_depth > MAX_RECURSION_DEPTH {
+        if self.state.recursion_depth > max_recursion_depth() {
             self.state.recursion_depth -= 1;
             let file_id = self.stream.file_id();
 
@@ -29,7 +30,7 @@ where
             ));
         }
 
-        let result = self.parse_statement_inner();
+        let result = deep(self.state.recursion_depth, || self.parse_statement_inner());
         self.state.recursion_depth -= 1;
         result
     }

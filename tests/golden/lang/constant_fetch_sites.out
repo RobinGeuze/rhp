@@ -1,0 +1,23 @@
+8
+8 own
+Undefined constant "App\MINE"
+[Array to string conversion]
+Array
+[Array to string conversion]
+Array
+{"0":1,"a":"b"} too late
+33
+[Constant App\OLD is deprecated, use another]
+5
+[Constant App\OLD is deprecated, use another]
+5
+[Constant E_STRICT is deprecated since 8.4, the error level was removed]
+2048
+[Constant E_STRICT is deprecated since 8.4, the error level was removed]
+2048
+App\Told
+App\Told
+a
+b
+end
+gone

@@ -5,7 +5,7 @@ use crate::parse::cst::{
     Construct, Expression, Identifier, Literal, MagicConstant, Node, Statement, StringPart,
     UnaryPrefixOperator, Variable,
 };
-use rhp_bytecode::{ClassRef, CmpKind, IncludeKind, Instr, Reg};
+use rhp_bytecode::{ClassRef, CmpKind, IncludeKind, Instr, Quiet, Reg, VarFetch};
 use rhp_values::{Thrown, Value};
 
 use crate::assign::{as_reference, check_globals_write, is_globals_var};
@@ -17,8 +17,12 @@ use crate::util::{compile_error, dirname, strip_dollar};
 
 impl ProtoBuilder<'_> {
     pub(crate) fn compile_expr(&mut self, expr: &Expression) -> Result<Reg, Thrown> {
+        rhp_values::stack::deep(|| self.compile_expr_deep(expr))
+    }
+
+    fn compile_expr_deep(&mut self, expr: &Expression) -> Result<Reg, Thrown> {
         use mago_span::HasSpan;
-        if self.scope_kind == ScopeKind::Init {
+        if self.scope_kind == ScopeKind::Init || self.in_param_default {
             // A constant expression reports at the line of the node being
             // evaluated (zend_ast_evaluate_ex's EG(lineno_override)).
             let line = self.cx.line_of(expr.span().start.offset);
@@ -27,6 +31,8 @@ impl ProtoBuilder<'_> {
             self.cur_line = saved;
             return r;
         }
+        // zend_compile_expr sets CG(zend_lineno), and leaves it so.
+        self.cur_line = self.cx.line_of(crate::stmt::ast_offset(expr));
         self.compile_expr_at(expr)
     }
 
@@ -47,23 +53,20 @@ impl ProtoBuilder<'_> {
         }
         // The outermost link of a chain: a nullsafe guard anywhere in it
         // makes the whole chain null.
-        let saved = std::mem::take(&mut self.sc_jumps);
-        let r = self.compile_expr_inner(expr);
-        let jumps = std::mem::replace(&mut self.sc_jumps, saved);
-        let r = r.map_err(|e| self.cx.locate(e, expr.span().start.offset))?;
-        if jumps.is_empty() {
-            return Ok(r);
-        }
-        let jend = self.code.len();
-        self.emit(Instr::Nop);
-        let lnull = self.here();
-        self.emit(Instr::LoadNull { dst: r });
-        let end = self.here();
-        self.code[jend] = Instr::Jmp { target: end };
-        for (pos, src) in jumps {
-            self.code[pos] = Instr::JmpNull { src, target: lnull };
-        }
+        let (r, jumps) = self
+            .chain_scope(false, |c| c.compile_expr_inner(expr))
+            .map_err(|e| self.cx.locate(e, expr.span().start.offset))?;
+        self.end_chain(jumps, Instr::LoadNull { dst: r });
         Ok(r)
+    }
+
+    /// `e`, compiled next, continues the open chain
+    /// (zend_short_circuiting_mark_inner).
+    pub(crate) fn mark_inner(&mut self, e: &Expression) {
+        let e = crate::util::unparen(e);
+        if chain_object(e).is_some() {
+            self.sc_inner = e as *const Expression as usize;
+        }
     }
 
     /// The scanner's "Octal escape sequence overflow" warnings for a string
@@ -132,85 +135,22 @@ impl ProtoBuilder<'_> {
         }
     }
 
-    /// A read of a chain of dimensions and properties on a variable
-    /// (`$a->$b->{$c[1]}`, `$a[f()][g()]`) as php's delayed compilation
-    /// orders it: every key and name first, then the fetches, so a key's
-    /// side effects and warnings come before an inner fetch's. `None` when
-    /// the chain has nothing to reorder (or a form this does not handle).
-    fn compile_delayed_chain(&mut self, expr: &Expression) -> Result<Option<Reg>, Thrown> {
-        enum Link<'a> {
-            Dim(&'a Expression<'a>),
-            Prop(&'a crate::parse::cst::ClassLikeMemberSelector<'a>),
-        }
-        let simple = |e: &Expression| {
-            matches!(
-                e,
-                Expression::Literal(_) | Expression::Variable(Variable::Direct(_))
-            )
-        };
-        let mut links = Vec::new();
-        let mut complex = false;
-        let mut e = expr;
-        loop {
-            match e {
-                Expression::ArrayAccess(aa) if !is_globals_var(aa.array) => {
-                    complex |= !simple(aa.index);
-                    links.push(Link::Dim(aa.index));
-                    e = aa.array;
-                }
-                Expression::Access(Access::Property(pa)) => {
-                    use crate::parse::cst::ClassLikeMemberSelector as S;
-                    complex |= matches!(&pa.property, S::Expression(x) if !simple(x.expression));
-                    links.push(Link::Prop(&pa.property));
-                    e = pa.object;
-                }
-                _ => break,
-            }
-        }
-        let base = match e {
-            Expression::Variable(Variable::Direct(d))
-                if !matches!(strip_dollar(d.name), b"this" | b"GLOBALS") =>
-            {
-                strip_dollar(d.name)
-            }
-            _ => return Ok(None),
-        };
-        if links.len() < 2 || !complex || self.in_const_expr() {
-            return Ok(None);
-        }
-        links.reverse();
-        let mut keys = Vec::with_capacity(links.len());
-        for link in &links {
-            keys.push(match link {
-                Link::Dim(k) => Sel::Dyn(self.compile_expr(k)?),
-                Link::Prop(s) => self.compile_prop_selector(s)?,
-            });
-        }
-        let mut cur = self.cv(base);
-        for (link, key) in links.iter().zip(keys) {
-            let dst = self.alloc_temp();
-            self.emit(match (link, key) {
-                (Link::Dim(_), Sel::Dyn(key)) => Instr::DimFetch { dst, arr: cur, key },
-                (Link::Prop(_), Sel::Dyn(name)) => Instr::FetchPropDyn {
-                    dst,
-                    obj: cur,
-                    name,
-                },
-                (_, Sel::Static(name)) => Instr::FetchProp {
-                    dst,
-                    obj: cur,
-                    name,
-                },
-            });
-            cur = dst;
-        }
-        Ok(Some(cur))
+    /// The value of a branch goes to the expression's register; a temporary
+    /// that held it does not hold it any longer (php's QM_ASSIGN).
+    pub(crate) fn mov_branch(&mut self, dst: Reg, src: Reg) {
+        let used_again = self.expr_regs.iter().any(|&(_, r)| r == src);
+        self.emit(if src < self.num_cvs || used_again {
+            Instr::Mov { dst, src }
+        } else {
+            Instr::MovTake { dst, src }
+        });
     }
 
     /// A nullsafe guard on `src` for the open chain.
-    pub(crate) fn nullsafe_guard(&mut self, src: Reg) {
-        // JMP_NULL reads its operand (an undefined variable warns).
-        if src < self.num_cvs {
+    pub(crate) fn nullsafe_guard(&mut self, src: Reg, quiet: bool) {
+        // JMP_NULL reads its operand (an undefined variable warns, but not
+        // under isset(), empty() or `??`).
+        if src < self.num_cvs && !quiet && !self.sc_isset {
             self.emit(Instr::CheckCv { cv: src });
         }
         let pos = self.code.len();
@@ -225,13 +165,9 @@ impl ProtoBuilder<'_> {
                 return Ok(r);
             }
         }
-        if matches!(
-            expr,
-            Expression::ArrayAccess(_) | Expression::Access(Access::Property(_))
-        ) {
-            if let Some(r) = self.compile_delayed_chain(expr)? {
-                return Ok(r);
-            }
+        // (A constant expression is evaluated from the tree: no fetch waits.)
+        if is_fetch(expr) && !self.in_const_expr() {
+            return self.fetch_chain(expr, None);
         }
         match expr {
             Expression::Literal(lit) => self.compile_literal(lit),
@@ -253,25 +189,12 @@ impl ProtoBuilder<'_> {
             Expression::Conditional(c) => self.compile_conditional(c),
             Expression::Array(arr) => self.compile_array(arr.elements.iter()),
             Expression::LegacyArray(arr) => self.compile_array(arr.elements.iter()),
-            Expression::ArrayAccess(aa) if is_globals_var(aa.array) => {
-                let name = self.compile_expr(aa.index)?;
-                let dst = self.alloc_temp();
-                self.emit(Instr::FetchGlobal { dst, name });
-                Ok(dst)
-            }
             Expression::ArrayAccess(aa) => {
                 let arr = self.compile_expr(aa.array)?;
                 let key = self.compile_expr(aa.index)?;
-                if self.in_const_expr() {
-                    self.emit(Instr::ConstExprDim { arr });
-                }
+                self.emit(Instr::ConstExprDim { arr });
                 let dst = self.alloc_temp();
                 self.emit(Instr::DimFetch { dst, arr, key });
-                // FETCH_DIM_R frees a call's result once the element is
-                // out, so the rest of the statement no longer holds it.
-                if matches!(aa.array, Expression::Call(_)) && arr >= self.num_cvs {
-                    self.emit(Instr::LoadNull { dst: arr });
-                }
                 Ok(dst)
             }
             Expression::ConstantAccess(ca) => self.compile_constant(&ca.name),
@@ -283,6 +206,11 @@ impl ProtoBuilder<'_> {
                 // ZEND_AST_NEW takes its class name's line.
                 self.call_lines
                     .push(self.cx.line_of(inst.class.span().start.offset));
+                if let Some(at) = inst.argument_list.as_ref().and_then(refused_placeholder) {
+                    let line = self.call_lines[self.call_lines.len() - 1];
+                    let msg = "Cannot create Closure for new expression".into();
+                    self.cx.fatal_line(at, line, msg);
+                }
                 let r = self.compile_new(inst);
                 self.call_lines.pop();
                 r
@@ -300,6 +228,7 @@ impl ProtoBuilder<'_> {
                 let src = self.compile_expr(cl.object)?;
                 let dst = self.alloc_temp();
                 self.emit(Instr::CloneObj { dst, src });
+                self.free_operand(cl.object, src);
                 Ok(dst)
             }
             Expression::Throw(t) => {
@@ -331,6 +260,24 @@ impl ProtoBuilder<'_> {
                     Call::StaticMethod(smc) => &smc.argument_list,
                 };
                 self.check_arg_order(args);
+                if let Some(at) = refused_placeholder(args) {
+                    // The line of what was compiled last: a bound argument,
+                    // or the method's name.
+                    let bound = args.arguments.iter().rev().find_map(|a| match a {
+                        Argument::Positional(p) if p.ellipsis.is_some() => None,
+                        _ if matches!(a.value(), Expression::Error(_)) => None,
+                        _ => Some(crate::stmt::ast_offset(a.value())),
+                    });
+                    let last = bound.unwrap_or_else(|| match call {
+                        Call::NullSafeMethod(mc) => mc.method.span().start.offset,
+                        _ => at,
+                    });
+                    self.cx.fatal_line(
+                        at,
+                        self.cx.line_of(last),
+                        "Cannot combine nullsafe operator with Closure creation".into(),
+                    );
+                }
                 self.call_lines.push(self.cx.line_of(at.start.offset));
                 let r = self.compile_call(call);
                 self.call_lines.pop();
@@ -354,7 +301,11 @@ impl ProtoBuilder<'_> {
             Expression::PartialApplication(pa) => self.compile_fcc(pa),
             Expression::Yield(y) => self.compile_yield(y),
             Expression::MagicConstant(mc) => self.compile_magic_const(mc),
-            Expression::ArrayAppend(_) if self.func_arg_read => {
+            Expression::ArrayAppend(ap) if self.func_arg_read => {
+                // (The fetch of a variable is the refused one itself.)
+                if !matches!(ap.array, Expression::Variable(_)) {
+                    self.compile_expr(ap.array)?;
+                }
                 let k = self.intern_const(Value::str("Cannot use [] for reading"));
                 self.emit(Instr::ThrowError { k });
                 Ok(self.alloc_temp())
@@ -394,6 +345,7 @@ impl ProtoBuilder<'_> {
                 dst,
                 class: ClassRef::SelfClass,
                 name,
+                site: 0,
             });
             return Ok(dst);
         }
@@ -431,9 +383,13 @@ impl ProtoBuilder<'_> {
 
     /// `__FUNCTION__`: "" at top level, the function/method name, or a closure's
     /// generated `{closure:…}` name.
-    fn magic_function_name(&self) -> Vec<u8> {
+    pub(crate) fn magic_function_name(&self) -> Vec<u8> {
         match self.scope_kind {
-            ScopeKind::Main | ScopeKind::Init => Vec::new(),
+            ScopeKind::Main => Vec::new(),
+            ScopeKind::Init => {
+                let names = self.init_names.as_ref();
+                names.map(|n| n.0.clone()).unwrap_or_default()
+            }
             ScopeKind::Function | ScopeKind::Method => self.name.as_bytes().to_vec(),
             ScopeKind::Closure => self
                 .magic_fn_name
@@ -445,7 +401,7 @@ impl ProtoBuilder<'_> {
 
     /// `__METHOD__`: "Class::method" in a method, the function name in a free
     /// function, the closure name in a closure, "" at top level.
-    fn magic_method_name(&self) -> Vec<u8> {
+    pub(crate) fn magic_method_name(&self) -> Vec<u8> {
         match self.scope_kind {
             ScopeKind::Method => {
                 let mut v = self
@@ -458,7 +414,11 @@ impl ProtoBuilder<'_> {
                 v
             }
             ScopeKind::Function | ScopeKind::Closure => self.magic_function_name(),
-            ScopeKind::Main | ScopeKind::Init => Vec::new(),
+            ScopeKind::Main => Vec::new(),
+            ScopeKind::Init => {
+                let names = self.init_names.as_ref();
+                names.map(|n| n.1.clone()).unwrap_or_default()
+            }
         }
     }
 
@@ -495,6 +455,36 @@ impl ProtoBuilder<'_> {
         r
     }
 
+    /// Emit the instruction that takes `e`, compiled last: php's opline has
+    /// the line CG(zend_lineno) was left at, that of the last node compiled.
+    pub(crate) fn emit_after(&mut self, e: &Expression, instr: Instr) {
+        use mago_span::HasSpan;
+        let mut last = e;
+        loop {
+            last = match last {
+                Expression::Parenthesized(p) => p.expression,
+                Expression::Binary(b) => b.rhs,
+                Expression::UnaryPrefix(u) => u.operand,
+                Expression::CompositeString(cs) => match cs.parts().last() {
+                    Some(StringPart::Expression(e)) => e,
+                    Some(StringPart::BracedExpression(b)) => b.expression,
+                    _ => break,
+                },
+                _ => break,
+            };
+        }
+        let line = self.cx.line_of(last.span().start.offset);
+        // (A constant expression reports at the node's own line.)
+        let line = match self.scope_kind {
+            ScopeKind::Init => self.cur_line,
+            _ if self.in_param_default => self.cur_line,
+            _ => line.max(self.cur_line),
+        };
+        let saved = std::mem::replace(&mut self.cur_line, line);
+        self.emit(instr);
+        self.cur_line = saved;
+    }
+
     fn compile_binary(&mut self, b: &crate::parse::cst::Binary) -> Result<Reg, Thrown> {
         use BinaryOperator as Op;
         // Short-circuit operators lower to branches.
@@ -503,15 +493,28 @@ impl ProtoBuilder<'_> {
             Op::Or(_) | Op::LowOr(_) => return self.compile_logical(b, false),
             Op::NullCoalesce(_) => return self.compile_coalesce(b),
             Op::Instanceof(_) => {
+                // zend_compile_instanceof: a constant is no instance, and
+                // the class is not looked at.
+                if crate::fold::fold_const(self.cx, b.lhs).is_ok() {
+                    return Ok(self.load_const(Value::Bool(false)));
+                }
                 let val = self.compile_expr(b.lhs)?;
                 let class = self.class_ref(b.rhs)?;
+                self.class_of_temp(b.rhs, class);
                 let dst = self.alloc_temp();
-                self.emit(Instr::InstanceOf { dst, val, class });
+                // (The instruction frees `val`.)
+                self.emit(Instr::InstanceOf {
+                    dst,
+                    val,
+                    class,
+                    site: 0,
+                });
                 return Ok(dst);
             }
             _ => {}
         }
 
+        let mark = self.next_temp;
         let (mut a, mut r) = (self.compile_expr(b.lhs)?, self.compile_expr(b.rhs)?);
         if let Op::StringConcat(_) = &b.operator {
             a = self.concat_const_array_cast(b.lhs, a);
@@ -543,6 +546,7 @@ impl ProtoBuilder<'_> {
             a,
             b: r,
             kind: k,
+            free: a >= self.num_cvs || r >= self.num_cvs,
         };
         let instr = match &b.operator {
             Op::Addition(_) => Instr::Add { dst, a, b: r },
@@ -576,6 +580,7 @@ impl ProtoBuilder<'_> {
                     a: ta,
                     b: tb,
                     kind: CmpKind::NotIdentical,
+                    free: false,
                 }
             }
             Op::And(_)
@@ -587,8 +592,180 @@ impl ProtoBuilder<'_> {
                 unreachable!("handled above")
             }
         };
-        self.emit(instr);
-        Ok(dst)
+        self.emit_after(b.rhs, instr);
+        Ok(self.reclaim_temps_but(mark, dst))
+    }
+
+    /// The tests of an `isset()`: for each operand a `Nop` in the place of a
+    /// jump, the register it looks at, and whether that holds the answer (a
+    /// bool) or the value (set unless null).
+    pub(crate) fn compile_isset_tests(
+        &mut self,
+        i: &crate::parse::cst::IssetConstruct,
+    ) -> Result<Vec<(usize, Reg, bool)>, Thrown> {
+        for v in i.values.iter() {
+            let mut e: &Expression = v;
+            while let Expression::Parenthesized(p) = e {
+                e = p.expression;
+            }
+            if !crate::assign::is_variable(e) {
+                return Err(compile_error(
+                    "Cannot use isset() on the result of an expression (you can use \"null !== expression\" instead)",
+                    self.cur_line,
+                ));
+            }
+        }
+        let mut tests = Vec::new();
+        for v in i.values.iter() {
+            let v = crate::util::unparen(v);
+            let mut is_bool = true;
+            let (r, jumps) = self.chain_scope(true, |c| {
+                // isset($this): ZEND_ISSET_ISEMPTY_THIS, no error.
+                if crate::util::is_this(v) {
+                    is_bool = false;
+                    return Ok(c.cv(b"this"));
+                }
+                let r = c.isset_or_empty(v, Quiet::Isset)?;
+                is_bool = !matches!(v, Expression::Variable(Variable::Direct(_)));
+                Ok(r)
+            })?;
+            debug_assert!(is_bool || r < self.num_cvs || jumps.is_empty());
+            self.end_chain(jumps, Instr::LoadBool { dst: r, b: false });
+            tests.push((self.code.len(), r, is_bool));
+            self.emit(Instr::Nop);
+        }
+        Ok(tests)
+    }
+
+    /// What `isset()` or `empty()` (`want`) answers about `v`, as a bool; or
+    /// the value of a plain variable. Its nullsafe guards are left to the
+    /// caller.
+    fn isset_or_empty(&mut self, v: &Expression, want: Quiet) -> Result<Reg, Thrown> {
+        let empty = want == Quiet::Empty;
+        // `isset($o->prop)` must consult `__isset`, not `__get`.
+        let prop = match v {
+            Expression::Access(Access::Property(pa)) => Some((pa.object, &pa.property, false)),
+            Expression::Access(Access::NullSafeProperty(pa)) => {
+                Some((pa.object, &pa.property, true))
+            }
+            _ => None,
+        };
+        if let Some((object, property, null_safe)) = prop {
+            let obj = self.fetch_link(object, Some(Quiet::Value))?;
+            // (A constant name of null gives the guard's answer anyway.)
+            if null_safe && !matches!(property, ClassLikeMemberSelector::Identifier(_)) {
+                self.emit_delayed();
+                self.nullsafe_guard(obj, true);
+            }
+            let dst = self.alloc_temp();
+            let sel = self.compile_prop_selector(property)?;
+            self.emit_delayed();
+            self.emit(match (sel, empty) {
+                (Sel::Static(name), false) => Instr::IssetProp { dst, obj, name },
+                (Sel::Dyn(name), false) => Instr::IssetPropDyn { dst, obj, name },
+                (Sel::Static(name), true) => Instr::EmptyProp { dst, obj, name },
+                (Sel::Dyn(name), true) => Instr::EmptyPropDyn { dst, obj, name },
+            });
+            return Ok(dst);
+        }
+        // `isset($c[$k])`: a string offset out of range reads as "" (not
+        // null), so these have opcodes of their own.
+        if let Expression::ArrayAccess(aa) = v {
+            if !is_globals_var(aa.array) {
+                let arr = self.fetch_link(aa.array, Some(Quiet::Value))?;
+                let key = self.compile_expr(aa.index)?;
+                let dst = self.alloc_temp();
+                let test = match empty {
+                    false => Instr::IssetDim { dst, arr, key },
+                    true => Instr::EmptyDim { dst, arr, key },
+                };
+                let test = self.with_literal_key(test, aa.index);
+                self.emit_delayed();
+                self.emit(test);
+                return Ok(dst);
+            }
+        }
+        self.fetch_chain(v, Some(want))
+    }
+
+    /// A condition: jumps, still without their target, for when the truth
+    /// of `expr` is `on`; the code goes on when it is not. `!`, `&&`, `||`
+    /// and `isset()` become jumps themselves, and leave no bool behind.
+    pub(crate) fn compile_cond(
+        &mut self,
+        expr: &Expression,
+        on: bool,
+    ) -> Result<Vec<usize>, Thrown> {
+        rhp_values::stack::deep(|| self.compile_cond_deep(expr, on))
+    }
+
+    fn compile_cond_deep(&mut self, expr: &Expression, on: bool) -> Result<Vec<usize>, Thrown> {
+        use mago_span::HasSpan;
+        use BinaryOperator as Op;
+        // (An operand compiled before is in its register.)
+        if self.expr_regs.is_empty() {
+            match expr {
+                Expression::Parenthesized(p) => return self.compile_cond(p.expression, on),
+                Expression::UnaryPrefix(u) if matches!(u.operator, UnaryPrefixOperator::Not(_)) => {
+                    return self.compile_cond(u.operand, !on);
+                }
+                Expression::Binary(b) if literal_bool(b.lhs).is_none() => {
+                    let is_and = match b.operator {
+                        Op::And(_) | Op::LowAnd(_) => Some(true),
+                        Op::Or(_) | Op::LowOr(_) => Some(false),
+                        _ => None,
+                    };
+                    if let Some(is_and) = is_and {
+                        self.cur_line = self.cx.line_of(crate::stmt::ast_offset(expr));
+                        // The left side decides alone when it is not `is_and`.
+                        let mut out = self.compile_cond(b.lhs, !is_and)?;
+                        if on != is_and {
+                            out.extend(self.compile_cond(b.rhs, on)?);
+                            return Ok(out);
+                        }
+                        let decided = out;
+                        let out = self.compile_cond(b.rhs, on)?;
+                        let end = self.here();
+                        self.patch_cond(&decided, end);
+                        return Ok(out);
+                    }
+                }
+                Expression::Construct(Construct::Isset(i)) => {
+                    self.cur_line = self.cx.line_of(crate::stmt::ast_offset(expr));
+                    let tests = self
+                        .compile_isset_tests(i)
+                        .map_err(|e| self.cx.locate(e, expr.span().start.offset))?;
+                    let n = tests.len();
+                    let (mut set, mut unset) = (Vec::new(), Vec::new());
+                    for (k, (pos, r, is_bool)) in tests.into_iter().enumerate() {
+                        // All but the last can only answer "not set".
+                        let on = on && k + 1 == n;
+                        self.code[pos] = match (is_bool, on) {
+                            (true, true) => Instr::JmpTrue { cond: r, target: 0 },
+                            (true, false) => Instr::JmpFalse { cond: r, target: 0 },
+                            (false, true) => Instr::JmpNotNull { src: r, target: 0 },
+                            (false, false) => Instr::JmpNull { src: r, target: 0 },
+                        };
+                        if on { &mut set } else { &mut unset }.push(pos);
+                    }
+                    if !on {
+                        return Ok(unset);
+                    }
+                    let end = self.here();
+                    self.patch_cond(&unset, end);
+                    return Ok(set);
+                }
+                _ => {}
+            }
+        }
+        let cond = self.compile_expr(expr)?;
+        let pos = self.code.len();
+        self.emit(if on {
+            Instr::JmpTrue { cond, target: 0 }
+        } else {
+            Instr::JmpFalse { cond, target: 0 }
+        });
+        Ok(vec![pos])
     }
 
     /// `&&`/`and` (is_and=true) or `||`/`or` lowered to short-circuit branches,
@@ -611,9 +788,7 @@ impl ProtoBuilder<'_> {
             }
         }
         let dst = self.alloc_temp();
-        let a = self.compile_expr(b.lhs)?;
-        let jcond = self.code.len();
-        self.emit(Instr::Nop); // JmpFalse(&&)/JmpTrue(||) a -> short
+        let short_jumps = self.compile_cond(b.lhs, !is_and)?;
         let rb = self.compile_expr(b.rhs)?;
         self.emit(Instr::CastBool { dst, a: rb });
         let jend = self.code.len();
@@ -621,17 +796,7 @@ impl ProtoBuilder<'_> {
         let short = self.code.len() as u32;
         self.emit(Instr::LoadBool { dst, b: !is_and });
         let end = self.code.len() as u32;
-        self.code[jcond] = if is_and {
-            Instr::JmpFalse {
-                cond: a,
-                target: short,
-            }
-        } else {
-            Instr::JmpTrue {
-                cond: a,
-                target: short,
-            }
-        };
+        self.patch_cond(&short_jumps, short);
         self.code[jend] = Instr::Jmp { target: end };
         Ok(dst)
     }
@@ -639,11 +804,15 @@ impl ProtoBuilder<'_> {
     fn compile_coalesce(&mut self, b: &crate::parse::cst::Binary) -> Result<Reg, Thrown> {
         let dst = self.alloc_temp();
         let a = self.compile_quiet(b.lhs)?;
-        self.emit(Instr::MovIs { dst, src: a });
+        if a < self.num_cvs {
+            self.emit(Instr::MovIs { dst, src: a });
+        } else {
+            self.mov_branch(dst, a);
+        }
         let jnn = self.code.len();
         self.emit(Instr::Nop); // JmpNotNull dst -> end
         let r = self.compile_expr(b.rhs)?;
-        self.emit(Instr::Mov { dst, src: r });
+        self.mov_branch(dst, r);
         let end = self.code.len() as u32;
         self.code[jnn] = Instr::JmpNotNull {
             src: dst,
@@ -680,7 +849,7 @@ impl ProtoBuilder<'_> {
                 self.emit(Instr::BeginSilence);
                 let a = self.compile_expr(u.operand)?;
                 let dst = self.alloc_temp();
-                self.emit(Instr::Mov { dst, src: a });
+                self.mov_branch(dst, a);
                 self.emit(Instr::EndSilence);
                 return Ok(dst);
             }
@@ -767,10 +936,12 @@ impl ProtoBuilder<'_> {
                 self.cx.fatal(target.span().start.offset, msg.into());
                 Ok(self.alloc_temp())
             }
-            _ => Err(Thrown::unsupported(
-                "++/-- target",
-                "variables, array elements, properties",
-            )),
+            _ => Err(self
+                .ensure_writable(target, self.cur_line)
+                .err()
+                .unwrap_or_else(|| {
+                    Thrown::unsupported("++/-- target", "variables, array elements, properties")
+                })),
         }
     }
 
@@ -788,29 +959,36 @@ impl ProtoBuilder<'_> {
             }
         }
         let dst = self.alloc_temp();
-        let cond = self.compile_expr(c.condition)?;
-        let jf = self.code.len();
-        self.emit(Instr::Nop); // JmpFalse cond -> else
-        match &c.then {
+        let jf = match &c.then {
             Some(then) => {
+                let jf = self.compile_cond(c.condition, false)?;
                 let t = self.compile_expr(then)?;
-                self.emit(Instr::Mov { dst, src: t });
+                self.mov_branch(dst, t);
+                jf
             }
+            // Elvis: the condition is the value when truthy. The jump frees
+            // a temporary.
             None => {
-                // Elvis: reuse the condition value when truthy.
-                self.emit(Instr::Mov { dst, src: cond });
+                let cond = self.compile_expr(c.condition)?;
+                let early = cond >= self.num_cvs;
+                if early {
+                    self.emit(Instr::Mov { dst, src: cond });
+                }
+                let jf = self.code.len();
+                self.emit(Instr::JmpFalse { cond, target: 0 });
+                if !early {
+                    self.emit(Instr::Mov { dst, src: cond });
+                }
+                vec![jf]
             }
-        }
+        };
         let jend = self.code.len();
         self.emit(Instr::Nop); // Jmp end
         let else_label = self.code.len() as u32;
         let e = self.compile_expr(c.r#else)?;
-        self.emit(Instr::Mov { dst, src: e });
+        self.mov_branch(dst, e);
         let end = self.code.len() as u32;
-        self.code[jf] = Instr::JmpFalse {
-            cond,
-            target: else_label,
-        };
+        self.patch_cond(&jf, else_label);
         self.code[jend] = Instr::Jmp { target: end };
         Ok(dst)
     }
@@ -892,26 +1070,30 @@ impl ProtoBuilder<'_> {
         // ZEND_INIT_ARRAY's size: the number of elements.
         let cap = els.clone().count() as u32;
         self.emit(Instr::NewArray { dst, cap });
+        let mark = self.next_temp;
         for el in els {
+            self.reclaim_temps(mark);
             match el {
                 ArrayElement::KeyValue(kv) => {
                     let key = self.compile_expr(kv.key)?;
-                    if let Some(inner) = as_reference(kv.value).filter(|i| !is_this_var(i)) {
+                    if let Some(inner) = as_reference(kv.value) {
+                        self.check_ref_element(inner)?;
                         let val = self.compile_ref_source(inner)?;
                         self.emit(Instr::ArrSetRef { arr: dst, key, val });
+                        self.this_ref_moved(inner, val);
                     } else {
-                        let v = as_reference(kv.value).unwrap_or(kv.value);
-                        let val = self.compile_expr(v)?;
+                        let val = self.compile_expr(kv.value)?;
                         self.emit(Instr::ArrSet { arr: dst, key, val });
                     }
                 }
                 ArrayElement::Value(v) => {
-                    if let Some(inner) = as_reference(v.value).filter(|i| !is_this_var(i)) {
+                    if let Some(inner) = as_reference(v.value) {
+                        self.check_ref_element(inner)?;
                         let val = self.compile_ref_source(inner)?;
                         self.emit(Instr::ArrPushRef { arr: dst, val });
+                        self.this_ref_moved(inner, val);
                     } else {
-                        let e = as_reference(v.value).unwrap_or(v.value);
-                        let val = self.compile_expr(e)?;
+                        let val = self.compile_expr(v.value)?;
                         self.emit(Instr::ArrPush { arr: dst, val });
                     }
                 }
@@ -926,6 +1108,13 @@ impl ProtoBuilder<'_> {
             }
         }
         Ok(dst)
+    }
+
+    /// The reference made for `[&$this]` has the element alone as its holder.
+    fn this_ref_moved(&mut self, source: &Expression, val: Reg) {
+        if is_this_var(source) {
+            self.emit(Instr::LoadNull { dst: val });
+        }
     }
 
     /// zend_ast_add_unpacked_element: a constant expression unpacks
@@ -943,6 +1132,7 @@ impl ProtoBuilder<'_> {
             argc: 1,
             fallback,
             flags: rhp_bytecode::CallFlags::default(),
+            site: 0,
         });
         let jpos = self.code.len();
         self.emit(Instr::Nop);
@@ -983,6 +1173,7 @@ impl ProtoBuilder<'_> {
             argc: 1,
             fallback,
             flags: rhp_bytecode::CallFlags::default(),
+            site: 0,
         });
         Ok(dst)
     }
@@ -1007,9 +1198,11 @@ impl ProtoBuilder<'_> {
         let dst = self.alloc_temp();
         let empty = self.intern_const(Value::str(""));
         self.emit(Instr::LoadConst { dst, k: empty });
+        let mark = self.next_temp;
         use crate::parse::cst::DocumentKind;
         let escapes = !matches!(cs, CompositeString::Document(d) if d.kind == DocumentKind::Nowdoc);
         for part in parts.iter() {
+            self.reclaim_temps(mark);
             let pr = match part {
                 StringPart::Literal(l) => {
                     if escapes {
@@ -1034,7 +1227,11 @@ impl ProtoBuilder<'_> {
                     self.emit(Instr::LoadConst { dst: key, k });
                     let r = self.alloc_temp();
                     if is_globals_var(aa.array) {
-                        self.emit(Instr::FetchGlobal { dst: r, name: key });
+                        self.emit(Instr::FetchGlobal {
+                            dst: r,
+                            name: key,
+                            write: false,
+                        });
                     } else {
                         let arr = self.compile_expr(aa.array)?;
                         self.emit(Instr::DimFetch { dst: r, arr, key });
@@ -1052,7 +1249,12 @@ impl ProtoBuilder<'_> {
                 StringPart::Expression(e) => self.compile_expr(e)?,
                 StringPart::BracedExpression(b) => self.compile_expr(b.expression)?,
             };
-            self.emit(Instr::Concat { dst, a: dst, b: pr });
+            let instr = Instr::Concat { dst, a: dst, b: pr };
+            match part {
+                StringPart::Expression(e) => self.emit_after(e, instr),
+                StringPart::BracedExpression(b) => self.emit_after(b.expression, instr),
+                StringPart::Literal(_) => self.emit(instr),
+            }
         }
         Ok(dst)
     }
@@ -1071,11 +1273,12 @@ impl ProtoBuilder<'_> {
         let Some(name) = name else {
             // zend_compile_encaps_list, at the list's line; the fetch runs
             // at the variable's own line.
-            self.cx.compile_diags.borrow_mut().push((
+            self.cx.diag_line(
                 rhp_values::E_DEPRECATED,
-                "Using ${expr} (variable variables) in strings is deprecated, use {${expr}} instead".into(),
+                at,
                 list_line,
-            ));
+                "Using ${expr} (variable variables) in strings is deprecated, use {${expr}} instead".into(),
+            );
             let saved = std::mem::replace(&mut self.cur_line, self.cx.line_of(at));
             let r = self.compile_variable(&Variable::Indirect(iv.clone()));
             self.cur_line = saved;
@@ -1092,7 +1295,11 @@ impl ProtoBuilder<'_> {
                 let n = this.alloc_temp();
                 this.emit(Instr::LoadConst { dst: n, k });
                 let dst = this.alloc_temp();
-                this.emit(Instr::FetchVarVar { dst, name: n });
+                this.emit(Instr::FetchVarVar {
+                    dst,
+                    name: n,
+                    mode: VarFetch::Read,
+                });
                 dst
             } else {
                 this.cv(name)
@@ -1103,7 +1310,8 @@ impl ProtoBuilder<'_> {
                 let arr = var(self);
                 let key = self.compile_expr(aa.index)?;
                 let dst = self.alloc_temp();
-                self.emit(Instr::DimFetch { dst, arr, key });
+                let read = self.with_literal_key(Instr::DimFetch { dst, arr, key }, aa.index);
+                self.emit(read);
                 Ok(dst)
             }
             _ => Ok(var(self)),
@@ -1121,6 +1329,7 @@ impl ProtoBuilder<'_> {
                 dst,
                 name: n,
                 fallback: rhp_bytecode::NO_NAME,
+                site: 0,
             });
             return Ok(dst);
         }
@@ -1148,6 +1357,7 @@ impl ProtoBuilder<'_> {
                     dst,
                     name: n,
                     fallback: fb,
+                    site: 0,
                 });
             }
         }
@@ -1206,65 +1416,15 @@ impl ProtoBuilder<'_> {
             Construct::Require(i) => self.compile_include(i.value, IncludeKind::Require),
             Construct::RequireOnce(i) => self.compile_include(i.value, IncludeKind::RequireOnce),
             Construct::Isset(i) => {
-                // AND over each operand: true iff every value is non-null.
-                for v in i.values.iter() {
-                    let mut e: &Expression = v;
-                    while let Expression::Parenthesized(p) = e {
-                        e = p.expression;
-                    }
-                    if !crate::assign::is_variable(e) {
-                        return Err(compile_error(
-                            "Cannot use isset() on the result of an expression (you can use \"null !== expression\" instead)",
-                            self.cur_line,
-                        ));
-                    }
-                }
+                // (The operands' temporaries come after the result.)
                 let dst = self.alloc_temp();
-                let mut jumps = Vec::new();
-                for v in i.values.iter() {
-                    // `isset($o->prop)` must consult `__isset`, not `__get`.
-                    // A nullsafe `$o?->prop` too: a null object makes IssetProp false.
-                    let prop = match v {
-                        Expression::Access(Access::Property(pa)) => Some((pa.object, &pa.property)),
-                        Expression::Access(Access::NullSafeProperty(pa)) => {
-                            Some((pa.object, &pa.property))
-                        }
-                        _ => None,
-                    };
-                    if let Some((object, property)) = prop {
-                        let obj = self.compile_quiet(object)?;
-                        let r = self.alloc_temp();
-                        match self.compile_prop_selector(property)? {
-                            Sel::Static(name) => self.emit(Instr::IssetProp { dst: r, obj, name }),
-                            Sel::Dyn(name) => self.emit(Instr::IssetPropDyn { dst: r, obj, name }),
-                        }
-                        // IssetProp yields a bool; false short-circuits.
-                        let pos = self.code.len();
-                        self.emit(Instr::Nop); // JmpFalse r -> false
-                        jumps.push((pos, r, true));
-                        continue;
-                    }
-                    // `isset($c[$k])`: a string offset out of range reads as
-                    // "" (not null), so dimension isset has its own opcode.
-                    if let Expression::ArrayAccess(aa) = v {
-                        let arr = self.compile_quiet(aa.array)?;
-                        let key = self.compile_expr(aa.index)?;
-                        let r = self.alloc_temp();
-                        self.emit(Instr::IssetDim { dst: r, arr, key });
-                        let pos = self.code.len();
-                        self.emit(Instr::Nop); // JmpFalse r -> false
-                        jumps.push((pos, r, true));
-                        continue;
-                    }
-                    // isset($this): ZEND_ISSET_ISEMPTY_THIS, no error.
-                    let r = if crate::util::is_this(v) {
-                        self.cv(b"this")
-                    } else {
-                        self.compile_quiet(v)? // null if absent (DimFetch returns null)
-                    };
-                    let pos = self.code.len();
-                    self.emit(Instr::Nop); // JmpNull r -> false
-                    jumps.push((pos, r, false));
+                // AND over each operand: true iff every value is non-null.
+                let jumps = self.compile_isset_tests(i)?;
+                if let [(pos, r, true)] = jumps[..] {
+                    // One dimension or property: its test is the answer.
+                    debug_assert_eq!(pos + 1, self.code.len());
+                    self.drop_last();
+                    return Ok(r);
                 }
                 self.emit(Instr::LoadBool { dst, b: true });
                 let jend = self.code.len();
@@ -1292,36 +1452,29 @@ impl ProtoBuilder<'_> {
                 // `empty($o->prop)` = !isset($o->prop) || !$o->prop: an
                 // inaccessible / unset property is empty (no error), via
                 // `__isset` then `__get` like php.
-                let prop = match e.value {
-                    Expression::Access(Access::Property(pa)) => Some((pa.object, &pa.property)),
-                    Expression::Access(Access::NullSafeProperty(pa)) => {
-                        Some((pa.object, &pa.property))
-                    }
-                    _ => None,
-                };
-                if let Some((object, property)) = prop {
-                    let obj = self.compile_quiet(object)?;
-                    let dst = self.alloc_temp();
-                    match self.compile_prop_selector(property)? {
-                        Sel::Static(name) => self.emit(Instr::EmptyProp { dst, obj, name }),
-                        Sel::Dyn(name) => self.emit(Instr::EmptyPropDyn { dst, obj, name }),
-                    }
-                    return Ok(dst);
-                }
-                if let Expression::ArrayAccess(aa) = e.value {
-                    if !is_globals_var(aa.array) {
-                        let arr = self.compile_quiet(aa.array)?;
-                        let key = self.compile_expr(aa.index)?;
-                        let dst = self.alloc_temp();
-                        self.emit(Instr::EmptyDim { dst, arr, key });
-                        return Ok(dst);
-                    }
+                let v = crate::util::unparen(e.value);
+                let this = crate::util::is_this(v);
+                if !this
+                    && matches!(
+                        v,
+                        Expression::Access(
+                            Access::Property(_)
+                                | Access::NullSafeProperty(_)
+                                | Access::StaticProperty(_)
+                        ) | Expression::ArrayAccess(_)
+                            | Expression::Variable(Variable::Indirect(_) | Variable::Nested(_))
+                    )
+                {
+                    let (r, jumps) =
+                        self.chain_scope(true, |c| c.isset_or_empty(v, Quiet::Empty))?;
+                    self.end_chain(jumps, Instr::LoadBool { dst: r, b: true });
+                    return Ok(r);
                 }
                 // empty(x) == !to_bool(x); absent/null -> true (Not handles it).
-                let r = if crate::util::is_this(e.value) {
+                let r = if this {
                     self.cv(b"this")
                 } else {
-                    self.compile_quiet(e.value)?
+                    self.compile_quiet(v)?
                 };
                 // A variable is read quietly (ZEND_ISSET_ISEMPTY_CV / _THIS).
                 let r = if r < self.num_cvs {
@@ -1602,15 +1755,15 @@ fn node_has_yield(node: Node) -> bool {
         _ => {}
     }
     let mut found = false;
-    node.visit_children(|ch| found = found || node_has_yield(ch));
+    node.visit_children(|ch| found = found || crate::deep_node(ch, || node_has_yield(ch)));
     found
 }
 
 /// The object (or class, or array) of a chain link that nullsafe
-/// short-circuiting runs through.
+/// short-circuiting runs through. (php's syntax tree has no parentheses.)
 fn chain_object<'a>(e: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
     use crate::parse::cst::Call;
-    match e {
+    let object = match e {
         Expression::Access(Access::Property(p)) => Some(p.object),
         Expression::Access(Access::NullSafeProperty(p)) => Some(p.object),
         Expression::Access(Access::StaticProperty(p)) => Some(p.class),
@@ -1619,6 +1772,16 @@ fn chain_object<'a>(e: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
         Expression::Call(Call::StaticMethod(c)) => Some(c.class),
         Expression::ArrayAccess(a) => Some(a.array),
         _ => None,
+    };
+    object.map(crate::util::unparen)
+}
+
+/// Whether `e` reads an element or a property.
+fn is_fetch(e: &Expression) -> bool {
+    match e {
+        Expression::ArrayAccess(_) => true,
+        Expression::Access(a) => !matches!(a, Access::ClassConstant(_)),
+        _ => false,
     }
 }
 
@@ -1642,7 +1805,7 @@ fn is_this_var(e: &Expression) -> bool {
 /// The truth value of a literal (`0`, `'x'`, `true`, `null`, ...), which
 /// php's compiler knows as a constant, or of `!` and `&&` / `||` over
 /// such constants (zend_compile_short_circuiting's constant result).
-fn literal_bool(e: &Expression) -> Option<bool> {
+pub(crate) fn literal_bool(e: &Expression) -> Option<bool> {
     let mut e = e;
     while let Expression::Parenthesized(p) = e {
         e = p.expression;
@@ -1657,7 +1820,7 @@ fn literal_bool(e: &Expression) -> Option<bool> {
                 BinaryOperator::Or(_) | BinaryOperator::LowOr(_) => false,
                 _ => return None,
             };
-            match literal_bool(b.lhs)? {
+            match rhp_values::stack::deep(|| literal_bool(b.lhs))? {
                 v if v != is_and => Some(v),
                 _ => literal_bool(b.rhs),
             }
@@ -1676,4 +1839,13 @@ fn literal_bool(e: &Expression) -> Option<bool> {
         }
         _ => None,
     }
+}
+
+/// The offset of the first placeholder in the argument list of a call that
+/// can't be partially applied.
+pub(crate) fn refused_placeholder(args: &crate::parse::cst::ArgumentList) -> Option<u32> {
+    args.arguments.iter().find_map(|a| match a.value() {
+        Expression::Error(span) => Some(span.start.offset),
+        _ => None,
+    })
 }

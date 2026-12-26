@@ -4,6 +4,8 @@
 
 use std::sync::Once;
 
+pub mod url;
+
 extern "C" {
     fn rhp_lexbor_setup();
 }

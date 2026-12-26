@@ -1,0 +1,18 @@
+TypeError: Cannot assign string to property A::$a of type int in clone_with_fails.php:5
+Stack trace:
+#0 clone_with_fails.php(5): clone(Object(A), Array)
+#1 {main}
+object(A)#3 (1) {
+  ["a"]=>
+  int(1)
+  ["b"]=>
+  uninitialized(int)
+}
+Error: Cannot modify protected(set) readonly property A::$b from global scope in clone_with_fails.php:6
+Stack trace:
+#0 clone_with_fails.php(6): clone(Object(A), Array)
+#1 clone_with_fails.php(6): w(Object(A), Array)
+#2 {main}
+TypeError: clone(): Argument #1 ($object) must be of type object, int given in clone_with_fails.php:6
+Stack trace:
+#0 {main}

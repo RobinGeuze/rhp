@@ -1,0 +1,13 @@
+[Function is_long() is deprecated since 8.6, use is_int() instead @7] [Function is_integer() is deprecated since 8.6, use is_int() instead @7] [Function is_double() is deprecated since 8.6, use is_float() instead @7] [Function is_long() is deprecated since 8.6, use is_int() instead @7] [true,true,false,true,false,true,true,1,0]
+[Function is_long() is deprecated since 8.6, use is_int() instead @7] [Function is_integer() is deprecated since 8.6, use is_int() instead @7] [Function is_double() is deprecated since 8.6, use is_float() instead @7] [Function is_long() is deprecated since 8.6, use is_int() instead @7] [false,false,true,false,true,false,false,1,0]
+[Function is_long() is deprecated since 8.6, use is_int() instead @7] [Function is_integer() is deprecated since 8.6, use is_int() instead @7] [Function is_double() is deprecated since 8.6, use is_float() instead @7] [Function is_long() is deprecated since 8.6, use is_int() instead @7] [false,false,false,false,false,false,false,1,0]
+Function is_long() is deprecated since 8.6, use is_int() instead 10 N\checks
+Function is_long() is deprecated since 8.6, use is_int() instead 10 N\checks
+[2,1,true,"abab"]
+[2,1,true,"abab"]
+["late","late","late","late"]
+N\trace(["a"]) array_map(["N\\trace",["a","b"]]) 
+N\trace(["b"]) array_map(["N\\trace",["a","b"]]) 
+a,b
+N\trace(["c"]) {closure:N\T::m():23}(["c"]) array_map([{},["c"]]) 
+c

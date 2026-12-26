@@ -1,0 +1,32 @@
+tail52
+return: ~b:24z1234 ~a:24z1234
+22
+arguments: ~p:24z1234 ~r:24z1234
+discarded: ~ret1:27z1234 ~loc1:27z1234
+kept: 
+null: ~ret2:27z1234 ~loc2:27z1234
+discarded argument: ~self:27z1234
+caught: ~inner:28z1234 ~ta:25z1234 ~tb:25z1234 ~arg:26z1234
+s2z12
+after: ~outer:28z1234 ~fin:26z1234
+z123
+finally: ~f1:25z1234 ~f3:25z1234 ~f2:25z1234
+ok
+continue: ~l1:25z1234 ~l2:25z1234
+Exception from two
+Exception from one
+from three
+body
+thrown: ~four:27z1234
+22
+generator 0: gfin ~g1:25z1234 ~ul:25z1234
+g2
+generator 1: gfin ~g1:25z1234 ~ul:25z1234 ~g2:25z1234
+r0 r1 r2 
+cycles alive: 
+collected: ~Nk0z1 ~Nk1z1 ~Nk2z1 ~Nm0z1 ~Nm1z1 ~Nm2z1 ~Nr0z1 ~Nr1z1 ~Nr2z1
+z12
+in
+22
+fiber: ~fbi:26z1234 ~fb:25z1234
+fiber dropped: ~left:27z1234

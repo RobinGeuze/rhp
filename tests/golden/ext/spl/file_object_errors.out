@@ -1,0 +1,34 @@
+0 RuntimeException: SplFileObject::__construct(): Failed to open stream: No such file or directory
+1 RuntimeException: SplFileObject::__construct(): Failed to open stream: `zz' is not a valid mode for fopen
+2 ValueError: Path must not be empty
+3 RuntimeException: SplFileObject::__construct(): Unable to find the wrapper "nosuch" - did you forget to enable it when you configured PHP?
+4 LogicException: Cannot use SplFileObject with directories
+5 RuntimeException: SplFileInfo::openFile(): Failed to open stream: No such file or directory
+6 RuntimeException: SplFileInfo::openFile(): Failed to open stream: No such file or directory
+7 UnexpectedValueException: DirectoryIterator::__construct(): Failed to open directory: No such file or directory
+8 UnexpectedValueException: FilesystemIterator::__construct(): Failed to open directory: No such file or directory
+9 UnexpectedValueException: RecursiveDirectoryIterator::__construct(): Failed to open directory: No such file or directory
+10 ValueError: DirectoryIterator::__construct(): Argument #1 ($directory) must not be empty
+11 ValueError: GlobIterator::__construct(): Argument #1 ($pattern) must not be empty
+12 RuntimeException: Unable to read link /nope, error: No such file or directory
+13 RuntimeException: Unable to read link ~, error: Invalid argument
+14 RuntimeException: SplFileInfo::getSize(): stat failed for /nope
+0 RuntimeException: SplFileObject::__construct('/nope', 'r'): Failed to open stream: No such file or directory
+1 RuntimeException: SplFileObject::__construct('/nope', 'zz', true): Failed to open stream: `zz' is not a valid mode for fopen
+2 ValueError: Path must not be empty
+3 RuntimeException: SplFileObject::__construct('nosuch://q'): Unable to find the wrapper "nosuch" - did you forget to enable it when you configured PHP?
+4 LogicException: Cannot use SplFileObject with directories
+5 RuntimeException: SplFileInfo::openFile('r'): Failed to open stream: No such file or directory
+6 RuntimeException: SplFileInfo::openFile(): Failed to open stream: No such file or directory
+7 UnexpectedValueException: DirectoryIterator::__construct('/nope'): Failed to open directory: No such file or directory
+8 UnexpectedValueException: FilesystemIterator::__construct('/nope', 0): Failed to open directory: No such file or directory
+9 UnexpectedValueException: RecursiveDirectoryIterator::__construct('/nope'): Failed to open directory: No such file or directory
+10 ValueError: DirectoryIterator::__construct(): Argument #1 ($directory) must not be empty
+11 ValueError: GlobIterator::__construct(): Argument #1 ($pattern) must not be empty
+12 RuntimeException: Unable to read link /nope, error: No such file or directory
+13 RuntimeException: Unable to read link ~, error: Invalid argument
+14 RuntimeException: SplFileInfo::getSize(): stat failed for /nope
+Directory object is already initialized
+own r
+F
+Cannot assign string to property T::$n of type int

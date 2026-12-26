@@ -1,6 +1,9 @@
 <?php
 // php's recursion protection: an array or object already being encoded
 // is skipped.
+// The directory of the script is not part of the output.
+function strip_dir($s) { return str_replace(__DIR__ . '/', '', $s); }
+ob_start('strip_dir');
 $a = ['x' => 1];
 $a['self'] = &$a;
 echo http_build_query($a), "\n";

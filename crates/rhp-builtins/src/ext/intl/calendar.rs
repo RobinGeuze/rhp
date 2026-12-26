@@ -468,20 +468,22 @@ use either IntlGregorianCalendar::createFromDate() or IntlGregorianCalendar::cre
         let tzarg = match &tzarg {
             Some(Value::Null) | None => None,
             Some(v @ (Value::Int(_) | Value::Float(_) | Value::Bool(_))) => {
-                Some(Value::str(rhp_values::conv::to_string_bytes(v)))
+                Some(Value::str(rhp_values::conv::to_str(v)))
             }
             Some(v) => Some(v.clone()),
         };
-        let tz = match timezone::process_argument(host, tzarg.as_ref(), None, &f) {
-            Ok(Some(tz)) => tz,
-            Ok(None) => {
-                if !host.has_pending_throw() {
-                    return Err(Thrown::error("IntlException", "Constructor failed"));
+        let tz =
+            match timezone::process_argument(host, tzarg.as_ref(), None, &f, (1, "timezoneOrYear"))
+            {
+                Ok(Some(tz)) => tz,
+                Ok(None) => {
+                    if !host.has_pending_throw() {
+                        return Err(Thrown::error("IntlException", "Constructor failed"));
+                    }
+                    return Ok(Value::Null);
                 }
-                return Ok(Value::Null);
-            }
-            Err(e) => return Err(e),
-        };
+                Err(e) => return Err(e),
+            };
         let locale = match call.arg(1) {
             Some(Value::Null) | None => super::locale_get_default(),
             Some(v) => rhp_values::conv::to_string_bytes(&v),
@@ -594,7 +596,13 @@ fn dispatch(host: &mut dyn Host, call: &Call) -> Result<Value, Thrown> {
         }
         "createInstance" => {
             error::error_reset();
-            let tz = match timezone::process_argument(host, call.arg(0).as_ref(), None, &f)? {
+            let tz = match timezone::process_argument(
+                host,
+                call.arg(0).as_ref(),
+                None,
+                &f,
+                (1, "timezone"),
+            )? {
                 Some(tz) => tz,
                 None => return Ok(Value::Null),
             };
@@ -706,12 +714,6 @@ fn dispatch(host: &mut dyn Host, call: &Call) -> Result<Value, Thrown> {
         "isLeapYear" => check_i32(call, 0, call.long(0, 0))?,
         "set" => {
             let n = call.argc;
-            if call.is_method() && n > 2 {
-                host.emit_diagnostic(
-                    crate::E_DEPRECATED,
-                    b"Calling IntlCalendar::set() with more than 2 arguments is deprecated, use either IntlCalendar::setDate() or IntlCalendar::setDateTime() instead",
-                )?;
-            }
             if n > 6 {
                 return Err(Thrown::error(
                     "ArgumentCountError",
@@ -814,7 +816,13 @@ fn dispatch(host: &mut dyn Host, call: &Call) -> Result<Value, Thrown> {
             if matches!(arg, None | Some(Value::Null)) {
                 return Ok(Value::Bool(true));
             }
-            match timezone::process_argument(host, arg.as_ref(), Some(&co.err), &f)? {
+            match timezone::process_argument(
+                host,
+                arg.as_ref(),
+                Some(&co.err),
+                &f,
+                (call.argno(0), "timezone"),
+            )? {
                 Some(tz) => {
                     unsafe { cpp::rhp_cal_adopt_tz(c, tz.into_raw()) };
                     Ok(Value::Bool(true))
@@ -890,8 +898,9 @@ fn dispatch(host: &mut dyn Host, call: &Call) -> Result<Value, Thrown> {
                 Some(Value::Bool(b)) => {
                     host.emit_diagnostic(
                         crate::E_DEPRECATED,
-                        format!("{f}(): Passing bool is deprecated, use 1 or -1 instead")
-                            .as_bytes(),
+                        &rhp_values::text::bytes(&format!(
+                            "{f}(): Passing bool is deprecated, use 1 or -1 instead"
+                        )),
                     )?;
                     if b {
                         1
@@ -1058,7 +1067,7 @@ fn dispatch(host: &mut dyn Host, call: &Call) -> Result<Value, Thrown> {
         "isLeapYear" => Ok(Value::Bool(
             unsafe { cpp::rhp_gcal_is_leap(c, call.long(0, 0) as i32) } != 0,
         )),
-        other => unreachable!("IntlCalendar::{other}"),
+        other => Err(super::common::not_implemented("IntlCalendar", other)),
     }
 }
 

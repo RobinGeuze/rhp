@@ -129,16 +129,16 @@ fn uudecode(src: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn fn_convert_uuencode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    Ok(Value::str(uuencode(&conv::to_string_bytes(&args[0]))))
+    Ok(Value::str(uuencode(&conv::to_str(&args[0]))))
 }
 
 fn fn_convert_uudecode(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    match uudecode(&conv::to_string_bytes(&args[0])) {
+    match uudecode(&conv::to_str(&args[0])) {
         Some(out) => Ok(Value::str(out)),
         None => {
             host.docref_diagnostic(
                 crate::E_WARNING,
-                b"Argument #1 ($data) is not a valid uuencoded string",
+                b"Argument #1 ($string) is not a valid uuencoded string",
             )?;
             Ok(Value::Bool(false))
         }

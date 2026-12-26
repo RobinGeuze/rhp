@@ -1,0 +1,8 @@
+string(11) "Dom\Element"
+string(11) "DOMDocument"
+bool(true)
+string(11) "DOMDocument"
+<?xml version="1.0"?>
+<r xmlns:p="urn:p" a="1"><b><c/></b><k/></r>
+string(1) "1"
+T::$p::get(): Return value must be of type ?DOMDocument, int returned

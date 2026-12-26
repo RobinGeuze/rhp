@@ -374,7 +374,7 @@ ValueError: array_chunk(): Argument #2 ($length) must be greater than 0
 ValueError: range(): Argument #3 ($step) cannot be 0
 ValueError: array_fill(): Argument #2 ($count) must be greater than or equal to 0
 ValueError: str_pad(): Argument #3 ($pad_string) must not be empty
-ValueError: explode(): Argument #1 ($separator) must not be empty
+ValueError: explode(): Argument #1 ($separator) must not be empty, use str_split() to split a string into characters
 ValueError: array_combine(): Argument #1 ($keys) and argument #2 ($values) must have the same number of elements
 ValueError: mb_strlen(): Argument #2 ($encoding) must be a valid encoding, "no-such-encoding" given
   Deprecated: chr(): Providing a value not in-between 0 and 255 is deprecated, this is because a byte value must be in the [0, 255] interval. The value used will be constrained using % 256

@@ -26,6 +26,8 @@ pub mod fileinfo;
 pub mod lexbor;
 #[cfg(feature = "timelib")]
 pub mod timelib;
+#[cfg(feature = "uriparser")]
+pub mod uriparser;
 
 use std::alloc::{alloc, dealloc, handle_alloc_error, realloc, Layout};
 use std::ffi::{c_char, c_int, c_void};
@@ -45,21 +47,46 @@ fn block_total(size: usize) -> usize {
         .unwrap_or_else(|| handle_alloc_error(Layout::new::<[u8; EMALLOC_HEADER]>()))
 }
 
+/// The header's second word is the block's alignment and, above these bits,
+/// its room ([`rhp_csrc_erealloc_room`]).
+const ROOM_SHIFT: u32 = 8;
+
+/// The layout of the bytes that are counted: all of them, but for a block
+/// with room.
+///
 /// # Safety
 ///
 /// `base` is the start of a block from [`alloc_block`].
 unsafe fn block_layout(base: *const u8) -> Layout {
     let p = base as *const usize;
-    Layout::from_size_align_unchecked(p.read(), p.add(1).read())
+    let align = p.add(1).read() & ((1 << ROOM_SHIFT) - 1);
+    Layout::from_size_align_unchecked(p.read(), align)
+}
+
+/// The bytes the block has beyond its layout. `memory_limit` does not see
+/// them.
+///
+/// # Safety
+///
+/// As [`block_layout`].
+unsafe fn block_room(base: *const u8) -> usize {
+    (base as *const usize).add(1).read() >> ROOM_SHIFT
 }
 
 /// # Safety
 ///
 /// `base` points to at least [`EMALLOC_HEADER`] writable, aligned bytes.
 unsafe fn set_block_layout(base: *mut u8, layout: Layout) {
+    set_block_room(base, layout, 0);
+}
+
+/// # Safety
+///
+/// As [`set_block_layout`]; `room` bytes follow the layout's.
+unsafe fn set_block_room(base: *mut u8, layout: Layout, room: usize) {
     let p = base as *mut usize;
     p.write(layout.size());
-    p.add(1).write(layout.align());
+    p.add(1).write(layout.align() | room << ROOM_SHIFT);
 }
 
 /// A block of `total` bytes, header included. Blocks are requested
@@ -110,7 +137,15 @@ pub unsafe extern "C" fn rhp_csrc_efree(ptr: *mut c_void) {
         return;
     }
     let base = (ptr as *mut u8).sub(EMALLOC_HEADER);
-    dealloc(base, block_layout(base));
+    let (layout, room) = (block_layout(base), block_room(base));
+    if room == 0 {
+        dealloc(base, layout);
+        return;
+    }
+    let whole = Layout::from_size_align_unchecked(layout.size() + room, layout.align());
+    let mem = rhp_values::mem::state();
+    mem.discharge(layout.size());
+    mem.uncounted(|| dealloc(base, whole));
 }
 
 /// The bytes `ptr`'s block holds after the header (0 for NULL).
@@ -138,6 +173,9 @@ pub unsafe extern "C" fn rhp_csrc_erealloc(ptr: *mut c_void, size: usize) -> *mu
         return rhp_csrc_emalloc(size);
     }
     let base = (ptr as *mut u8).sub(EMALLOC_HEADER);
+    if block_room(base) != 0 {
+        return resize_with_room(base, size);
+    }
     let old = block_layout(base);
     let total = block_total(size);
     let mut base = realloc(base, old, total);
@@ -161,6 +199,61 @@ pub unsafe extern "C" fn rhp_csrc_erealloc(ptr: *mut c_void, size: usize) -> *mu
     base.add(EMALLOC_HEADER) as *mut c_void
 }
 
+/// Blocks of at least this many bytes get room when they grow.
+const ROOM_FROM: usize = 128 * 1024;
+
+/// `erealloc` for lexbor, whose arrays grow by a constant: php's huge blocks
+/// mostly grow in place, so there each step is cheap, while the system's
+/// `realloc` may copy the block. Big blocks get half as much again, which is
+/// not counted, so that `memory_limit` and `memory_get_usage()` see the
+/// sizes php asks for.
+///
+/// NULL, with `ptr` left alone, when a big block should grow after
+/// `memory_limit` was crossed: php has left the parser by then.
+///
+/// # Safety
+///
+/// `ptr` is NULL or came from `rhp_csrc_emalloc`; on success it is not used
+/// again.
+#[no_mangle]
+pub unsafe extern "C" fn rhp_csrc_erealloc_room(ptr: *mut c_void, size: usize) -> *mut c_void {
+    if size < ROOM_FROM || size <= block_size(ptr) {
+        return rhp_csrc_erealloc(ptr, size);
+    }
+    if rhp_values::mem::has_oom() {
+        return std::ptr::null_mut();
+    }
+    if ptr.is_null() {
+        return rhp_csrc_emalloc(size);
+    }
+    resize_with_room((ptr as *mut u8).sub(EMALLOC_HEADER), size)
+}
+
+/// # Safety
+///
+/// `base` is the start of a block from [`alloc_block`], not used again.
+unsafe fn resize_with_room(base: *mut u8, size: usize) -> *mut c_void {
+    let (old, room) = (block_layout(base), block_room(base));
+    let have = old.size() + room;
+    let total = block_total(size);
+    let new = Layout::from_size_align_unchecked(total, old.align());
+    let mem = rhp_values::mem::state();
+    mem.recharge(old.size(), total);
+    if total <= have {
+        set_block_room(base, new, have - total);
+        return base.add(EMALLOC_HEADER) as *mut c_void;
+    }
+    let want = block_total(size.saturating_add(size / 2));
+    let whole = Layout::from_size_align_unchecked(have, old.align());
+    let moved = mem.uncounted(|| realloc(base, whole, want));
+    // (blocks of this size come malloc-aligned)
+    if moved.is_null() || !(moved as usize).is_multiple_of(EMALLOC_ALIGN) {
+        handle_alloc_error(Layout::from_size_align_unchecked(want, old.align()));
+    }
+    set_block_room(moved, new, want - total);
+    moved.add(EMALLOC_HEADER) as *mut c_void
+}
+
 /// `len` bytes at `ptr + offset` in an emalloc block, as a `Vec<u8>`. A
 /// byte-aligned block (the usual case) becomes the vector's buffer: the
 /// bytes move to its start and nothing is allocated or copied elsewhere,
@@ -174,7 +267,7 @@ pub unsafe fn emalloc_into_vec(ptr: *mut c_void, offset: usize, len: usize) -> V
     let base = (ptr as *mut u8).sub(EMALLOC_HEADER);
     let layout = block_layout(base);
     let src = (ptr as *const u8).add(offset);
-    if layout.align() == 1 {
+    if layout.align() == 1 && block_room(base) == 0 {
         std::ptr::copy(src, base, len);
         // The block was allocated as `Layout::array::<u8>(layout.size())`.
         Vec::from_raw_parts(base, len, layout.size())

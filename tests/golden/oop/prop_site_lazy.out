@@ -1,0 +1,56 @@
+[ctor]
+ghost
+[init ghost][ctor]mademade
+[init ghost][ctor]w
+[init ghost][ctor]5
+[init ghost][ctor]124
+[init ghost][ctor]made
+raw|raw2|bool(true)
+[init ghost][ctor]2made
+a|skipped
+[ctor][reset]again1
+init failed
+init failed
+init failed
+
+proxy
+[init proxy][ctor]mademade
+[init proxy][ctor]w
+[init proxy][ctor]5
+[init proxy][ctor]124
+[init proxy][ctor]made
+raw|raw2|bool(true)
+[init proxy][ctor]2made
+a|skipped
+[ctor][reset]again1
+init failed
+init failed
+init failed
+
+ghost
+[init ghost][ctor]mademade
+[init ghost][ctor]w
+[init ghost][ctor]5
+[init ghost][ctor]124
+[init ghost][ctor]made
+raw|raw2|bool(true)
+[init ghost][ctor]2made
+a|skipped
+[ctor][reset]again1
+init failed
+init failed
+init failed
+
+proxy
+[init proxy][ctor]mademade
+[init proxy][ctor]w
+[init proxy][ctor]5
+[init proxy][ctor]124
+[init proxy][ctor]made
+raw|raw2|bool(true)
+[init proxy][ctor]2made
+a|skipped
+[ctor][reset]again1
+init failed
+init failed
+init failed

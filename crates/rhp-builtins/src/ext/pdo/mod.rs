@@ -3,11 +3,13 @@
 //! declared in PHP ([`PRELUDE_PHP`]); their methods call `__pdo` /
 //! `__pdo_stmt` with `$this`, and an object's state (php's `pdo_dbh_t` /
 //! `pdo_stmt_t`) is its payload, created on first use. Drivers implement
-//! [`driver::DbhDriver`] and [`driver::StmtDriver`]; the one driver is
-//! pdo_sqlite (`ext/pdo_sqlite`).
+//! [`driver::DbhDriver`] and [`driver::StmtDriver`]: pdo_mysql and
+//! pdo_sqlite.
 
 pub(crate) mod dbh;
 pub(crate) mod driver;
+pub(crate) mod pdo_sql_parser;
+mod persistent;
 pub(crate) mod sqlstate;
 pub(crate) mod stmt;
 
@@ -52,6 +54,8 @@ pub(crate) static CLASSES: &[ClassHandlers] = &[
 /// pdo_dbh_object_handlers
 pub(crate) static DBH_HANDLERS: ObjectHandlers = ObjectHandlers {
     get_gc: Some(dbh_get_gc),
+    free_obj_host: Some(dbh_free_storage),
+    free_on_request: true,
     get_method: DRIVER_METHODS,
     ..ObjectHandlers::OPAQUE
 };
@@ -66,11 +70,12 @@ const DRIVER_METHODS: &[(&str, &str)] = &[
 
 /// dbh_get_gc
 fn dbh_get_gc(h: &ObjectHandle, out: &mut Vec<Value>) {
-    if let Some(d) = object_handlers::payload_of::<Dbh>(h) {
+    if let Some(d) = object_handlers::payload_of::<DbhObject>(h) {
+        let d = d.inner();
         if let Some(v) = d.def_stmt_ctor_args.borrow().clone() {
             out.push(v);
         }
-        if let Some(drv) = d.driver.borrow().clone() {
+        if let Some(drv) = d.driver() {
             drv.gc_values(out);
         }
     }
@@ -92,11 +97,18 @@ pub(crate) struct DriverEntry {
 
 /// pdo_driver_hash, in registration order.
 pub(crate) fn drivers() -> &'static [DriverEntry] {
-    static DRIVERS: [DriverEntry; 1] = [DriverEntry {
-        name: "sqlite",
-        factory: crate::ext::pdo_sqlite::sqlite_driver::handle_factory,
-        class: "Pdo\\Sqlite",
-    }];
+    static DRIVERS: [DriverEntry; 2] = [
+        DriverEntry {
+            name: "mysql",
+            factory: crate::ext::pdo_mysql::mysql_driver::handle_factory,
+            class: "Pdo\\Mysql",
+        },
+        DriverEntry {
+            name: "sqlite",
+            factory: crate::ext::pdo_sqlite::sqlite_driver::handle_factory,
+            class: "Pdo\\Sqlite",
+        },
+    ];
     &DRIVERS
 }
 
@@ -107,6 +119,8 @@ pub(crate) struct Dbh {
     pub(crate) driver: RefCell<Option<Rc<dyn DbhDriver>>>,
     pub(crate) driver_name: Cell<&'static str>,
     pub(crate) data_source: RefCell<Vec<u8>>,
+    pub(crate) username: RefCell<Option<Vec<u8>>>,
+    pub(crate) password: RefCell<Option<Vec<u8>>>,
     pub(crate) error_code: RefCell<String>,
     pub(crate) error_mode: Cell<i64>,
     pub(crate) desired_case: Cell<i64>,
@@ -117,6 +131,9 @@ pub(crate) struct Dbh {
     pub(crate) auto_commit: Cell<bool>,
     pub(crate) in_txn: Cell<bool>,
     pub(crate) is_persistent: Cell<bool>,
+    /// Of a persistent connection: its objects, and one for the list.
+    refcount: Cell<u32>,
+    persistent_id: RefCell<Vec<u8>>,
     pub(crate) alloc_own_columns: Cell<bool>,
     /// Bit `1 << event` set: the driver's param_hook skips that event.
     pub(crate) skip_param_evt: Cell<u32>,
@@ -133,6 +150,8 @@ impl Dbh {
             driver: RefCell::new(None),
             driver_name: Cell::new(""),
             data_source: RefCell::new(Vec::new()),
+            username: RefCell::new(None),
+            password: RefCell::new(None),
             error_code: RefCell::new(String::new()),
             error_mode: Cell::new(ERRMODE_SILENT),
             desired_case: Cell::new(CASE_NATURAL),
@@ -143,6 +162,8 @@ impl Dbh {
             auto_commit: Cell::new(false),
             in_txn: Cell::new(false),
             is_persistent: Cell::new(false),
+            refcount: Cell::new(0),
+            persistent_id: RefCell::new(Vec::new()),
             alloc_own_columns: Cell::new(false),
             skip_param_evt: Cell::new(0),
             def_stmt_ce: RefCell::new(b"PDOStatement".to_vec()),
@@ -160,10 +181,17 @@ impl Dbh {
     }
 
     /// PDO_DBH_CLEAR_ERR
-    pub(crate) fn clear_err(&self) {
+    pub(crate) fn clear_err(&self, cx: &mut Cx) -> Result<(), Thrown> {
         self.set_error(ERR_NONE);
+        self.free_query_stmt(cx)
+    }
+
+    fn free_query_stmt(&self, cx: &mut Cx) -> Result<(), Thrown> {
         let q = self.query_stmt.borrow_mut().take();
-        drop(q);
+        match q {
+            Some(q) => cx.free(q),
+            None => Ok(()),
+        }
     }
 
     /// pdo_is_in_transaction
@@ -175,15 +203,87 @@ impl Dbh {
     }
 }
 
-impl Drop for Dbh {
-    /// pdo_dbh_free_storage: roll back an open transaction, then close.
-    fn drop(&mut self) {
-        if let Some(d) = self.driver.get_mut().take() {
-            if d.in_transaction(self) {
-                d.rollback_on_free();
-            }
-            d.close();
+/// `pdo_dbh_object_t`: a PDO object, whose connection a persistent one may
+/// replace.
+pub(crate) struct DbhObject {
+    inner: RefCell<Rc<Dbh>>,
+    freed: Cell<bool>,
+}
+
+impl DbhObject {
+    fn inner(&self) -> Rc<Dbh> {
+        self.inner.borrow().clone()
+    }
+
+    pub(crate) fn freed(&self) -> bool {
+        self.freed.get()
+    }
+
+    /// Takes over the persistent connection `dbh`.
+    fn switch(&self, dbh: &Rc<Dbh>) {
+        dbh.refcount.set(dbh.refcount.get() + 1);
+        let old = self.inner.replace(dbh.clone());
+        if old.is_persistent.get() {
+            old.refcount.set(old.refcount.get().saturating_sub(1));
         }
+    }
+
+    /// pdo_dbh_free_storage
+    fn free_storage(&self, host: &mut dyn Host) -> Result<(), Thrown> {
+        if self.freed.replace(true) {
+            return Ok(());
+        }
+        let dbh = self.inner();
+        let fname = host.active_function_name();
+        let mut cx = Cx::new(host, fname);
+        let drv = dbh.driver();
+        let persistent = dbh.is_persistent.get();
+        // The persistent list holds one reference, other objects may hold
+        // the rest.
+        let last = dbh.refcount.get() <= 2;
+        if let Some(drv) = &drv {
+            if (!persistent || last) && dbh.in_transaction() {
+                drv.rollback(&mut cx, &dbh);
+                dbh.in_txn.set(false);
+            }
+            if persistent && last {
+                drv.persistent_shutdown(&mut cx);
+            }
+        }
+        // dbh_free
+        dbh.free_query_stmt(&mut cx)?;
+        if persistent {
+            dbh.refcount.set(dbh.refcount.get().saturating_sub(1));
+        }
+        if !persistent || dbh.refcount.get() == 0 {
+            dbh.driver.take();
+            if let Some(drv) = drv {
+                drv.close(&mut cx);
+            }
+            drop(dbh.def_stmt_ctor_args.take());
+        }
+        cx.finish(Ok(Value::Null)).map(|_| ())
+    }
+}
+
+impl Drop for DbhObject {
+    /// An object that was not freed with a host: its connection closes
+    /// itself, and nobody gets a persistent one again.
+    fn drop(&mut self) {
+        let dbh = self.inner.get_mut();
+        if self.freed.get() || !dbh.is_persistent.get() {
+            return;
+        }
+        drop(dbh.query_stmt.take());
+        dbh.refcount.set(dbh.refcount.get().saturating_sub(1));
+        persistent::remove(&dbh.persistent_id.borrow(), dbh);
+    }
+}
+
+fn dbh_free_storage(host: &mut dyn Host, h: &ObjectHandle) -> Result<(), Thrown> {
+    match object_handlers::payload_of::<DbhObject>(h) {
+        Some(d) => d.free_storage(host),
+        None => Ok(()),
     }
 }
 
@@ -253,6 +353,16 @@ impl<'a> Cx<'a> {
         Ok(())
     }
 
+    /// `zval_ptr_dtor` of a statement: when nothing else holds it, it is
+    /// freed now, as its results are in the way of the next query.
+    pub(crate) fn free<T>(&mut self, v: T) -> Result<(), Thrown> {
+        drop(v);
+        match self.host.run_released_destructors() {
+            Ok(()) => Ok(()),
+            Err(t) => self.set_exception(t),
+        }
+    }
+
     /// The method's result with the pending exception, as php returns it.
     pub(crate) fn finish(self, r: Result<Value, Thrown>) -> Result<Value, Thrown> {
         match (r, self.pending) {
@@ -267,7 +377,7 @@ impl<'a> Cx<'a> {
 
     /// php_error_docref(NULL, level, msg) for the running method. While a
     /// callback's exception is pending a user error handler is not called.
-    pub(crate) fn docref(&mut self, level: i64, msg: &str) -> Result<(), Thrown> {
+    pub(crate) fn docref(&mut self, level: i64, msg: impl AsRef<[u8]>) -> Result<(), Thrown> {
         if self.pending.is_some() {
             let handler = self.host.set_error_handler(Value::Null, 0);
             self.host.restore_error_handler();
@@ -275,14 +385,14 @@ impl<'a> Cx<'a> {
                 return Ok(());
             }
         }
-        let m = format!("{}(): {msg}", self.fname);
+        let m = [self.fname.as_bytes(), b"(): ", msg.as_ref()].concat();
         if self.eh_throw && level == crate::E_WARNING {
             return Err(exception(self.host, &m, Value::Int(0), None));
         }
-        self.host.emit_diagnostic(level, m.as_bytes())
+        self.host.emit_diagnostic(level, &m)
     }
 
-    pub(crate) fn warn(&mut self, msg: &str) -> Result<(), Thrown> {
+    pub(crate) fn warn(&mut self, msg: impl AsRef<[u8]>) -> Result<(), Thrown> {
         self.docref(crate::E_WARNING, msg)
     }
 
@@ -303,10 +413,11 @@ impl<'a> Cx<'a> {
 /// property updates; no constructor runs).
 pub(crate) fn exception(
     host: &mut dyn Host,
-    message: &str,
+    message: impl AsRef<[u8]>,
     code: Value,
     error_info: Option<PhpArray>,
 ) -> Thrown {
+    let message = message.as_ref();
     let obj = match host.reflect_new_instance(b"PDOException", Vec::new(), false) {
         Ok(o) => o,
         Err(t) => return t,
@@ -324,7 +435,7 @@ pub(crate) fn exception(
     }
     match obj {
         Value::Object(h) => Thrown::Object(h),
-        _ => Thrown::error("Error", message.to_string()),
+        _ => Thrown::error("Error", rhp_values::text::lossless(message).into_owned()),
     }
 }
 
@@ -334,14 +445,20 @@ pub(crate) fn throw(host: &mut dyn Host, message: &str) -> Thrown {
 }
 
 /// pdo_throw_exception: a connection error before the driver is set up.
-pub(crate) fn throw_exception(host: &mut dyn Host, code: i64, msg: &str, state: &str) -> Thrown {
+pub(crate) fn throw_exception(
+    host: &mut dyn Host,
+    code: i64,
+    msg: impl AsRef<[u8]>,
+    state: &str,
+) -> Thrown {
+    let msg = msg.as_ref();
     let mut info = PhpArray::new();
     info.push(Value::str(state));
     info.push(Value::Int(code));
     info.push(Value::str(msg));
     exception(
         host,
-        &format!("SQLSTATE[{state}] [{code}] {msg}"),
+        [format!("SQLSTATE[{state}] [{code}] ").as_bytes(), msg].concat(),
         Value::Int(code),
         Some(info),
     )
@@ -358,6 +475,9 @@ pub(crate) fn raise_impl_error(
     match stmt {
         Some(s) => s.set_error(state),
         None => dbh.set_error(state),
+    }
+    if dbh.error_mode.get() == ERRMODE_SILENT {
+        return Ok(());
     }
     let msg = sqlstate::description(state).unwrap_or("<<Unknown error>>");
     let message = match supp {
@@ -393,14 +513,17 @@ pub(crate) fn handle_error(cx: &mut Cx, dbh: &Dbh, stmt: Option<&Stmt>) -> Resul
             native = *n;
         }
         if let Some(v) = info.get(&rhp_values::ArrayKey::Int(2)) {
-            supp = Some(String::from_utf8_lossy(&conv::to_string_bytes(v)).into_owned());
+            supp = Some(conv::to_string_bytes(v));
         }
     }
-    let message = match (native, &supp) {
-        (n, Some(s)) if n != 0 => format!("SQLSTATE[{state}]: {msg}: {n} {s}"),
-        (_, Some(s)) => format!("SQLSTATE[{state}]: {msg}: {s}"),
-        _ => format!("SQLSTATE[{state}]: {msg}"),
-    };
+    let mut message = format!("SQLSTATE[{state}]: {msg}").into_bytes();
+    if let Some(supp) = supp {
+        message.extend_from_slice(b": ");
+        if native != 0 {
+            message.extend_from_slice(format!("{native} ").as_bytes());
+        }
+        message.extend_from_slice(&supp);
+    }
     if dbh.error_mode.get() == ERRMODE_WARNING {
         return cx.warn(&message);
     }
@@ -429,11 +552,15 @@ pub(crate) fn dbh_of(host: &dyn Host, this: &Value) -> Option<Rc<Dbh>> {
         return None;
     }
     let h = object_handlers::object_of(this)?;
-    if let Some(d) = object_handlers::payload_of::<Dbh>(&h) {
-        return Some(d);
+    if let Some(d) = object_handlers::payload_of::<DbhObject>(&h) {
+        return Some(d.inner());
     }
     let d = Rc::new(Dbh::new());
-    object_handlers::set_payload(&h, d.clone());
+    let object = DbhObject {
+        inner: RefCell::new(d.clone()),
+        freed: Cell::new(false),
+    };
+    object_handlers::set_payload(&h, Rc::new(object));
     Some(d)
 }
 
@@ -457,6 +584,42 @@ fn fn_pdo_drivers(_host: &mut dyn Host, _args: &[Value]) -> Result<Value, Thrown
     Ok(driver_names())
 }
 
+/// `struct pdo_data_src_parser`: a variable's name and its value.
+pub(crate) type DataSrcParser<'a> = (&'a [u8], Option<Vec<u8>>);
+
+/// `php_pdo_parse_data_source`: `name=value;…`, where `;;` is a semicolon
+/// of the value.
+pub(crate) fn parse_data_source(data_source: &[u8], parsed: &mut [DataSrcParser]) {
+    let data = crate::ext::mysqlnd::structs::c_str(data_source);
+    let mut optstart = 0;
+    let mut i = 0;
+    while let Some(n) = data.get(i..).and_then(|d| memchr::memchr(b'=', d)) {
+        let name = &data[optstart..i + n];
+        i += n + 1;
+        let mut value = Vec::new();
+        while let Some(&c) = data.get(i) {
+            i += 1;
+            if c == b';' {
+                if data.get(i) != Some(&b';') {
+                    break;
+                }
+                i += 1;
+            }
+            value.push(c);
+        }
+        if let Some(var) = parsed.iter_mut().find(|v| v.0 == name) {
+            var.1 = Some(value);
+        }
+        while data
+            .get(i)
+            .is_some_and(|&c| c == 0x0b || c.is_ascii_whitespace())
+        {
+            i += 1;
+        }
+        optstart = i;
+    }
+}
+
 /// PHP_MINFO_FUNCTION(pdo)
 pub fn info_rows() -> Vec<(String, String)> {
     let names: Vec<&str> = drivers().iter().map(|d| d.name).collect();
@@ -478,15 +641,57 @@ pub fn register(m: &mut crate::Registry) {
     );
 }
 
-/// The E_DEPRECATED of the `PDO::SQLITE_*` constants pdo_sqlite declares
+/// The E_DEPRECATED of the `PDO::MYSQL_*` and `PDO::SQLITE_*` constants the drivers declare
 /// on PDO (REGISTER_PDO_CLASS_CONST_LONG_DEPRECATED_ALIAS_85).
 pub(crate) fn class_constant_deprecation(class: &[u8], name: &[u8]) -> Option<String> {
     if !class.eq_ignore_ascii_case(b"PDO") {
         return None;
     }
-    let base = name.strip_prefix(b"SQLITE_")?;
+    let (prefix, class, base) = match name.strip_prefix(b"SQLITE_") {
+        Some(base) => ("SQLITE", "Sqlite", base),
+        None => ("MYSQL", "Mysql", name.strip_prefix(b"MYSQL_")?),
+    };
     let base = String::from_utf8_lossy(base);
     Some(format!(
-        "Constant PDO::SQLITE_{base} is deprecated since 8.5, use Pdo\\Sqlite::{base} instead"
+        "Constant PDO::{prefix}_{base} is deprecated since 8.5, use Pdo\\{class}::{base} instead"
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(dsn: &[u8]) -> Vec<Option<String>> {
+        let mut vars = [
+            (b"host".as_slice(), Some(b"localhost".to_vec())),
+            (b"port".as_slice(), None),
+            (b"password".as_slice(), None),
+        ];
+        parse_data_source(dsn, &mut vars);
+        vars.into_iter()
+            .map(|v| v.1.map(|s| String::from_utf8(s).unwrap()))
+            .collect()
+    }
+
+    #[test]
+    fn data_source() {
+        let s = |v: [Option<&str>; 3]| v.map(|v| v.map(String::from)).to_vec();
+        assert_eq!(parse(b""), s([Some("localhost"), None, None]));
+        assert_eq!(
+            parse(b"host=a;port=1; password=x=y"),
+            s([Some("a"), Some("1"), Some("x=y")])
+        );
+        // the last one counts, a name must match whole
+        assert_eq!(
+            parse(b"host=a;hos=b;hostt=c; \t\nhost="),
+            s([Some(""), None, None])
+        );
+        assert_eq!(
+            parse(b"password=a;;b;;;port=2"),
+            s([Some("localhost"), Some("2"), Some("a;b;")])
+        );
+        // what has no `=` is part of the next name
+        assert_eq!(parse(b"x;host=a"), s([Some("localhost"), None, None]));
+        assert_eq!(parse(b"host=a\0;port=1"), s([Some("a"), None, None]));
+    }
 }

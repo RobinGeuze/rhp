@@ -73,3 +73,9 @@ try { numfmt_create('en', 99); } catch (IntlException $e) { echo get_class($e), 
 ini_set('intl.use_exceptions', 0);
 var_dump(NumberFormatter::ROUND_HALFEVEN, NumberFormatter::TYPE_DOUBLE, NumberFormatter::CURRENCY_STANDARD);
 var_dump(NumberFormatter::TYPE_CURRENCY);
+
+// formatCurrency() keeps ICU's warnings as the status.
+$status = new NumberFormatter('en_US', NumberFormatter::CURRENCY);
+foreach (['EUR', 'UTC', '', 'EURO'] as $code) {
+    var_dump($status->formatCurrency(1.5, $code), $status->getErrorCode(), intl_get_error_code(), intl_get_error_message());
+}

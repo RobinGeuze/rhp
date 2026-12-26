@@ -1,0 +1,124 @@
+false
+ReflectionException: Method HK::$h::get() does not exist
+ReflectionException: Method HH::$h::get() does not exist
+ReflectionException: Method HH::$h::get() does not exist
+ReflectionException: Method HH::$h::set() does not exist
+ReflectionException: Method HH::() does not exist
+false
+ReflectionException: Method HK::() does not exist
+Method [ <user, prototype I> public method $h::get ] {
+  @@ property_hook_methods.php 8 - 8
+
+  - Parameters [0] {
+  }
+  - Return [ int ]
+}
+ReflectionMethod I $h::get
+true
+1
+'Closure'
+Method [ <user> public method $h::set ] {
+  @@ property_hook_methods.php 8 - 8
+
+  - Parameters [1] {
+    Parameter #0 [ <required> int $v ]
+  }
+  - Return [ void ]
+}
+ReflectionException: Method HH::$h::set() does not have a prototype
+false
+NULL
+'Closure'
+Parameter #0 [ <required> int $v ]
+ReflectionMethod HH $h::set
+'HH'
+Method [ <user, prototype I> public method $h::get ] {
+  @@ property_hook_methods.php 9 - 9
+
+  - Parameters [0] {
+  }
+  - Return [ int ]
+}
+ReflectionMethod I $h::get
+true
+2
+'Closure'
+Method [ <user> public method $h::set ] {
+  @@ property_hook_methods.php 8 - 8
+
+  - Parameters [1] {
+    Parameter #0 [ <required> int $v ]
+  }
+  - Return [ void ]
+}
+ReflectionException: Method HH::$h::set() does not have a prototype
+false
+NULL
+'Closure'
+Parameter #0 [ <required> int $v ]
+ReflectionMethod HH $h::set
+'HH'
+Method [ <user, prototype P0> public method $h::get ] {
+  @@ property_hook_methods.php 5 - 5
+
+  - Parameters [0] {
+  }
+  - Return [ int ]
+}
+ReflectionMethod P0 $h::get
+true
+3
+'Closure'
+Method [ <user, prototype P0> public method $h::get ] {
+  @@ property_hook_methods.php 5 - 5
+
+  - Parameters [0] {
+  }
+  - Return [ int ]
+}
+ReflectionMethod P0 $h::get
+true
+3
+'Closure'
+Method [ <user> public method $p::get ] {
+  @@ property_hook_methods.php 5 - 5
+}
+ReflectionException: Method P1::$p::get() does not have a prototype
+false
+2
+'Closure'
+Method [ <user> public method $p::set ] {
+  @@ property_hook_methods.php 5 - 5
+
+  - Parameters [1] {
+    Parameter #0 [ <required> $value ]
+  }
+  - Return [ void ]
+}
+ReflectionException: Method P1::$p::set() does not have a prototype
+false
+NULL
+'Closure'
+Parameter #0 [ <required> $value ]
+ReflectionMethod P1 $p::set
+'P1'
+ValueError: ReflectionParameter::__construct(): Argument #2 ($param) must be greater than or equal to 0
+ValueError: ReflectionParameter::__construct(): Argument #2 ($param) must be greater than or equal to 0
+ValueError: ReflectionParameter::__construct(): Argument #2 ($param) must be greater than or equal to 0
+ReflectionException: Method HH::nope() does not exist
+ValueError: ReflectionParameter::__construct(): Argument #2 ($param) must be greater than or equal to 0
+ValueError: ReflectionParameter::__construct(): Argument #2 ($param) must be greater than or equal to 0
+ValueError: ReflectionParameter::__construct(): Argument #2 ($param) must be greater than or equal to 0
+ReflectionException: Method HH::nope() does not exist
+ReflectionParameter  string
+ReflectionParameter  a
+ReflectionParameter  q
+ReflectionException: Method HH::nope() does not exist
+ReflectionException: The parameter specified by its offset could not be found
+ReflectionException: The parameter specified by its offset could not be found
+ReflectionException: The parameter specified by its offset could not be found
+ReflectionException: Method HH::nope() does not exist
+ValueError: ReflectionParameter::__construct(): Argument #2 ($param) must be greater than or equal to 0
+ValueError: ReflectionParameter::__construct(): Argument #2 ($param) must be greater than or equal to 0
+ValueError: ReflectionParameter::__construct(): Argument #2 ($param) must be greater than or equal to 0
+ReflectionException: Method HH::nope() does not exist

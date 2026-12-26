@@ -5,14 +5,13 @@
 
 use std::rc::Rc;
 
-use indexmap::IndexMap;
 use rhp_bytecode::{
     ClassProto, ConstInitProto, FunctionProto, PropDefaultProto, TraitRules, TypeHint,
 };
 use rhp_values::{ClassId, ClassKind, PhpStr, Thrown, Value, Visibility};
-use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::classes::ResolvedMethod;
+use crate::classes::{MethodName, MethodTable, ResolvedMethod};
 use crate::Vm;
 
 /// The trait methods a class gets, before the parent's are inherited.
@@ -20,7 +19,7 @@ use crate::Vm;
 pub(crate) struct TraitMethods {
     /// Concrete methods (lc name => copy), in php's order. The copies keep
     /// the trait as their defining class.
-    pub concrete: IndexMap<Vec<u8>, ResolvedMethod, FxBuildHasher>,
+    pub concrete: MethodTable,
     /// Abstract methods with their aliases, in order: added (or checked
     /// against what is there) after the parent's methods are inherited.
     pub abstracts: Vec<(Vec<u8>, ResolvedMethod)>,
@@ -39,7 +38,7 @@ fn lc(b: &[u8]) -> Vec<u8> {
 
 fn lossy(b: &[u8]) -> String {
     let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
-    String::from_utf8_lossy(&b[..end]).into_owned()
+    rhp_values::text::lossless(&b[..end]).into_owned()
 }
 
 /// A copy of `m` under another name (php's copy with a new
@@ -119,7 +118,7 @@ impl Vm {
             let t = self.rule_trait(proto, &p.trait_name)?;
             self.trait_usage(proto, traits, t)?;
             let key = lc(p.method.as_bytes());
-            if !self.classes[t as usize].methods.contains_key(&key) {
+            if !self.classes[t as usize].methods.contains_key(&key[..]) {
                 let msg = format!(
                     "A precedence rule was defined for {}::{} but this method does not exist",
                     lossy(self.classes[t as usize].name.as_bytes()),
@@ -155,7 +154,7 @@ impl Vm {
                 Some(n) => {
                     let t = self.rule_trait(proto, n)?;
                     self.trait_usage(proto, traits, t)?;
-                    if !self.classes[t as usize].methods.contains_key(&key) {
+                    if !self.classes[t as usize].methods.contains_key(&key[..]) {
                         let msg = format!(
                             "An alias was defined for {}::{} but this method does not exist",
                             lossy(self.classes[t as usize].name.as_bytes()),
@@ -168,7 +167,7 @@ impl Vm {
                 None => {
                     let mut found: Option<ClassId> = None;
                     for &t in traits.iter().flatten() {
-                        if !self.classes[t as usize].methods.contains_key(&key) {
+                        if !self.classes[t as usize].methods.contains_key(&key[..]) {
                             continue;
                         }
                         if let Some(f) = found {
@@ -232,7 +231,7 @@ impl Vm {
             .collect();
         for (i, &t) in traits.iter().enumerate() {
             let Some(t) = t else { continue };
-            let methods: Vec<(Vec<u8>, ResolvedMethod)> = self.classes[t as usize]
+            let methods: Vec<(MethodName, ResolvedMethod)> = self.classes[t as usize]
                 .methods
                 .iter()
                 .map(|(k, m)| (k.clone(), m.clone()))
@@ -240,9 +239,8 @@ impl Vm {
             for (key, m) in methods {
                 // An enum's engine methods come first: the class's own
                 // members win over a trait's.
-                let engine = matches!(key.as_slice(), b"cases")
-                    || (proto.enum_backing.is_some()
-                        && matches!(key.as_slice(), b"from" | b"tryfrom"));
+                let engine = matches!(&key[..], b"cases")
+                    || (proto.enum_backing.is_some() && matches!(&key[..], b"from" | b"tryfrom"));
                 if proto.kind == ClassKind::Enum && engine {
                     continue;
                 }
@@ -336,12 +334,12 @@ impl Vm {
         &mut self,
         proto: &ClassProto,
         own: &FxHashSet<Vec<u8>>,
-        table: &mut IndexMap<Vec<u8>, ResolvedMethod, FxBuildHasher>,
+        table: &mut MethodTable,
         name: PhpStr,
         key: Vec<u8>,
         m: ResolvedMethod,
     ) -> Result<(), Thrown> {
-        if let Some(ex) = table.get(&key) {
+        if let Some(ex) = table.get(&key[..]) {
             if Rc::ptr_eq(&ex.proto, &m.proto) && ex.visibility == m.visibility {
                 return Ok(());
             }
@@ -349,7 +347,7 @@ impl Vm {
         if own.contains(&key) {
             return Ok(());
         }
-        if let Some(ex) = table.get(&key) {
+        if let Some(ex) = table.get(&key[..]) {
             let msg = format!(
                 "Trait method {}::{} has not been applied as {}::{}, because of collision with {}::{}",
                 lossy(self.classes[m.defining_class as usize].name.as_bytes()),
@@ -361,7 +359,7 @@ impl Vm {
             );
             return Err(self.link_fatal(proto, 64, &msg));
         }
-        table.insert(key, renamed(&m, &name));
+        table.insert(key.into(), renamed(&m, &name));
         Ok(())
     }
 }

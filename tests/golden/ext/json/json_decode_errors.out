@@ -54,7 +54,7 @@ int(4)
 int(4)
 bool(false)
 int(4)
-State mismatch (invalid or malformed JSON) 2
+State mismatch (invalid or malformed JSON) near location 1:2 2
 int(4)
 Inf and NaN cannot be JSON encoded 7
 int(4)
@@ -64,15 +64,15 @@ json_decode(): Argument #3 ($depth) must be greater than 0
 json_decode(): Argument #3 ($depth) must be greater than 0
 json_decode(): Argument #3 ($depth) must be less than or equal to 2147483647
 22616263: NULL
-int(3)
+int(4)
 NULL
-int(3)
+int(4)
 NULL
-int(3)
+int(4)
 bool(false)
-int(3)
+int(4)
 bool(false)
-int(3)
+int(4)
 5b22615c: NULL
 int(4)
 NULL
@@ -278,8 +278,8 @@ int(0)
 7b22ff223a317d 1: 1 1
 7b22ff223a317d 2: 5 5
 7b22ff223a317d 3: 5 5
-5b315d2022616263: 3 3
-7b226122202262: 3 3
+5b315d2022616263: 4 4
+7b226122202262: 4 4
 5b312022ff225d: 5 5
 5b3120225c7564383030225d: 10 10
 5b3120226f6b225d: 4 4

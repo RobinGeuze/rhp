@@ -1,0 +1,78 @@
+append: [Undefined variable $undef]NULL
+ null
+append: [Undefined variable $undef]NULL
+ {"new":1}
+append to an empty array: [Undefined variable $undef] null
+append to an empty array: [Undefined variable $undef] {"new":1}
+nested append: [Undefined variable $undef] null
+nested append: [Undefined variable $undef] {"new":1}
+new key: [Undefined variable $undef] null
+new key: [Undefined variable $undef] {"new":1}
+null key: [Using null as an array offset is deprecated, use an empty string instead]NULL
+ null
+null key: [Using null as an array offset is deprecated, use an empty string instead]NULL
+ {"new":1}
+null key of null: [Using null as an array offset is deprecated, use an empty string instead]NULL
+ null
+null key of null: [Using null as an array offset is deprecated, use an empty string instead]NULL
+ {"new":1}
+null key, undefined value: [Using null as an array offset is deprecated, use an empty string instead] null
+null key, undefined value: [Using null as an array offset is deprecated, use an empty string instead] {"new":1}
+null key first: [Using null as an array offset is deprecated, use an empty string instead]int(3)
+ null
+null key first: [Using null as an array offset is deprecated, use an empty string instead]int(3)
+ {"new":1}
+two null keys: [Using null as an array offset is deprecated, use an empty string instead][Using null as an array offset is deprecated, use an empty string instead]int(3)
+ null
+two null keys: [Using null as an array offset is deprecated, use an empty string instead][Using null as an array offset is deprecated, use an empty string instead]int(3)
+ {"new":1}
+operator, null key: [Using null as an array offset is deprecated, use an empty string instead]NULL
+ null
+operator, null key: [Using null as an array offset is deprecated, use an empty string instead]NULL
+ {"new":1}
+operator, missing key: [Undefined array key "m"]NULL
+ null
+operator, missing key: [Undefined array key "m"]NULL
+ {"new":1}
+operator, missing keys: [Undefined array key "m"][Undefined array key "n"]int(2)
+ null
+operator, missing keys: [Undefined array key "m"][Undefined array key "n"]int(2)
+ {"new":1}
+$a[m]++: [Undefined array key "m"]NULL
+ null
+$a[m]++: [Undefined array key "m"]NULL
+ {"new":1}
+++$a[m]: [Undefined array key "m"]int(1)
+ null
+++$a[m]: [Undefined array key "m"]int(1)
+ {"new":1}
+??=: [Undefined variable $undef]NULL
+ null
+??=: [Undefined variable $undef]NULL
+ {"new":1}
+property: [A non-numeric value encountered]int(6)
+int(6)
+ null
+property: [A non-numeric value encountered]int(6)
+int(6)
+ {"new":1}
+property, undefined operand: [Undefined variable $undef]int(1)
+(Attempt to assign property "p" on null) null
+property, undefined operand: [Undefined variable $undef]int(1)
+(Attempt to assign property "p" on array) {"new":1}
+element: [Undefined variable $undef] null
+element: [Undefined variable $undef] {"new":1}
+operator: [A non-numeric value encountered] null
+operator: [A non-numeric value encountered] {"new":1}
+nested operator: [Undefined variable $undef] null
+nested operator: [Undefined variable $undef] {"new":1}
+decrement: [Decrement on type null has no effect, this will change in the next major version of PHP] null
+decrement: [Decrement on type null has no effect, this will change in the next major version of PHP] {"new":1}
+["from toString"]
+[Undefined variable $undef]{"x":null,"seen":1}
+[Undefined variable $undef]{"x":1,"y":null,"seen":1}
+[A non-numeric value encountered]{"x":6,"seen":1}
+[A non-numeric value encountered][{"x":6,"seen":1},{"x":1}]
+[Undefined variable $undef][{"x":null,"seen":1},{"x":1}]
+[Undefined variable $undef]{"x":1,"seen":1}
+[Using null as an array offset is deprecated, use an empty string instead]{"x":1,"seen":1}

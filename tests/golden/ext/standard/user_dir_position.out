@@ -1,0 +1,24 @@
+"open" 0 false
+bool(true)
+"e0" 1 false
+rewind
+0 1 false
+"e0" 2 false
+rewind
+0 2 false
+rewind
+true 2 false
+rewind
+"rewinddir" 2 false
+"e0" 3 false
+"e1" 4 false
+"e2" 5 false
+false 5 false
+[24: fwrite(): Stream is not writable]
+bool(false)
+close
+[26: fwrite(): Stream is not writable]
+bool(false)
+int(0)
+[27: fwrite(): Stream is not writable]
+bool(false)

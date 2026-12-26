@@ -69,18 +69,18 @@ bzcompress(): Argument #2 ($block_size) must be between 1 and 9
 bzcompress(): Argument #2 ($block_size) must be between 1 and 9
 bzcompress(): Argument #3 ($work_factor) must be between 0 and 250
 bzcompress(): Argument #3 ($work_factor) must be between 0 and 250
-int(25)
+bool(false)
 string(130) "425a6839314159265359e60df5d1000005598000104000100036275c102000314c00134287a9ea3231a991b707d45d8c4ca3156eb04be2ee48a70a121cc1beba20"
 string(25) "bzip2 stream data
 line 2
 "
 bool(true)
 int(20)
-bool(true)
+bool(false)
 string(20) "written with bzwrite"
 string(7) "written"
 string(13) " with bzwrite"
-bool(true)
+bool(false)
 string(6) "first|"
 bzopen(): Argument #2 ($mode) must be either "r" or "w"
 bool(true)

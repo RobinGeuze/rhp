@@ -59,14 +59,21 @@ impl StreamOps for ZipStream {
     }
 
     /// php_zip_ops_seek
-    fn seek(&mut self, offset: i64, whence: i32) -> (i32, i64) {
+    fn seek(&mut self, offset: i64, whence: i32, newoffs: &mut i64) -> i32 {
         if self.zf.is_null() {
-            return (-1, -1);
+            *newoffs = -1;
+            return -1;
         }
         unsafe {
             let ret = sys::zip_fseek(self.zf, offset, whence as c_int) as i32;
-            (ret, sys::zip_ftell(self.zf))
+            *newoffs = sys::zip_ftell(self.zf);
+            ret
         }
+    }
+
+    /// (It may be the archive's last owner.)
+    fn close_runs_code(&self) -> bool {
+        self.archive.is_some()
     }
 
     /// php_zip_ops_stat: reopens the archive the path names.
@@ -84,10 +91,13 @@ impl StreamOps for ZipStream {
         }
         let dirname = &path[..path.len() - fragment_len];
         let fragment = &path[hash + 1..];
+        if !crate::main::fopen_wrappers::check_queued(dirname, true) {
+            return None;
+        }
         let dirname = expand_filepath(dirname).unwrap_or_else(|| dirname.to_vec());
         let d = CString::new(dirname).ok()?;
         let mut err: c_int = 0;
-        let za = unsafe { sys::zip_open(d.as_ptr(), sys::ZIP_CREATE, &mut err) };
+        let za = unsafe { sys::zip_open(d.as_ptr(), sys::ZIP_RDONLY, &mut err) };
         if za.is_null() {
             return None;
         }
@@ -116,8 +126,9 @@ impl StreamOps for ZipStream {
         })
     }
 
-    /// php_zip_ops_close: the archive reference goes with the stream.
-    fn close(&mut self, host: &mut dyn Host) -> Result<(), Thrown> {
+    /// php_zip_ops_close: the archive reference goes with the stream; it
+    /// always returns EOF.
+    fn close(&mut self, host: &mut dyn Host) -> Result<bool, Thrown> {
         unsafe {
             if !self.zf.is_null() {
                 sys::zip_fclose(self.zf);
@@ -128,10 +139,10 @@ impl StreamOps for ZipStream {
                 self.za = ptr::null_mut();
             }
         }
-        match self.archive.take() {
-            Some(a) => super::release(host, None, a),
-            None => Ok(()),
+        if let Some(a) = self.archive.take() {
+            super::release(host, None, a)?;
         }
+        Ok(false)
     }
 }
 
@@ -210,7 +221,7 @@ impl ZipWrapper {
         let dirname = expand_filepath(dirname).unwrap_or_else(|| dirname.to_vec());
         let d = CString::new(dirname).ok()?;
         let mut err: c_int = 0;
-        let za = unsafe { sys::zip_open(d.as_ptr(), sys::ZIP_CREATE, &mut err) };
+        let za = unsafe { sys::zip_open(d.as_ptr(), sys::ZIP_RDONLY, &mut err) };
         if za.is_null() {
             return None;
         }
@@ -276,12 +287,14 @@ impl StreamWrapper for ZipWrapper {
 
     fn open_stream(
         &self,
+        host: &mut dyn Host,
         url: &[u8],
         mode: &[u8],
-        options: &Value,
+        ctx: &Value,
         diags: &mut Vec<(i64, String)>,
-    ) -> Option<Option<OpsStream>> {
-        Some(self.opener(url, mode, options, diags))
+    ) -> Result<Option<Option<OpsStream>>, Thrown> {
+        let options = host.stream_context_options(ctx);
+        Ok(Some(self.opener(url, mode, &options, diags)))
     }
 
     fn as_any(&self) -> &dyn Any {

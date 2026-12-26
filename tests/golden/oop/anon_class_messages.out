@@ -1,0 +1,26 @@
+Error: Cannot access private property class@anonymous\0FILE:5$N::$p
+Error: Cannot access private constant class@anonymous\0FILE:5$N::K
+Error: Call to private method class@anonymous\0FILE:5$N::m() from global scope
+Error: Call to undefined method class@anonymous\0FILE:5$N::none()
+Error: Call to undefined method class@anonymous\0FILE:5$N::none()
+Error: Undefined constant class@anonymous\0FILE:5$N::NONE
+Error: Access to undeclared static property class@anonymous\0FILE:5$N::$none
+TypeError: class@anonymous\0FILE:5$N::r(): Return value must be of type int, string returned
+TypeError: class@anonymous\0FILE:5$N::st(): Argument #1 ($x) must be of type class@anonymous, int given, called in FILE on line 8
+Error: Typed property class@anonymous\0FILE:5$N::$t must not be accessed before initialization
+TypeError: Cannot assign string to property class@anonymous\0FILE:5$N::$t of type int
+Error: Object of class class@anonymous\0FILE:5$N could not be converted to string
+TypeError: Unsupported operand types: class@anonymous + int
+Error: Cannot use object of type class@anonymous\0FILE:5$N as array
+Error: Object of type class@anonymous\0FILE:5$N is not callable
+TypeError: clone(): Argument #1 ($object) must be of type object, int given
+TypeError: strlen(): Argument #1 ($string) must be of type string, class@anonymous given
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, class class@anonymous does not have a method "none"
+ReflectionException: Class stdClass does not have a constructor, so you cannot pass any constructor arguments
+2 Undefined property: class@anonymous\0FILE:5$N::$dyn
+8192 Creation of dynamic property class@anonymous\0FILE:5$N::$dyn2 is deprecated
+2 Object of class class@anonymous\0FILE:5$N could not be converted to int
+Exception: class@anonymous\0FILE:5$N
+#0 FILE(17): inner(Object(class@anonymous))
+#1 FILE(17): class@anonymous->go(Object(class@anonymous))
+#2 {main}

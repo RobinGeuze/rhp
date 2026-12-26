@@ -1,0 +1,73 @@
+-- include and document()
+rb mem://a/inc.xsl
+bool(true)
+rb mem://a/data.xml
+string(27) "inc:from data;inc:from data"
+-- a missing include and document
+[2] XSLTProcessor::importStylesheet(): Failed to open stream: "Mem::stream_open" call failed
+[2] XSLTProcessor::importStylesheet(): I/O warning : failed to load "mem://a/none.xsl"
+[2] XSLTProcessor::importStylesheet(): compilation error: file CWD/ line 1 element include
+[2] XSLTProcessor::importStylesheet(): xsl:include : unable to load mem://a/none.xsl
+rb mem://a/none.xsl
+bool(false)
+[2] XSLTProcessor::transformToXml(): Failed to open stream: "Mem::stream_open" call failed
+[2] XSLTProcessor::transformToXml(): I/O warning : failed to load "mem://a/none.xml"
+rb mem://a/none.xml
+string(3) "[0]"
+-- writes
+int(44)
+[2] XSLTProcessor::transformToXml(): runtime error: file CWD/ line 1 element document
+[2] XSLTProcessor::transformToXml(): File write for mem://a/side.xml refused
+[2] XSLTProcessor::transformToXml(): runtime error: file CWD/ line 1 element document
+[2] XSLTProcessor::transformToXml(): xsltDocumentElem: write rights for mem://a/side.xml denied
+bool(false)
+int(44)
+wb mem://a/side.xml
+string(30) "<?xml version="1.0"?>
+<main/>
+"
+string(30) "<?xml version="1.0"?>
+<side/>
+"
+wb mem://a/side.xml
+wb mem://a/out.xml
+int(30)
+string(30) "<?xml version="1.0"?>
+<main/>
+"
+[2] XSLTProcessor::transformToUri(): Unable to find the wrapper "nosuch" - did you forget to enable it when you configured PHP?
+[2] XSLTProcessor::transformToUri(): Unable to find the wrapper "nosuch" - did you forget to enable it when you configured PHP?
+[2] XSLTProcessor::transformToUri(): Failed to open stream: No such file or directory
+[2] XSLTProcessor::transformToUri(): Unable to find the wrapper "nosuch" - did you forget to enable it when you configured PHP?
+[2] XSLTProcessor::transformToUri(): Unable to find the wrapper "nosuch" - did you forget to enable it when you configured PHP?
+[2] XSLTProcessor::transformToUri(): Failed to open stream: No such file or directory
+wb mem://a/side.xml
+int(-1)
+-- reads forbidden
+[2] XSLTProcessor::transformToXml(): runtime error: file mem://a/main.xsl line 1 element apply-templates
+[2] XSLTProcessor::transformToXml(): Network file read for mem://a/data.xml refused
+[2] XSLTProcessor::transformToXml(): runtime error: file mem://a/main.xsl line 1 element apply-templates
+[2] XSLTProcessor::transformToXml(): xsltLoadDocument: read rights for mem://a/data.xml denied
+[2] XSLTProcessor::transformToXml(): runtime error: file mem://a/main.xsl line 1 element apply-templates
+[2] XSLTProcessor::transformToXml(): Network file read for mem://a/data.xml refused
+[2] XSLTProcessor::transformToXml(): runtime error: file mem://a/main.xsl line 1 element apply-templates
+[2] XSLTProcessor::transformToXml(): xsltLoadDocument: read rights for mem://a/data.xml denied
+rb mem://a/inc.xsl
+bool(false)
+int(18)
+-- the entity loader sees document() and include
+loader: [null,"other:data"]
+rb mem://a/data.xml
+string(11) "[from data]"
+-- an exception in the wrapper of a document()
+RuntimeException: no bad://x
+-- profiling
+string(27) "<?xml version="1.0"?>
+<a/>
+"
+bool(true)
+[2] XSLTProcessor::transformToXml(): open_basedir restriction in effect
+string(27) "<?xml version="1.0"?>
+<a/>
+"
+[2] XSLTProcessor::transformToXml(): I/O warning : failed to load "/etc/hosts.xml"

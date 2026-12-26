@@ -37,6 +37,7 @@ thread_local! {
 }
 
 fn register(id: u32, s: Share) {
+    crate::registry::keeps_object_state();
     SHARE.with(|m| m.borrow_mut().insert(id, Rc::new(s)));
 }
 
@@ -105,11 +106,10 @@ fn try_get_long(host: &mut dyn Host, v: &Value) -> Result<Option<i64>, Thrown> {
             } else {
                 host.emit_diagnostic(
                     crate::E_WARNING,
-                    format!(
+                    &rhp_values::text::bytes(&format!(
                         "The float {} is not representable as an int, cast occurred",
                         shown(f)
-                    )
-                    .as_bytes(),
+                    )),
                 )?;
                 if f.is_finite() {
                     conv::to_int(v)
@@ -120,11 +120,10 @@ fn try_get_long(host: &mut dyn Host, v: &Value) -> Result<Option<i64>, Thrown> {
             if l as f64 != f && fits(f) {
                 host.emit_diagnostic(
                     crate::E_DEPRECATED,
-                    format!(
+                    &rhp_values::text::bytes(&format!(
                         "Implicit conversion from float {} to int loses precision",
                         shown(f)
-                    )
-                    .as_bytes(),
+                    )),
                 )?;
             }
             l
@@ -156,11 +155,10 @@ fn try_get_long(host: &mut dyn Host, v: &Value) -> Result<Option<i64>, Thrown> {
                     if l as f64 != f {
                         host.emit_diagnostic(
                             crate::E_DEPRECATED,
-                            format!(
+                            &rhp_values::text::bytes(&format!(
                                 "Implicit conversion from float-string \"{}\" to int loses precision",
-                                String::from_utf8_lossy(b)
-                            ).as_bytes(),
-                        )?;
+                                rhp_values::text::lossless(b)
+                            )))?;
                     }
                     l
                 }

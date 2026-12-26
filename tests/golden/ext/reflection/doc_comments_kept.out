@@ -1,0 +1,79 @@
+"\/** @group one *\/"
+"\/** @group two *\/"
+"\/** @g three *\/"
+"\/** fdoc *\/"
+false
+false
+false
+"\/** s *\/"
+anonymous classes
+"\/** @template T of int *\/"
+"\/** first *\/"
+false
+"\/** b *\/"
+false
+"\/** late *\/"
+false
+closures
+"\/** g *\/"
+"\/** h *\/"
+"\/** arrow *\/"
+false
+false
+"\/** outer *\/"
+"\/** inner *\/"
+"\/** passed *\/"
+"\/** two *\/"
+names
+"\/** before name *\/"
+"\/** cls *\/"
+"\/** late *\/"
+"\/** tr *\/"
+"\/** if *\/"
+"\/** en *\/"
+"\/** cnt *\/"
+"\/** tr2 *\/"
+"\/** c2 *\/"
+"\/** c *\/"
+false
+"\/** later *\/"
+"\/** c3 *\/"
+false
+false
+"\/** ab *\/"
+false
+members
+a "\/** p1 *\/"
+b false
+c "\/** p3 *\/"
+d "\/** p4 *\/"
+h "\/** ph *\/"
+$h::get "\/** get *\/"
+$h::set "\/** set *\/"
+i false
+$i::get false
+$i::set "\/** seti *\/"
+x "\/** x *\/"
+y "\/** y *\/"
+z "\/** z *\/"
+$z::get false
+s "\/** str *\/"
+m "\/** attr *\/"
+class "\/** attr2 *\/"
+__construct "\/** ctor *\/"
+FUNCTION "\/** abs *\/"
+CLASS_ false
+strings
+ text false
+"\/** kept *\/"
+"\/** kept *\/"
+"\/** a **\/"
+eval
+false
+"\/** in eval *\/"
+"\/** outside *\/"
+false
+false
+false
+"\/** baz *\/"
+false

@@ -1,3 +1,5 @@
+[Returning from a finally block is deprecated] finally_jumps.inc:10
+[Returning from a finally block is deprecated] finally_jumps.inc:14
 inner
 outer
 r

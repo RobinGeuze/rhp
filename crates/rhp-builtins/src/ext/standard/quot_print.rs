@@ -21,7 +21,7 @@ fn hex2int(c: u8) -> u8 {
 
 /// `quoted_printable_decode(string $string): string`; stops at a NUL byte.
 fn fn_quoted_printable_decode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let mut out = Vec::with_capacity(s.len());
     let mut i = 0;
     while at(&s, i) != 0 {
@@ -62,7 +62,7 @@ const PHP_QPRINT_MAXL: u64 = 75;
 /// split a UTF-8 sequence.
 fn fn_quoted_printable_encode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let mut out = Vec::with_capacity(s.len() * 3);
     let mut lp: u64 = 0;
     let mut i = 0;

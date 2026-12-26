@@ -1,0 +1,60 @@
+-- md5: 2 hello world {"hash":"998EC9D8D5F9BE1AE8DBB4E70C27EFEC","hash_type":"MD5"}
+-- md5 gz: 2 hello world {"hash":"998EC9D8D5F9BE1AE8DBB4E70C27EFEC","hash_type":"MD5"}
+-- md5 changed: UnexpectedValueException: phar error: tar-based phar "/md5-bad.tar" signature cannot be verified: broken signature
+-- md5 changed gz: UnexpectedValueException: phar error: tar-based phar "/md5-bad.tar.gz" signature cannot be verified: broken signature
+-- md5 short: UnexpectedValueException: phar error: tar-based phar "/md5-short.tar" signature cannot be verified: broken signature
+-- sha1: 2 hello world {"hash":"CFA4923AB01D8B40BAF517BC71BDBBA34EC2A292","hash_type":"SHA-1"}
+-- sha1 gz: 2 hello world {"hash":"CFA4923AB01D8B40BAF517BC71BDBBA34EC2A292","hash_type":"SHA-1"}
+-- sha1 changed: UnexpectedValueException: phar error: tar-based phar "/sha1-bad.tar" signature cannot be verified: broken signature
+-- sha1 changed gz: UnexpectedValueException: phar error: tar-based phar "/sha1-bad.tar.gz" signature cannot be verified: broken signature
+-- sha1 short: UnexpectedValueException: phar error: tar-based phar "/sha1-short.tar" signature cannot be verified: broken signature
+-- sha256: 2 hello world {"hash":"54FB1B1703234E365C436800ECC5B1143F67372EF9337ED7716B2200588D33E3","hash_type":"SHA-256"}
+-- sha256 gz: 2 hello world {"hash":"54FB1B1703234E365C436800ECC5B1143F67372EF9337ED7716B2200588D33E3","hash_type":"SHA-256"}
+-- sha256 changed: UnexpectedValueException: phar error: tar-based phar "/sha256-bad.tar" signature cannot be verified: broken signature
+-- sha256 changed gz: UnexpectedValueException: phar error: tar-based phar "/sha256-bad.tar.gz" signature cannot be verified: broken signature
+-- sha256 short: UnexpectedValueException: phar error: tar-based phar "/sha256-short.tar" signature cannot be verified: broken openssl signature
+-- sha512: 2 hello world {"hash":"9A724EC27649793E938BF0E18AD98344AD43C332272F7442389270EB738E30959E2623BD0675A457FDE7DCD610F30C486E19EB49CBF9CF9BBC2B1337EE286D47","hash_type":"SHA-512"}
+-- sha512 gz: 2 hello world {"hash":"9A724EC27649793E938BF0E18AD98344AD43C332272F7442389270EB738E30959E2623BD0675A457FDE7DCD610F30C486E19EB49CBF9CF9BBC2B1337EE286D47","hash_type":"SHA-512"}
+-- sha512 changed: UnexpectedValueException: phar error: tar-based phar "/sha512-bad.tar" signature cannot be verified: broken openssl signature
+-- sha512 changed gz: UnexpectedValueException: phar error: tar-based phar "/sha512-bad.tar.gz" signature cannot be verified: broken openssl signature
+-- sha512 short: UnexpectedValueException: phar error: tar-based phar "/sha512-short.tar" signature cannot be verified: broken openssl signature
+-- unsigned: 2 hello world false
+-- unknown type: UnexpectedValueException: phar error: tar-based phar "/unknown.tar" signature cannot be verified: broken or unsupported signature
+-- openssl without a key: UnexpectedValueException: phar error: tar-based phar "/ossl.tar" signature cannot be verified: openssl public key could not be read
+-- too large: UnexpectedValueException: phar error: tar-based phar "/large.tar" has signature that is larger than 511 bytes, cannot process
+-- empty: UnexpectedValueException: phar error: tar-based phar "/empty.tar" signature cannot be read
+-- one closing block: UnexpectedValueException: phar error: "/one.tar" is a corrupted tar file (truncated)
+-- entries after it: UnexpectedValueException: phar error: "/after.tar" has entries after signature, invalid phar
+-- a key, but a hash: UnexpectedValueException: phar error: tar-based phar "/key.tar" signature cannot be verified: openssl public key found, but the signature does not use openssl
+-- a stub, unsigned: UnexpectedValueException: tar-based phar "/stub.tar" does not have a signature
+-- md5 rewritten: 2 hello world {"hash":"998EC9D8D5F9BE1AE8DBB4E70C27EFEC","hash_type":"MD5"}
+MD5 32
+bool(true)
+int(5632)
+bool(true)
+int(3)
+string(4) "more"
+-- sha1 rewritten: 2 hello world {"hash":"CFA4923AB01D8B40BAF517BC71BDBBA34EC2A292","hash_type":"SHA-1"}
+SHA-1 40
+bool(true)
+int(5632)
+bool(true)
+int(3)
+string(4) "more"
+-- sha256 rewritten: 2 hello world {"hash":"54FB1B1703234E365C436800ECC5B1143F67372EF9337ED7716B2200588D33E3","hash_type":"SHA-256"}
+SHA-256 64
+bool(true)
+int(5632)
+bool(true)
+int(3)
+string(4) "more"
+-- sha512 rewritten: 2 hello world {"hash":"9A724EC27649793E938BF0E18AD98344AD43C332272F7442389270EB738E30959E2623BD0675A457FDE7DCD610F30C486E19EB49CBF9CF9BBC2B1337EE286D47","hash_type":"SHA-512"}
+SHA-512 128
+bool(true)
+int(5632)
+bool(true)
+int(3)
+string(4) "more"
+-- compress() leaves it out: 2 hello world {"hash":"54FB1B1703234E365C436800ECC5B1143F67372EF9337ED7716B2200588D33E3","hash_type":"SHA-256"}
+bool(false)
+int(2)

@@ -1,0 +1,26 @@
+Using "let" as a class name is deprecated @3
+Using "is" as a class name is deprecated @4
+Using "_" as a class name is deprecated @5
+Using "let" as a function name is deprecated since 8.6 @6
+Using "is" as a constant name is deprecated since 8.6 @8
+Declaring class constant called 'namespace' is deprecated @10
+Returning a value from a constructor is deprecated @13
+Returning null from Dep\A::__debugInfo() is deprecated, make the return type non-nullable and return an empty array instead @16
+Making a constructor a Generator is deprecated @21
+Returning a value from a destructor is deprecated @25
+Returning null from Dep\B::__debugInfo() is deprecated, make the return type non-nullable and return an empty array instead @27
+Returning a value from a constructor is deprecated @29
+Declaring enum constant called 'namespace' is deprecated @30
+Returning null from Dep\A@anonymous\0compile_deprecations.inc:31$N::__debugInfo() is deprecated, make the return type non-nullable and return an empty array instead @31
+Calling a function "is" is deprecated since 8.6 @32
+Returning from a finally block is deprecated @36
+Returning from a finally block is deprecated @36
+Calling a function "readonly" is deprecated since 8.6 @39
+Using "_" as a type name is deprecated since 8.4 @39
+Using "_" as a type name is deprecated since 8.4 @39
+Using "is" as a type name is deprecated since 8.6 @39
+Using "let" as a type name is deprecated since 8.6 @40
+Using "is" as a type name is deprecated since 8.6 @41
+Returning from a finally block is deprecated @42
+loaded
+Exception: Declaring class constant called 'namespace' is deprecated

@@ -1,0 +1,51 @@
+k1
+Bar1 Undefined constant "X"
+Bar2 k2
+body 2
+Bar3 k3
+Bar4 k4
+Bar5 k5
+Bar6 k6
+Bar7 k7
+Bar8 1k8
+Bar9 k9
+Bar10 k10
+Bar11 k11
+Bar12 k12
+Bar13 k13
+Foo__construct:13,gg:20,require:6 Foo__construct:14,gg:20,require:6 
+int(14)
+1
+Array
+(
+    [0] => Array
+        (
+            [0] => 3
+        )
+
+)
+object(Generator)#9 (1) {
+  ["function"]=>
+  string(2) "gg"
+}
+int(1)
+array(1) {
+  [0]=>
+  int(3)
+}
+17
+18
+~Foo ~Foo gone
+Foo__construct:13,gg:22,require:6 Foo__construct:14,gg:22,require:6 ~Foo ~Foo gone2
+Foo__construct:13,gg:22,require:6 Foo__construct:14,gg:22,require:6 ~Foo ~Foo gone3
+Foo__construct:23,h:23,require:6 ~Foo #0 generator_parameters_first.inc(23): T->__construct()
+#1 generator_parameters_first.inc(23): h()
+#2 generator_parameters_first.php(6): require
+#3 {main}
+Foo__construct:24,w:24,require:6 ~Foo gone4
+Foo__construct:24,w:24,require:6 fin ~Foo gone5
+Foo__construct:25,rr:25,require:6 ~Foo 5
+Foo__construct:26,s:26,require:6 1~Foo Foo__construct:26,s:26,require:6 2~Foo 
+Foo__construct:27,inner:27,outer:27,require:6 0=>1 1=>2 ~Foo r3
+Foo__construct:27,inner:28,{closure:generator_parameters_first.inc:28}:,Fiberstart:28,require:6 12~Foo 
+Foo__construct:29,{closure:generator_parameters_first.inc:29}:29,require:6 ~Foo 1,2

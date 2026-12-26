@@ -12,6 +12,7 @@
 #   docroot           web document root
 #   front_controller  the script every request is routed to
 #   console           the console entry point (`php <console> --version`)
+#   console_version   what to give it instead of --version
 #   install           how to install vendor/ (never runs composer scripts: some
 #                     need a database or network services)
 #   setup             commands run with php after install, in order
@@ -29,6 +30,10 @@
 #   php_extensions    extensions php must load beyond setup-php's list, in
 #                     load order; CI installs them and its `-n` shims load
 #                     them (the request diff runs php-cgi -n)
+#   nightly           true: too slow for pull requests; only the nightly
+#                     matrix has it (`apps.py matrix --nightly`)
+#   pr_passes         the corpus passes PR CI runs (default ["default"])
+#   pr_console        false: PR CI leaves the console battery to the nightly
 #   [[app.download]]  pinned files fetched by `apps.py setup` before install:
 #                     `url`, `sha256` (checked), `to` (an archive is unpacked
 #                     there without its top directory, anything else copied)
@@ -103,9 +108,9 @@ smoke = [
 ]
 
 [[app]]
-name = "wordpress-7.1"
+name = "wordpress-7.2"
 framework = "wordpress"
-version = "7.1.4"
+version = "7.2"
 docroot = "wordpress"
 front_controller = "wordpress/index.php"
 console = "wp-cli.phar"
@@ -130,21 +135,196 @@ smoke = [
 ]
 
 # WordPress core, from wordpress.org; its official sha1 (the .sha1 file next
-# to the tarball) is b175879c4fb2d35300f9abe1153da9b543a35a2b.
+# to the tarball) is c637150bf7f49be7027514ba96cc3ff5389caf40.
 [[app.download]]
-url = "https://downloads.wordpress.org/release/wordpress-7.1.4.tar.gz"
-sha256 = "881e53a4681ff2cd911651b11cccdede5ae477ddf0765af5d6a1a8b219a1d835"
+url = "https://downloads.wordpress.org/release/wordpress-7.2.tar.gz"
+sha256 = "acacf7a3a824549863e0815ad0f6b2733af8e57483957d44144bf1ba0fa8fc40"
 to = "wordpress"
 
 # The SQLite Database Integration plugin (wordpress.org, which publishes no
 # checksum for plugin zips: this sha256 is the one taken when it was pinned).
 [[app.download]]
-url = "https://downloads.wordpress.org/plugin/sqlite-database-integration.3.1.3.zip"
-sha256 = "f6ce35e8419d0b9326221a907627d905e25c2a5ba2afc86492811f14c851efe0"
+url = "https://downloads.wordpress.org/plugin/sqlite-database-integration.3.2.1.zip"
+sha256 = "931fb6767b8296e69eb6e681725f4b194cc7faabb9b0976150553d14277bf798"
 to = "wordpress/wp-content/plugins/sqlite-database-integration"
 
 # wp-cli, the console; sha256 as published with the GitHub release.
 [[app.download]]
-url = "https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar"
-sha256 = "ce34ddd838f7351d6759068d09793f26755463b4a4610a5a5c0a97b68220d85c"
+url = "https://github.com/wp-cli/wp-cli/releases/download/v3.0.1/wp-cli-3.0.1.phar"
+sha256 = "9fa301a5a49818abc77f5a0c70656978487cefc53150c1abc3ac2562d733a161"
 to = "wp-cli.phar"
+
+# Laravel with the packages applications are built from: Livewire, Filament,
+# Fortify, Sanctum, Telescope, Horizon, spatie/laravel-permission,
+# Laravel Excel and dompdf, on a SQLite database.
+[[app]]
+name = "laravel-ecosystem-13"
+framework = "laravel"
+version = "13"
+docroot = "public"
+front_controller = "public/index.php"
+console = "artisan"
+pr_passes = ["server"]
+pr_console = false
+install = "composer install --no-scripts --no-plugins --no-interaction"
+setup = [
+    "php artisan package:discover",
+    "rm -f database/database.sqlite",
+    "touch database/database.sqlite",
+    "env TELESCOPE_ENABLED=false php artisan migrate --seed --force",
+]
+lint = ["vendor", "app", "bootstrap", "config", "routes", "public"]
+known_refused = "known-refused.txt"
+known_requests = "known-passing-requests.txt"
+console_list = "console.toml"
+known_console = "known-passing-console.txt"
+smoke = [
+    "GET / 200",
+    "GET /posts 200",
+    "GET /pdf 200",
+    "GET /xlsx 200",
+    "GET /admin/login 200",
+    "GET /telescope 200",
+    "GET /up 200",
+    "GET /nope 404",
+]
+
+# Drupal 11 on SQLite, installed and filled by setup.php with drush: the
+# standard profile and recipes, two languages, comments, layouts, moderation.
+[[app]]
+name = "drupal-11"
+pr_passes = ["server"]
+pr_console = false
+framework = "drupal"
+version = "11"
+docroot = "web"
+front_controller = "web/index.php"
+router = false
+console = "vendor/bin/drush.php"
+install = "composer install --no-scripts --no-interaction"
+setup = ["composer drupal:scaffold", "php setup.php"]
+lint = ["vendor", "web"]
+known_refused = "known-refused.txt"
+known_requests = "known-passing-requests.txt"
+console_list = "console.toml"
+known_console = "known-passing-console.txt"
+smoke = [
+    "GET / 200",
+    "GET /node/2 200",
+    "GET /user/login 200",
+    "GET /admin 403",
+    "GET /nope 404",
+]
+
+# MediaWiki on SQLite with its bundled extensions: a parser of its own in
+# regular expressions (and Parsoid, on the DOM), PHP code generated from Less,
+# minified JavaScript, diffs. setup.php installs it and imports pages.xml.
+[[app]]
+name = "mediawiki-1.47"
+pr_passes = ["server"]
+pr_console = false
+framework = "mediawiki"
+version = "1.47.2"
+docroot = "w"
+front_controller = "w/index.php"
+router = false
+console = "w/maintenance/run.php"
+console_version = "Version"
+setup = ["php setup.php"]
+lint = ["w"]
+known_refused = "known-refused.txt"
+known_requests = "known-passing-requests.txt"
+console_list = "console.toml"
+known_console = "known-passing-console.txt"
+smoke = [
+    "GET /index.php?title=Main_Page 200",
+    "GET /index.php?title=Wikitext 200",
+    "GET /index.php?title=Nope 404",
+    "GET /api.php?action=query&meta=siteinfo&format=json 200",
+    "GET /rest.php/v1/page/Wikitext/html 200",
+]
+[[app.download]]
+url = "https://releases.wikimedia.org/mediawiki/1.47/mediawiki-1.47.2.tar.gz"
+sha256 = "9fd4405e6bd85611dbf77c54863d5fe1c41980258a436ed1770b04c862ff8a87"
+to = "w"
+
+# A WooCommerce store on the same WordPress, with ACF and Yoast SEO: setup
+# reuses the wordpress-7.2 fixture's installation, then activates the plugins
+# and fills the store (seed.php).
+[[app]]
+name = "woocommerce-11.4"
+pr_passes = ["server"]
+pr_console = false
+framework = "wordpress"
+version = "11.4"
+docroot = "wordpress"
+front_controller = "wordpress/index.php"
+console = "wp-cli.phar"
+router = false
+install = ""
+setup = [
+    "cp ../wordpress-7.2/setup.php ../wordpress-7.2/wp-config.php ../wordpress-7.2/wp-cli.yml .",
+    "cp ../wordpress-7.2/mu-plugins/rhp-auth.php mu-plugins/",
+    "php setup.php",
+    "cp mu-plugins/rhp-store.php wordpress/wp-content/mu-plugins/",
+    "rm -rf var/base wordpress/wp-content/uploads",
+    "cp -R var/database var/base",
+    "php -d memory_limit=512M wp-cli.phar plugin activate woocommerce advanced-custom-fields wordpress-seo",
+    "php -d memory_limit=512M wp-cli.phar eval-file seed.php --user=1",
+]
+lint = [
+    "wordpress/wp-content/plugins/woocommerce",
+    "wordpress/wp-content/plugins/advanced-custom-fields",
+    "wordpress/wp-content/plugins/wordpress-seo",
+    "wordpress/wp-content/themes/storefront",
+]
+known_refused = "known-refused.txt"
+known_requests = "known-passing-requests.txt"
+console_list = "console.toml"
+known_console = "known-passing-console.txt"
+smoke = [
+    "GET / 200",
+    "GET /shop/ 200",
+    "GET /product/shirt/ 200",
+    "GET /product-category/clothing/ 200",
+    "GET /wp-json/wc/store/v1/products 200",
+    "GET /nope/ 404",
+]
+
+[[app.download]]
+url = "https://downloads.wordpress.org/release/wordpress-7.2.tar.gz"
+sha256 = "acacf7a3a824549863e0815ad0f6b2733af8e57483957d44144bf1ba0fa8fc40"
+to = "wordpress"
+
+[[app.download]]
+url = "https://downloads.wordpress.org/plugin/sqlite-database-integration.3.2.1.zip"
+sha256 = "931fb6767b8296e69eb6e681725f4b194cc7faabb9b0976150553d14277bf798"
+to = "wordpress/wp-content/plugins/sqlite-database-integration"
+
+[[app.download]]
+url = "https://github.com/wp-cli/wp-cli/releases/download/v3.0.1/wp-cli-3.0.1.phar"
+sha256 = "9fa301a5a49818abc77f5a0c70656978487cefc53150c1abc3ac2562d733a161"
+to = "wp-cli.phar"
+
+# wordpress.org publishes no checksums for plugin and theme zips: these
+# sha256 are the ones taken when they were pinned.
+[[app.download]]
+url = "https://downloads.wordpress.org/plugin/woocommerce.11.4.1.zip"
+sha256 = "6070f03b539574e8f74e1fecbe46f310f8319bdc5b75e67f2c080c1f0834b478"
+to = "wordpress/wp-content/plugins/woocommerce"
+
+[[app.download]]
+url = "https://downloads.wordpress.org/plugin/advanced-custom-fields.6.8.13.1.zip"
+sha256 = "1fbf1f3d5d9ac01eabce548291af81a70e0bb950e7930d138af6a9026f884aec"
+to = "wordpress/wp-content/plugins/advanced-custom-fields"
+
+[[app.download]]
+url = "https://downloads.wordpress.org/plugin/wordpress-seo.29.1.zip"
+sha256 = "7fbb05fc35ff841f314d41d8e5b1d72e585036a31f8187891d0823e4c75cdc07"
+to = "wordpress/wp-content/plugins/wordpress-seo"
+
+# WooCommerce's classic theme, for the corpus's `classic` pass.
+[[app.download]]
+url = "https://downloads.wordpress.org/theme/storefront.4.6.2.zip"
+sha256 = "163b5bf217dad76a823432d8c01598ab3dc3f15cbdd69067b98f5a6ddf05c1c4"
+to = "wordpress/wp-content/themes/storefront"

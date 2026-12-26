@@ -1,0 +1,104 @@
+  Undefined variable $u
+    line 28 {closure}
+    line 6 {closure}
+    line 28 t
+  Undefined variable $v
+    line 28 {closure}
+    line 6 {closure}
+    line 28 t
+TypeError: in_array(): Argument #2 ($haystack) must be of type array, null given (frameless_undefined.php:28)
+  #0 line 6 {closure}()
+  Undefined variable $v
+    line 29 {closure}
+    line 6 {closure}
+    line 29 t
+TypeError: in_array(): Argument #2 ($haystack) must be of type array, null given (frameless_undefined.php:29)
+  #0 line 6 {closure}()
+TypeError: in_array(): Argument #2 ($haystack) must be of type array, null given (frameless_undefined.php:30)
+  #0 line 30 in_array(1, null)
+  #1 line 6 {closure}()
+  Undefined variable $u
+    line 31 {closure}
+    line 6 {closure}
+    line 31 t
+  trim(): Passing null to parameter #1 ($string) of type string is deprecated
+    line 31 {closure}
+    line 6 {closure}
+    line 31 t
+string(0) ""
+  trim(): Passing null to parameter #1 ($string) of type string is deprecated
+    [internal] {closure}
+    line 32 trim
+    line 6 {closure}
+    line 32 t
+string(0) ""
+  Undefined variable $u
+    line 33 {closure}
+    line 6 {closure}
+    line 33 t
+  Undefined variable $v
+    line 33 {closure}
+    line 6 {closure}
+    line 33 t
+  str_contains(): Passing null to parameter #1 ($haystack) of type string is deprecated
+    line 33 {closure}
+    line 6 {closure}
+    line 33 t
+  str_contains(): Passing null to parameter #2 ($needle) of type string is deprecated
+    line 33 {closure}
+    line 6 {closure}
+    line 33 t
+bool(true)
+  Undefined variable $u
+    line 34 {closure}
+    line 6 {closure}
+    line 34 t
+  str_replace(): Passing null to parameter #1 ($search) of type array|string is deprecated
+    line 34 {closure}
+    line 6 {closure}
+    line 34 t
+string(1) "y"
+  Undefined variable $u
+    line 35 {closure}
+    line 6 {closure}
+    line 35 t
+  implode(): Passing null to parameter #1 ($separator) of type array|string is deprecated
+    line 35 {closure}
+    line 6 {closure}
+    line 35 t
+string(2) "12"
+  Array to string conversion
+    [internal] {closure}
+    line 36 implode
+    line 6 {closure}
+    line 36 t
+string(5) "Array"
+  Undefined variable $u
+    line 37 {closure}
+    line 6 {closure}
+    line 37 t
+  dirname(): Passing null to parameter #1 ($path) of type string is deprecated
+    line 37 {closure}
+    line 6 {closure}
+    line 37 t
+string(0) ""
+  Undefined variable $u
+    line 38 {closure}
+    line 6 {closure}
+    line 38 t
+bool(false)
+  Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead
+    line 39 {closure}
+    line 6 {closure}
+    line 39 t
+bool(false)
+  Undefined variable $u
+    line 40 {closure}
+    line 6 {closure}
+    line 40 t
+  Undefined variable $v
+    line 40 {closure}
+    line 6 {closure}
+    line 40 t
+TypeError: array_key_exists(): Argument #2 ($array) must be of type array, null given (frameless_undefined.php:40)
+  #0 line 6 {closure}()

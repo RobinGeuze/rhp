@@ -1,0 +1,34 @@
+arg 1
+arg 2
+#0 partial_application_traces.php(13): t(1, 5, 2)
+#1 partial_application_traces.php(15): {closure:pfa:partial_application_traces.php:13}(5)
+#2 {main}
+#0 partial_application_traces.php(22): K->m(9, 1)
+#1 partial_application_traces.php(24): K->{closure:pfa:K::mk():22}(9)
+#2 {main}
+#0 partial_application_traces.php(22): K::s(1, 9)
+#1 partial_application_traces.php(24): K::{closure:pfa:K::mk():22}(9)
+#2 {main}
+#0 partial_application_traces.php(22): K->__call('x', Array)
+#1 partial_application_traces.php(24): K->{closure:pfa:K::mk():22}(9)
+#2 {main}
+#0 partial_application_traces.php(25): t(7, 1)
+#1 [internal function]: {closure:pfa:partial_application_traces.php:25}(7)
+#2 partial_application_traces.php(25): array_map(Object(Closure), Array)
+#3 {main}
+#0 partial_application_traces.php(13): t(1, 8, 2)
+#1 partial_application_traces.php(26): {closure:pfa:partial_application_traces.php:13}(8)
+#2 partial_application_traces.php(27): {closure:pfa:partial_application_traces.php:26}(8)
+#3 {main}
+intdiv(): Argument #2 ($num2) must be of type int, string given 28
+Too few arguments to function {closure:pfa:partial_application_traces.php:29}(), 0 passed in partial_application_traces.php on line 29 and exactly 1 expected 29
+{closure:pfa:partial_application_traces.php:30}(): Argument #1 ($string) must be of type string, int given, called in partial_application_traces.php on line 30 30
+["K",1,2]
+rebound
+["K",4,2]
+["K",1,3]
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+NULL

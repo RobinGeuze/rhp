@@ -1,5 +1,5 @@
-//! `gen dumps [--check]`: ini_table.rs, const_modules.rs and func_modules.rs
-//! from the reference php (Homebrew's php on macOS, the release rhp
+//! `gen dumps [--check]`: ini_table.rs, ini_order.rs, class_modules.rs,
+//! const_modules.rs and func_modules.rs from the reference php (Homebrew's php on macOS, the release rhp
 //! reports), through `tools/capture-ref-build.php tables`: ini_get_all()
 //! under `php -n` plus php-cgi's own directives under `php-cgi -n`,
 //! get_defined_constants(true) and get_extension_funcs() of every module.
@@ -12,6 +12,8 @@ use std::process::{Command, ExitCode};
 use super::util::{finish, repo_root};
 
 const INI: &str = "crates/rhp-builtins/src/main/ini_table.rs";
+const INI_ORDER: &str = "crates/rhp-builtins/src/main/ini_order.rs";
+const CLASSES: &str = "crates/rhp-builtins/src/class_modules.rs";
 const CONSTS: &str = "crates/rhp-builtins/src/const_modules.rs";
 const FUNCS: &str = "crates/rhp-builtins/src/func_modules.rs";
 
@@ -55,6 +57,28 @@ fn files(php: &Path) -> Result<Vec<(&'static str, String)>, String> {
     )?;
     Ok(vec![
         (INI, ini_table(&cli, &cgi)?),
+        (
+            INI_ORDER,
+            by_module(
+                &cli,
+                "ini order",
+                "INI_ORDER",
+                "//! The reference php's ini directives by module (lowercased), in its\n\
+                 //! registration order: ReflectionExtension::getINIEntries(). INI_TABLE\n\
+                 //! is sorted.\n",
+            )?,
+        ),
+        (
+            CLASSES,
+            by_module(
+                &cli,
+                "classes",
+                "CLASS_MODULES",
+                "//! The reference php's classes, interfaces and aliases by module, in its\n\
+                 //! registration order: ReflectionExtension::getClassNames(). Used to\n\
+                 //! order what `get_declared_classes()` and its like list.\n",
+            )?,
+        ),
         (CONSTS, const_modules(&cli)?),
         (FUNCS, func_modules(&cli)?),
     ])
@@ -110,16 +134,17 @@ fn unexport(v: &str) -> Result<Option<String>, String> {
     Ok(Some(inner.replace("\\'", "'").replace("\\\\", "\\")))
 }
 
-/// One ini directive: (module, name, access, default).
-type IniRow = (String, String, String, Option<String>);
+/// One ini directive: (module, name, access, value under `php -n`, built-in
+/// default).
+type IniRow = (String, String, String, Option<String>, Option<String>);
 
 /// The rows of an `# ini` section.
 fn ini_rows(text: &str) -> Result<Vec<IniRow>, String> {
     section(text, "ini")
         .into_iter()
         .map(|l| {
-            let f: Vec<&str> = l.splitn(4, '\t').collect();
-            let [module, name, access, value] = f[..] else {
+            let f: Vec<&str> = l.splitn(5, '\t').collect();
+            let [module, name, access, value, builtin] = f[..] else {
                 return Err(format!("bad ini row {l:?}"));
             };
             Ok((
@@ -127,6 +152,7 @@ fn ini_rows(text: &str) -> Result<Vec<IniRow>, String> {
                 name.to_string(),
                 access.to_string(),
                 unexport(value)?,
+                unexport(builtin)?,
             ))
         })
         .collect()
@@ -152,34 +178,42 @@ fn ini_table(cli: &str, cgi: &str) -> Result<String, String> {
         .into_iter()
         .filter(|r| !rows.iter().any(|c| c.1 == r.1))
         .collect();
-    let line =
-        |o: &mut String,
-         (module, name, access, value): &(String, String, String, Option<String>)| {
-            let module = OWNER_OVERRIDES
-                .iter()
-                .find(|(n, _)| n == name)
-                .map_or(module.as_str(), |(_, m)| m);
-            let value = match value {
-                None => "None".to_string(),
-                Some(v) if name == "extension_dir" && Some(v) == ext_dir.as_ref() => {
-                    "Some(EXTENSION_DIR)".into()
-                }
-                Some(v) if name == "include_path" && Some(v) == inc_path.as_ref() => {
-                    "Some(INCLUDE_PATH)".into()
-                }
-                Some(v) => format!("Some({v:?})"),
-            };
-            writeln!(o, "    ({module:?}, {name:?}, {value}, {access}),").unwrap();
+    let line = |o: &mut String, (module, name, access, value, builtin): &IniRow| {
+        let module = OWNER_OVERRIDES
+            .iter()
+            .find(|(n, _)| n == name)
+            .map_or(module.as_str(), |(_, m)| m);
+        let show = |value: &Option<String>| match value {
+            None => "None".to_string(),
+            Some(v) if name == "extension_dir" && Some(v) == ext_dir.as_ref() => {
+                "Some(EXTENSION_DIR)".into()
+            }
+            Some(v) if name == "include_path" && Some(v) == inc_path.as_ref() => {
+                "Some(INCLUDE_PATH)".into()
+            }
+            Some(v) => format!("Some({v:?})"),
         };
+        let (value, builtin) = (show(value), show(builtin));
+        writeln!(
+            o,
+            "    ({module:?}, {name:?}, {value}, {access}, {builtin}),"
+        )
+        .unwrap();
+    };
     let mut o = String::from(
         "//! The reference php's (`php -n`, see `version.rs`) ini directives:\n\
-         //! (owning module lowercased, name, default value or None, access mask).\n\
+         //! (owning module lowercased, name, default value or None, access mask,\n\
+         //! the directive's built-in default, which php-cli overrides for some).\n\
          //!\n\
          //! Generated by `rhp-difftest gen dumps` from `tools/capture-ref-build.php\n\
          //! tables` (ini_get_all()). Do not edit.\n\n\
          // Compile-time paths (they show up in include failure messages).\n\
          use crate::version::{EXTENSION_DIR, INCLUDE_PATH};\n\n\
-         pub(crate) const INI_TABLE: &[(&str, &str, Option<&str>, u8)] = &[\n",
+         /// One row of [`INI_TABLE`].\n\
+         pub(crate) type IniRow = (\n    \
+         &'static str,\n    &'static str,\n    Option<&'static str>,\n    u8,\n    \
+         Option<&'static str>,\n);\n\n\
+         pub(crate) const INI_TABLE: &[IniRow] = &[\n",
     );
     for r in &rows {
         line(&mut o, r);
@@ -196,7 +230,7 @@ fn ini_table(cli: &str, cgi: &str) -> Result<String, String> {
     o.push_str(
         "    // The built-in web server's (sapi/cli/php_cli_server.c), present only\n    \
          // under the cli-server SAPI.\n    \
-         (\"cli_server\", \"cli_server.color\", Some(\"0\"), 7),\n",
+         (\"cli_server\", \"cli_server.color\", Some(\"0\"), 7, Some(\"0\")),\n",
     );
     o.push_str("];\n");
     Ok(o)
@@ -229,6 +263,24 @@ fn const_modules(cli: &str) -> Result<String, String> {
             names.insert(i + 1, name);
         }
         writeln!(o, "    ({module:?}, r\"{}\"),", names.join(" ")).unwrap();
+    }
+    o.push_str("];\n");
+    Ok(o)
+}
+
+/// The table `name` of the names in `part` of the dump, by module.
+fn by_module(cli: &str, part: &str, name: &str, doc: &str) -> Result<String, String> {
+    let mut o = format!(
+        "{doc}//!\n\
+         //! Generated by `rhp-difftest gen dumps` from `tools/capture-ref-build.php\n\
+         //! tables`. Do not edit.\n\n\
+         pub(crate) const {name}: &[(&str, &str)] = &[\n"
+    );
+    for l in section(cli, part) {
+        let (module, names) = l.split_once('\t').ok_or(format!("bad {part} row {l:?}"))?;
+        if !names.is_empty() {
+            writeln!(o, "    ({module:?}, r\"{names}\"),").unwrap();
+        }
     }
     o.push_str("];\n");
     Ok(o)

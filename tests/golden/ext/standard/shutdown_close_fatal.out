@@ -1,0 +1,6 @@
+filter 1 false
+end
+filter 1 true
+close wst://1
+onClose 3
+onClose 2

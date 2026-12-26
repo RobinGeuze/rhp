@@ -1,24 +1,23 @@
 //! php-src's calendar conversions (ext/calendar's sdncal.h): serial day
 //! numbers to and from the Gregorian, Julian, Jewish and French republican
-//! calendars, the day of the week, and the name tables. The dates are
-//! `int`s in the C, as php passes them: callers truncate a zend_long the way
-//! C's implicit conversion does.
+//! calendars, the day of the week, and the name tables. `<Cal>ToSdn` takes
+//! zend_longs, as php passes them; `SdnTo<Cal>` gives `int`s.
 
 use std::ffi::{c_char, c_int, CStr};
 
-type ToSdn = unsafe extern "C" fn(c_int, c_int, c_int) -> i64;
+type ToSdn = unsafe extern "C" fn(i64, i64, i64) -> i64;
 type FromSdn = unsafe extern "C" fn(i64, *mut c_int, *mut c_int, *mut c_int);
 
 // The C symbols carry glue/prefix_calendar.h's rhp_cal_ prefix.
 extern "C" {
     fn rhp_cal_SdnToGregorian(sdn: i64, y: *mut c_int, m: *mut c_int, d: *mut c_int);
-    fn rhp_cal_GregorianToSdn(y: c_int, m: c_int, d: c_int) -> i64;
+    fn rhp_cal_GregorianToSdn(y: i64, m: i64, d: i64) -> i64;
     fn rhp_cal_SdnToJulian(sdn: i64, y: *mut c_int, m: *mut c_int, d: *mut c_int);
-    fn rhp_cal_JulianToSdn(y: c_int, m: c_int, d: c_int) -> i64;
+    fn rhp_cal_JulianToSdn(y: i64, m: i64, d: i64) -> i64;
     fn rhp_cal_SdnToJewish(sdn: i64, y: *mut c_int, m: *mut c_int, d: *mut c_int);
-    fn rhp_cal_JewishToSdn(y: c_int, m: c_int, d: c_int) -> i64;
+    fn rhp_cal_JewishToSdn(y: i64, m: i64, d: i64) -> i64;
     fn rhp_cal_SdnToFrench(sdn: i64, y: *mut c_int, m: *mut c_int, d: *mut c_int);
-    fn rhp_cal_FrenchToSdn(y: c_int, m: c_int, d: c_int) -> i64;
+    fn rhp_cal_FrenchToSdn(y: i64, m: i64, d: i64) -> i64;
     fn rhp_cal_DayOfWeek(sdn: i64) -> c_int;
     static rhp_cal_MonthNameShort: [*const c_char; 13];
     static rhp_cal_MonthNameLong: [*const c_char; 13];
@@ -66,7 +65,7 @@ impl Cal {
     }
 
     /// `<Cal>ToSdn(year, month, day)`: 0 for an invalid date.
-    pub fn to_sdn(self, year: i32, month: i32, day: i32) -> i64 {
+    pub fn to_sdn(self, year: i64, month: i64, day: i64) -> i64 {
         unsafe { (self.fns().0)(year, month, day) }
     }
 
@@ -115,6 +114,13 @@ mod tests {
     fn converts() {
         assert_eq!(Cal::Gregorian.to_sdn(2000, 1, 1), 2451545);
         assert_eq!(Cal::Gregorian.from_sdn(2451545), (2000, 1, 1));
+        // The arguments are zend_longs: nothing is cut to an int.
+        let wide = (1i64 << 32) + 1;
+        for cal in [Cal::Gregorian, Cal::Julian, Cal::Jewish, Cal::French] {
+            assert_ne!(cal.to_sdn(1, 1, 1), 0, "{cal:?}");
+            assert_eq!(cal.to_sdn(1, wide, 1), 0, "{cal:?}");
+            assert_eq!(cal.to_sdn(1, 1, wide), 0, "{cal:?}");
+        }
         assert_eq!(day_of_week(2451545), 6);
         assert_eq!(name(Names::MonthLong, 1), Some(&b"January"[..]));
         assert_eq!(name(Names::DayShort, 0), Some(&b"Sun"[..]));

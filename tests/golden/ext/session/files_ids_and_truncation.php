@@ -4,6 +4,7 @@
 ini_set('session.use_cookies', 0);
 ini_set('session.cache_limiter', '');
 ini_set('session.gc_probability', 0);
+ini_set('session.use_strict_mode', 0); // on by default since 8.6: 'abc' is to stay
 $dir = sys_get_temp_dir() . '/rhp_sess_ids_' . getmypid();
 mkdir($dir);
 mkdir("$dir/sub");
@@ -21,9 +22,8 @@ class H extends SessionHandler
     public function destroy(string $id): bool
     {
         foreach (["/../../sess_x", "a/../../sess_x", "a\0b", '', 'a b', str_repeat('a', 257)] as $bad) {
-            // (True for "a\0b": the name ends at the NUL, and no such file is
-            // success; it also closes the session's file, so the last call
-            // deletes nothing.)
+            // (False for "a\0b" too, since 8.6: the session's file stays
+            // open, and the last call deletes it.)
             var_dump(parent::destroy($bad));
         }
         return parent::destroy($id);

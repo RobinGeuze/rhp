@@ -1,0 +1,7 @@
+[2] fclose(): cannot close the provided stream, as it must not be manually closed
+bool(false)
+string(6) "stream"
+bool(false)
+string(6) "stream"
+bool(true)
+string(7) "Unknown"

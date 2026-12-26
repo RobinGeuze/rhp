@@ -43,7 +43,7 @@ fn this_doc(cx: &mut Cx, this: &Value) -> Result<(std::rc::Rc<DomObject>, *mut X
 }
 
 pub fn construct(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
-    let version = opt_bytes(args, 0).map(|v| c(&v));
+    let version = opt_bytes(args, 0).map(|v| c(v.as_bytes()));
     let encoding = bytes(args, 1);
     let docp = unsafe { sys::xmlNewDoc(version.as_ref().map_or(ptr::null(), |v| v.as_ptr())) };
     if docp.is_null() {
@@ -96,7 +96,7 @@ fn replace_document(intern: &DomObject, newdoc: *mut XmlDoc, load: bool) -> Opti
 
 pub fn create_element(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
     let name = bytes(args, 0);
-    let value = opt_bytes(args, 1).map(|v| c(&v));
+    let value = opt_bytes(args, 1).map(|v| c(v.as_bytes()));
     let (intern, docp) = this_doc(cx, this)?;
     if !valid_name(&name) {
         return throw(cx, INVALID_CHARACTER_ERR, intern.strict());
@@ -158,7 +158,7 @@ pub fn create_processing_instruction(
     args: &[Value],
 ) -> Result<Value, Thrown> {
     let name = bytes(args, 0);
-    let value = opt_bytes(args, 1).map(|v| c(&v));
+    let value = opt_bytes(args, 1).map(|v| c(v.as_bytes()));
     let (intern, docp) = this_doc(cx, this)?;
     if !valid_name(&name) {
         return throw(cx, INVALID_CHARACTER_ERR, intern.strict());
@@ -254,7 +254,7 @@ pub fn import_node(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, T
 pub fn create_element_ns(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thrown> {
     let uri = opt_bytes(args, 0);
     let name = bytes(args, 1);
-    let value = opt_bytes(args, 2).map(|v| c(&v));
+    let value = opt_bytes(args, 2).map(|v| c(v.as_bytes()));
     let vp = value.as_ref().map_or(ptr::null(), |v| v.as_ptr());
     let (intern, docp) = this_doc(cx, this)?;
     let mut nodep: *mut XmlNode = ptr::null_mut();
@@ -379,7 +379,9 @@ pub fn get_element_by_id(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Va
 }
 
 fn transfer_document_ref_single(node: *mut XmlNode, new_document: *mut lxn::RefObj) {
-    if let Some(obj) = unsafe { lxn::object_of_node(node) } {
+    // php moves the DOM object only: a SimpleXML object of the node would
+    // go on with the old document, and lose the node with the new one.
+    for obj in unsafe { lxn::holders(node) } {
         unsafe { (*new_document).refcount += 1 };
         lxn::decrement_doc_ref(obj);
         obj.document.set(new_document);
@@ -437,11 +439,24 @@ fn fixup_name_and_content(src_doc: *mut XmlDoc, dst_doc: *mut XmlDoc, node: *mut
     }
     unsafe {
         if (*node).type_ == sys::XML_ENTITY_REF_NODE {
+            // Both are the old document's entity's. (php leaves the content,
+            // which libxml2 prints for an entity the document lacks.)
             (*node).children = ptr::null_mut();
+            (*node).last = ptr::null_mut();
+            if !(*node).content.is_null() {
+                (*node).content = if (*dst_doc).dict.is_null() {
+                    ptr::null_mut()
+                } else {
+                    sys::xmlDictLookup((*dst_doc).dict, (*node).content, -1) as *mut u8
+                };
+            }
         }
         if !src_doc.is_null() && !(*src_doc).dict.is_null() {
             (*node).name = copy((*src_doc).dict, (*dst_doc).dict, (*node).name);
-            (*node).content = copy((*src_doc).dict, ptr::null_mut(), (*node).content) as *mut u8;
+            if (*node).type_ != sys::XML_ENTITY_REF_NODE {
+                (*node).content =
+                    copy((*src_doc).dict, ptr::null_mut(), (*node).content) as *mut u8;
+            }
         }
     }
 }
@@ -462,7 +477,12 @@ fn fixup_name_and_content_outer(src_doc: *mut XmlDoc, dst_doc: *mut XmlDoc, node
             }
         }
         let t = (*node).type_;
-        if t == sys::XML_ELEMENT_NODE || t == sys::XML_ATTRIBUTE_NODE {
+        // (php leaves out a fragment, whose nodes then keep strings of the
+        // old document.)
+        if t == sys::XML_ELEMENT_NODE
+            || t == sys::XML_ATTRIBUTE_NODE
+            || t == sys::XML_DOCUMENT_FRAG_NODE
+        {
             let mut ch = (*node).children;
             while !ch.is_null() {
                 fixup_name_and_content_outer(src_doc, dst_doc, ch);
@@ -483,23 +503,42 @@ pub fn adopt_node_impl(
         lxn::invalidate_node_list_cache_from_doc(old_doc);
         if old_doc != new_document {
             lxn::invalidate_node_list_cache(new_doc_obj.document());
-            let ret = sys::xmlDOMWrapAdoptNode(
-                ptr::null_mut(),
-                old_doc,
-                nodep,
-                new_document,
-                ptr::null_mut(),
-                0,
-            );
-            if ret != 0 {
-                return false;
+            if super::modern::is_modern(new_doc_obj) {
+                lxn::unlink_node(nodep);
+                sys::xmlSetTreeDoc(nodep, new_document);
+                super::nscompat::reconcile_modern(super::modern::mapper(new_doc_obj), nodep);
+            } else {
+                // libxml2 gives up at a doctype or an entity below `nodep` (legacy
+                // DOM takes one there), with half of the tree adopted.
+                let mut cur = (*nodep).children;
+                while !cur.is_null() && (*nodep).type_ != sys::XML_ENTITY_REF_NODE {
+                    if matches!(
+                        (*cur).type_,
+                        sys::XML_DTD_NODE | sys::XML_ENTITY_DECL | sys::XML_NOTATION_NODE
+                    ) {
+                        lxn::unlink_node(nodep);
+                        return false;
+                    }
+                    cur = next_in_tree_order(cur, nodep);
+                }
+                let ret = sys::xmlDOMWrapAdoptNode(
+                    ptr::null_mut(),
+                    old_doc,
+                    nodep,
+                    new_document,
+                    ptr::null_mut(),
+                    0,
+                );
+                if ret != 0 {
+                    return false;
+                }
             }
             if crate::ext::libxml::header_version() < 21300 {
                 fixup_name_and_content_outer(old_doc, new_document, nodep);
             }
             transfer_document_ref(nodep, new_doc_obj.document());
         } else {
-            sys::xmlUnlinkNode(nodep);
+            lxn::unlink_node(nodep);
         }
     }
     true
@@ -584,28 +623,19 @@ pub fn valid_file_path(source: &[u8]) -> Option<Vec<u8>> {
 
 /// `EG(error_reporting) |= E_WARNING` for the duration of a recovering
 /// parse.
-struct ShowWarnings<'a> {
-    old: Option<Vec<u8>>,
-    host: *mut (dyn crate::Host + 'a),
+struct ShowWarnings {
+    old: i64,
 }
 
-impl<'a> ShowWarnings<'a> {
-    fn new(host: &mut (dyn crate::Host + 'a)) -> Self {
-        let old = host.ini_get(b"error_reporting");
-        if let Some(o) = &old {
-            let v = rhp_values::conv::to_int(&Value::str(o.clone()));
-            host.ini_set(
-                b"error_reporting",
-                (v | crate::E_WARNING).to_string().into_bytes(),
-            );
-        }
-        ShowWarnings { old, host }
+impl ShowWarnings {
+    fn new() -> Self {
+        let old = crate::main::ini::error_reporting_level();
+        crate::main::ini::set_error_reporting_level(old | crate::E_WARNING);
+        ShowWarnings { old }
     }
 
     fn restore(self) {
-        if let Some(o) = self.old {
-            unsafe { (*self.host).ini_set(b"error_reporting", o) };
-        }
+        crate::main::ini::set_error_reporting_level(self.old);
     }
 }
 
@@ -696,7 +726,7 @@ pub(super) fn document_parser(
         sys::rhp_xml_sanitize_parse_ctxt_options(ctxt);
         sys::xmlCtxtUseOptions(ctxt, options as c_int);
     }
-    let shown = recover.then(|| ShowWarnings::new(cx.host));
+    let shown = recover.then(ShowWarnings::new);
     let parsed = cx.with_libxml(|| unsafe { sys::xmlParseDocument(ctxt) });
     if let Some(s) = shown {
         s.restore();
@@ -1354,7 +1384,23 @@ fn class_arg(
     if matches!(v, Value::Null) && base.is_none() {
         return Ok(None);
     }
-    let name = crate::ext::libxml::io::to_string(cx.host, v)?;
+    // Only a string or (in weak mode) a Stringable object names a class.
+    let v = rhp_values::ops::deref(v);
+    let name = match &v {
+        Value::Str(s) => Some(s.as_bytes().to_vec()),
+        Value::Object(_) if !cx.host.caller_strict_types() => {
+            crate::zend::object_handlers::to_string(cx.host, &v)?
+        }
+        _ => None,
+    };
+    let or_null = if base.is_none() { " or null" } else { "" };
+    let Some(name) = name else {
+        return Err(Thrown::type_error(format!(
+            "{}(): Argument #{n} (${pname}) must be a valid class name{or_null}, {} given",
+            cx.fname,
+            crate::zval_value_name(cx.host, &v)
+        )));
+    };
     let info = cx
         .host
         .reflect_op(b"class", &[Value::str(name.clone()), Value::Bool(true)])?;
@@ -1370,23 +1416,25 @@ fn class_arg(
         }
         _ => None,
     };
-    let given = String::from_utf8_lossy(&name).into_owned();
+    let quoted = |s: &[u8]| format!("\"{}\"", String::from_utf8_lossy(s));
     if let Some(b) = base {
         let ok = found
             .as_ref()
             .is_some_and(|(r, _)| cx.host.reflect_is_a(r, b.as_bytes()));
         if !ok {
             return Err(Thrown::type_error(format!(
-                "{}(): Argument #{n} (${pname}) must be a class name derived from {b}, {given} given",
-                cx.fname
+                "{}(): Argument #{n} (${pname}) must be a class name derived from {b}, {} given",
+                cx.fname,
+                quoted(&name)
             )));
         }
     }
     match found {
         Some(f) => Ok(Some(f)),
         None => Err(Thrown::type_error(format!(
-            "{}(): Argument #{n} (${pname}) must be a valid class name or null, {given} given",
-            cx.fname
+            "{}(): Argument #{n} (${pname}) must be a valid class name or null, {} given",
+            cx.fname,
+            quoted(name.split(|&b| b == 0).next().unwrap_or_default())
         ))),
     }
 }
@@ -1436,8 +1484,8 @@ pub fn register_node_class(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<
         format!(
             "{}(): Argument #2 ($extendedClass) must be a class name derived from {} or null, {} given",
             cx.fname,
-            String::from_utf8_lossy(&basece),
-            String::from_utf8_lossy(&ce.map(|(c, _)| c).unwrap_or_default())
+            rhp_values::text::lossless(&basece),
+            rhp_values::text::lossless(&ce.map(|(c, _)| c).unwrap_or_default())
         ),
     ))
 }

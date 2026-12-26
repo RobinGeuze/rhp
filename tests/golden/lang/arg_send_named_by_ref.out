@@ -1,0 +1,80 @@
+array(3) {
+  ["x"]=>
+  int(3)
+  ["new"]=>
+  int(1)
+  [0]=>
+  int(1)
+}
+object(stdClass)#3 (2) {
+  ["q"]=>
+  int(2)
+  ["new"]=>
+  int(1)
+}
+int(4)
+array(6) {
+  ["x"]=>
+  int(15)
+  ["new"]=>
+  int(1)
+  [0]=>
+  int(1)
+  ["y1"]=>
+  int(1)
+  ["z"]=>
+  int(9)
+  ["c"]=>
+  string(2) "cl"
+}
+object(stdClass)#3 (2) {
+  ["q"]=>
+  int(3)
+  ["new"]=>
+  int(1)
+}
+string(2) "cl"
+[2] Undefined array key "none"
+NULL
+[2] Undefined property: stdClass::$none
+NULL
+[2] Undefined global variable $none
+NULL
+NULL
+array(1) {
+  ["q"]=>
+  array(1) {
+    ["r"]=>
+    int(1)
+  }
+}
+[2] Undefined array key "none"
+array(1) {
+  ["a"]=>
+  NULL
+}
+[2] Undefined array key "bad"
+Unknown named parameter $zz
+bool(false)
+array(10) {
+  ["x"]=>
+  int(15)
+  ["new"]=>
+  int(1)
+  [0]=>
+  int(1)
+  ["y1"]=>
+  int(1)
+  ["z"]=>
+  int(9)
+  ["c"]=>
+  string(2) "cl"
+  ["ct"]=>
+  string(2) "ct"
+  ["kk"]=>
+  string(1) "k"
+  ["k2"]=>
+  string(1) "k"
+  ["k3"]=>
+  string(1) "k"
+}

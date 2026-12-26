@@ -1,0 +1,39 @@
+Error: Cannot use object of type T as array
+  <- Cannot use object of type T as array
+Error: Cannot use object of type T as array
+  <- Cannot use object of type T as array
+Error: Cannot use object of type T as array
+  <- Cannot use object of type T as array
+Error: Cannot use object of type T as array
+  <- Cannot use object of type T as array
+
+Warning: Undefined array key "k" in refused_compound.php on line 10
+
+Warning: Undefined array key "z" in refused_compound.php on line 10
+TypeError: Unsupported operand types: null + array
+Error: Cannot use a scalar value as an array
+Error: Attempt to assign property "x" on int
+Error: Attempt to assign property "x" on null
+Error: Cannot use assign-op operators with string offsets
+TypeError: Cannot access offset of type string on string
+Error: Attempt to modify property "x" on int
+
+Warning: Undefined array key "x" in refused_compound.php on line 17
+
+Warning: Decrement on type null has no effect, this will change in the next major version of PHP in refused_compound.php on line 17
+array(1) {
+  ["x"]=>
+  NULL
+}
+Error: Attempt to increment/decrement property "x" on null
+
+Warning: Undefined array key "q" in refused_compound.php on line 19
+Error: Attempt to increment/decrement property "x" on null
+
+Warning: Undefined array key "q" in refused_compound.php on line 20
+Error: Attempt to assign property "x" on null
+Error: Cannot use object of type T as array
+Error: Cannot use object of type T as array
+Error: Attempt to increment/decrement property "x" on null
+Error: Attempt to assign property "x" on null
+Error: Cannot use a scalar value as an array

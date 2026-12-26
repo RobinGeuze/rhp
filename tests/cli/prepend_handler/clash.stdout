@@ -1,0 +1,10 @@
+bool(false)
+bool(false)
+
+Deprecated: mf(): Implicitly marking parameter $a as nullable is deprecated, the explicit nullable type must be used instead in {DIR}/clash.php on line 2
+
+Fatal error: Cannot redeclare function clash() (previously declared in {DIR}/pre.inc:10) in {DIR}/clash.php on line 3
+Stack trace:
+#0 {main}
+shutdown bool(true)
+bool(false)

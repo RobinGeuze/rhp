@@ -1,0 +1,11 @@
+3: 0=>b 1=>c 2=>d ["b","c","d"]
+d
+3: 0=>e 1=>b 2=>g ["e","b","g"]
+SplDoublyLinkedList 370
+SplQueue 437
+SplStack 457
+2@1 clone 1@0
+2@1 clone 1@0
+1two clone 0one
+end
+~3 ~2 ~1 

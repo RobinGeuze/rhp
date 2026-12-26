@@ -20,11 +20,11 @@ RuntimeException: SplFileInfo::getSize(): stat failed for /nonexist
 RuntimeException: SplFileInfo::getType(): Lstat failed for /nonexist
 bool(false)
 bool(false)
-RuntimeException: SplFileInfo::openFile(/nonexist): Failed to open stream: No such file or directory
-RuntimeException: SplFileObject::__construct(/nonexist): Failed to open stream: No such file or directory
-UnexpectedValueException: DirectoryIterator::__construct(/nonexist): Failed to open directory: No such file or directory
+RuntimeException: SplFileInfo::openFile(): Failed to open stream: No such file or directory
+RuntimeException: SplFileObject::__construct(): Failed to open stream: No such file or directory
+UnexpectedValueException: DirectoryIterator::__construct(): Failed to open directory: No such file or directory
 ValueError: DirectoryIterator::__construct(): Argument #1 ($directory) must not be empty
-UnexpectedValueException: FilesystemIterator::__construct(/nonexist): Failed to open directory: No such file or directory
+UnexpectedValueException: FilesystemIterator::__construct(): Failed to open directory: No such file or directory
 LogicException: Cannot use SplFileObject with directories
 int(0)
 string(3) "l1
@@ -46,10 +46,11 @@ string(2) "l4"
 int(2)
 string(1) "
 "
-string(2) "l4"
+string(1) "
+"
 int(3)
-bool(true)
 bool(false)
+bool(true)
 bool(true)
 string(5) "f.txt"
 string(2) "l4"
@@ -65,6 +66,8 @@ string(1) "
 "
 SplFileObject::fread(): Argument #1 ($length) must be greater than 0
 SplFileObject::seek(): Argument #1 ($line) must be greater than or equal to 0
+[8192] Method SplFileObject::fgetcsv() is deprecated since 8.6
+[8192] Method SplFileObject::fgetcsv() is deprecated since 8.6
 string(10) "php://temp"
 string(10) "php://temp"
 string(0) ""
@@ -99,6 +102,8 @@ d"
   [1]=>
   string(1) "e"
 }
+[8192] Method SplFileObject::getCsvControl() is deprecated since 8.6
+[8192] Method SplFileObject::fputcsv() is deprecated since 8.6
 [8192] SplFileObject::fputcsv(): the $escape parameter must be provided, as its default value will change, either explicitly or via SplFileObject::setCsvControl()
 array(3) {
   [0]=>
@@ -111,6 +116,8 @@ array(3) {
 int(8)
 string(3) "l1
 "
+[8192] Method SplFileObject::setCsvControl() is deprecated since 8.6
+[8192] Method SplFileObject::getCsvControl() is deprecated since 8.6
 array(3) {
   [0]=>
   string(1) ";"

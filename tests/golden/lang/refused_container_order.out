@@ -1,0 +1,68 @@
+unset int: [Undefined variable $u]Error: Cannot unset offset in a non-array variable
+unset true: [Undefined variable $u]Error: Cannot unset offset in a non-array variable
+unset str: [Undefined variable $u]Error: Cannot unset string offsets
+unset null: [Undefined variable $u]null
+unset undef: [Undefined variable $a][Undefined variable $u]1
+unset false: [Undefined variable $u][Automatic conversion of false to array is deprecated]false
+unset false2: [Undefined variable $u][Automatic conversion of false to array is deprecated][false]
+unset int2: [Undefined variable $u]Error: Cannot unset offset in a non-array variable
+unset false3: [Automatic conversion of false to array is deprecated][Undefined variable $u]false
+unset int3: Error: Cannot unset offset in a non-array variable
+unset obj: [Undefined variable $u]Error: Cannot use object of type T as array
+unset ao: [Undefined variable $u][Using null as an array offset is deprecated, use an empty string instead]{"0":1}
+unset arr: [Undefined variable $u][]
+unset p: [Undefined variable $u]Error: Cannot unset offset in a non-array variable
+unset p f: [Undefined variable $u][Automatic conversion of false to array is deprecated]{"p":false}
+stat: TypeError: Cannot access offset of type string on string
+stat: TypeError: Cannot access offset of type string on string
+stat: Error: Cannot use string offset as an object
+stat: Error: Cannot use a scalar value as an array
+stat: [Undefined variable $u]Error: Attempt to assign property "v" on int
+stat: Error: Attempt to modify property "v" on int
+stat: Error: Cannot use a scalar value as an array
+stat: [Undefined variable $u]Error: Attempt to assign property "v" on null
+stat: [Undefined variable $u]Error: Cannot use object of type T as array
+  <- Cannot use object of type T as array
+stat: Error: Cannot use object of type T as array
+stat: Error: Cannot create dynamic property Generator::$q
+stat: TypeError: Cannot access offset of type array on array
+stat: [Undefined variable $u]Error: Attempt to assign property "a" on int
+stat: Error: Cannot use a scalar value as an array
+w: Error: Cannot use a scalar value as an array
+w: Error: Cannot use string offset as an array
+w: [Undefined variable $u][String offset cast occurred]"xbc"
+w: TypeError: Cannot access offset of type string on string
+w: [Undefined variable $u][String offset cast occurred]Error: Cannot use string offset as an array
+w: Error: Cannot use a scalar value as an array
+w: Error: Cannot use a scalar value as an array
+w: [Undefined variable $u]Error: Cannot use a scalar value as an array
+w: Error: Cannot use a scalar value as an array
+w: [Undefined variable $u]Error: Cannot use object of type T as array
+w: [Undefined variable $u][Using null as an array offset is deprecated, use an empty string instead][Undefined array key ""][Undefined variable $v][Using null as an array offset is deprecated, use an empty string instead][Undefined array key ""][Undefined variable $w]{"p":{"":{"":""}}}
+w: [Automatic conversion of false to array is deprecated][Undefined variable $u][Using null as an array offset is deprecated, use an empty string instead][Undefined array key ""][Undefined variable $v][Using null as an array offset is deprecated, use an empty string instead][Undefined array key ""][Undefined variable $w]{"":{"":""}}
+w: [Automatic conversion of false to array is deprecated][Undefined variable $u][Using null as an array offset is deprecated, use an empty string instead][Undefined variable $w]{"":null}
+w: [Automatic conversion of false to array is deprecated][Undefined variable $u][Using null as an array offset is deprecated, use an empty string instead][Undefined variable $v][Using null as an array offset is deprecated, use an empty string instead]{"":{"":null}}
+w: Error: Cannot use a scalar value as an array
+w: Error: Cannot use a scalar value as an array
+w: Error: Cannot use a scalar value as an array
+w: Error: Cannot use a scalar value as an array
+t: Error: Attempt to increment/decrement property "a" on null
+[null]
+t: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated
+[1]
+t: null
+{"x":{"y":1}}
+t: null
+[{"1":1}]
+t: [Undefined array key 1]Exception: Undefined array key 1
+[[]]
+t: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated
+[]
+t: Error: Attempt to assign property "q" on null
+{"1":null}
+t: [Undefined array key 1]Exception: Undefined array key 1
+[]
+t: [Automatic conversion of false to array is deprecated]Exception: Automatic conversion of false to array is deprecated
+[]
+t: [Undefined variable $u]Exception: Undefined variable $u
+false

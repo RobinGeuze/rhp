@@ -1,0 +1,58 @@
+0 Implicit conversion from float 0.5 to int loses precision
+   internal {closure} 4
+   line 6 array_column 2
+   line 23 A::{closure} 0
+1 range(): Passing null to parameter #1 ($start) of type string|int|float is deprecated
+   internal {closure} 4
+   line 7 range 2
+   line 23 A::{closure} 0
+2 str_replace(): Passing null to parameter #3 ($subject) of type array|string is deprecated
+   internal {closure} 4
+   line 8 str_replace 3
+   line 23 A::{closure} 0
+3 Implicit conversion from float-string "1.5" to int loses precision
+   internal {closure} 4
+   line 9 chunk_split 2
+   line 23 A::{closure} 0
+4 Use of "self" in callables is deprecated
+   internal {closure} 4
+   line 10 array_map 2
+   line 23 A::{closure} 0
+5 SplFixedArray::__construct(): Passing null to parameter #1 ($size) of type int is deprecated
+   internal {closure} 4
+   line 11 SplFixedArray->__construct 1
+   line 23 A::{closure} 0
+6 SplFixedArray::setSize(): Passing null to parameter #1 ($size) of type int is deprecated
+   internal {closure} 4
+   line 12 SplFixedArray->setSize 1
+   line 23 A::{closure} 0
+7 ReflectionClass::isSubclassOf(): Passing null to parameter #1 ($class) of type ReflectionClass|string is deprecated
+   internal {closure} 4
+   line 13 ReflectionClass->isSubclassOf 1
+   line 23 A::{closure} 0
+8 Implicit conversion from float 1.5 to int loses precision
+   internal {closure} 4
+   line 14 ArrayIterator->seek 1
+   line 23 A::{closure} 0
+9 spl_autoload_register(): Passing null to parameter #2 ($throw) of type bool is deprecated
+   internal {closure} 4
+   line 15 spl_autoload_register 2
+   line 23 A::{closure} 0
+10 Cannot bind an instance to a static closure, this will be an error in PHP 9
+   internal {closure} 4
+   line 16 Closure::bind 2
+   line 23 A::{closure} 0
+11 Cannot bind an instance to a static closure, this will be an error in PHP 9
+   internal {closure} 4
+   line 17 Closure->bindTo 1
+   line 23 A::{closure} 0
+12 Cannot bind an instance to a static closure, this will be an error in PHP 9
+   internal {closure} 4
+   line 18 Closure->call 1
+   line 23 A::{closure} 0
+13 Closure::bindTo(): Argument #1 ($newThis) must be of type ?object, int given
+   line 19 Closure->bindTo 1
+   line 23 A::{closure} 0
+14 strlen(): Passing null to parameter #1 ($string) of type string is deprecated
+   line 20 {closure} 4
+   line 23 A::{closure} 0

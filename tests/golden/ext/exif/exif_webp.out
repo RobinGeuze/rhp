@@ -1,0 +1,137 @@
+-- exif
+array(3) {
+  ["FILE"]=>
+  array(4) {
+    ["FileSize"]=>
+    int(82)
+    ["FileType"]=>
+    int(18)
+    ["MimeType"]=>
+    string(10) "image/webp"
+    ["SectionsFound"]=>
+    string(13) "ANY_TAG, IFD0"
+  }
+  ["COMPUTED"]=>
+  array(2) {
+    ["IsColor"]=>
+    int(0)
+    ["ByteOrderMotorola"]=>
+    int(0)
+  }
+  ["IFD0"]=>
+  array(2) {
+    ["Orientation"]=>
+    int(6)
+    ["Make"]=>
+    string(5) "Maker"
+  }
+}
+-- with prefix
+array(3) {
+  ["FILE"]=>
+  array(4) {
+    ["FileSize"]=>
+    int(88)
+    ["FileType"]=>
+    int(18)
+    ["MimeType"]=>
+    string(10) "image/webp"
+    ["SectionsFound"]=>
+    string(13) "ANY_TAG, IFD0"
+  }
+  ["COMPUTED"]=>
+  array(2) {
+    ["IsColor"]=>
+    int(0)
+    ["ByteOrderMotorola"]=>
+    int(0)
+  }
+  ["IFD0"]=>
+  array(2) {
+    ["Orientation"]=>
+    int(6)
+    ["Make"]=>
+    string(5) "Maker"
+  }
+}
+-- odd chunk before
+array(3) {
+  ["FILE"]=>
+  array(4) {
+    ["FileSize"]=>
+    int(94)
+    ["FileType"]=>
+    int(18)
+    ["MimeType"]=>
+    string(10) "image/webp"
+    ["SectionsFound"]=>
+    string(13) "ANY_TAG, IFD0"
+  }
+  ["COMPUTED"]=>
+  array(2) {
+    ["IsColor"]=>
+    int(0)
+    ["ByteOrderMotorola"]=>
+    int(0)
+  }
+  ["IFD0"]=>
+  array(2) {
+    ["Orientation"]=>
+    int(6)
+    ["Make"]=>
+    string(5) "Maker"
+  }
+}
+-- no exif
+
+Warning: exif_read_data(): Invalid WebP file in exif_webp.php on line 28
+bool(false)
+-- exif too short
+
+Warning: exif_read_data(): Invalid WebP file in exif_webp.php on line 28
+bool(false)
+-- bad byte order
+
+Warning: exif_read_data(): Invalid TIFF alignment marker in exif_webp.php on line 28
+array(2) {
+  ["FILE"]=>
+  array(4) {
+    ["FileSize"]=>
+    int(82)
+    ["FileType"]=>
+    int(18)
+    ["MimeType"]=>
+    string(10) "image/webp"
+    ["SectionsFound"]=>
+    string(0) ""
+  }
+  ["COMPUTED"]=>
+  array(1) {
+    ["IsColor"]=>
+    int(0)
+  }
+}
+-- cut
+
+Warning: exif_read_data(): Invalid WebP file in exif_webp.php on line 28
+bool(false)
+-- size past the end
+
+Warning: exif_read_data(): Invalid WebP file in exif_webp.php on line 28
+bool(false)
+-- size over int
+
+Warning: exif_read_data(): Invalid WebP file in exif_webp.php on line 28
+bool(false)
+-- header only
+
+Warning: exif_read_data(): File not supported in exif_webp.php on line 28
+bool(false)
+-- not webp
+
+Warning: exif_read_data(): File not supported in exif_webp.php on line 28
+bool(false)
+-- riff cut
+
+Warning: exif_read_data(): File not supported in exif_webp.php on line 28
+bool(false)

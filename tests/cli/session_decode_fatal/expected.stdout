@@ -1,0 +1,11 @@
+
+Fatal error: Default value for property of type int may not be null. Use the nullable type ?int to allow null default value in {DIR}/main.php(47) : eval()'d code on line 1
+Stack trace:
+#0 [internal function]: {closure:{DIR}/main.php:45}('Test')
+#1 {DIR}/main.php(50): session_start()
+#2 {main}
+
+Warning: Unknown: Failed to decode session object. Session has been destroyed in Unknown on line 0
+In shutdown function
+array(0) {
+}

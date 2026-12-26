@@ -1,0 +1,19 @@
+-- read outside: UnexpectedValueException: Cannot create phar '/out.tar', file extension (or combination) not recognised or the directory does not exist
+-- create outside: UnexpectedValueException: Cannot create phar '/new.tar', file extension (or combination) not recognised or the directory does not exist
+-- phar://: false
+-- inside: [1,1]
+-- add a file from outside: RuntimeException: phar error: unable to open file "/out.tar" to add to phar archive, open_basedir restrictions prevent this
+-- build from outside: UnexpectedValueException: Iterator ArrayIterator returned a path "/out.tar" that open_basedir prevents opening
+-- extract to outside: RuntimeException: Unable to create path "/x" for extraction
+-- write once it is outside: PharException: unable to open new phar "/in/late.tar" for writing
+PharData::__construct(): open_basedir restriction in effect. File(/out.tar)
+PharData::__construct(): open_basedir restriction in effect. File()
+PharData::__construct(): open_basedir restriction in effect. File(/new.tar)
+file_get_contents(): open_basedir restriction in effect. File(/out.tar)
+file_get_contents(): open_basedir restriction in effect. File(/out.tar/a.txt)
+file_get_contents(): Failed to open stream: phar error: invalid url or non-existent phar "phar:///out.tar/a.txt"
+PharData::addFile(): open_basedir restriction in effect. File(/out.tar)
+PharData::buildFromIterator(): open_basedir restriction in effect. File(/out.tar)
+PharData::extractTo(): open_basedir restriction in effect. File(/x)
+PharData::offsetSet(): open_basedir restriction in effect. File(/in/late.tar)
+PharData::offsetSet(): Failed to open stream: Operation not permitted

@@ -1,0 +1,223 @@
+bool(true)
+bool(false)
+bool(true)
+bool(true)
+bool(false)
+bool(false)
+bool(true)
+bool(false)
+string(4) "0.00"
+string(4) "0.00"
+0 Error: Cannot modify readonly property BcMath\Number::$value
+1 Error: Cannot modify readonly property BcMath\Number::$scale
+2 Error: Cannot unset readonly property BcMath\Number::$value
+3 NULL
+4 Error: Cannot create dynamic property BcMath\Number::$nope
+5 Error: Cannot modify readonly property BcMath\Number::$value
+6 Error: Cannot modify readonly property BcMath\Number::$scale
+7 NULL
+8 Error: [] operator not supported for strings
+9 Error: Cannot modify readonly property BcMath\Number::$value
+10 NULL
+11 NULL
+12 Error: Cannot modify readonly property BcMath\Number::$value
+13 string(3) "1.5"
+14 bool(true)
+15 string(47) "O:13:"BcMath\Number":1:{s:5:"value";s:3:"1.5";}"
+16 object(BcMath\Number)#28 (2) {
+  ["value"]=>
+  string(3) "1.5"
+  ["scale"]=>
+  int(1)
+}
+17 string(75) "\BcMath\Number::__set_state(array(
+   'value' => '1.5',
+   'scale' => 1,
+))"
+18 array(2) {
+  ["value"]=>
+  string(3) "1.5"
+  ["scale"]=>
+  int(1)
+}
+19 array(2) {
+  ["value"]=>
+  string(3) "1.5"
+  ["scale"]=>
+  int(1)
+}
+20 string(25) "{"value":"1.5","scale":1}"
+21 bool(true)
+22 string(3991) "Class [ <internal:bcmath> final readonly class BcMath\Number implements Stringable ] {
+
+  - Constants [0] {
+  }
+
+  - Static properties [0] {
+  }
+
+  - Static methods [0] {
+  }
+
+  - Properties [2] {
+    Property [ public protected(set) readonly virtual string $value ]
+    Property [ public protected(set) readonly virtual int $scale ]
+  }
+
+  - Methods [17] {
+    Method [ <internal:bcmath, ctor> public method __construct ] {
+
+      - Parameters [1] {
+        Parameter #0 [ <required> string|int $num ]
+      }
+    }
+
+    Method [ <internal:bcmath> public method add ] {
+
+      - Parameters [2] {
+        Parameter #0 [ <required> BcMath\Number|string|int $num ]
+        Parameter #1 [ <optional> ?int $scale = null ]
+      }
+      - Return [ BcMath\Number ]
+    }
+
+    Method [ <internal:bcmath> public method sub ] {
+
+      - Parameters [2] {
+        Parameter #0 [ <required> BcMath\Number|string|int $num ]
+        Parameter #1 [ <optional> ?int $scale = null ]
+      }
+      - Return [ BcMath\Number ]
+    }
+
+    Method [ <internal:bcmath> public method mul ] {
+
+      - Parameters [2] {
+        Parameter #0 [ <required> BcMath\Number|string|int $num ]
+        Parameter #1 [ <optional> ?int $scale = null ]
+      }
+      - Return [ BcMath\Number ]
+    }
+
+    Method [ <internal:bcmath> public method div ] {
+
+      - Parameters [2] {
+        Parameter #0 [ <required> BcMath\Number|string|int $num ]
+        Parameter #1 [ <optional> ?int $scale = null ]
+      }
+      - Return [ BcMath\Number ]
+    }
+
+    Method [ <internal:bcmath> public method mod ] {
+
+      - Parameters [2] {
+        Parameter #0 [ <required> BcMath\Number|string|int $num ]
+        Parameter #1 [ <optional> ?int $scale = null ]
+      }
+      - Return [ BcMath\Number ]
+    }
+
+    Method [ <internal:bcmath> public method divmod ] {
+
+      - Parameters [2] {
+        Parameter #0 [ <required> BcMath\Number|string|int $num ]
+        Parameter #1 [ <optional> ?int $scale = null ]
+      }
+      - Return [ array ]
+    }
+
+    Method [ <internal:bcmath> public method powmod ] {
+
+      - Parameters [3] {
+        Parameter #0 [ <required> BcMath\Number|string|int $exponent ]
+        Parameter #1 [ <required> BcMath\Number|string|int $modulus ]
+        Parameter #2 [ <optional> ?int $scale = null ]
+      }
+      - Return [ BcMath\Number ]
+    }
+
+    Method [ <internal:bcmath> public method pow ] {
+
+      - Parameters [2] {
+        Parameter #0 [ <required> BcMath\Number|string|int $exponent ]
+        Parameter #1 [ <optional> ?int $scale = null ]
+      }
+      - Return [ BcMath\Number ]
+    }
+
+    Method [ <internal:bcmath> public method sqrt ] {
+
+      - Parameters [1] {
+        Parameter #0 [ <optional> ?int $scale = null ]
+      }
+      - Return [ BcMath\Number ]
+    }
+
+    Method [ <internal:bcmath> public method floor ] {
+
+      - Parameters [0] {
+      }
+      - Return [ BcMath\Number ]
+    }
+
+    Method [ <internal:bcmath> public method ceil ] {
+
+      - Parameters [0] {
+      }
+      - Return [ BcMath\Number ]
+    }
+
+    Method [ <internal:bcmath> public method round ] {
+
+      - Parameters [2] {
+        Parameter #0 [ <optional> int $precision = 0 ]
+        Parameter #1 [ <optional> RoundingMode $mode = RoundingMode::HalfAwayFromZero ]
+      }
+      - Return [ BcMath\Number ]
+    }
+
+    Method [ <internal:bcmath> public method compare ] {
+
+      - Parameters [2] {
+        Parameter #0 [ <required> BcMath\Number|string|int $num ]
+        Parameter #1 [ <optional> ?int $scale = null ]
+      }
+      - Return [ int ]
+    }
+
+    Method [ <internal:bcmath, prototype Stringable> public method __toString ] {
+
+      - Parameters [0] {
+      }
+      - Return [ string ]
+    }
+
+    Method [ <internal:bcmath> public method __serialize ] {
+
+      - Parameters [0] {
+      }
+      - Return [ array ]
+    }
+
+    Method [ <internal:bcmath> public method __unserialize ] {
+
+      - Parameters [1] {
+        Parameter #0 [ <required> array $data ]
+      }
+      - Return [ void ]
+    }
+  }
+}
+"
+object(BcMath\Number)#2 (2) {
+  ["value"]=>
+  string(3) "1.5"
+  ["scale"]=>
+  int(1)
+}
+bool(true)
+int(65568)
+Property [ public protected(set) readonly virtual string $value ]
+ 2689 falsetruefalse
+Property [ public protected(set) readonly virtual int $scale ]
+ 2689 falsetruefalse

@@ -1,0 +1,50 @@
+ReflectionAttribute::__construct ReflectionException: Cannot directly instantiate ReflectionAttribute
+ReflectionAttribute::__clone ReflectionException: Cannot clone object using __clone()
+ReflectionAttribute::__construct ReflectionException: Cannot directly instantiate ReflectionAttribute
+ReflectionAttribute::__clone ReflectionException: Cannot clone object using __clone()
+NULL
+Exception::__clone Exception: Cannot clone object using __clone()
+NULL
+Exception::__clone Exception: Cannot clone object using __clone()
+ReflectionClass::__construct ArgumentCountError: ReflectionClass::__construct() expects exactly 1 argument, 0 given
+ReflectionClass::__clone ReflectionException: Cannot clone object using __clone()
+ReflectionClass::__construct ArgumentCountError: ReflectionClass::__construct() expects exactly 1 argument, 2 given
+ReflectionClass::__clone ReflectionException: Cannot clone object using __clone()
+ReflectionReference::__construct ReflectionException: Cannot directly instantiate ReflectionReference. Use ReflectionReference::fromArrayElement() instead
+ReflectionReference::__clone ReflectionException: Cannot clone object using __clone()
+ReflectionReference::__construct ReflectionException: Cannot directly instantiate ReflectionReference. Use ReflectionReference::fromArrayElement() instead
+ReflectionReference::__clone ReflectionException: Cannot clone object using __clone()
+Time\Duration::__construct Error: Cannot directly construct Time\Duration, use Time\Duration::from*() methods instead
+Time\Duration::__clone ReflectionException: Method Time\Duration::__clone() does not exist
+Time\Duration::__construct Error: Cannot directly construct Time\Duration, use Time\Duration::from*() methods instead
+Time\Duration::__clone ReflectionException: Method Time\Duration::__clone() does not exist
+WeakReference::__construct Error: Direct instantiation of WeakReference is not allowed, use WeakReference::create instead
+WeakReference::__clone ReflectionException: Method WeakReference::__clone() does not exist
+WeakReference::__construct Error: Direct instantiation of WeakReference is not allowed, use WeakReference::create instead
+WeakReference::__clone ReflectionException: Method WeakReference::__clone() does not exist
+InternalIterator::__construct Error: Cannot manually construct InternalIterator
+InternalIterator::__clone ReflectionException: Method InternalIterator::__clone() does not exist
+InternalIterator::__construct Error: Cannot manually construct InternalIterator
+InternalIterator::__clone ReflectionException: Method InternalIterator::__clone() does not exist
+HashContext::__construct Error: Illegal call to private/final constructor
+HashContext::__clone ReflectionException: Method HashContext::__clone() does not exist
+HashContext::__construct Error: Illegal call to private/final constructor
+HashContext::__clone ReflectionException: Method HashContext::__clone() does not exist
+SQLite3Result::__construct Exception: SQLite3Result cannot be directly instantiated
+SQLite3Result::__clone ReflectionException: Method SQLite3Result::__clone() does not exist
+SQLite3Result::__construct Exception: SQLite3Result cannot be directly instantiated
+SQLite3Result::__clone ReflectionException: Method SQLite3Result::__clone() does not exist
+Dom\HTMLElement::__construct Error: Cannot directly construct Dom\HTMLElement, use document methods instead
+Dom\HTMLElement::__clone ReflectionException: Method Dom\HTMLElement::__clone() does not exist
+Dom\HTMLElement::__construct Error: Cannot directly construct Dom\HTMLElement, use document methods instead
+Dom\HTMLElement::__clone ReflectionException: Method Dom\HTMLElement::__clone() does not exist
+Dom\Node Error: Call to private Dom\Node::__construct() from global scope
+FiberError Error: The "FiberError" class is reserved for internal use and cannot be manually instantiated
+InternalIterator Error: Call to private InternalIterator::__construct() from global scope
+Time\Duration Error: Call to private Time\Duration::__construct() from global scope
+HashContext Error: Call to private HashContext::__construct() from global scope
+ReflectionReference Error: Call to private ReflectionReference::__construct() from global scope
+ReflectionAttribute Error: Call to private ReflectionAttribute::__construct() from global scope
+SQLite3Result Error: Call to private SQLite3Result::__construct() from global scope
+WeakReference Error: Direct instantiation of WeakReference is not allowed, use WeakReference::create instead
+Io\Poll\Watcher Error: Call to private Io\Poll\Watcher::__construct() from global scope

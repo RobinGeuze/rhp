@@ -167,3 +167,53 @@ fn interactive_shell_conflicts() {
         ("You can use -f only once.\n".to_string(), Some(1))
     );
 }
+
+/// Partial application: every placeholder is accepted, and a call fails
+/// only where php makes it fail, at run time.
+#[test]
+fn partial_application_placeholders_parse() {
+    let c = Case::new("partial");
+    for call in [
+        "strlen(?)",
+        "f(?, 2)",
+        "f(1, b: ?)",
+        "f(1, ...)",
+        "$o->m(?)",
+        "A::m(?, ...)",
+    ] {
+        let main = c.file("main.php", &format!("<?php\n\n{call};\n"));
+        // They compile: what fails is the call, at run time.
+        let (out, err, code) = run(&main);
+        assert!(!err.contains("RHP_UNSUPPORTED"), "{call}: {err}");
+        if call == "strlen(?)" {
+            assert_eq!((out.as_str(), code), ("", Some(0)), "{call}");
+        } else {
+            assert!(out.contains("Uncaught Error: "), "{call}: {out}");
+            assert!(out.contains("main.php:3"), "{call}: {out}");
+            assert_eq!(code, Some(255), "{call}");
+        }
+    }
+}
+
+/// A parameter php 8.6 added, with values that change nothing. (Every new
+/// parameter has code now, and a golden: openssl_86 for `$salt_length`,
+/// sendmsg_recvmsg for socket_addrinfo_lookup()'s `$error_code`. One without
+/// would be refused here, never ignored.)
+#[test]
+fn new_parameters_that_change_nothing() {
+    let c = Case::new("new_params");
+    let key = "$k = openssl_pkey_new(['private_key_bits' => 2048]);\n\
+               $pub = openssl_pkey_get_details($k)['key'];\n\
+               $pss = OPENSSL_PKCS1_PSS_PADDING;\n";
+    // $salt_length: the default, and a length no PSS padding uses, change nothing.
+    let main = c.file(
+        "main.php",
+        &format!(
+            "<?php\n{key}openssl_sign('d', $s, $k, 'sha256', $pss, -2);\n\
+             echo openssl_verify('d', $s, $pub, 'sha256', $pss, -2);\n\
+             openssl_sign('d', $s, $k, 'sha256', 0, 20);\n\
+             echo openssl_verify('d', $s, $pub, 'sha256', 0, 32);\n"
+        ),
+    );
+    assert_eq!(run(&main), ("11".into(), String::new(), Some(0)));
+}

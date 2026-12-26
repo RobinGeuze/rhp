@@ -1,0 +1,92 @@
+0: ~bye ~a ~b sd ~g  [5]
+0h: ~bye ~a ~b sd ~g  [5]
+1: ~bye ~a ~b 
+Fatal error: Uncaught Exception: x in {DIR}/expected.php:19
+Stack trace:
+#0 {DIR}/expected.php(15): {closure:thr():19}()
+#1 {DIR}/expected.php(26): D->__destruct()
+#2 {main}
+  thrown in {DIR}/expected.php on line 19
+sd ~g  [255]
+1h: ~bye ~a ~b H:x sd ~g  [5]
+2: ~bye ~a ~b sd ~g  [7]
+2h: ~bye ~a ~b sd ~g  [7]
+3: ~bye ~a sd ~g  [5]
+3h: ~bye ~a sd ~g  [5]
+4: 
+Fatal error: Uncaught Error: usort(): Argument #1 ($array) could not be passed by reference in {DIR}/expected.php:29
+Stack trace:
+#0 {main}
+  thrown in {DIR}/expected.php on line 29
+sd ~g  [255]
+4h: H:usort(): Argument #1 ($array) could not be passed by reference sd ~g  [0]
+5: ~cmp ~a sd ~g  [0]
+5h: ~cmp ~a sd ~g  [0]
+6: ~gen ~o sd ~g  [0]
+6h: ~gen ~o sd ~g  [0]
+7: ~arg ~ctorlocal ~q sd ~g  [0]
+7h: ~arg ~ctorlocal ~q sd ~g  [0]
+8: ~it ~q sd ~g  [0]
+8h: ~it ~q sd ~g  [0]
+9: ~q ~static sd ~g  [0]
+9h: ~q ~static sd ~g  [0]
+10: 
+Deprecated: Creation of dynamic property D::$self is deprecated in {DIR}/expected.php on line 35
+sd ~g ~q  [0]
+10h: 
+Deprecated: Creation of dynamic property D::$self is deprecated in {DIR}/expected.php on line 35
+sd ~g ~q  [0]
+11: ~tmp ~bye ~q sd ~g  [5]
+11h: ~tmp ~bye ~q sd ~g  [5]
+13: ~bye ~a ~ev sd ~g  [5]
+13h: ~bye ~a ~ev sd ~g  [5]
+14: ~g sd ~g2  [0]
+14h: ~g sd ~g2  [0]
+15: ~fib sd ~g  [0]
+15h: ~fib sd ~g  [0]
+16: ~a ~fib sd ~g  [0]
+16h: ~a ~fib sd ~g  [0]
+17: 
+Deprecated: Passing E_USER_ERROR to trigger_error() is deprecated since 8.4, throw an exception or call exit with a string message instead in {DIR}/expected.php on line 42
+
+Fatal error: x in {DIR}/expected.php on line 42
+Stack trace:
+#0 {DIR}/expected.php(42): trigger_error('x', 256)
+#1 {DIR}/expected.php(42): {closure:{DIR}/expected.php:42}()
+#2 {main}
+sd  [255]
+17h: 
+Deprecated: Passing E_USER_ERROR to trigger_error() is deprecated since 8.4, throw an exception or call exit with a string message instead in {DIR}/expected.php on line 42
+
+Fatal error: x in {DIR}/expected.php on line 42
+Stack trace:
+#0 {DIR}/expected.php(42): trigger_error('x', 256)
+#1 {DIR}/expected.php(42): {closure:{DIR}/expected.php:42}()
+#2 {main}
+sd  [255]
+18: ~bye ~a in:2 sd ~g  [5]
+18h: ~bye ~a in:2 sd ~g  [5]
+19: [buf~a sd ~g ] [0]
+19h: [buf~a sd ~g ] [0]
+20: ~al ~a sd ~g  [0]
+20h: ~al ~a sd ~g  [0]
+21: ~eh ~a sd ~g  [0]
+21h: ~eh ~a sd ~g  [0]
+22: ~b ~a sd ~g  [0]
+22h: ~b ~a sd ~g  [0]
+23: ~p ~a ~e1 ~e2 sd ~g  [0]
+23h: ~p ~a ~e1 ~e2 sd ~g  [0]
+24: sd ~l1 ~g  [0]
+24h: sd ~l1 ~g  [0]
+25: ~bye ~a 
+Warning: Undefined variable $nope in {DIR}/expected.php on line 50
+undef:  ~b sd ~g  [5]
+25h: ~bye ~a 
+Warning: Undefined variable $nope in {DIR}/expected.php on line 50
+undef:  ~b sd ~g  [5]
+26: ~bye sd ~inc ~g  [5]
+26h: ~bye sd ~inc ~g  [5]
+27: ~bye ~a ~inc sd ~g  [5]
+27h: ~bye ~a ~inc sd ~g  [5]
+28: ~bye ~a sd 30719 ~g  [5]
+28h: ~bye ~a sd ~g  [5]

@@ -181,6 +181,13 @@ pub trait Sapi {
         false
     }
 
+    /// Whether descriptors 0, 1 and 2 are the script's own, so that
+    /// `fclose(STDIN)` closes descriptor 0 (php-cli's process). A host that
+    /// runs requests inside its own process keeps them.
+    fn owns_std_fds(&self) -> bool {
+        false
+    }
+
     /// The SAPI runs many requests and reported the diagnostics of module
     /// startup (a bad setting, an extension that does not load) when it
     /// started: a request leaves them out.
@@ -527,10 +534,10 @@ pub fn escape_html(host: &mut dyn crate::Host, s: &[u8]) -> Vec<u8> {
 /// `get_default_content_type`: `default_mimetype` plus `; charset=` for
 /// `text/*` types.
 pub fn default_content_type(host: &dyn Host) -> Vec<u8> {
-    let mut mime = host.ini_get(b"default_mimetype").unwrap_or_default();
-    if mime.is_empty() {
-        mime = b"text/html".to_vec();
-    }
+    // SAPI_DEFAULT_MIMETYPE stands in for null, not for "".
+    let mut mime = host
+        .ini_get(b"default_mimetype")
+        .unwrap_or_else(|| b"text/html".to_vec());
     let charset = host.ini_get(b"default_charset").unwrap_or_default();
     if !charset.is_empty() && mime.len() >= 5 && mime[..5].eq_ignore_ascii_case(b"text/") {
         mime.extend_from_slice(b"; charset=");
@@ -554,7 +561,7 @@ pub enum HeaderOp<'a> {
 /// A warning raised through `sapi_error` (`zend_error`: no `func(): `
 /// prefix, never HTML-escaped).
 fn sapi_error(host: &mut dyn Host, msg: &str) -> Result<(), Thrown> {
-    host.emit_diagnostic(crate::E_WARNING, msg.as_bytes())
+    host.emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(msg))
 }
 
 /// "(output started at FILE:LINE)" for the headers-already-sent warnings.
@@ -737,9 +744,10 @@ pub fn take_default_content_type(host: &mut dyn Host) {
 fn fn_header_register_callback(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let cb = args[0].clone();
     if let Some(err) = host.callable_error(&cb) {
-        return Err(Thrown::type_error(format!(
-            "header_register_callback(): Argument #1 ($callback) must be a valid callback, {err}"
-        )));
+        return Err(err.type_error(
+            host,
+            "header_register_callback(): Argument #1 ($callback) must be a valid callback, ",
+        ));
     }
     if let Some(r) = host.response() {
         r.callback = None;
@@ -822,20 +830,8 @@ pub fn register(m: &mut crate::Registry) {
     );
 }
 
-/// php_stdiop_write on a descriptor: write(2) until done, EINTR retried; a
-/// full non-blocking pipe (EAGAIN) or an error ends it with the count so far.
+/// php_stdiop_write on a descriptor: the count written so far when a full
+/// non-blocking pipe (EAGAIN) or an error, whose notice is queued, ends it.
 pub fn write_fd(fd: i32, data: &[u8]) -> usize {
-    let mut done = 0;
-    while done < data.len() {
-        let rest = &data[done..];
-        let n = unsafe { libc::write(fd, rest.as_ptr() as *const libc::c_void, rest.len()) };
-        if n > 0 {
-            done += n as usize;
-        } else if n < 0 && std::io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) {
-            continue;
-        } else {
-            break;
-        }
-    }
-    done
+    super::streams::plain_wrapper::write_all(fd, data).0
 }

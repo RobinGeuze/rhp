@@ -1,0 +1,14 @@
+
+Warning: session_encode(): Skipping numeric key 5 in decode_replaces_numeric_keys.php on line 3
+string(6) "a|i:2;"
+
+Warning: session_decode(): Skipping numeric key 5 in decode_replaces_numeric_keys.php on line 3
+bool(true)
+
+Warning: session_decode(): Skipping numeric key 5 in decode_replaces_numeric_keys.php on line 3
+
+Warning: session_decode(): Failed to decode session object. Session has been destroyed in decode_replaces_numeric_keys.php on line 3
+bool(false)
+
+Warning: session_destroy(): Trying to destroy uninitialized session in decode_replaces_numeric_keys.php on line 3
+end

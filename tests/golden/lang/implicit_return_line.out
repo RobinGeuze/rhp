@@ -1,0 +1,11 @@
+M::nev(): never-returning method must not implicitly return 6
+M::nev(): never-returning method must not implicitly return 6
+M::s(): never-returning method must not implicitly return 7
+M::s(): never-returning method must not implicitly return 7
+M::t(): Return value must be of type int, none returned 10
+M::t(): Return value must be of type int, none returned 10
+x
+f(): never-returning function must not implicitly return 15
+x
+f(): never-returning function must not implicitly return 15
+16

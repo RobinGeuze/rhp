@@ -1,0 +1,29 @@
+
+Fatal error: Cannot use string as default value for property R4::$x of type int in main.php(5) : eval()'d code on line 1
+Stack trace:
+#0 {main}
+|1
+1|2
+object(R5)#2 (1) {
+  ["x"]=>
+  float(9.223372036854776E+18)
+}
+|3
+float(8)
+|4
+|5
+
+Fatal error: Cannot use string as default value for property N\R7::$x of type int in main.php(5) : eval()'d code on line 1
+Stack trace:
+#0 {main}
+|7
+
+Fatal error: Cannot use float as default value for property R8::$y of type ?string in main.php(5) : eval()'d code on line 1
+Stack trace:
+#0 {main}
+|9
+
+Fatal error: Cannot use string as value for class constant R10::X of type int in main.php(5) : eval()'d code on line 1
+Stack trace:
+#0 {main}
+f5(): Argument #1 ($x) must be of type int, string given, called in main.php(5) : eval()'d code on line 1|11

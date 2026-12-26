@@ -8,12 +8,18 @@
 //! `php`.
 
 use rhp_difftest::{diff_source, php_available};
+use std::sync::{Mutex, PoisonError};
+
+/// rhp runs in this process, whose locale `translit_follows_setlocale`
+/// changes: one script at a time.
+static LOCALE: Mutex<()> = Mutex::new(());
 
 fn check(name: &str, src: &str) {
     if !php_available() {
         eprintln!("[{name}] no php — skipping");
         return;
     }
+    let _one = LOCALE.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(why) = diff_source(src.as_bytes()).failure() {
         panic!("[{name}] {why}");
     }

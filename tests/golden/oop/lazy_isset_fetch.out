@@ -1,0 +1,31 @@
+init isset(a) int(3)
+object(L)#4 (1) {
+  ["a"]=>
+  int(3)
+}
+init bool(true)
+init bool(false)
+init isset(b) get(b) string(2) "Gb"
+isset(mk) get(mk) string(3) "Gmk"
+reinit isset(b) get(b) string(5) "fresh"
+string(2) "Gb"
+initp isset(a) int(3)
+lazy proxy object(L)#6 (1) {
+  ["instance"]=>
+  object(L)#3 (1) {
+    ["a"]=>
+    int(3)
+  }
+}
+initp bool(true)
+isset(b) get(b) string(2) "Gb"
+isset(zz) get(zz) string(3) "Gzz"
+init isset(a) string(1) "d"
+initp isset(a) string(1) "d"
+isset(a) inner=3 isset(b) get(b) inner="Gb" get(b) isset(zz) get(zz) inner="Gzz" get(zz) isset(zz) get(zz) inner="Gzz" get(zz) int(3)
+string(2) "Gb"
+string(3) "Gzz"
+bool(false)
+string(3) "got"
+bool(false)
+string(3) "got"

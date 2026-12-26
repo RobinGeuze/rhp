@@ -11,9 +11,13 @@ static void *glue_malloc(size_t size)
 	return emalloc(size);
 }
 
+/* src/lib.rs: NULL once memory_limit is crossed, where php leaves the
+ * parser. */
+void *rhp_csrc_erealloc_room(void *ptr, size_t size);
+
 static void *glue_realloc(void *dst, size_t size)
 {
-	return erealloc(dst, size);
+	return rhp_csrc_erealloc_room(dst, size);
 }
 
 static void *glue_calloc(size_t num, size_t size)

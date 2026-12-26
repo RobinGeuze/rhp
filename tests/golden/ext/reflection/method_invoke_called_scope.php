@@ -1,4 +1,5 @@
 <?php
+set_error_handler(function ($no, $msg) { echo "[$no] $msg\n"; return true; });
 trait HasEv { public static function bootHasEv() { echo "boot ", static::class, "\n"; } public function inst() { echo "inst ", static::class, " ", get_class($this), "\n"; } }
 class Model { use HasEv; public static function s() { echo "s ", static::class, "\n"; } }
 class Child extends Model {}

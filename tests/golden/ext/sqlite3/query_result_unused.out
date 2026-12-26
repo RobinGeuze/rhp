@@ -1,0 +1,15 @@
+int(5)
+
+Warning: SQLite3::query(): near "nope": syntax error in query_result_unused.php on line 11
+
+Warning: SQLite3::querySingle(): near "nope": syntax error in query_result_unused.php on line 11
+
+Warning: SQLite3::query(): Unable to prepare statement: near "nope": syntax error in query_result_unused.php on line 12
+int(18)
+int(1)
+array(2) {
+  [0]=>
+  int(2)
+  [1]=>
+  int(3)
+}

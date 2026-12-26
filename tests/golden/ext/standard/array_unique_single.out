@@ -1,0 +1,15 @@
+array(1) {
+  [0]=>
+  object(stdClass)#1 (0) {
+  }
+}
+array(1) {
+  ["k"]=>
+  array(1) {
+    [0]=>
+    int(1)
+  }
+}
+array(0) {
+}
+Object of class stdClass could not be converted to string

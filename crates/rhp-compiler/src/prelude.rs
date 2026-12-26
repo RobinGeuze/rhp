@@ -96,8 +96,8 @@ fn prelude_classes_isolated(builtins: &Builtins, src: &str) -> Result<PreludePar
     // Never strict-typed (coercive calls). No file name: the VM treats the
     // protos as internal code (skipped for exception file/line, `[internal
     // function]` in traces). No line map: prelude line numbers are never
-    // surfaced. Method calls see the prelude's own by-ref signatures.
-    let cx = FileCtx::prelude(builtins, &flat);
+    // surfaced.
+    let cx = FileCtx::prelude(builtins);
     let compile = || -> Result<(Vec<ClassProto>, Vec<Rc<FunctionProto>>), Thrown> {
         let mut classes = Vec::new();
         let mut functions = Vec::new();

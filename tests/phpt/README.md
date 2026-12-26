@@ -13,10 +13,12 @@ need no special handling.
   and the nightly check out `Zend/tests`, `tests`, `ext/*/tests`,
   `ext/*/*/tests` (`ext/intl/uchar/tests`) and `sapi/*/tests`: every php-src
   test.
+- `known-passing-mysql.txt` is the same for the tests that need a MySQL server
+  (see [MySQL](#mysql)); `known-passing.txt` must pass without one.
 - `ignored.txt` lists tests that never run (see [the ignore list](#the-ignore-list)).
 - `totals.txt` counts php-src's tests per directory, for the PHP test support
   table in the top-level README.md. `rhp-difftest gen readme` rewrites that
-  table from `known-passing.txt`, `ignored.txt` and `totals.txt`; run it in
+  table from the two known-passing lists, `ignored.txt` and `totals.txt`; run it in
   the change that edits them (`cargo test` fails until you do). When
   `php-src.ref` changes, run `rhp-difftest gen readme --php-src ../php-src`
   so `totals.txt` is recounted too (CI's `generated tables` job checks it).
@@ -63,11 +65,11 @@ How it compares, mirroring `run-tests.php`:
   rhp's, `PHP_BINARY` is each engine's own binary, and
   `TEST_PHP_CGI_EXECUTABLE` is php-cgi for php and a shim running the CGI
   candidate (`rhp --cgi`) for rhp. `TEST_PHP_EXTRA_ARGS` is run-tests'
-  ` -n` plus the `-d` settings. Tests that start php's CLI server (`-S`,
-  which rhp lacks) are skipped, except where the server is only the HTTP
-  peer of the client code under test (ext/curl, and ext/standard's `http`,
-  `streams` and `url` tests): both engines get `TEST_PHP_EXECUTABLE=php`
-  there.
+  ` -n` plus the `-d` settings. Tests that start the CLI server (`-S`) do
+  the same, each engine starting its own, except where the server is only
+  the HTTP peer of the client code under test (ext/curl, and ext/standard's
+  `http`, `streams` and `url` tests): both engines get
+  `TEST_PHP_EXECUTABLE=php` there.
 - `--REDIRECTTEST--` (ext/pdo_sqlite/tests/common.phpt): php evaluates the
   section as run-tests does, and each test of the directory it names runs
   with its `ENV` (`PDOTEST_DSN`) and `REDIR_TEST_DIR`, under the name
@@ -79,7 +81,15 @@ How it compares, mirroring `run-tests.php`:
 - Each worker also copies the trees a test includes helpers from through a
   relative `../…/tests/` path (`sapi/cli/tests/php_cli_server.inc`,
   `ext/ftp/tests/server.inc`), also when only that test is selected, so a
-  `--filter` run sees the same files as a full one.
+  `--filter` run sees the same files as a full one. So does
+  php-src's `tests/probe_cache.inc`, which the SKIPIFs of the tests that need
+  a server (mysqli, pgsql, ldap, ...) include; `TEST_PHP_EVALUATING_SKIPIF`
+  is set for a SKIPIF as run-tests sets it.
+- A CGI test whose body satisfies its `--EXPECT*--` matches when the headers
+  are equal but for HTTP dates and the random id in the session cookie (32
+  hex digits under the test's `session.name`). The cookie's name, its
+  attributes, an id the test chose, and whether it is sent at all still
+  count.
 - `--CONFLICTS--` (or a `CONFLICTS` file in the test's directory) is
   scheduled as run-tests schedules it: two tests sharing a key never run at
   once, and tests that conflict with `all` run one by one after the rest.
@@ -124,6 +134,42 @@ An emitted repro is a `NAME.php` / `NAME.out` pair in the `tests/golden` format,
 with php's output as the expectation. Once rhp is fixed, move the pair into
 the right `tests/golden/` subdirectory so it stays covered.
 
+## MySQL
+
+The tests of ext/mysqli and ext/pdo_mysql, and those of ext/pdo that
+pdo_mysql's `--REDIRECTTEST--` runs, need a server. The ones rhp matches php
+on are in `known-passing-mysql.txt`, recorded against MySQL 8.4 with the
+settings in `mysql.cnf`. Those that play the server themselves
+(`fake_server.inc`) or need none are in `known-passing.txt`: they pass without
+the variables below, in CI's setup too.
+
+```sh
+docker run -d --name rhp-mysql -p 127.0.0.1:33306:3306 --memory 1600m \
+  -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=test \
+  -v "$PWD/tests/phpt/mysql.cnf:/etc/mysql/conf.d/rhp.cnf:ro" mysql:8.4
+docker exec rhp-mysql mysql -h127.0.0.1 -uroot -proot -e 'CREATE DATABASE testpdo'   # once it is up
+
+export MYSQL_TEST_HOST=127.0.0.1 MYSQL_TEST_PORT=33306 MYSQL_TEST_DB=test \
+  MYSQL_TEST_USER=root MYSQL_TEST_PASSWD=root \
+  PDO_MYSQL_TEST_DSN='mysql:host=127.0.0.1;port=33306;dbname=testpdo' \
+  PDO_MYSQL_TEST_HOST=127.0.0.1 PDO_MYSQL_TEST_PORT=33306 \
+  PDO_MYSQL_TEST_USER=root PDO_MYSQL_TEST_PASS=root
+target/release/rhp-difftest phpt --php-src ../php-src --timeout 60 --jobs 1 --no-skipif \
+  --check-known tests/phpt/known-passing-mysql.txt
+```
+
+- `--no-skipif` makes a listed test that its `--SKIPIF--` skips a failure.
+  Without it, a run with no server would skip nearly every test and pass.
+- `--jobs 1`: the tests share their tables, users and global variables.
+- The tests create and drop tables and users: use a server of their own.
+  Without the variables they try `root` without a password on
+  127.0.0.1:3306.
+- To record the list again, replace the last line by
+  `--filter ext/mysqli/ --filter ext/pdo_mysql/ --write-known FILE` (and drop
+  `--no-skipif`), take out what `known-passing.txt` has (a test is on one
+  list only), and run `rhp-difftest gen readme` afterwards.
+- CI's `phpt-mysql` job runs the list against a `mysql:8.4` service.
+
 ## Checking on Linux
 
 CI runs the ratchet on Ubuntu (GitHub's `ubuntu-latest`) with Debian-packaged
@@ -132,7 +178,7 @@ macOS. A test can match on one and not the other (`/dev/null` is seekable on
 Linux, `fallocate` exists only there, ...), so check new tests on Linux
 before adding them to `known-passing.txt`. `.github/scripts/linux-ci.sh` runs
 in a container close to the runner (`.github/scripts/linux-ci.Dockerfile`:
-Ubuntu 26.04, php 8.5 and php-cgi from the repository setup-php uses, the same
+Ubuntu 26.04, php 8.6 and php-cgi from the repository setup-php uses, the same
 extensions and `-n` shims, rhp's native libraries). It builds rhp inside
 Linux (the cargo target directory is the docker volume `rhp-linux-ci-target`)
 and runs the ratchet against a php-src checkout at `php-src.ref`:
@@ -146,6 +192,20 @@ PHP_SRC=../php-src .github/scripts/linux-ci.sh phpt --filter ext/standard/tests/
 .github/scripts/linux-ci.sh cargo clippy --workspace --all-targets -- -D warnings
 .github/scripts/linux-ci.sh shell
 ```
+
+### Not on the list because of CI's php
+
+These match next to Homebrew's php but cannot in CI, because of the php there
+and not of rhp. Leave them out when you regenerate the list on macOS:
+
+- `ext/date/tests/timezone_version_get.phpt` and
+  `timezone_version_get_basic1.phpt`: Debian's php reads the system's tzdata and
+  its version is `0.system`, which the tests' own patterns do not accept.
+- `ext/standard/tests/general_functions/phpinfo.phpt`: Debian's php has no
+  `Configure Command` line, which the test's pattern wants.
+- `ext/libxml/tests/bug79191.phpt` (`--EXTENSIONS-- soap`), and the other tests
+  of extensions that CI's php does not load: they are skipped there, and a
+  listed test must run.
 
 ## The ignore list
 
@@ -161,23 +221,24 @@ rebuild it after an edit.
   lists an ignored test or an ignored test is missing from `--php-src`.
 
 A test belongs here only if no change to rhp could make it match. Today that
-is the 61 tests that set `opcache.opt_debug_level`: they print Zend's
-optimizer listing. A missing feature (the JIT, the file cache, an extension)
+is 76 of the 97 tests that set `opcache.opt_debug_level`: they print Zend's
+optimizer listing (the other 21 are not listed yet; the runner skips them). A missing feature (the JIT, the file cache, an extension)
 is a skip or a failure, not an ignore. When an ignored test also prints
 script output and rhp matches php on it, that part is kept as a golden
-(`tests/golden/lang/opt_*.php`). Twenty of the 61 print script output; 14 are
-goldens. The others, with what blocks them:
+(`tests/golden/lang/opt_*.php`). Of the 76, 35 print script output; 14 of
+those are goldens. Run without the dump, and without preloading, dl_test.so
+and zend_test, all 35 scripts print the same under rhp and php 8.6.1
+(2026-12-25), so these could become goldens too:
 
-- `ext/opcache/tests/ct_eval_frameless_002.phpt`: the "Undefined
-  variable" warning.
-- `ext/opcache/tests/dump_property_hooks.phpt`: property hooks.
-- `ext/opcache/tests/pipe_optimizations.phpt`: piping into a first-class
-  callable (`5 |> f(...)`).
-- `ext/opcache/tests/nodiscard_001.phpt`: the `(void)` cast; the
-  `zend_test_nodiscard()` part needs zend_test.
-- `ext/opcache/tests/preload_optimizer.phpt` (`opcache.preload`) and
-  `ext/dl_test/tests/frameless_temporary_opcache.phpt` (dl_test.so): not
-  portable to a golden.
+- `Zend/tests/partial_application/pipe_optimization_001.phpt` to `_015.phpt`.
+- `ext/opcache/tests/ct_eval_frameless_002.phpt`,
+  `dump_property_hooks.phpt` and `pipe_optimizations.phpt`.
+- `ext/opcache/tests/nodiscard_001.phpt`, but for the
+  `zend_test_nodiscard()` part, which needs zend_test.
+
+Two are not portable to a golden: `ext/opcache/tests/preload_optimizer.phpt`
+(`opcache.preload`) and
+`ext/dl_test/tests/frameless_temporary_opcache.phpt` (dl_test.so).
 
 ## Hunting bugs in php itself
 

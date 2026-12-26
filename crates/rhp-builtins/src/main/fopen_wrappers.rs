@@ -7,7 +7,8 @@
 
 use std::cell::{Cell, RefCell};
 
-use crate::main::streams::{self, plain_wrapper};
+use crate::main::streams;
+use crate::main::streams::stream_errors::{self, Code, Kind, StreamError};
 use crate::zend::virtual_cwd;
 use crate::{Host, Thrown, E_WARNING};
 
@@ -150,27 +151,22 @@ pub fn check(host: &mut dyn Host, fname: &str, path: &[u8], warn: bool) -> Resul
 }
 
 /// The plain-files opener's check of `local` for builtin `fname`: on a
-/// refusal also php's "Failed to open stream" warning for `shown`.
-pub fn check_open(
-    host: &mut dyn Host,
-    fname: &str,
-    local: &[u8],
-    shown: &[u8],
-) -> Result<bool, Thrown> {
+/// refusal also php's "Failed to open stream" warning.
+pub fn check_open(host: &mut dyn Host, fname: &str, local: &[u8]) -> Result<bool, Thrown> {
     if check(host, fname, local, true)? {
         return Ok(true);
     }
-    crate::warn_arg(
+    let msg = format!("Failed to open stream: {}", streams::last_strerror());
+    stream_errors::add(
         host,
         fname,
-        shown,
-        &format!("Failed to open stream: {}", streams::last_strerror()),
+        StreamError::warning(Code::OpenFailed, "plainfile", msg),
     )?;
     Ok(false)
 }
 
 /// [`check`] from code without the host (a wrapper operation): the warning
-/// is queued for the builtin that ran it (see [`plain_wrapper::push_diag`]).
+/// is queued for the builtin that ran it (see [`stream_errors::push_kind`]).
 pub fn check_queued(path: &[u8], warn: bool) -> bool {
     if !active() {
         return true;
@@ -178,12 +174,12 @@ pub fn check_queued(path: &[u8], warn: bool) -> bool {
     match refuse(path) {
         None => true,
         Some(Denied::TooLong(m)) => {
-            plain_wrapper::push_diag(E_WARNING, true, m);
+            stream_errors::push_kind(Kind::Docref, E_WARNING, m.into_bytes());
             false
         }
         Some(Denied::Outside(m)) => {
             if warn {
-                plain_wrapper::push_diag(E_WARNING, true, m);
+                stream_errors::push_kind(Kind::Docref, E_WARNING, m.into_bytes());
             }
             false
         }
@@ -204,7 +200,7 @@ fn refuse(path: &[u8]) -> Option<Denied> {
 /// php_check_specific_open_basedir: whether `path` lies within `basedir`
 /// ("." is the working directory). The deepest existing ancestor of the
 /// expanded path is resolved and compared by prefix.
-fn check_specific(basedir: &[u8], path: &[u8]) -> bool {
+pub(crate) fn check_specific(basedir: &[u8], path: &[u8]) -> bool {
     let cwd;
     let local: &[u8] = if basedir == b"." {
         match virtual_cwd::current_dir() {

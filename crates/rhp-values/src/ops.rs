@@ -19,6 +19,20 @@ pub fn deref(v: &Value) -> Value {
     }
 }
 
+/// The value itself, or the one behind a reference, a copy of which `$copy`
+/// keeps.
+macro_rules! peel {
+    ($v:expr, $copy:ident) => {
+        match $v {
+            v @ Value::Ref(_) => {
+                $copy = deref(v);
+                &$copy
+            }
+            v => v,
+        }
+    };
+}
+
 /// A copy of an array element as php makes one (zend_array_dup_element,
 /// and the builtins that build arrays from other arrays' elements): a
 /// reference nothing else holds (refcount 1) becomes its value.
@@ -499,19 +513,21 @@ pub fn loose_compare(a: &Value, b: &Value) -> Ordering {
 
 /// `zend_compare`, ported: verified against php 8.5.8.
 pub fn compare(a: &Value, b: &Value, cx: &mut dyn CompareCx) -> Result<Ordering, Thrown> {
-    let a = deref(a);
-    let b = deref(b);
+    let (ra, rb);
+    let a = peel!(a, ra);
+    let b = peel!(b, rb);
     use Value::*;
-    Ok(match (&a, &b) {
+    Ok(match (a, b) {
         (Int(x), Int(y)) => x.cmp(y),
         (Int(_) | Float(_), Int(_) | Float(_)) => {
-            cmp_num(conv::to_number(&a).0, conv::to_number(&b).0)
+            cmp_num(conv::to_number(a).0, conv::to_number(b).0)
         }
         (Array(x), Array(y)) => return compare_arrays(x, y, cx),
         (Null, Null) | (Null, Bool(false)) | (Bool(false), Null) => Ordering::Equal,
         (Bool(x), Bool(y)) => x.cmp(y),
         (Null, Bool(true)) => Ordering::Less,
         (Bool(true), Null) => Ordering::Greater,
+        (Str(x), Str(y)) if x.ptr_eq(y) => Ordering::Equal,
         (Str(x), Str(y)) => smart_strcmp(x.as_bytes(), y.as_bytes()),
         (Null, Str(s)) => {
             if s.is_empty() {
@@ -527,18 +543,18 @@ pub fn compare(a: &Value, b: &Value, cx: &mut dyn CompareCx) -> Result<Ordering,
                 Ordering::Greater
             }
         }
-        (Int(_) | Float(_), Str(s)) => num_vs_str(&a, s.as_bytes()),
-        (Str(s), Int(_) | Float(_)) => num_vs_str(&b, s.as_bytes()).reverse_unless_nan(&b),
+        (Int(_) | Float(_), Str(s)) => num_vs_str(a, s.as_bytes()),
+        (Str(s), Int(_) | Float(_)) => num_vs_str(b, s.as_bytes()).reverse_unless_nan(b),
         (Object(_) | Closure(_), Null) => Ordering::Greater,
         (Null, Object(_) | Closure(_)) => Ordering::Less,
-        _ if is_obj(&a) || is_obj(&b) => return compare_object_operand(&a, &b, cx),
+        _ if is_obj(a) || is_obj(b) => return compare_object_operand(a, b, cx),
         // NaN: "NAN used be cast to TRUE so handle this manually".
-        _ if is_nan(&a) || is_nan(&b) => {
-            if lt_true(&a) {
+        _ if is_nan(a) || is_nan(b) => {
+            if lt_true(a) {
                 Ordering::Less
             } else if matches!(a, Bool(true)) || matches!(b, Bool(true)) {
                 Ordering::Equal
-            } else if lt_true(&b) {
+            } else if lt_true(b) {
                 Ordering::Greater
             } else if matches!(a, Array(_)) {
                 // An array stays an array after the conversion: greater.
@@ -546,32 +562,32 @@ pub fn compare(a: &Value, b: &Value, cx: &mut dyn CompareCx) -> Result<Ordering,
             } else if matches!(b, Array(_)) {
                 Ordering::Less
             } else {
-                cmp_num(conv::to_number(&a).0, conv::to_number(&b).0)
+                cmp_num(conv::to_number(a).0, conv::to_number(b).0)
             }
         }
-        _ if lt_true(&a) => {
-            if conv::to_bool(&b) {
+        _ if lt_true(a) => {
+            if conv::to_bool(b) {
                 Ordering::Less
             } else {
                 Ordering::Equal
             }
         }
         (Bool(true), _) => {
-            if conv::to_bool(&b) {
+            if conv::to_bool(b) {
                 Ordering::Equal
             } else {
                 Ordering::Greater
             }
         }
-        _ if lt_true(&b) => {
-            if conv::to_bool(&a) {
+        _ if lt_true(b) => {
+            if conv::to_bool(a) {
                 Ordering::Greater
             } else {
                 Ordering::Equal
             }
         }
         (_, Bool(true)) => {
-            if conv::to_bool(&a) {
+            if conv::to_bool(a) {
                 Ordering::Equal
             } else {
                 Ordering::Less
@@ -580,7 +596,7 @@ pub fn compare(a: &Value, b: &Value, cx: &mut dyn CompareCx) -> Result<Ordering,
         (Array(_), _) => Ordering::Greater,
         (_, Array(_)) => Ordering::Less,
         // remaining scalars (resources, …): compared as numbers.
-        _ => cmp_num(conv::to_number(&a).0, conv::to_number(&b).0),
+        _ => cmp_num(conv::to_number(a).0, conv::to_number(b).0),
     })
 }
 
@@ -622,8 +638,17 @@ fn num_vs_str(n: &Value, s: &[u8]) -> Ordering {
     }
 }
 
+/// Whether `s` begins as no numeric string does.
+#[inline(always)]
+pub fn plainly_text(s: &[u8]) -> bool {
+    s.first().is_none_or(|c| *c > b'9')
+}
+
 /// `zendi_smart_strcmp`: numeric strings compare as numbers.
 fn smart_strcmp(x: &[u8], y: &[u8]) -> Ordering {
+    if plainly_text(x) || plainly_text(y) {
+        return cmp_bytes(x, y);
+    }
     match (conv::numeric_string(x), conv::numeric_string(y)) {
         (Some(Num::Int(a)), Some(Num::Int(b))) => a.cmp(&b),
         // An integer string past the int range against an int: its side.
@@ -935,7 +960,7 @@ fn std_compare_scalar(
                 };
                 cx.notice(&format!(
                     "Object of class {} could not be converted to {tn}",
-                    String::from_utf8_lossy(class_name)
+                    crate::text::lossless(class_name)
                 ));
                 if target == CastTarget::Int {
                     Value::Int(1)
@@ -978,6 +1003,9 @@ fn std_compare_objects(
     } else {
         (x, y, xc, yc)
     };
+    if let Some(o) = compare_plain_slots(x, y, xc, cx) {
+        return Ok(o);
+    }
     // Snapshot the property tables: comparing nested values may run user code
     // (`__toString`) that touches these objects.
     if let Some(pairs) = slot_pairs(x, y, xc, cx) {
@@ -1070,6 +1098,43 @@ fn std_compare_objects(
     Ok(Ordering::Equal)
 }
 
+/// The order of two objects of class `class` when the values that decide it
+/// are plain ones: nothing here can run code, throw or compare `x` again.
+fn compare_plain_slots(
+    x: &crate::ObjectHandle,
+    y: &crate::ObjectHandle,
+    class: crate::ClassId,
+    cx: &mut dyn CompareCx,
+) -> Option<Ordering> {
+    let (bx, by) = (x.borrow(), y.borrow());
+    let (px, py) = (bx.props(), by.props());
+    let n = px.pos_len();
+    if px.has_dynamic() || py.has_dynamic() || py.pos_len() != n {
+        return None;
+    }
+    let mut order = Ordering::Equal;
+    for i in 0..n {
+        order = match (px.slot(i)?, py.slot(i)?) {
+            (Value::Int(a), Value::Int(b)) => a.cmp(b),
+            (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
+            (Value::Null, Value::Null) | (Value::Undef, Value::Undef) => Ordering::Equal,
+            (Value::Str(a), Value::Str(b)) if a == b => Ordering::Equal,
+            _ => return None,
+        };
+        if order != Ordering::Equal {
+            if cx.is_internal_prop(class, px.get_index(i)?.0) {
+                return None;
+            }
+            break;
+        }
+    }
+    // (`x` within its own comparison is php's nesting error.)
+    let p = std::rc::Rc::as_ptr(x) as *const u8 as usize;
+    CMP_GUARD
+        .with(|g| !g.borrow().contains(&p))
+        .then_some(order)
+}
+
 /// The declared slots of two objects of class `class` side by side (empty
 /// ones kept), when neither has dynamic properties.
 fn slot_pairs(
@@ -1122,10 +1187,11 @@ pub fn strict_eq(a: &Value, b: &Value) -> bool {
 /// zend_is_identical: [`strict_eq`], with zend_hash_compare's errors for a
 /// recursive array (`$a = [&$a]`) and for nesting past the stack limit.
 pub fn identical(a: &Value, b: &Value) -> Result<bool, Thrown> {
-    let a = deref(a);
-    let b = deref(b);
+    let (ra, rb);
+    let a = peel!(a, ra);
+    let b = peel!(b, rb);
     use Value::*;
-    Ok(match (&a, &b) {
+    Ok(match (a, b) {
         (Null, Null) => true,
         (Bool(x), Bool(y)) => x == y,
         (Int(x), Int(y)) => x == y,

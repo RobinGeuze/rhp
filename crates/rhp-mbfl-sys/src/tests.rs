@@ -131,9 +131,10 @@ fn conversion_case_and_cut() {
     // A cut at the end must not see the byte after the slice (bug49354).
     let whole = b"D\xc3\xbc\xbc";
     assert_eq!(encodings::utf8().cut(&whole[..3], 3, 100), Some(Vec::new()));
+    let jis = Encoding::by_name(b"JIS").unwrap();
     assert_eq!(
-        strcut("日本語".as_bytes(), encodings::utf8(), 1, 4),
-        Some("日".as_bytes().to_vec())
+        strcut(b"\x1b$BF|K\\\x1b(B", jis, 0, 9),
+        Some(b"\x1b$BF|\x1b(B".to_vec())
     );
     let mut buf = ConvertBuf::new(4, '?' as u32, illegal_mode::CHAR);
     encodings::utf8().from_wchar(&[0x65e5, 0x672c], &mut buf, false);

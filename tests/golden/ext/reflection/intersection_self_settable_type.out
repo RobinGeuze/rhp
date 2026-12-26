@@ -1,0 +1,89 @@
+A&I ReflectionIntersectionType Parameter #0 [ <required> A&I $a ]
+(P&I)|null ReflectionUnionType Parameter #1 [ <required> (P&I)|null $b ]
+(A&J)|(I&J)|int ReflectionUnionType Parameter #2 [ <required> (A&J)|(I&J)|int $c ]
+h string(3) "int"
+string(10) "string|int"
+g string(3) "int"
+string(5) "never"
+b string(3) "int"
+string(3) "int"
+s string(3) "int"
+string(3) "int"
+u string(0) ""
+string(0) ""
+n string(6) "string"
+string(6) "string"
+d string(0) ""
+string(0) ""
+string(5) "never"
+ReflectionClass ReflectionException -1 Class "Zork" does not exist
+ReflectionObject ArgumentCountError 0 ReflectionObject::__construct() expects exactly 1 argument, 2 given
+ReflectionProperty ReflectionException 0 Class "Zork" does not exist
+ReflectionMethod ReflectionException 0 Class "Zork" does not exist
+ReflectionParameter ReflectionException 0 Class "Zork" does not exist
+ReflectionClassConstant ReflectionException 0 Class "Zork" does not exist
+ReflectionEnum ReflectionException -1 Class "Zork" does not exist
+Constant "A::X" does not exist
+Constant "K::S" does not exist
+string(14) "\PHP_OS_FAMILY"
+string(13) "PHP_OS_FAMILY"
+bool(false)
+string(0) ""
+string(13) "PHP_OS_FAMILY"
+Constant "\\LOW" does not exist
+string(4) "\n\c"
+string(3) "N\c"
+bool(true)
+string(1) "N"
+string(1) "c"
+Constant [ int N\c ] { 1 }
+string(3) "n\c"
+string(3) "N\c"
+bool(true)
+string(1) "N"
+string(1) "c"
+Constant [ int N\c ] { 1 }
+string(3) "LOW"
+string(3) "LOW"
+bool(false)
+string(0) ""
+string(3) "LOW"
+Constant [ int LOW ] { 2 }
+Constant "low" does not exist
+string(4) "true"
+string(4) "TRUE"
+bool(false)
+string(0) ""
+string(4) "TRUE"
+Constant [ <persistent> bool TRUE ] { true }
+string(4) "nUlL"
+string(4) "NULL"
+bool(false)
+string(0) ""
+string(4) "NULL"
+Constant [ <persistent> null NULL ] {  }
+string(3) "INF"
+string(3) "INF"
+bool(false)
+string(0) ""
+string(3) "INF"
+Constant [ <persistent> float INF ] { INF }
+Constant "" does not exist
+string(11) "PHP_INT_MAX"
+string(11) "PHP_INT_MAX"
+bool(false)
+string(0) ""
+string(11) "PHP_INT_MAX"
+Error 0 Cannot instantiate abstract class M
+M2 ArrayObject count 3
+ReflectionException 0 ReflectionMethod::createFromMethodName(): Argument #1 ($method) must be a valid method name
+ReflectionException 0 Class "x" does not exist
+ReflectionException 0 Method A::y() does not exist
+ValueError 0 ReflectionMethod::__construct(): Argument #2 ($method) cannot be null when argument #1 ($objectOrMethod) is an object
+ReflectionException 0 ReflectionMethod::__construct(): Argument #1 ($objectOrMethod) must be a valid method name
+ReflectionMethod A f 
+Property [ public $a = NULL ]
+intersection_self_settable_type.php
+intersection_self_settable_type.php
+intersection_self_settable_type.php(30) : eval()'d code
+false

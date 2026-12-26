@@ -3,7 +3,9 @@
 // enum case as smart_str_append_zval does (strings quoted, escaped and cut
 // at 15 bytes), else "of type" and zend_zval_type_name; an illegal offset
 // names its type with zend_zval_type_name, an anonymous class's name cut
-// at its NUL byte.
+// at its NUL byte (whole for the container of ArrayObject's error).
+// No checkout path in the output, nor an anonymous class's number (counted per process).
+ob_start(fn ($out) => preg_replace('/(\.php:\d+)\$[0-9a-f]+/', '$1\$N', str_replace(__DIR__ . '/', '', $out)));
 enum Suit { case Hearts; }
 enum Num: int { case One = 1; }
 function t(callable $c) {

@@ -21,11 +21,8 @@
 //! allocations match php's.
 
 use std::alloc::{alloc, dealloc, handle_alloc_error, realloc, Layout};
-use std::hash::Hasher;
 use std::ptr::{self, NonNull};
 use std::rc::Rc;
-
-use rustc_hash::FxHasher;
 
 use crate::{gc, ArrayKey, PhpStr, Value};
 
@@ -106,14 +103,6 @@ fn alloc_block(layout: Layout) -> NonNull<u8> {
     }
 }
 
-/// The hash of a string key.
-#[inline]
-fn str_hash(b: &[u8]) -> u64 {
-    let mut h = FxHasher::default();
-    h.write(b);
-    h.finish()
-}
-
 /// The home slot of hash `h` in an index with `mask + 1` slots.
 #[inline]
 fn home(h: u64, mask: usize) -> usize {
@@ -129,10 +118,10 @@ fn check_size(n: usize) -> u32 {
     }
 }
 
-/// A key to look up, its string hash computed once.
+/// A key to look up, with its hash (a string's is kept in the string).
 enum Probe<'a> {
     Int(i64),
-    Str(&'a [u8], u64),
+    Str(&'a PhpStr, u64),
 }
 
 impl<'a> Probe<'a> {
@@ -140,8 +129,13 @@ impl<'a> Probe<'a> {
     fn of(k: &'a ArrayKey) -> Self {
         match k {
             ArrayKey::Int(n) => Probe::Int(*n),
-            ArrayKey::Str(s) => Probe::Str(s.as_bytes(), str_hash(s.as_bytes())),
+            ArrayKey::Str(s) => Probe::str(s),
         }
+    }
+
+    #[inline]
+    fn str(s: &'a PhpStr) -> Self {
+        Probe::Str(s, s.hash_value())
     }
 
     #[inline]
@@ -156,7 +150,7 @@ impl<'a> Probe<'a> {
     fn matches(&self, b: &Bucket) -> bool {
         match *self {
             Probe::Int(n) => b.key.is_none() && b.h == n as u64,
-            Probe::Str(s, h) => b.h == h && b.key.as_ref().is_some_and(|k| k.as_bytes() == s),
+            Probe::Str(s, h) => b.h == h && b.key.as_ref().is_some_and(|k| k.same(s)),
         }
     }
 }
@@ -167,11 +161,15 @@ fn find_bucket(buckets: &[Bucket], index: &[u32], p: &Probe) -> Option<usize> {
     let mask = index.len() - 1;
     let mut i = home(p.h(), mask);
     loop {
-        let e = index[i];
+        debug_assert!(i < index.len());
+        // SAFETY: the mask keeps `i` below the index's length, a power of two.
+        let e = unsafe { *index.get_unchecked(i) };
         if e == EMPTY {
             return None;
         }
-        if p.matches(&buckets[e as usize]) {
+        debug_assert!((e as usize) < buckets.len());
+        // SAFETY: the index holds positions of buckets in use, or `EMPTY`.
+        if p.matches(unsafe { buckets.get_unchecked(e as usize) }) {
             return Some(e as usize);
         }
         i = (i + 1) & mask;
@@ -296,13 +294,22 @@ impl Clone for ArrayData {
                     out.used += 1;
                 }
             }
+            View::Hash(b, index) if self.count as usize == used => {
+                out.data = alloc_block(hash_layout(self.size()));
+                out.index_mut().copy_from_slice(index);
+                for p in b {
+                    // SAFETY: as in the arm above; the index names the same
+                    // positions.
+                    unsafe { out.write_bucket(dup(&p.val), p) };
+                }
+            }
             View::Hash(b, _) => {
                 out.data = alloc_block(hash_layout(self.size()));
                 out.index_mut().fill(EMPTY);
-                let holes = self.count as usize != used;
-                // One past the previous live position: iterators on the
-                // holes before an element move with it, the pointer only
-                // when on it (zend_array_dup_elements).
+                let holes = true;
+                // One past the previous live position: the iterators and the
+                // pointer on the holes before an element move with it
+                // (zend_array_dup_elements).
                 let mut from = 0usize;
                 for (idx, p) in b.iter().enumerate() {
                     if matches!(p.val, Value::Undef) {
@@ -310,7 +317,7 @@ impl Clone for ArrayData {
                     }
                     let to = out.used as usize;
                     if holes && to != idx {
-                        if self.pos as usize == idx {
+                        if pos as usize > to && pos as usize <= idx {
                             pos = to as u32;
                         }
                         if let Some(it) = &mut iters {
@@ -329,6 +336,12 @@ impl Clone for ArrayData {
                     };
                     out.push_bucket(bucket);
                 }
+                // Iterators past the end find what is appended next.
+                if let (true, Some(it)) = (holes, &mut iters) {
+                    for e in it.iter_mut().filter(|e| e.1 == used) {
+                        e.1 = out.used as usize;
+                    }
+                }
             }
         }
         out.pos = pos;
@@ -343,7 +356,7 @@ impl Drop for ArrayData {
         for v in self.values() {
             gc::possible_root(v);
         }
-        self.free_table();
+        crate::stack::deep(|| self.free_table());
     }
 }
 
@@ -624,6 +637,26 @@ impl ArrayData {
         self.used += 1;
     }
 
+    /// Append the value `val` with the key of `at`, which the index has
+    /// already.
+    ///
+    /// # Safety
+    /// The table is a hash with room.
+    #[inline(always)]
+    unsafe fn write_bucket(&mut self, val: Value, at: &Bucket) {
+        debug_assert!(self.is_hash() && self.used < self.size());
+        let b = Bucket {
+            val,
+            h: at.h,
+            key: at.key.clone(),
+        };
+        ptr::write(
+            (self.data.as_ptr() as *mut Bucket).add(self.used as usize),
+            b,
+        );
+        self.used += 1;
+    }
+
     /// Append a bucket to a hash table with room, indexing it.
     #[inline]
     fn push_bucket(&mut self, b: Bucket) {
@@ -716,6 +749,22 @@ impl ArrayData {
             },
             View::Hash(b, index) => {
                 let i = find_bucket(b, index, &Probe::of(k))?;
+                Some(&b[i].val)
+            }
+        }
+    }
+
+    /// The element at the string key `s`, or at the integer it spells
+    /// (zend_symtable_find).
+    #[inline]
+    pub fn get_sym(&self, s: &PhpStr) -> Option<&Value> {
+        if let Some(n) = crate::canonical_int_string(s.as_bytes()) {
+            return self.get(&ArrayKey::Int(n));
+        }
+        match self.view() {
+            View::Packed(_) => None,
+            View::Hash(b, index) => {
+                let i = find_bucket(b, index, &Probe::str(s))?;
                 Some(&b[i].val)
             }
         }
@@ -998,7 +1047,7 @@ impl ArrayData {
     }
 
     fn str_lookup(&mut self, s: PhpStr) -> (&mut Value, bool) {
-        let h = str_hash(s.as_bytes());
+        let h = s.hash_value();
         if !self.is_hash() {
             if self.allocated() {
                 self.packed_to_hash(self.size());
@@ -1008,7 +1057,7 @@ impl ArrayData {
             }
         } else {
             let found = match self.view() {
-                View::Hash(b, index) => find_bucket(b, index, &Probe::Str(s.as_bytes(), h)),
+                View::Hash(b, index) => find_bucket(b, index, &Probe::Str(&s, h)),
                 View::Packed(_) => None,
             };
             if let Some(i) = found {
@@ -1192,6 +1241,23 @@ impl ArrayData {
         Some(old)
     }
 
+    /// Add an element under a string key the table does not hold
+    /// (zend_hash_add_new): no lookup.
+    #[inline]
+    pub fn insert_new(&mut self, key: PhpStr, value: Value) {
+        debug_assert!(self.find_pos(&ArrayKey::Str(key.clone())).is_none());
+        if !self.is_hash() || self.used == self.size() || matches!(value, Value::Undef) {
+            self.insert(ArrayKey::Str(key), value);
+            return;
+        }
+        self.count += 1;
+        self.push_bucket(Bucket {
+            h: key.hash_value(),
+            key: Some(key),
+            val: value,
+        });
+    }
+
     /// The slot at `key`, inserting `Null` if absent.
     #[inline]
     pub fn get_or_insert_mut(&mut self, key: ArrayKey) -> &mut Value {
@@ -1202,12 +1268,24 @@ impl ArrayData {
     /// element is occupied.
     #[inline]
     pub fn try_push(&mut self, value: Value) -> bool {
+        let value = match value {
+            Value::Undef => Value::Null,
+            v => v,
+        };
+        // append_mut's fast path, without a `Null` to overwrite.
+        if !self.is_hash()
+            && self.allocated()
+            && self.used < self.size()
+            && self.next_append_key() == Some(self.used as i64)
+        {
+            self.next_free = self.used as i64 + 1;
+            self.count += 1;
+            self.push_val(value);
+            return true;
+        }
         match self.append_mut() {
             Some(slot) => {
-                *slot = match value {
-                    Value::Undef => Value::Null,
-                    v => v,
-                };
+                *slot = value;
                 true
             }
             None => false,
@@ -1331,6 +1409,54 @@ impl ArrayData {
         self.free_table();
         self.count = 0;
         out
+    }
+
+    /// Append the values of `from`, leaving nulls there.
+    pub fn append_moved(&mut self, from: &mut [Value]) {
+        // (The first one may allocate the table.)
+        let mut at = 0;
+        while at < from.len() {
+            let room = !self.is_hash()
+                && self.allocated()
+                && self.next_append_key() == Some(self.used as i64)
+                && self.used as usize + (from.len() - at) <= self.size() as usize;
+            if room {
+                break;
+            }
+            self.try_push(std::mem::replace(&mut from[at], Value::Null));
+            at += 1;
+        }
+        let from = &mut from[at..];
+        let n = from.len();
+        if n == 0 {
+            return;
+        }
+        debug_assert!(!from.iter().any(|v| matches!(v, Value::Undef)));
+        // SAFETY: the table is packed and has room for `n` more after its
+        // `used` first slots; each value moves, and is overwritten where it
+        // was without being dropped.
+        unsafe {
+            let to = (self.data.as_ptr() as *mut Value).add(self.used as usize);
+            ptr::copy_nonoverlapping(from.as_ptr(), to, n);
+            for v in from {
+                ptr::write(v, Value::Null);
+            }
+        }
+        self.used += n as u32;
+        self.count += n as u32;
+        self.next_free += n as i64;
+    }
+
+    /// The elements of a list without holes that no iterator walks, for a
+    /// caller that moves them to another table and puts nulls in their place.
+    pub fn list_mut(&mut self) -> Option<&mut [Value]> {
+        if self.has_iters() || self.used != self.count {
+            return None;
+        }
+        match self.view_mut() {
+            ViewMut::Packed(v) => Some(v),
+            _ => None,
+        }
     }
 
     /// Take the contents of `from` (table, size, count, next free key),
@@ -1611,6 +1737,28 @@ impl PhpArray {
         PhpArray(Rc::new(d))
     }
 
+    /// An array with the keys of this one, a hash without holes, and `vals`
+    /// for its values, in order.
+    pub fn with_values<const N: usize>(&self, vals: [Value; N]) -> PhpArray {
+        let from = &*self.0;
+        let View::Hash(b, index) = from.view() else {
+            panic!("a list has no keys");
+        };
+        assert!(b.len() == N && from.count as usize == N);
+        let mut d = ArrayData::new();
+        d.size = from.size;
+        d.next_free = from.next_free;
+        d.data = alloc_block(hash_layout(from.size()));
+        d.index_mut().copy_from_slice(index);
+        for (v, p) in vals.into_iter().zip(b) {
+            // SAFETY: `N` buckets fit, as they do in `from`; `count` stays 0
+            // until all are there.
+            unsafe { d.write_bucket(v, p) };
+        }
+        d.count = N as u32;
+        PhpArray(Rc::new(d))
+    }
+
     /// Identity of the shared array storage (php's `zend_array *`): equal for
     /// copies that have not been written since, so a recursive array reached
     /// through a reference is recognized (`*RECURSION*` / circular-reference
@@ -1627,6 +1775,11 @@ impl PhpArray {
     /// Whether HashTable iterators are registered on this array.
     pub fn has_iters(&self) -> bool {
         self.0.iters.is_some()
+    }
+
+    /// See [`ArrayData::iter_pos`].
+    pub fn iter_pos(&self, id: u32) -> Option<usize> {
+        self.0.iter_pos(id)
     }
 
     /// The registered HashTable iterators: (id, position).
@@ -1686,6 +1839,12 @@ impl PhpArray {
         self.0.get(k)
     }
 
+    /// See [`ArrayData::get_sym`].
+    #[inline]
+    pub fn get_sym(&self, s: &PhpStr) -> Option<&Value> {
+        self.0.get_sym(s)
+    }
+
     #[inline]
     pub fn contains_key(&self, k: &ArrayKey) -> bool {
         self.0.contains_key(k)
@@ -1732,6 +1891,10 @@ impl PhpArray {
 
     /// The storage, taken out (copied when shared).
     pub fn into_data(self) -> ArrayData {
+        if Rc::strong_count(&self.0) == 1 {
+            // The value is gone; a root would be left with nothing in it.
+            gc::array_freed(Rc::as_ptr(&self.0) as usize);
+        }
         Rc::try_unwrap(self.0).unwrap_or_else(|rc| (*rc).clone())
     }
 
@@ -1748,13 +1911,28 @@ impl PhpArray {
     /// COW mutable access to the backing buffer.
     #[inline]
     pub fn make_mut(&mut self) -> &mut ArrayData {
-        Rc::make_mut(&mut self.0)
+        if Rc::strong_count(&self.0) != 1 {
+            self.0 = Rc::new((*self.0).clone());
+        }
+        // SAFETY: this is the only handle. What else may refer to the
+        // allocation is the `Weak` of the cycle collector's root buffer,
+        // which is not looked through while an array is written to (the
+        // collector runs between instructions). `Rc::make_mut` would move
+        // the array out of the allocation for its sake, and leave a dead
+        // root behind at each write.
+        unsafe { &mut *Rc::as_ptr(&self.0).cast_mut() }
     }
 
     /// Insert/overwrite at an explicit key (COW). Updates the append counter.
     #[inline]
     pub fn insert(&mut self, key: ArrayKey, value: Value) {
         self.make_mut().insert(key, value);
+    }
+
+    /// See [`ArrayData::insert_new`] (COW).
+    #[inline]
+    pub fn insert_new(&mut self, key: PhpStr, value: Value) {
+        self.make_mut().insert_new(key, value);
     }
 
     /// Append `$a[] = value` (COW); nothing is inserted when the next
@@ -1783,6 +1961,37 @@ impl PhpArray {
     #[inline]
     pub fn append_mut(&mut self) -> Option<&mut Value> {
         self.make_mut().append_mut()
+    }
+
+    /// Move `v` to `key` (`None`: `[]`) when nothing is copied, allocated or
+    /// released for it but a string: an array of this handle alone, with room
+    /// for a new element. False, with nothing done, otherwise.
+    #[inline]
+    pub fn store_in_place(&mut self, key: Option<ArrayKey>, v: &mut Value) -> bool {
+        debug_assert!(!matches!(v, Value::Undef | Value::Ref(_)));
+        if self.ref_count() != 1 {
+            return false;
+        }
+        let d = self.make_mut();
+        if let Some(slot) = key.as_ref().and_then(|k| d.get_mut(k)) {
+            let plain = matches!(
+                slot,
+                Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_)
+            );
+            if plain {
+                *slot = std::mem::replace(v, Value::Null);
+            }
+            return plain;
+        }
+        let Some(key) = key.or_else(|| d.next_append_key().map(ArrayKey::Int)) else {
+            return false;
+        };
+        let next = ArrayKey::Int(i64::from(d.used));
+        if !d.allocated() || d.used == d.size() || !d.is_hash() && key != next {
+            return false;
+        }
+        *d.get_or_insert_mut(key) = std::mem::replace(v, Value::Null);
+        true
     }
 
     /// COW mutable access to an existing slot (no insert).

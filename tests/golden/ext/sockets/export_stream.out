@@ -1,0 +1,10 @@
+["tcp_socket\/ssl","r+","tcp:\/\/",null,true]
+["udp_socket","r+","udp:\/\/",null,true]
+["unix_socket","r+","unix:\/\/",null,true]
+["udg_socket","r+","udg:\/\/",null,true]
+bool(true)
+bool(true)
+int(7)
+TypeError: socket_set_option(): Argument #4 ($value) must be of type array when argument #3 ($option) is SO_LINGER, int given
+ValueError: socket_set_option(): Argument #4 ($value) must have key "l_linger"
+ValueError: socket_set_option(): Argument #4 ($value) "l_linger" must be between 0 and 65535

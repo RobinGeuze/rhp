@@ -1,0 +1,24 @@
+ghost =: Cannot modify protected(set) readonly property L::$a from global scope lazy
+ghost = b: Cannot modify private(set) property L::$b from global scope lazy
+ghost ++: init Cannot modify readonly property L::$a initialized
+ghost .=: init Cannot modify readonly property L::$a initialized
+ghost []: init Cannot indirectly modify readonly property L::$a initialized
+ghost &: init Cannot indirectly modify readonly property L::$a initialized
+ghost unset: Cannot unset protected(set) readonly property L::$a from global scope lazy
+ghost = c: init ok initialized
+proxy =: Cannot modify protected(set) readonly property L::$a from global scope lazy
+proxy = b: Cannot modify private(set) property L::$b from global scope lazy
+proxy ++: init Cannot modify protected(set) readonly property L::$a from global scope initialized
+proxy .=: init Cannot modify protected(set) readonly property L::$a from global scope initialized
+proxy []: init Cannot indirectly modify readonly property L::$a initialized
+proxy &: init Cannot indirectly modify readonly property L::$a initialized
+proxy unset: Cannot unset protected(set) readonly property L::$a from global scope lazy
+proxy = c: init ok initialized
+reset =: Cannot modify protected(set) readonly property L::$a from global scope lazy
+reset = b: Cannot modify private(set) property L::$b from global scope lazy
+reset ++: init Cannot modify readonly property L::$a initialized
+reset .=: init Cannot modify readonly property L::$a initialized
+reset []: init Cannot indirectly modify readonly property L::$a initialized
+reset &: init Cannot indirectly modify readonly property L::$a initialized
+reset unset: Cannot unset protected(set) readonly property L::$a from global scope lazy
+reset = c: init ok initialized

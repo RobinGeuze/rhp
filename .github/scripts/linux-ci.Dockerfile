@@ -15,33 +15,29 @@ RUN apt-get update -q && apt-get install -y --no-install-recommends \
  && apt-get update -q
 
 # setup-php's extension list (.github/actions/setup-php/action.yml). Several are
-# part of php8.5-common or compiled in; the rest are their own packages.
-RUN apt-get install -y --no-install-recommends \
-      php8.5-cli php8.5-cgi php8.5-dev php8.5-common \
-      php8.5-bcmath php8.5-bz2 php8.5-curl php8.5-xml php8.5-gmp php8.5-intl \
-      php8.5-mbstring php8.5-zip php8.5-sqlite3 php8.5-gd php8.5-readline \
- && php -v && php-cgi8.5 -v
+# part of php8.6-common or compiled in; the rest are their own packages.
+# (The index again: a cached layer above keeps one whose packages are gone.)
+RUN apt-get update -q && apt-get install -y --no-install-recommends \
+      php8.6-cli php8.6-cgi php8.6-dev php8.6-common \
+      php8.6-bcmath php8.6-bz2 php8.6-curl php8.6-xml php8.6-gmp php8.6-intl \
+      php8.6-mbstring php8.6-zip php8.6-sqlite3 php8.6-mysql php8.6-gd php8.6-readline php8.6-soap \
+ && php -v && php-cgi8.6 -v
 
 # native-deps: the libraries rhp links (keep in sync with that action).
 RUN apt-get install -y --no-install-recommends \
-      libpcre2-dev libxml2-dev libicu-dev libssl-dev libjitterentropy3-dev \
+      libpcre2-dev libxml2-dev libxslt1-dev libicu-dev libssl-dev libjitterentropy3-dev \
       zlib1g-dev libzstd-dev libcurl4-openssl-dev \
       libbrotli-dev libidn2-dev libkrb5-dev libldap-dev libnghttp2-dev \
       libpsl-dev librtmp-dev libssh-dev libssh2-1-dev libzip-dev libgd-dev libgmp-dev \
       libsqlite3-dev libsodium-dev libonig-dev libedit-dev
 
-# The releases php links that the distro has no -dev package of (PCRE2, libxml2).
+# The releases php links that the distro has no -dev package of (PCRE2).
 COPY native-deps /opt/native-deps
 RUN set -e; ldconfig; \
     have=$(pkg-config --modversion libpcre2-8); want=$(php -n -r 'echo strtok(PCRE_VERSION, " ");'); \
     echo "pcre2: distro $have, php $want"; \
     if [ "$have" != "$want" ]; then HOME=/opt /opt/native-deps/build-from-source.sh pcre2 "$want"; \
       echo "/opt/.cache/rhp-native/pcre2-$want/lib/pkgconfig" >> /opt/pkgconfig-path; fi; \
-    have=$(pkg-config --modversion libxml-2.0); \
-    want=$(php -n -r '$v = (int) LIBXML_LOADED_VERSION; echo intdiv($v, 10000), ".", intdiv($v, 100) % 100, ".", $v % 100;'); \
-    echo "libxml2: distro $have, php $want"; \
-    if [ "$have" != "$want" ]; then HOME=/opt /opt/native-deps/build-from-source.sh libxml2 "$want"; \
-      echo "/opt/.cache/rhp-native/libxml2-$want/lib/pkgconfig" >> /opt/pkgconfig-path; fi; \
     touch /opt/pkgconfig-path
 
 # What the harnesses in tests/apps and tests/suites need besides php.

@@ -346,6 +346,38 @@ echo "end
 }
 
 #[test]
+fn archives_in_strings_match_php() {
+    check(
+        "strings",
+        r#"
+mkdir("$d/in"); file_put_contents("$d/in/a.txt", 'a'); chdir("$d/in");
+$z = new ZipArchive;
+var_dump($z->openString('', ZipArchive::CREATE), $z->addFromString('a', str_repeat('a', 5000)), $z->addFromString('b', 'b'));
+var_dump($z->addFile("$d/in/a.txt", 'c'), $z->setEncryptionName('b', ZipArchive::EM_AES_256, 'pw'));
+$s = $z->closeString();
+// cut, damaged, prefixed and empty archives
+foreach ([substr($s, 0, -5), substr($s, 0, 40), substr_replace($s, 'XXXX', 40, 4), "prefix$s", 'junk', "PK\5\6", ''] as $i => $bytes) {
+    foreach ([0, ZipArchive::CHECKCONS, ZipArchive::CREATE, ZipArchive::RDONLY] as $flags) {
+        $r = $z->openString($bytes, $flags);
+        var_dump("$i $flags", $r, $z->status, $z->statusSys, $z->getStatusString());
+        if ($r === true) { var_dump($z->numFiles, @$z->getFromIndex(0) === str_repeat('a', 5000)); $z->close(); }
+    }
+}
+$z->openString($s);
+while ($i-- >= 0) { $z->deleteIndex($i + 1); }
+var_dump($z->numFiles, strlen($z->closeString()) < strlen($s));
+$z->openString();
+var_dump($z->addGlob(str_repeat('x', PHP_MAXPATHLEN)), $z->addGlob('*', 1 << 30));
+foreach ([0, 2, 6] as $n) {
+    try { var_dump($z->addGlob('a*', 0, ['add_path' => str_repeat('x', PHP_MAXPATHLEN - $n)])); }
+    catch (ValueError $e) { echo $e->getMessage(), "\n"; }
+}
+var_dump(strlen($z->getNameIndex(0)), $z->addGlob('a*', 0, ['comp_method' => 99]), $z->numFiles);
+"#,
+    );
+}
+
+#[test]
 fn procedural_api_matches_php() {
     check(
         "procedural",

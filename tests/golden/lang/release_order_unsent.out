@@ -1,0 +1,39 @@
+- 0
+~t
+~this
+~tc
+~l
+tc
+- 1
+~t
+~sent
+~result
+~l
+t
+- 2
+~t
+~sent
+~this
+~result
+~l
+t
+- 3
+~a
+~b
+~l
+thr
+- 4
+~b
+~a
+~this
+~l
+thr
+- 5
+~a
+~l
+thr
+- 6
+~a
+~l
+~array
+thr

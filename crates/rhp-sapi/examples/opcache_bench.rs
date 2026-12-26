@@ -253,6 +253,7 @@ fn request(front: &Path, opcache: &str) -> Vec<u8> {
             php_binary: None,
             cwd: None,
             ini_files: None,
+            hide_script: false,
         },
     );
     assert_eq!(outcome, Outcome::Exit(0));

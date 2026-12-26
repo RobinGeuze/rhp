@@ -7,7 +7,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use rhp_values::{conv, ObjectHandle, PhpRef, Thrown, Value};
+use rhp_values::{conv, ArrayKey, ObjectHandle, PhpRef, Thrown, Value};
 
 use crate::zend::object_handlers;
 use crate::Host;
@@ -31,6 +31,17 @@ pub trait IteratorFuncs {
     /// (`get_iterator` with `by_ref`); `None` past the end.
     fn current_ref(&self, _host: &mut dyn Host) -> Result<Option<PhpRef>, Thrown> {
         Ok(None)
+    }
+    /// Move on when `fetched`, and the key and value then current (`None`
+    /// inside: past the end), in one step: for an iterator whose functions
+    /// here run no code of the program and drop no value. `None`: take the
+    /// steps.
+    fn fetch_plain(&self, _fetched: bool) -> Option<Option<(ArrayKey, Value)>> {
+        None
+    }
+    /// The object it iterates, when that is all that goes with it.
+    fn object(&self) -> Option<&ObjectHandle> {
+        None
     }
 }
 
@@ -62,6 +73,12 @@ pub fn create(host: &mut dyn Host, funcs: Box<dyn IteratorFuncs>) -> Result<Obje
     Ok(h)
 }
 
+/// The object the InternalIterator `h` holds ([`IteratorFuncs::object`]).
+pub fn iterated(h: &ObjectHandle) -> Option<ObjectHandle> {
+    let it = object_handlers::payload_of::<InternalIter>(h)?;
+    it.funcs.object().cloned()
+}
+
 fn fetch(h: &ObjectHandle) -> Result<Rc<InternalIter>, Thrown> {
     object_handlers::payload_of::<InternalIter>(h).ok_or_else(|| {
         Thrown::error(
@@ -81,6 +98,17 @@ impl InternalIter {
         }
         Ok(())
     }
+}
+
+/// [`IteratorFuncs::fetch_plain`] of the InternalIterator `h`.
+#[inline]
+pub fn fetch_plain(h: &ObjectHandle, fetched: bool) -> Option<Option<(ArrayKey, Value)>> {
+    let it = object_handlers::payload_of::<InternalIter>(h)?;
+    let r = it.funcs.fetch_plain(fetched)?;
+    if fetched {
+        it.index.set(it.index.get() + 1);
+    }
+    Some(r)
 }
 
 /// The iterator steps `foreach` takes on an InternalIterator (the
@@ -149,7 +177,7 @@ fn fn_internal_iterator(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     let Some(h) = args.first().and_then(object_handlers::object_of) else {
         return Ok(Value::Null);
     };
-    let method = args.get(1).map(conv::to_string_bytes).unwrap_or_default();
+    let method = args.get(1).map(conv::to_str).unwrap_or_default();
     let it = fetch(&h)?;
     if method == b"rewind" {
         return step(host, &h, Step::Rewind);

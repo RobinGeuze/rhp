@@ -6,7 +6,9 @@ use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, PhpArray, Thrown, Value};
 
 use crate::main::sapi::{header_op, started_at, HeaderOp};
-use crate::zend::zpp::{bool_param, int_param, str_or_null_param, str_param};
+use crate::zend::zpp::{
+    bool_param, int_param, str_or_null_param, str_param, zval_get_long, zval_get_string,
+};
 use crate::Host;
 
 // ---------------------------------------------------------------------------
@@ -43,10 +45,10 @@ fn fn_headers_sent(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
         }
         _ => (false, Vec::new(), 0),
     };
-    // php assigns the line first.
-    let r = crate::zend::zpp::try_assign_ref(host, args, 1, Value::Int(line));
+    // (The line is assigned also when the filename could not be.)
     let f = crate::zend::zpp::try_assign_ref(host, args, 0, Value::str(file));
-    r.and(f)?;
+    let l = crate::zend::zpp::try_assign_ref(host, args, 1, Value::Int(line));
+    f.and(l)?;
     Ok(Value::Bool(sent))
 }
 
@@ -188,6 +190,17 @@ fn php_setcookie(
             format!("{func}(): \"partitioned\" option cannot be used without \"secure\" option"),
         ));
     }
+    if o.samesite.as_deref().is_some_and(|s| {
+        !s.is_empty()
+            && ![&b"Strict"[..], b"Lax", b"None"]
+                .iter()
+                .any(|v| s.eq_ignore_ascii_case(v))
+    }) {
+        return Err(Thrown::error(
+            "ValueError",
+            format!("{func}(): \"samesite\" option must be \"Strict\", \"Lax\", \"None\", or \"\""),
+        ));
+    }
     let mut buf = b"Set-Cookie: ".to_vec();
     match value.filter(|v| !v.is_empty()) {
         None => {
@@ -269,17 +282,17 @@ fn setcookie_common(
                 let v = deref(v);
                 let kb = k.as_bytes();
                 if kb.eq_ignore_ascii_case(b"expires") {
-                    o.expires = conv::to_int(&v);
+                    o.expires = zval_get_long(host, &v)?;
                 } else if kb.eq_ignore_ascii_case(b"path") {
-                    o.path = Some(conv::to_string_bytes(&v));
+                    o.path = Some(zval_get_string(host, &v)?);
                 } else if kb.eq_ignore_ascii_case(b"domain") {
-                    o.domain = Some(conv::to_string_bytes(&v));
+                    o.domain = Some(zval_get_string(host, &v)?);
                 } else if kb.eq_ignore_ascii_case(b"secure") {
                     o.secure = conv::to_bool(&v);
                 } else if kb.eq_ignore_ascii_case(b"httponly") {
                     o.httponly = conv::to_bool(&v);
                 } else if kb.eq_ignore_ascii_case(b"samesite") {
-                    o.samesite = Some(conv::to_string_bytes(&v));
+                    o.samesite = Some(zval_get_string(host, &v)?);
                 } else if kb.eq_ignore_ascii_case(b"partitioned") {
                     o.partitioned = conv::to_bool(&v);
                 } else {
@@ -287,7 +300,7 @@ fn setcookie_common(
                         "ValueError",
                         format!(
                             "{func}(): option \"{}\" is invalid",
-                            String::from_utf8_lossy(kb)
+                            rhp_values::text::lossless(kb)
                         ),
                     ));
                 }

@@ -172,8 +172,14 @@ static void rhp_xml_generic_error(void *ctx, const char *msg, ...)
 	va_end(ap);
 }
 
+/* php_libxml_error_handler_va(PHP_LIBXML_ERROR), for ext/xsl's handler */
+void rhp_xml_error_handler_va(void *ctx, const char *msg, va_list ap)
+{
+	rhp_deliver(RHP_LIBXML_ERROR, ctx, msg, ap);
+}
+
 /* php_libxml_ctx_error */
-static void rhp_xml_ctx_error(void *ctx, const char *msg, ...)
+void rhp_xml_ctx_error(void *ctx, const char *msg, ...)
 {
 	va_list ap;
 	va_start(ap, msg);
@@ -588,6 +594,8 @@ xmlDocPtr rhp_xml_ctxt_take_doc(xmlParserCtxtPtr ctxt)
 
 xmlNodePtr rhp_xml_xpath_node(xmlXPathContextPtr ctxt) { return ctxt->node; }
 void rhp_xml_xpath_set_node(xmlXPathContextPtr ctxt, xmlNodePtr node) { ctxt->node = node; }
+/* For a cached context whose node may have been adopted elsewhere. */
+void rhp_xml_xpath_set_doc(xmlXPathContextPtr ctxt, xmlDocPtr doc) { ctxt->doc = doc; }
 xmlDocPtr rhp_xml_xpath_doc(xmlXPathContextPtr ctxt) { return ctxt->doc; }
 
 xmlNsPtr *rhp_xml_xpath_namespaces(xmlXPathContextPtr ctxt, int *nr)

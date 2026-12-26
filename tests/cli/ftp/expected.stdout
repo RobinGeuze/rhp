@@ -1,0 +1,336 @@
+-- active
+  [2] ftp_login(): no
+bool(false)
+bool(true)
+bool(true)
+array(2) {
+  [0]=>
+  string(1) "a"
+  [1]=>
+  string(3) "big"
+}
+bool(true)
+string(18) "line one
+line two
+"
+bool(true)
+bool(true)
+int(6)
+bool(true)
+bool(true)
+string(10) "x
+y
+more"
+bool(true)
+int(65536)
+bool(true)
+int(18000)
+  [2] ftp_nb_continue(): No non-blocking transfer to continue
+int(0)
+  [2] ftp_fget(): none
+bool(false)
+bool(true)
+bool(true)
+ValueError: FTP\Connection is already closed
+-- passive
+  [2] ftp_login(): no
+bool(false)
+bool(true)
+bool(true)
+array(2) {
+  [0]=>
+  string(1) "a"
+  [1]=>
+  string(3) "big"
+}
+bool(true)
+string(18) "line one
+line two
+"
+bool(true)
+bool(true)
+int(6)
+bool(true)
+bool(true)
+string(10) "x
+y
+more"
+bool(true)
+int(65536)
+bool(true)
+int(18000)
+  [2] ftp_nb_continue(): No non-blocking transfer to continue
+int(0)
+  [2] ftp_fget(): none
+bool(false)
+bool(true)
+bool(true)
+ValueError: FTP\Connection is already closed
+-- active v6
+  [2] ftp_login(): no
+bool(false)
+bool(true)
+bool(true)
+array(2) {
+  [0]=>
+  string(1) "a"
+  [1]=>
+  string(3) "big"
+}
+bool(true)
+string(18) "line one
+line two
+"
+bool(true)
+bool(true)
+int(6)
+bool(true)
+bool(true)
+string(10) "x
+y
+more"
+bool(true)
+int(65536)
+bool(true)
+int(18000)
+  [2] ftp_nb_continue(): No non-blocking transfer to continue
+int(0)
+  [2] ftp_fget(): none
+bool(false)
+bool(true)
+bool(true)
+ValueError: FTP\Connection is already closed
+-- passive v6
+  [2] ftp_login(): no
+bool(false)
+bool(true)
+bool(true)
+array(2) {
+  [0]=>
+  string(1) "a"
+  [1]=>
+  string(3) "big"
+}
+bool(true)
+string(18) "line one
+line two
+"
+bool(true)
+bool(true)
+int(6)
+bool(true)
+bool(true)
+string(10) "x
+y
+more"
+bool(true)
+int(65536)
+bool(true)
+int(18000)
+  [2] ftp_nb_continue(): No non-blocking transfer to continue
+int(0)
+  [2] ftp_fget(): none
+bool(false)
+bool(true)
+bool(true)
+ValueError: FTP\Connection is already closed
+-- tls active
+  [2] ftp_login(): no
+bool(false)
+bool(true)
+bool(true)
+array(2) {
+  [0]=>
+  string(1) "a"
+  [1]=>
+  string(3) "big"
+}
+bool(true)
+string(18) "line one
+line two
+"
+bool(true)
+bool(true)
+int(6)
+bool(true)
+bool(true)
+string(10) "x
+y
+more"
+bool(true)
+int(65536)
+bool(true)
+int(18000)
+  [2] ftp_nb_continue(): No non-blocking transfer to continue
+int(0)
+  [2] ftp_fget(): none
+bool(false)
+bool(true)
+bool(true)
+ValueError: FTP\Connection is already closed
+-- tls passive
+  [2] ftp_login(): no
+bool(false)
+bool(true)
+bool(true)
+array(2) {
+  [0]=>
+  string(1) "a"
+  [1]=>
+  string(3) "big"
+}
+bool(true)
+string(18) "line one
+line two
+"
+bool(true)
+bool(true)
+int(6)
+bool(true)
+bool(true)
+string(10) "x
+y
+more"
+bool(true)
+int(65536)
+bool(true)
+int(18000)
+  [2] ftp_nb_continue(): No non-blocking transfer to continue
+int(0)
+  [2] ftp_fget(): none
+bool(false)
+bool(true)
+bool(true)
+ValueError: FTP\Connection is already closed
+-- answers that are not right
+  [2] ftp_mkdir(): "unfinished
+bool(false)
+  [2] ftp_pwd(): none
+bool(false)
+string(4) "UNIX"
+string(4) "UNIX"
+bool(true)
+array(3) {
+  [0]=>
+  bool(true)
+  [1]=>
+  string(7) "no need"
+  [2]=>
+  bool(false)
+}
+int(-1)
+bool(true)
+int(420)
+  [2] ftp_chmod(): ok
+bool(false)
+array(4) {
+  [0]=>
+  string(5) "200-1"
+  [1]=>
+  string(5) "200-2"
+  [2]=>
+  string(0) ""
+  [3]=>
+  string(5) "200 3"
+}
+NULL
+array(2) {
+  [0]=>
+  string(5) "2x0 a"
+  [1]=>
+  string(4) "211 "
+}
+NULL
+  [2] ftp_chdir(): 211 
+bool(false)
+  [2] ftp_rename(): what is RNTO?
+bool(false)
+bool(false)
+ValueError: ftp_nlist(): Argument #2 ($directory) must not contain any null bytes
+bool(true)
+  [2] ftp_delete(): xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+bool(false)
+bool(true)
+ValueError: Path must not be empty
+ValueError: ftp_fget(): Argument #4 ($mode) must be either FTP_ASCII or FTP_BINARY
+Error: Trying to clone an uncloneable object of class FTP\Connection
+Exception: Serialization of 'FTP\Connection' is not allowed
+Error: Cannot directly construct FTP\Connection, use ftp_connect() or ftp_ssl_connect() instead
+Error: Cannot create dynamic property FTP\Connection::$x
+-- listings
+  [2] ftp_mlsd(): Missing pathname in MLSD response
+  [2] ftp_mlsd(): Malformed fact in MLSD response
+  [2] ftp_mlsd(): Malformed fact in MLSD response
+  [2] ftp_mlsd(): Malformed fact in MLSD response
+array(2) {
+  [0]=>
+  array(3) {
+    ["name"]=>
+    string(3) "a b"
+    ["type"]=>
+    string(4) "file"
+    ["size"]=>
+    string(1) "3"
+  }
+  [1]=>
+  array(3) {
+    ["name"]=>
+    string(0) ""
+    ["12"]=>
+    string(1) "x"
+    [""]=>
+    string(0) ""
+  }
+}
+array(0) {
+}
+  [2] ftp_rawlist(): timed out
+bool(false)
+-- streams that throw, and connections left open
+Exception: from the stream
+Exception: from the stream
+  closed
+bool(true)
+  [2] ftp_nlist(): FTP\Connection is already in use
+bool(false)
+Error: Cannot close FTP\Connection while a transfer is in progress
+  closed
+bool(true)
+int(2)
+  closed
+freed
+-- servers that go away
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+ValueError: ftp_connect(): Argument #3 ($timeout) must be greater than 0
+  [2] ftp_ssl_connect(): php_network_getaddresses: getaddrinfo for no.such.host.invalid failed: TEXT
+bool(true)
+-- TLS refused
+  [2] ftp_login(): no
+bool(false)
+bool(true)
+array(2) {
+  [0]=>
+  string(1) "a"
+  [1]=>
+  string(3) "big"
+}
+-- nobody listens where the server says
+  [2] ftp_nlist(): php_connect_nonb() failed: Operation now in progress (TEXT)
+bool(false)
+  [2] ftp_fget(): php_connect_nonb() failed: Operation now in progress (TEXT)
+  [2] ftp_fget(): (127,0,0,1,TEXT)
+bool(false)
+-- freed while TLS is on, and the server says no goodbye
+leaving
+  [2] main(): SSL_read on shutdown: TEXT
+  [2] main(): SSL_read on shutdown: TEXT
+  [2] ftp_nb_get(): Failed to open stream: No such file or directory
+  [2] ftp_nb_get(): Error opening /nonexistent/dir
+bool(false)
+ValueError: Path must not be empty
+  [2] main(): SSL_read on shutdown: TEXT
+freed

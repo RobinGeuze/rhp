@@ -4683,7 +4683,10 @@ impl Vm {
                     let _ = delegate;
                     self.gen_check_open(oid)?;
                     self.fe_iter_handle(top, pos_reg, ocls);
-                    self.gen_rewind(oid)?;
+                    if let Err(t) = self.gen_rewind(oid) {
+                        self.fe_reset_failed(top, pos_reg, obj);
+                        return Err(t);
+                    }
                     self.reg_set(top, arr_reg, Value::Object(obj));
                     self.reg_set(top, pos_reg, Value::Int(0));
                 } else if internal {
@@ -4696,9 +4699,21 @@ impl Vm {
                     self.reg_set(top, pos_reg, Value::Bool(false));
                 } else if self.class_implements(ocls, b"Iterator") {
                     self.fe_iter_handle(top, pos_reg, ocls);
-                    self.call_iter_method(&obj, b"rewind")?;
+                    let valid = self
+                        .call_iter_method(&obj, b"rewind")
+                        .and_then(|_| self.call_iter_method(&obj, b"valid"));
+                    let valid = match valid {
+                        Ok(v) => conv::to_bool(&v),
+                        Err(t) => {
+                            self.fe_reset_failed(top, pos_reg, obj);
+                            return Err(t);
+                        }
+                    };
                     self.reg_set(top, arr_reg, Value::Object(obj));
                     self.reg_set(top, pos_reg, Value::Int(0));
+                    if !valid {
+                        self.stack[top].set_pc(end as usize);
+                    }
                 } else if self.iterates_hooked(ocls) {
                     let obj = self.lazy_props_object(&obj)?;
                     self.fe_iter_handle(top, pos_reg, ocls);
@@ -4857,10 +4872,11 @@ impl Vm {
             // User Iterator object: rewind()/valid()/current()/key()/next().
             if self.class_implements(h.borrow().class, b"Iterator") {
                 let first = matches!(self.reg_get(top, pos_reg), Value::Int(0));
-                if !first {
+                // (The first valid() is FeReset's.)
+                let valid = first || {
                     self.call_iter_method(&h, b"next")?;
-                }
-                let valid = conv::to_bool(&self.call_iter_method(&h, b"valid")?);
+                    conv::to_bool(&self.call_iter_method(&h, b"valid")?)
+                };
                 if !valid {
                     self.stack[top].set_pc(end as usize);
                 } else {
@@ -5241,6 +5257,16 @@ impl Vm {
         let id = self.alloc_object_id();
         let o = ObjectData::new(cls, id, Default::default());
         self.stack[top].regs[pos_reg as usize + 1] = Value::Object(Rc::new(RefCell::new(o)));
+    }
+
+    /// zend_fe_reset_iterator after an exception: the iterator goes, with
+    /// what it iterates, before the operand.
+    #[cold]
+    fn fe_reset_failed(&mut self, top: usize, pos_reg: Reg, of: ObjectHandle) {
+        let of = Value::Object(of);
+        self.note_drop(&of);
+        drop(of);
+        self.stack[top].regs[pos_reg as usize + 1] = Value::Null;
     }
 
     /// `FeFree` (ZEND_FE_FREE): see the instruction.

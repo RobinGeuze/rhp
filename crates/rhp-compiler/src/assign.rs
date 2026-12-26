@@ -710,7 +710,13 @@ impl ProtoBuilder<'_> {
     ) -> Result<LvalRoot, Thrown> {
         match target {
             Expression::Variable(Variable::Direct(d)) => {
-                Ok(LvalRoot::Cv(self.cv(strip_dollar(d.name))))
+                let name = strip_dollar(d.name);
+                // ($this is no variable here: ZEND_FETCH_THIS.)
+                let is_this = name == b"this" && !self.cx.is_prelude;
+                Ok(LvalRoot::Cv(match is_this {
+                    true => self.this_reg(),
+                    false => self.cv(name),
+                }))
             }
             Expression::ArrayAccess(aa) if is_globals_var(aa.array) => {
                 let name = self.compile_expr(aa.index)?;

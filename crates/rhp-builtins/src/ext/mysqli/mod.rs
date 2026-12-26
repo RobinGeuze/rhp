@@ -322,7 +322,7 @@ fn object_error(host: &dyn Host, h: &ObjectHandle, what: &str) -> Thrown {
     let name = host.class_name(class).unwrap_or_default();
     Thrown::error(
         "Error",
-        format!("{} object is {what}", String::from_utf8_lossy(&name)),
+        format!("{} object is {what}", rhp_values::text::lossless(&name)),
     )
 }
 

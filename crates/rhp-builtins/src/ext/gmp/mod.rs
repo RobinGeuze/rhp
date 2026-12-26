@@ -188,7 +188,9 @@ fn float_precision_deprecation(host: &mut dyn Host, f: f64) -> Result<(), Thrown
     let shown = String::from_utf8_lossy(&rhp_values::fmt::float_serialize(f)).into_owned();
     host.emit_diagnostic(
         crate::E_DEPRECATED,
-        format!("Implicit conversion from float {shown} to int loses precision").as_bytes(),
+        &rhp_values::text::bytes(&format!(
+            "Implicit conversion from float {shown} to int loses precision"
+        )),
     )
 }
 
@@ -214,11 +216,10 @@ pub(crate) fn long_weak(
             if let Some(at) = at {
                 host.emit_diagnostic(
                     crate::E_DEPRECATED,
-                    format!(
+                    &rhp_values::text::bytes(&format!(
                         "{}(): Passing null to parameter #{} (${}) of type {ty} is deprecated",
                         at.func, at.num, at.name
-                    )
-                    .as_bytes(),
+                    )),
                 )?;
             }
             Some(0)
@@ -381,11 +382,10 @@ fn str_arg(
         Value::Null => {
             host.emit_diagnostic(
                 crate::E_DEPRECATED,
-                format!(
+                &rhp_values::text::bytes(&format!(
                     "{func}(): Passing null to parameter #{} (${name}) of type string is deprecated",
                     i + 1
-                ).as_bytes(),
-            )?;
+                )))?;
             Ok(Vec::new())
         }
         Value::Bool(_) | Value::Int(_) | Value::Float(_) => Ok(conv::to_string_bytes(&v)),
@@ -422,11 +422,10 @@ fn bool_arg(
         Value::Null => {
             host.emit_diagnostic(
                 crate::E_DEPRECATED,
-                format!(
+                &rhp_values::text::bytes(&format!(
                     "{func}(): Passing null to parameter #{} (${name}) of type bool is deprecated",
                     i + 1
-                )
-                .as_bytes(),
+                )),
             )?;
             Ok(false)
         }
@@ -1474,11 +1473,10 @@ fn properties_load(host: &mut dyn Host, h: &ObjectHandle, props: &PhpArray) -> R
         if !h.borrow().props().contains_key(&key) {
             host.emit_diagnostic(
                 crate::E_DEPRECATED,
-                format!(
+                &rhp_values::text::bytes(&format!(
                     "Creation of dynamic property GMP::${} is deprecated",
-                    String::from_utf8_lossy(&name)
-                )
-                .as_bytes(),
+                    rhp_values::text::lossless(&name)
+                )),
             )?;
         }
         h.borrow_mut().props_mut().insert(key, v.clone());

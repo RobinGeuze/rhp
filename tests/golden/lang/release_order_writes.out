@@ -1,0 +1,210 @@
+-- 1
+set
+~v
+~o
+-- 2
+~o
+~v
+-- 3
+~o
+~v
+-- 4
+oset
+~v
+~k
+~o
+-- 5
+oset
+~k
+~o
+~v
+-- 6
+oset
+~v
+~o
+-- 7
+~k
+~o
+-- 8
+~k
+~o
+-- 9
+~k
+~o
+-- 10
+~k
+~o
+bool(false)
+-- 11
+~k
+~o
+-- 12
+~k
+~o
+-- 13
+~o
+-- 15
+~o
+~v
+-- 16
+~o
+~v
+-- 17
+~o
+-- 18
+set
+~o
+-- 19
+oset
+~o
+-- 20
+
+Notice: Indirect modification of overloaded element of A has no effect in release_order_writes.php on line 29
+~o
+-- 21
+set
+~o
+-- 22
+~o
+-- 23
+set
+~v
+~o
+-- 24
+oset
+~v
+~k
+-- 25
+~k
+-- 26
+~k
+-- 27
+~k
+-- 30
+~k
+bool(true)
+-- 31
+~o
+~v
+-- 32
+~p
+~q
+~o
+-- 33
+~k
+~o
+~v
+-- 34
+~k
+~o
+~v
+-- 35
+~e
+~f
+-- 36
+~k
+~o
+-- 37
+arr
+o
+n
+~o
+-- 38
+~p
+-- 39
+~k
+~o
+-- 40
+~o
+~v
+-- 41
+~o
+~v
+-- 50
+~p
+~q
+~F
+-- 51
+~p
+~q
+~F
+-- 52
+~p
+~q
+~F
+-- 53
+~p
+~q
+~F
+-- 54
+~p
+~q
+~F
+-- 55
+~p
+~q
+-- 56
+~F
+~p
+~q
+-- 57
+1
+~wm
+-- 58
+~k
+-- 59
+~k
+~o
+~l
+-- 60
+~k
+~o
+-- 61
+~k
+-- 62
+oset
+~k2
+oset
+~v
+~k1
+-- 63
+~x
+~v
+1
+~p
+~q
+~o
+2
+~p
+~q
+~B
+3
+~p
+~o
+4
+~p
+~q
+~B
+5
+~p
+~q
+~o
+1
+~p
+~o
+2
+~p
+~q
+~o
+3
+~p
+~q
+~o
+4
+~q
+~o
+5
+~p
+~q
+~o
+~a

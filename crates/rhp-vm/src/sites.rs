@@ -130,8 +130,13 @@ impl Site {
         }
     }
 
+    /// The site of an `InitCall` that found its function.
+    pub(crate) const fn checked() -> Site {
+        Site { key: 1, ..EMPTY }
+    }
+
     #[inline(always)]
-    fn is_empty(self) -> bool {
+    pub(crate) fn is_empty(self) -> bool {
         self.key == 0
     }
 
@@ -645,6 +650,38 @@ impl Vm {
             ptr: std::ptr::from_ref(t) as usize,
         });
         Ok(CallTarget::Builtin(t))
+    }
+
+    /// The function a call by name will run has to exist before its
+    /// arguments run; `shown` is the name the error gives.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn callee_exists(
+        &self,
+        proto: &FunctionProto,
+        name: NIdx,
+        fallback: NIdx,
+        shown: NIdx,
+    ) -> Result<(), Thrown> {
+        let names = &proto.names;
+        let found = [name, fallback]
+            .into_iter()
+            .filter(|&n| n != NO_NAME)
+            .any(|n| {
+                let lc = names[n as usize].as_bytes().to_ascii_lowercase();
+                let user = self.fn_names.get(&lc).copied();
+                match Self::engine_helper_call(proto, user, &lc) {
+                    Ok(Some(_)) => true,
+                    Ok(None) => {
+                        std::str::from_utf8(&lc).is_ok_and(|n| builtins::lookup_lc(n).is_some())
+                    }
+                    Err(()) => false,
+                }
+            });
+        if !found {
+            return Err(undefined_function(&names[shown as usize]));
+        }
+        Ok(())
     }
 
     /// What the site of the call of `b` that frame `top` is at points to.

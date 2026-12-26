@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use rhp_builtins::main::streams::userspace::{self, UserStream, UserWrapper};
 use rhp_builtins::{self as builtins, Host};
+use rhp_values::text::lossless;
 use rhp_values::Value;
 
 use crate::streams::{res_id, StreamState};
@@ -191,9 +192,10 @@ impl Vm {
         let n = path.iter().position(|&b| b == b':').unwrap_or(0);
         let msg = format!(
             "{}:// wrapper is disabled in the server configuration by {off}=0",
-            String::from_utf8_lossy(&path[..n])
+            lossless(&path[..n])
         );
-        if let Err(t) = self.docref_diagnostic(builtins::E_WARNING, msg.as_bytes()) {
+        if let Err(t) = self.docref_diagnostic(builtins::E_WARNING, &rhp_values::text::bytes(&msg))
+        {
             self.pending_throw.get_or_insert(t);
         }
         Some(false)
@@ -308,9 +310,9 @@ impl Vm {
                 let n = raw.iter().position(|&b| b == b':').unwrap_or(0);
                 let msg = format!(
                     "{fname}(): {}:// wrapper is disabled in the server configuration by {off}=0",
-                    String::from_utf8_lossy(&raw[..n])
+                    lossless(&raw[..n])
                 );
-                self.include_warning(msg.as_bytes())?;
+                self.include_warning(&rhp_values::text::bytes(&msg))?;
                 return Ok(Some(UserInclude::Failed(Some(
                     "no suitable wrapper could be found".into(),
                 ))));

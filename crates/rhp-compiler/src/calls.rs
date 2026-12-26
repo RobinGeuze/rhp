@@ -178,6 +178,9 @@ impl ProtoBuilder<'_> {
             if let Some(k) = &mut known {
                 k.by_name = fallback.is_some() || is_late(self.cx, None);
             }
+            if known.is_none() {
+                self.init_call(&fc.argument_list, &name_bytes, &fallback);
+            }
             // An unknown function asked about by-reference parameters:
             // resolved (INIT_FCALL_BY_NAME) before the arguments run.
             let target = (known.is_none() && self.needs_ref_target(&fc.argument_list)).then(|| {
@@ -302,6 +305,9 @@ impl ProtoBuilder<'_> {
                 .is_some_and(|g| self.cx.sigs.contains_key(g)))
         .then(|| builtin_sig(self.cx, global_lc.as_deref().unwrap_or(&name_lc)))
         .flatten();
+        if sig.is_none() && builtin.is_none() {
+            self.init_call(&fc.argument_list, &name_bytes, &fallback);
+        }
         // `@prefer-ref` positions of the builtin (array_multisort, extract): a
         // non-variable argument is passed by value, silently.
         let prefer_ref = |i: usize| {
@@ -373,9 +379,17 @@ impl ProtoBuilder<'_> {
                     .cx
                     .line_of(fc.argument_list.right_parenthesis.start.offset)
                     != self.cur_line);
+        // (An operand of a frameless call is a temporary like any other.)
+        let from = self
+            .args_start(fc.argument_list.arguments.iter())
+            .filter(|_| !(frameless || key_exists));
+        let mut starts = Vec::new();
         for (i, arg) in fc.argument_list.arguments.iter().enumerate() {
             if i > 0 {
                 lines.push(self.cur_line);
+            }
+            if from.is_some() {
+                starts.push((self.here(), self.next_temp));
             }
             let p = match arg {
                 Argument::Positional(p) if p.ellipsis.is_none() => p,
@@ -541,9 +555,17 @@ impl ProtoBuilder<'_> {
                 }
                 if user_call && i == 0 {
                     let callee = self.alloc_temp();
-                    self.emit(Instr::Mov {
-                        dst: callee,
-                        src: r,
+                    // (The callback goes with the call.)
+                    self.emit(if r as usize >= self.cv_map.len() {
+                        Instr::MovTake {
+                            dst: callee,
+                            src: r,
+                        }
+                    } else {
+                        Instr::Mov {
+                            dst: callee,
+                            src: r,
+                        }
                     });
                     let name = self.intern_name(&name_lc);
                     self.emit(Instr::InitUserCall { callee, name });
@@ -574,6 +596,15 @@ impl ProtoBuilder<'_> {
                 kinds,
                 vars: Vec::new(),
             });
+        }
+        if let Some((_, first)) = from {
+            // (The arguments stay where they were computed until all are.)
+            for (i, &(start, to)) in starts.iter().enumerate() {
+                if to > first {
+                    let end = starts.get(i + 1).map_or(self.here(), |s| s.0);
+                    self.args_end(Some((start, first)), end, to, None);
+                }
+            }
         }
         let last_line = self.cur_line;
         if key_exists {
@@ -635,6 +666,25 @@ impl ProtoBuilder<'_> {
             self.call_lines.pop();
         }
         Ok(dst)
+    }
+
+    /// The check of an unknown callee, where the arguments can show that it
+    /// comes before them.
+    fn init_call(
+        &mut self,
+        args: &crate::parse::cst::ArgumentList,
+        name: &[u8],
+        fallback: &Option<Vec<u8>>,
+    ) {
+        if args_run_code(args.arguments.iter()) {
+            let name = self.intern_name(name);
+            let fallback = self.intern_fallback(fallback);
+            self.emit(Instr::InitCall {
+                name,
+                fallback,
+                site: 0,
+            });
+        }
     }
 
     /// Whether all these builtins can be called: disable_functions may have
@@ -1649,6 +1699,7 @@ impl ProtoBuilder<'_> {
         let line = self.arg_list_line(list.first());
         let known_method = std::mem::take(&mut self.known_callee);
         let unknown = !known_method && known.is_none_or(|k| k.by_name);
+        let from = self.args_start(list.iter());
         let dst = self.alloc_temp();
         self.emit(Instr::NewArray { dst, cap: 0 });
         {
@@ -1842,6 +1893,7 @@ impl ProtoBuilder<'_> {
                 }
             }
         }
+        self.args_end(from, self.here(), dst + 1, target);
         Ok(dst)
     }
 
@@ -2055,6 +2107,7 @@ impl ProtoBuilder<'_> {
         // Each argument moves into the window before the next one runs: the
         // window lies below their temporaries.
         let argc = list.len() as u16;
+        let from = self.args_start(list.iter());
         let base = self.alloc_temps(argc);
         // Where php reads each argument: a variable it sends to a callee it
         // does not know has the line of the list.
@@ -2118,7 +2171,43 @@ impl ProtoBuilder<'_> {
         if !kinds.is_empty() || !vars.is_empty() {
             self.pending_sends = Some(PendingSends { base, kinds, vars });
         }
+        self.args_end(from, self.here(), base.wrapping_add(argc), target);
         Ok((base, argc))
+    }
+
+    /// The arguments of a call begin here; `None` when none runs code.
+    fn args_start<'a>(
+        &self,
+        args: impl Iterator<Item = &'a Argument<'a>>,
+    ) -> Option<(rhp_bytecode::Pc, Reg)> {
+        args_run_code(args).then(|| (self.here(), self.next_temp))
+    }
+
+    /// The arguments that began at `from` ([`Self::args_start`]) are done at
+    /// `end`, those sent being below `to`: see [`FunctionProto::arg_ranges`].
+    fn args_end(
+        &mut self,
+        from: Option<(rhp_bytecode::Pc, Reg)>,
+        end: rhp_bytecode::Pc,
+        to: Reg,
+        target: Option<ArgRefTarget>,
+    ) {
+        let Some((start, from)) = from else {
+            return;
+        };
+        let callee = match target {
+            Some(
+                ArgRefTarget::Method(r, _) | ArgRefTarget::MethodDyn(r, _) | ArgRefTarget::Value(r),
+            ) if r >= self.num_cvs => r,
+            _ => Reg::MAX,
+        };
+        self.arg_ranges.push(rhp_bytecode::ArgRange {
+            start,
+            end,
+            from,
+            to,
+            callee,
+        });
     }
 
     /// The line of an argument list, given its first argument
@@ -2558,8 +2647,13 @@ impl ProtoBuilder<'_> {
         {
             match self.compile_selector(selector)? {
                 Sel::Static(name) => {
-                    self.known_callee =
-                        self.spans_lines(args) && self.knows_method(object, selector);
+                    let runs = self.checks_method(args);
+                    let known =
+                        (runs || self.spans_lines(args)) && self.knows_method(object, selector);
+                    self.known_callee = known && self.spans_lines(args);
+                    if runs && !known {
+                        self.emit(Instr::InitMethod { obj, name, site: 0 });
+                    }
                     if has_spread(args) || has_named(args) {
                         let args = self
                             .build_args_array(Some(args), Some(ArgRefTarget::Method(obj, name)))?;
@@ -2600,6 +2694,9 @@ impl ProtoBuilder<'_> {
                     } else {
                         name
                     };
+                    if self.checks_method(args) {
+                        self.emit(Instr::InitMethodDyn { obj, name });
+                    }
                     if has_spread(args) || has_named(args) {
                         let args = self.build_args_array(
                             Some(args),
@@ -2632,6 +2729,16 @@ impl ProtoBuilder<'_> {
                 }
             }
         }
+    }
+
+    /// Whether a method call with these arguments checks its method first:
+    /// where they can show it, but not in the engine's own code. The check
+    /// is an instruction of every such call, so it is left out where they
+    /// only read constants, variables and a variable's properties. (Those
+    /// can run code too, an autoloader or `__get`, before the Error of a call
+    /// that fails.)
+    fn checks_method(&self, args: &crate::parse::cst::ArgumentList) -> bool {
+        !self.cx.is_prelude && !args.arguments.iter().all(|a| only_reads(arg_value(a)))
     }
 
     /// The object a method was called on, or the closure called, goes with
@@ -2684,6 +2791,16 @@ impl ProtoBuilder<'_> {
         // ZEND_INIT_STATIC_METHOD_CALL frees its class operand before the
         // arguments run.
         self.class_of_temp(smc.class, class);
+        if self.checks_method(&smc.argument_list) {
+            self.emit(match sel {
+                Sel::Static(name) => Instr::InitStatic {
+                    class,
+                    name,
+                    site: 0,
+                },
+                Sel::Dyn(name) => Instr::InitStaticDyn { class, name },
+            });
+        }
         match sel {
             Sel::Static(name) => {
                 self.known_callee = self.spans_lines(&smc.argument_list)
@@ -3209,6 +3326,32 @@ fn arg_value<'a>(a: &Argument<'a>) -> &'a Expression<'a> {
     match a {
         Argument::Positional(q) => q.value,
         Argument::Named(n) => n.value,
+    }
+}
+
+/// See [`ProtoBuilder::checks_method`].
+fn only_reads(e: &Expression) -> bool {
+    use crate::parse::cst::{Access, ArrayElement, ClassLikeMemberSelector};
+    let elements = |mut l: std::slice::Iter<ArrayElement>| {
+        l.all(|e| match e {
+            ArrayElement::KeyValue(kv) => only_reads(kv.key) && only_reads(kv.value),
+            ArrayElement::Value(v) => only_reads(v.value),
+            ArrayElement::Variadic(_) | ArrayElement::Missing(_) => false,
+        })
+    };
+    match e {
+        Expression::Literal(_)
+        | Expression::ConstantAccess(_)
+        | Expression::Variable(Variable::Direct(_))
+        | Expression::Access(Access::ClassConstant(_)) => true,
+        Expression::Access(Access::Property(p)) => {
+            matches!(p.object, Expression::Variable(Variable::Direct(_)))
+                && matches!(p.property, ClassLikeMemberSelector::Identifier(_))
+        }
+        Expression::Parenthesized(p) => only_reads(p.expression),
+        Expression::Array(a) => elements(a.elements.nodes.iter()),
+        Expression::LegacyArray(a) => elements(a.elements.nodes.iter()),
+        _ => false,
     }
 }
 

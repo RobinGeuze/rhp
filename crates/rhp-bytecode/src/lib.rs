@@ -577,6 +577,38 @@ pub enum Instr {
     InitDynCall {
         callee: Reg,
     },
+    /// INIT_FCALL_BY_NAME before arguments that run code, for a function the
+    /// compiler does not know: throw if neither `name` nor `fallback`
+    /// exists. Its site remembers that one does.
+    InitCall {
+        name: NIdx,
+        fallback: NIdx,
+        site: SiteIdx,
+    },
+    /// INIT_METHOD_CALL before arguments that run code: throw the Error a
+    /// call of the method `name` of `obj` would. The site is the call's.
+    InitMethod {
+        obj: Reg,
+        name: NIdx,
+        site: SiteIdx,
+    },
+    /// [`Instr::InitMethod`] for `$obj->$name()`.
+    InitMethodDyn {
+        obj: Reg,
+        name: Reg,
+    },
+    /// INIT_STATIC_METHOD_CALL before arguments that run code: load the
+    /// class, and throw the Error a call of its method `name` would.
+    InitStatic {
+        class: ClassRef,
+        name: NIdx,
+        site: SiteIdx,
+    },
+    /// [`Instr::InitStatic`] for `C::$name()`.
+    InitStaticDyn {
+        class: ClassRef,
+        name: Reg,
+    },
     /// Build a closure value: read `ncaptures` capture values from
     /// `regs[base..base+ncaptures]` and pair them with closure proto `fnidx`.
     MakeClosure {
@@ -662,6 +694,10 @@ pub enum Instr {
         kind: u8,
     },
     RetNull,
+    /// The parameters of a generator are done (ZEND_GENERATOR_CREATE): the
+    /// call returns the generator, whose body goes on from here. Only where
+    /// they need code ([`ProtoFlags::CREATES_GENERATOR`]).
+    CreateGenerator,
     /// `yield` / `yield $v` / `yield $k => $v` (only inside a generator). Suspends
     /// the frame, handing `(key, value)` to the driver; `dst` receives the value
     /// passed to `->send()` when the generator resumes. `key == Reg::MAX` means
@@ -940,11 +976,13 @@ pub enum Instr {
     /// The user function a call the compiler could not resolve runs
     /// (another file's, or declared later), looked up once before its
     /// arguments as php's INIT_FCALL_BY_NAME: `name`, then `fallback`, both
-    /// lowercase. `dst` gets its index, or -1 (none, or a builtin).
+    /// lowercase. `dst` gets its index, or -1 for a builtin; with neither,
+    /// the Error names `shown`.
     ResolveFunc {
         dst: Reg,
         name: NIdx,
         fallback: NIdx,
+        shown: NIdx,
     },
     /// The same question for the function [`Instr::ResolveFunc`] put in
     /// `func`.
@@ -1529,6 +1567,23 @@ pub enum ParamDefault {
     Init,
 }
 
+/// Where the arguments of a call are evaluated: an exception thrown there
+/// frees them before what else the frame holds, the innermost call's first
+/// (zend_cleanup_unfinished_calls).
+#[derive(Clone, Copy, Debug)]
+pub struct ArgRange {
+    pub start: Pc,
+    /// The call itself, or before it.
+    pub end: Pc,
+    /// The temporaries `from..to` hold the arguments sent so far (what is
+    /// computed for the next one is above).
+    pub from: Reg,
+    pub to: Reg,
+    /// The temporary of the object or closure called, freed after them;
+    /// `Reg::MAX` if there is none.
+    pub callee: Reg,
+}
+
 /// A protected region in the exception table. Protects the
 /// half-open instruction range `[start, end)`.
 #[derive(Clone)]
@@ -1557,6 +1612,21 @@ pub struct CatchArm {
 pub struct DebugInfo {
     pub file: PhpStr,
     pub lines: Vec<(Pc, u32)>,
+    /// The code of the parameters' default values, in order.
+    pub param_defaults: Vec<ParamDefaultCode>,
+}
+
+/// The code `start..end` that evaluates a parameter's default value: to php
+/// it is one ZEND_RECV_INIT, on the parameter's `line`, and `DebugInfo::lines`
+/// has the lines that zend_ast_evaluate_ex reports at.
+#[derive(Clone, Copy, Debug)]
+pub struct ParamDefaultCode {
+    pub start: Pc,
+    pub end: Pc,
+    pub line: u32,
+    /// Just a global constant name, which php looks up without
+    /// zend_ast_evaluate_ex.
+    pub plain: bool,
 }
 
 /// What the compiler knows about a function that the VM checks while
@@ -1616,6 +1686,10 @@ impl ProtoFlags {
     /// A [`ProtoFlags::PARTIAL`] of a Closure, its first bound variable
     /// (ZEND_PARTIAL_OF_CLOSURE).
     pub const PARTIAL_OF_CLOSURE: ProtoFlags = ProtoFlags(4096);
+    /// A generator whose parameters need code (a default that is no
+    /// constant, a promoted property): the call runs it up to
+    /// [`Instr::CreateGenerator`].
+    pub const CREATES_GENERATOR: ProtoFlags = ProtoFlags(8192);
 
     pub const fn contains(self, other: ProtoFlags) -> bool {
         self.0 & other.0 == other.0
@@ -1631,6 +1705,14 @@ impl ProtoFlags {
 
     pub fn insert(&mut self, other: ProtoFlags) {
         self.0 |= other.0;
+    }
+}
+
+impl FunctionProto {
+    /// Whether a call of it is a generator at once, with nothing run.
+    #[inline(always)]
+    pub fn starts_as_generator(&self) -> bool {
+        self.is_generator && !self.flags.contains(ProtoFlags::CREATES_GENERATOR)
     }
 }
 
@@ -1664,6 +1746,9 @@ pub struct FunctionProto {
     /// (the body runs lazily, driven by the generator protocol) instead of
     /// running immediately.
     pub is_generator: bool,
+    /// The line of a generator's last parameter, where it stands before it
+    /// starts; 0 without parameters.
+    pub params_line: u32,
     /// CVs that name a superglobal (`$_SERVER`, `$GLOBALS`, …), paired with the
     /// name; the VM binds each to the shared global cell at frame entry so they
     /// are visible in every scope without an explicit `global`.
@@ -1694,6 +1779,9 @@ pub struct FunctionProto {
     /// exception thrown in between releases the object without its
     /// destructor (php's live range of a NEW result).
     pub new_ranges: Vec<(Pc, Pc, Reg)>,
+    /// The calls whose arguments run code, a call among them before the
+    /// one it is an argument of.
+    pub arg_ranges: Vec<ArgRange>,
     /// Arguments that are no variable, sent to a callee only known at run
     /// time, as `(call pc, argument index, SEND_*)`, ascending by pc: php's
     /// SEND_VAL_EX / SEND_VAR_NO_REF_EX checks, made when such an argument
@@ -1804,6 +1892,7 @@ impl FunctionProto {
             is_static: false,
             num_captures: 0,
             is_generator: false,
+            params_line: 0,
             superglobals: Vec::new(),
             return_type: None,
             strict_types: false,
@@ -1814,6 +1903,7 @@ impl FunctionProto {
             const_attrs: Vec::new(),
             discard_calls: Vec::new(),
             new_ranges: Vec::new(),
+            arg_ranges: Vec::new(),
             send_kinds: Vec::new(),
             sent_vars: Vec::new(),
             cache_id: CacheId::next(),
@@ -1824,9 +1914,49 @@ impl FunctionProto {
     /// Number the instructions that remember what they call or reach.
     pub fn number_sites(&mut self) {
         let mut n = 0;
+        // An `InitMethod` or `InitStatic` asks the site of its call.
+        let mut methods: Vec<(Reg, NIdx, SiteIdx)> = Vec::new();
+        let mut statics: Vec<(NIdx, SiteIdx)> = Vec::new();
         for i in &mut self.code {
+            match i {
+                Instr::InitMethod { obj, name, site } => {
+                    *site = n;
+                    methods.push((*obj, *name, n));
+                    n += 1;
+                    continue;
+                }
+                Instr::InitStatic { name, site, .. } => {
+                    *site = n;
+                    statics.push((*name, n));
+                    n += 1;
+                    continue;
+                }
+                Instr::CallMethod {
+                    obj, name, site, ..
+                } => {
+                    if let Some(m) = methods.pop_if(|m| (m.0, m.1) == (*obj, *name)) {
+                        *site = m.2;
+                        continue;
+                    }
+                }
+                Instr::CallStatic { name, site, .. } => {
+                    if let Some(m) = statics.pop_if(|m| m.0 == *name) {
+                        *site = m.1;
+                        continue;
+                    }
+                }
+                // (These have none.)
+                Instr::CallMethodV { obj, name, .. } => {
+                    methods.pop_if(|m| (m.0, m.1) == (*obj, *name));
+                }
+                Instr::CallStaticV { name, .. } => {
+                    statics.pop_if(|m| m.0 == *name);
+                }
+                _ => {}
+            }
             if let Instr::Call { site, .. }
             | Instr::CallV { site, .. }
+            | Instr::InitCall { site, .. }
             | Instr::CallMethod { site, .. }
             | Instr::CallStatic { site, .. }
             | Instr::FetchProp { site, .. }

@@ -272,7 +272,7 @@ fn origin(host: &dyn Host) -> String {
 /// php_error_docref from `origin`.
 fn docref(host: &mut dyn Host, origin: &str, level: i64, msg: &str) -> Result<(), Thrown> {
     let m = format!("{origin}: {msg}");
-    host.emit_diagnostic(level, m.as_bytes())
+    host.emit_diagnostic(level, &rhp_values::text::bytes(&m))
 }
 
 fn warn(host: &mut dyn Host, msg: &str) -> Result<(), Thrown> {
@@ -2030,7 +2030,7 @@ fn emit(
         Some(h) => {
             for (level, msg) in diags {
                 if level == QUANTITY {
-                    h.emit_diagnostic(E_WARNING, msg.as_bytes())?;
+                    h.emit_diagnostic(E_WARNING, &rhp_values::text::bytes(&msg))?;
                 } else {
                     docref(h, &format!("{func}()"), level, &msg)?;
                 }
@@ -2728,8 +2728,8 @@ fn fn_session_start(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
                                     _ => {
                                         return Err(Thrown::type_error(format!(
                                             "{F}(): Option \"{}\" value must be of type compatible with int, \"{}\" given",
-                                            String::from_utf8_lossy(key),
-                                            String::from_utf8_lossy(s.as_bytes())
+                                            rhp_values::text::lossless(key),
+                                            rhp_values::text::lossless(s.as_bytes())
                                         )))
                                     }
                                 },
@@ -2752,7 +2752,7 @@ fn fn_session_start(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
                     other => {
                         return Err(Thrown::type_error(format!(
                             "{F}(): Option \"{}\" must be of type string|int|bool, {} given",
-                            String::from_utf8_lossy(key),
+                            rhp_values::text::lossless(key),
                             crate::zend::zpp::zval_value_name(host, other)
                         )))
                     }

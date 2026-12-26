@@ -11,7 +11,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use rhp_bytecode::{FunctionProto, Reg};
+use rhp_bytecode::{FunctionProto, Instr, Reg};
 use rhp_values::{ArrayKey, ObjectData, ObjectHandle, PhpArray, PhpStr, Thrown, Value};
 
 use crate::calls::native_method_count_error;
@@ -116,6 +116,208 @@ pub(crate) struct GenState {
     func: (Rc<FunctionProto>, Option<rhp_values::ClassId>),
 }
 
+/// Follow what freeing the generator `o` lets go of, in the order of
+/// [`GenOwner`]'s drop. False: some of it can't be shown.
+pub(crate) fn walk_generator(o: &ObjectData, w: &mut crate::release::Walk<'_>) -> bool {
+    let Some(owner) = o.payload::<GenOwner>() else {
+        return true;
+    };
+    let Ok(g) = owner.state.try_borrow() else {
+        return false;
+    };
+    if g.status == GenStatus::Running {
+        return false;
+    }
+    if let Some((_, parent)) = &g.parent {
+        w.object(parent);
+    }
+    if let Some(f) = &g.frame {
+        let Some((vars, temps)) = f.held_values() else {
+            return false;
+        };
+        if let Some(r) = f.yielded_array() {
+            w.values(f.values_at(r));
+        }
+        w.values(vars);
+        if let Some(c) = &f.closure {
+            w.closure(c);
+        }
+        w.values(f.extra_args().iter());
+        if let Some(a) = &f.variadic_args {
+            w.variadic(a);
+        }
+        w.values(temps);
+    }
+    if let Some(c) = &owner.closure {
+        w.closure(c);
+    }
+    w.values(
+        [&g.current_val, &g.current_key]
+            .into_iter()
+            .chain(&g.retval),
+    );
+    true
+}
+
+/// The table's handle to a generator's state.
+pub(crate) type GenRef = Rc<RefCell<GenState>>;
+
+/// What a generator object holds, the payload of its `ObjectData`: with the
+/// object goes what its state holds (zend_generator_free_storage), before
+/// its handle. The table forgets the state later
+/// ([`Vm::drop_freed_generators`]).
+struct GenOwner {
+    state: GenRef,
+    /// The function's Closure: held until the object is freed, also after
+    /// the generator finished.
+    closure: Option<Rc<rhp_values::ClosureData>>,
+}
+
+impl Drop for GenOwner {
+    fn drop(&mut self) {
+        let held = match self.state.try_borrow_mut() {
+            Ok(mut g) if g.status != GenStatus::Running => g.take_held(),
+            _ => return,
+        };
+        let Held {
+            parent,
+            frame,
+            value,
+            key,
+            retval,
+        } = held;
+        drop(parent);
+        if let Some(mut f) = frame {
+            f.free_yielded_array();
+            drop(f);
+        }
+        drop(self.closure.take());
+        drop((value, key, retval));
+    }
+}
+
+/// The values of a generator's state.
+pub(crate) struct Held {
+    parent: Option<(u32, ObjectHandle)>,
+    frame: Option<Frame>,
+    value: Value,
+    key: Value,
+    retval: Option<Value>,
+}
+
+impl GenState {
+    /// The generator is freed.
+    fn take_held(&mut self) -> Held {
+        self.status = GenStatus::Finished;
+        if let Some(f) = &self.frame {
+            forget_unfinished_news(f);
+        }
+        Held {
+            parent: self.parent.take(),
+            frame: self.frame.take(),
+            value: std::mem::replace(&mut self.current_val, Value::Null),
+            key: std::mem::replace(&mut self.current_key, Value::Null),
+            retval: self.retval.take(),
+        }
+    }
+
+    fn holds_something(&self) -> bool {
+        self.frame.is_some()
+            || self.parent.is_some()
+            || !crate::dispatch::is_scalar(&self.current_val)
+            || !crate::dispatch::is_scalar(&self.current_key)
+            || self.retval.is_some()
+    }
+}
+
+/// A suspended frame is destroyed: objects whose `new` had not called the
+/// constructor yet are never destructed (zend_cleanup_unfinished_calls).
+fn forget_unfinished_news(f: &Frame) {
+    let pc = f.pc() as u32;
+    for &(start, end, dst) in &f.proto.new_ranges {
+        if pc > start && pc < end {
+            if let Some(Value::Object(h)) = f.regs.get(dst as usize) {
+                rhp_values::gc::set_flag(h.borrow().id, rhp_values::gc::CALLED, true);
+            }
+        }
+    }
+}
+
+/// A generator's frame: suspended in its state, or on the stack.
+pub(crate) enum GenFrame<'a> {
+    Suspended(std::cell::Ref<'a, Frame>),
+    Running(&'a Frame),
+}
+
+impl<'a> GenFrame<'a> {
+    fn suspended(g: &'a GenRef) -> Option<GenFrame<'a>> {
+        std::cell::Ref::filter_map(g.borrow(), |g| g.frame.as_ref())
+            .ok()
+            .map(GenFrame::Suspended)
+    }
+}
+
+impl std::ops::Deref for GenFrame<'_> {
+    type Target = Frame;
+
+    fn deref(&self) -> &Frame {
+        match self {
+            GenFrame::Suspended(f) => f,
+            GenFrame::Running(f) => f,
+        }
+    }
+}
+
+impl Frame {
+    /// The register with the array that a suspended generator's `yield from`
+    /// goes over (php's `generator->values`), and the operand's.
+    fn yielded_array(&self) -> Option<[Reg; 2]> {
+        let at = self.pc().checked_sub(3)?;
+        match self.proto.code.get(at..at + 3)? {
+            [Instr::FeReset { src, .. }, Instr::FeFetch { arr_reg, .. }, Instr::YieldValues { .. }] =>
+            {
+                let src = if *src < self.proto.num_cvs {
+                    *arr_reg
+                } else {
+                    *src
+                };
+                Some([*arr_reg, src])
+            }
+            _ => None,
+        }
+    }
+
+    fn values_at(&self, regs: [Reg; 2]) -> impl Iterator<Item = &Value> + Clone {
+        let n = if regs[0] == regs[1] { 1 } else { 2 };
+        regs.into_iter().take(n).map(|r| &self.regs[r as usize])
+    }
+
+    /// php frees that before the frame.
+    fn free_yielded_array(&mut self) {
+        for r in self.yielded_array().into_iter().flatten() {
+            if let Some(v @ Value::Array(_)) = self.regs.get_mut(r as usize) {
+                *v = Value::Null;
+            }
+        }
+    }
+
+    /// The values the frame holds in the order [`Vm::release_frame_noted`]
+    /// lets go of them, without its Closure: before the extra arguments, and
+    /// from these on. None: it holds something more.
+    fn held_values(&self) -> Option<(impl Iterator<Item = &Value>, impl Iterator<Item = &Value>)> {
+        let rare = self.rare.get();
+        if rare.is_some_and(|r| !r.pending.is_empty() || r.dyn_vars.0.is_some()) {
+            return None;
+        }
+        let n = (self.proto.num_cvs as usize).min(self.regs.len());
+        let this = self.proto.this_cv.map_or(usize::MAX, usize::from);
+        let (cvs, temps) = self.regs.split_at(n);
+        let vars = cvs.iter().enumerate();
+        let vars = vars.filter_map(move |(i, v)| (i != this).then_some(v));
+        Some((vars.chain(self.regs.get(this)), temps.iter()))
+    }
+}
+
 impl Vm {
     /// Wrap a prepared (but not pushed) frame as a `Generator` object; the body
     /// runs lazily under the generator protocol.
@@ -131,11 +333,6 @@ impl Vm {
             id,
             self.blank_props(cls),
         )));
-        // php's generator holds its Closure until the generator object is
-        // freed, also after it finished: the object's payload keeps it.
-        if let Some(c) = frame.closure.clone() {
-            obj.borrow_mut().set_payload(Rc::new(c));
-        }
         WATCH.store(true, std::sync::atomic::Ordering::Relaxed);
         let _ = LIVE.try_with(|l| l.set(true));
         // A free of an earlier object with this handle is not this
@@ -154,47 +351,65 @@ impl Vm {
             .any(|r| r.finally.is_some())
         {
             rhp_values::gc::set_flag(id, rhp_values::gc::TRACKED, true);
-            self.destructibles.push(obj.clone());
+            self.destructibles.push_back(obj.clone());
         }
-        self.generators.insert(
-            id,
-            GenState {
-                frame: Some(frame),
-                status: GenStatus::NotStarted,
-                current_key: Value::Undef,
-                current_val: Value::Undef,
-                retval: None,
-                auto_key: 0,
-                send_target: None,
-                at_first_yield: false,
-                forced_close: false,
-                do_init: false,
-                destroyed: false,
-                pending_throw: None,
-                parent: None,
-                children: Vec::new(),
-                root: None,
-                leaf: None,
-                yf_dst: Reg::MAX,
-                func,
-            },
-        );
+        let closure = frame.closure.clone();
+        let state = Rc::new(RefCell::new(GenState {
+            frame: Some(frame),
+            status: GenStatus::NotStarted,
+            current_key: Value::Undef,
+            current_val: Value::Undef,
+            retval: None,
+            auto_key: 0,
+            send_target: None,
+            at_first_yield: false,
+            forced_close: false,
+            do_init: false,
+            destroyed: false,
+            pending_throw: None,
+            parent: None,
+            children: Vec::new(),
+            root: None,
+            leaf: None,
+            yf_dst: Reg::MAX,
+            func,
+        }));
+        obj.borrow_mut().set_payload(Rc::new(GenOwner {
+            state: state.clone(),
+            closure,
+        }));
+        self.generators.insert(id, state);
         Value::Object(obj)
     }
 
-    fn gen(&mut self, id: u32) -> &mut GenState {
-        self.generators.get_mut(&id).expect("generator state")
+    /// (No other borrow of the state may be alive: a released value can free
+    /// a generator, which then keeps what it holds.)
+    fn gen(&self, id: u32) -> std::cell::RefMut<'_, GenState> {
+        self.generators[&id].borrow_mut()
+    }
+
+    fn gen_ref(&self, id: u32) -> std::cell::Ref<'_, GenState> {
+        self.generators[&id].borrow()
     }
 
     /// Not closed (php's `execute_data != NULL`).
     fn gen_alive(&self, id: u32) -> bool {
         self.generators
             .get(&id)
-            .is_some_and(|g| g.status != GenStatus::Finished)
+            .is_some_and(|g| g.borrow().status != GenStatus::Finished)
     }
 
     fn gen_parent(&self, id: u32) -> Option<u32> {
-        self.generators.get(&id)?.parent.as_ref().map(|p| p.0)
+        self.generators
+            .get(&id)?
+            .borrow()
+            .parent
+            .as_ref()
+            .map(|p| p.0)
+    }
+
+    fn gen_delegate(&self, id: u32) -> Option<(u32, ObjectHandle)> {
+        self.generators.get(&id)?.borrow().parent.clone()
     }
 
     // -- the delegation tree (zend_generator_node) --
@@ -202,8 +417,8 @@ impl Vm {
     /// clear_link_to_leaf: a root forgets its leaf (returned).
     fn gen_clear_link_to_leaf(&mut self, id: u32) -> Option<u32> {
         let leaf = self.gen(id).leaf.take()?;
-        if let Some(l) = self.generators.get_mut(&leaf) {
-            l.root = None;
+        if let Some(l) = self.generators.get(&leaf) {
+            l.borrow_mut().root = None;
         }
         Some(leaf)
     }
@@ -211,14 +426,15 @@ impl Vm {
     /// clear_link_to_root: a leaf forgets its root.
     fn gen_clear_link_to_root(&mut self, id: u32) {
         if let Some(root) = self.gen(id).root.take() {
-            if let Some(r) = self.generators.get_mut(&root) {
-                r.leaf = None;
+            if let Some(r) = self.generators.get(&root) {
+                r.borrow_mut().leaf = None;
             }
         }
     }
 
     fn gen_remove_child(&mut self, parent: u32, child: u32) {
-        if let Some(p) = self.generators.get_mut(&parent) {
+        if let Some(p) = self.generators.get(&parent) {
+            let mut p = p.borrow_mut();
             if let Some(i) = p.children.iter().position(|&c| c == child) {
                 p.children.remove(i);
             }
@@ -229,15 +445,20 @@ impl Vm {
     fn gen_yield_from(&mut self, id: u32, from: u32, h: ObjectHandle) {
         let leaf = self.gen_clear_link_to_leaf(id);
         if let Some(leaf) = leaf {
-            let f = &self.generators[&from];
-            if f.parent.is_none() && f.leaf.is_none() {
+            let root = {
+                let f = self.gen_ref(from);
+                f.parent.is_none() && f.leaf.is_none()
+            };
+            if root {
                 self.gen(from).leaf = Some(leaf);
                 self.gen(leaf).root = Some(from);
             }
         }
-        let g = self.gen(id);
-        g.parent = Some((from, h));
-        g.do_init = true;
+        {
+            let mut g = self.gen(id);
+            g.parent = Some((from, h));
+            g.do_init = true;
+        }
         self.gen(from).children.push(id);
     }
 
@@ -255,8 +476,11 @@ impl Vm {
 
     /// get_new_root: the node to run next once `root` closed.
     fn gen_new_root(&self, id: u32, mut root: u32) -> u32 {
-        while !self.gen_alive(root) && self.generators[&root].children.len() == 1 {
-            root = self.generators[&root].children[0];
+        while !self.gen_alive(root) {
+            let [only] = self.gen_ref(root).children[..] else {
+                break;
+            };
+            root = only;
         }
         if self.gen_alive(root) {
             return root;
@@ -275,11 +499,14 @@ impl Vm {
     /// resumed (the root of its tree). `exc`: an exception is pending, so
     /// a closed delegate passes on no return value.
     pub(crate) fn gen_current(&mut self, id: u32, exc: bool) -> Result<u32, Thrown> {
-        let g = &self.generators[&id];
-        if g.parent.is_none() {
-            return Ok(id);
-        }
-        let root = match g.root {
+        let root = {
+            let g = self.gen_ref(id);
+            if g.parent.is_none() {
+                return Ok(id);
+            }
+            g.root
+        };
+        let root = match root {
             Some(r) => r,
             None => self.gen_update_root(id),
         };
@@ -303,15 +530,16 @@ impl Vm {
     /// the result of its `yield from` (or ClosedGeneratorException when
     /// the root was aborted).
     fn gen_update_current(&mut self, id: u32, exc: bool) -> Result<u32, Thrown> {
-        let old_root = self.generators[&id].root.expect("a known root");
+        let old_root = self.gen_ref(id).root.expect("a known root");
         let new_root = self.gen_new_root(id, old_root);
         self.gen(id).root = Some(new_root);
         self.gen(new_root).leaf = Some(id);
         self.gen(old_root).leaf = None;
         let parent = self.gen_parent(new_root).expect("the closed root");
         self.gen_remove_child(parent, new_root);
-        if !exc && !self.generators[&id].destroyed {
-            match self.generators[&parent].retval.clone() {
+        if !exc && !self.gen_ref(id).destroyed {
+            let retval = self.gen_ref(parent).retval.clone();
+            match retval {
                 None => {
                     let e = self.in_gen_context(new_root, id, |vm| {
                         vm.materialize(
@@ -323,7 +551,7 @@ impl Vm {
                         )
                     });
                     self.gen(new_root).pending_throw = Some(e);
-                    if self.generators[&old_root].status != GenStatus::Running {
+                    if self.gen_ref(old_root).status != GenStatus::Running {
                         let p = self.gen(new_root).parent.take();
                         drop(p);
                         self.gen_resume(id)?;
@@ -331,15 +559,17 @@ impl Vm {
                     }
                 }
                 Some(rv) => {
-                    let v = self.generators[&parent].current_val.clone();
-                    let g = self.gen(new_root);
-                    g.current_val = v;
+                    let v = self.gen_ref(parent).current_val.clone();
+                    let mut g = self.gen(new_root);
+                    let old = std::mem::replace(&mut g.current_val, v);
                     let dst = g.yf_dst;
                     if let Some(f) = g.frame.as_mut() {
                         if let Some(slot) = f.regs.get_mut(dst as usize) {
                             *slot = rv;
                         }
                     }
+                    drop(g);
+                    drop(old);
                 }
             }
         }
@@ -353,7 +583,8 @@ impl Vm {
     /// Run `f` with generator `id`'s suspended frame on the stack, as php
     /// sets EG(current_execute_data) to it (resumed through leaf `orig`).
     fn in_gen_context<R>(&mut self, id: u32, orig: u32, f: impl FnOnce(&mut Self) -> R) -> R {
-        let Some(frame) = self.gen(id).frame.take() else {
+        let frame = self.gen(id).frame.take();
+        let Some(frame) = frame else {
             return f(self);
         };
         let at = self.stack.len();
@@ -378,15 +609,14 @@ impl Vm {
         }
         let mut delegator = orig;
         loop {
-            if self.generators[&gen].status == GenStatus::Running {
+            if self.gen_ref(gen).status == GenStatus::Running {
                 return Err(Thrown::error(
                     "Error",
                     "Cannot resume an already running generator",
                 ));
             }
-            if std::mem::take(&mut self.gen(delegator).do_init)
-                && !matches!(self.generators[&gen].current_val, Value::Undef)
-            {
+            let init = std::mem::take(&mut self.gen(delegator).do_init);
+            if init && !matches!(self.gen_ref(gen).current_val, Value::Undef) {
                 // An already started delegate is not advanced on first
                 // resumption.
                 return Ok(());
@@ -399,7 +629,7 @@ impl Vm {
                     }
                     // Rethrown into the generator that delegated to it.
                     gen = self.gen_current(orig, true)?;
-                    if self.generators[&gen].status == GenStatus::Running {
+                    if self.gen_ref(gen).status == GenStatus::Running {
                         return Err(Thrown::error(
                             "Error",
                             "Cannot resume an already running generator",
@@ -412,7 +642,7 @@ impl Vm {
                     delegator = gen;
                     gen = self.gen_current(orig, false)?;
                 }
-                Step::Returned if gen != orig && self.generators[&gen].retval.is_some() => {
+                Step::Returned if gen != orig && self.gen_ref(gen).retval.is_some() => {
                     delegator = orig;
                     gen = self.gen_current(orig, false)?;
                 }
@@ -425,12 +655,13 @@ impl Vm {
     /// yields, delegates, returns or an exception leaves it.
     fn gen_run(&mut self, id: u32, orig: u32) -> Result<Step, Thrown> {
         rhp_builtins::zend::call_stack::check()?;
-        let g = self.gen(id);
+        let mut g = self.gen(id);
         let Some(mut frame) = g.frame.take() else {
             return Ok(Step::Returned);
         };
         let mut throw = g.pending_throw.take();
         g.status = GenStatus::Running;
+        drop(g);
         frame.capture = true;
         let base = self.stack.len();
         self.stack.push(frame);
@@ -444,10 +675,10 @@ impl Vm {
             };
             match step {
                 Ok(v) => {
-                    let g = self.generators.get_mut(&id).unwrap();
                     match self.yield_out.take() {
                         Some(out) => {
                             let frame = self.stack.pop().unwrap();
+                            let mut g = self.gen(id);
                             g.frame = Some(frame);
                             g.status = GenStatus::Suspended;
                             match out {
@@ -455,6 +686,7 @@ impl Vm {
                                     let k = std::mem::replace(&mut g.current_key, k);
                                     let val = std::mem::replace(&mut g.current_val, val);
                                     g.send_target = dst;
+                                    drop(g);
                                     self.note_drop(&k);
                                     drop(k);
                                     self.note_drop(&val);
@@ -469,8 +701,10 @@ impl Vm {
                         None => {
                             // ZEND_GENERATOR_RETURN (a forced close ends
                             // with no return value).
+                            let abort = std::mem::take(&mut self.gen_abort);
+                            let mut g = self.gen(id);
                             g.status = GenStatus::Finished;
-                            if !std::mem::take(&mut self.gen_abort) {
+                            if !abort {
                                 g.retval = Some(v);
                             }
                             break Ok(Step::Returned);
@@ -500,41 +734,25 @@ impl Vm {
         self.gen_resumes.pop();
         self.gen_stack.pop();
         self.yield_out = saved_yield;
-        if self.generators[&id].status == GenStatus::Finished {
-            self.gen_release_current(id);
-        } else if matches!(result, Ok(Step::Yielded)) {
+        if matches!(result, Ok(Step::Yielded)) {
             self.collect_yielded()?;
         }
         result
     }
 
-    /// A closed generator's current key and value: php keeps them until
-    /// the object is freed, which rhp notes only later, so they go now
-    /// unless a delegating generator still takes the value over.
-    fn gen_release_current(&mut self, id: u32) {
-        let g = self.gen(id);
-        if g.children.is_empty() {
-            let kv = (
-                std::mem::replace(&mut g.current_key, Value::Null),
-                std::mem::replace(&mut g.current_val, Value::Null),
-            );
-            self.note_drop(&kv.0);
-            drop(kv.0);
-            self.note_drop(&kv.1);
-        }
-    }
-
     /// zend_generator_ensure_initialized: run a fresh generator to its
     /// first `yield`.
     pub(crate) fn gen_ensure_started(&mut self, id: u32) -> Result<(), Thrown> {
-        let g = &self.generators[&id];
-        if matches!(g.current_val, Value::Undef)
-            && g.status != GenStatus::Finished
-            && g.parent.is_none()
-        {
+        let fresh = {
+            let g = self.gen_ref(id);
+            matches!(g.current_val, Value::Undef)
+                && g.status != GenStatus::Finished
+                && g.parent.is_none()
+        };
+        if fresh {
             let r = self.gen_resume(id);
-            if let Some(g) = self.generators.get_mut(&id) {
-                g.at_first_yield = true;
+            if let Some(g) = self.generators.get(&id) {
+                g.borrow_mut().at_first_yield = true;
             }
             r?;
         }
@@ -545,7 +763,11 @@ impl Vm {
     /// first `yield` cannot go back.
     pub(crate) fn gen_rewind(&mut self, id: u32) -> Result<(), Thrown> {
         self.gen_ensure_started(id)?;
-        if self.generators.get(&id).is_some_and(|g| !g.at_first_yield) {
+        if self
+            .generators
+            .get(&id)
+            .is_some_and(|g| !g.borrow().at_first_yield)
+        {
             return Err(Thrown::error(
                 "Exception",
                 "Cannot rewind a generator that was already run",
@@ -569,19 +791,21 @@ impl Vm {
     /// The iterator's move_forward: advance generator `id`.
     pub(crate) fn advance_gen(&mut self, id: u32) -> Result<(), Thrown> {
         // The common case: a started generator outside any tree.
-        let g = self.gen(id);
+        let mut g = self.gen(id);
         if g.parent.is_none()
             && g.status == GenStatus::Suspended
             && !g.do_init
             && !matches!(g.current_val, Value::Undef)
         {
             g.at_first_yield = false;
+            drop(g);
             return match self.gen_run(id, id)? {
                 Step::Escaped(t) => Err(t),
                 Step::YieldedFrom => self.gen_resume(id),
                 _ => Ok(()),
             };
         }
+        drop(g);
         self.gen_ensure_started(id)?;
         self.gen_resume(id)
     }
@@ -590,19 +814,20 @@ impl Vm {
     /// current key and value (by reference for a by-reference generator),
     /// or None once it is closed.
     pub(crate) fn gen_fetch(&mut self, id: u32) -> Result<Option<(Value, Value)>, Thrown> {
-        let g = &self.generators[&id];
+        let g = self.gen_ref(id);
         if g.parent.is_none() && !matches!(g.current_val, Value::Undef) {
             if g.status == GenStatus::Finished {
                 return Ok(None);
             }
             return Ok(Some((g.current_key.clone(), g.current_val.clone())));
         }
+        drop(g);
         self.gen_ensure_started(id)?;
         let root = self.gen_current(id, false)?;
         if !self.gen_alive(id) {
             return Ok(None);
         }
-        let g = &self.generators[&root];
+        let g = self.gen_ref(root);
         let undef_null = |v: &Value| match v {
             Value::Undef => Value::Null,
             v => v.clone(),
@@ -620,7 +845,7 @@ impl Vm {
         if !self.gen_alive(id) {
             return Ok(Value::Null);
         }
-        let g = &self.generators[&root];
+        let g = self.gen_ref(root);
         Ok(match if key { &g.current_key } else { &g.current_val } {
             Value::Undef => Value::Null,
             v => deref(v),
@@ -657,14 +882,56 @@ impl Vm {
             .generator_method(id, name_lc, args)
             .expect("a Generator method");
         // An engine error is created with the call still on the trace.
-        let r = match r {
+        let mut r = match r {
             Err(e @ Thrown::Error { .. }) => Err(self.materialize(e, None)),
             r => r,
         };
-        drop(self.native_calls.pop());
-        // The call lets go of the generator and the arguments.
-        self.dtor_check |= self.release_pending();
+        // The call lets go of the arguments, a result nobody uses and the
+        // generator.
+        let h = self.native_calls.pop().and_then(|c| c.method_of);
+        if self.release_pending() {
+            self.note_drops(args.iter());
+            if let (true, Ok(v)) = (self.frame_at_discarded_call(top), &mut r) {
+                let v = std::mem::replace(v, Value::Null);
+                self.note_drop(&v);
+            }
+            self.dtor_check = true;
+        }
+        if let Some((_, h)) = h {
+            rhp_values::gc::possible_root(&h);
+            self.note_drop(&h);
+        }
         r
+    }
+
+    /// The generator and the method (lowercase) that `[$gen, 'next']` or
+    /// `$gen->next(...)` calls.
+    pub(crate) fn generator_callable(&self, c: &Value) -> Option<(ObjectHandle, String)> {
+        if self.generators.is_empty() {
+            return None;
+        }
+        let pair = match c {
+            Value::Array(a) => a,
+            Value::Closure(cd) => match cd.wrapped.as_deref()? {
+                Value::Array(a) => a,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let mut parts = pair.values();
+        let (Some(Value::Object(h)), Some(Value::Str(m)), None) =
+            (parts.next(), parts.next(), parts.next())
+        else {
+            return None;
+        };
+        let id = h.borrow().id;
+        if !self.generators.contains_key(&id) {
+            return None;
+        }
+        let lc = m.as_bytes().to_ascii_lowercase();
+        let name = String::from_utf8(lc).ok()?;
+        generator_method_name(name.as_bytes())?;
+        Some((h.clone(), name))
     }
 
     /// Dispatch a built-in `Generator` method. Returns `None` if `name` is not a
@@ -716,13 +983,16 @@ impl Vm {
                     return Ok(Value::Null);
                 }
                 let root = self.gen_current(id, false)?;
-                let g = self.gen(root);
-                if let (Some(dst), GenStatus::Suspended, Some(f)) =
-                    (g.send_target, g.status, g.frame.as_mut())
-                {
-                    let old = std::mem::replace(&mut f.regs[dst as usize], v);
-                    self.note_drop(&old);
-                }
+                let mut g = self.gen(root);
+                let old = match (g.send_target, g.status, g.frame.as_mut()) {
+                    (Some(dst), GenStatus::Suspended, Some(f)) => {
+                        std::mem::replace(&mut f.regs[dst as usize], v)
+                    }
+                    _ => v,
+                };
+                drop(g);
+                self.note_drop(&old);
+                drop(old);
                 self.gen_resume(id)?;
                 self.gen_current_of(id, false)
             })(),
@@ -732,7 +1002,7 @@ impl Vm {
             })(),
             b"getreturn" => (|| {
                 self.gen_ensure_started(id)?;
-                match &self.generators[&id].retval {
+                match &self.gen_ref(id).retval {
                     Some(v) => Ok(v.clone()),
                     None => Err(Thrown::error(
                         "Exception",
@@ -762,7 +1032,7 @@ impl Vm {
                 }
                 let root = self.gen_current(id, false)?;
                 // zend_generator_throw_exception
-                if self.generators[&root].status == GenStatus::Running {
+                if self.gen_ref(root).status == GenStatus::Running {
                     return Err(Thrown::error(
                         "Error",
                         "Cannot resume an already running generator",
@@ -782,7 +1052,7 @@ impl Vm {
     pub(crate) fn generator_debug_info(&self, id: u32) -> PhpArray {
         let mut a = PhpArray::new();
         if let Some(g) = self.generators.get(&id) {
-            let (proto, class) = &g.func;
+            let (proto, class) = &g.borrow().func;
             let name = match class {
                 Some(c) => {
                     let mut n = self.class(*c).name.as_bytes().to_vec();
@@ -813,7 +1083,7 @@ impl Vm {
         value: Reg,
     ) -> Result<(), Thrown> {
         let id = self.running_gen();
-        if self.generators[&id].forced_close {
+        if self.gen_ref(id).forced_close {
             return Err(Thrown::error(
                 "Error",
                 "Cannot yield from finally in a force-closed generator",
@@ -840,14 +1110,14 @@ impl Vm {
             self.reg_r(top, value)?
         };
         let key_val = if key == Reg::MAX {
-            let g = self.gen(id);
+            let mut g = self.gen(id);
             let k = Value::Int(g.auto_key);
             g.auto_key += 1;
             k
         } else {
             let kv = self.reg_r(top, key)?;
             if let Value::Int(n) = &kv {
-                let g = self.gen(id);
+                let mut g = self.gen(id);
                 if *n >= g.auto_key {
                     g.auto_key = n.saturating_add(1);
                 }
@@ -887,7 +1157,7 @@ impl Vm {
         end: u32,
     ) -> Result<bool, Thrown> {
         let id = self.running_gen();
-        if self.generators[&id].forced_close {
+        if self.gen_ref(id).forced_close {
             return Err(Thrown::error(
                 "Error",
                 "Cannot use \"yield from\" in a force-closed generator",
@@ -905,7 +1175,8 @@ impl Vm {
                             "Generator passed to yield from was aborted without proper return and is unable to continue",
                         ));
                     }
-                    if let Some(rv) = self.generators[&oid].retval.clone() {
+                    let retval = self.gen_ref(oid).retval.clone();
+                    if let Some(rv) = retval {
                         self.reg_set(top, dst, rv);
                         self.stack[top].set_pc(end as usize);
                         return Ok(false);
@@ -981,13 +1252,14 @@ impl Vm {
         // Running in a fiber: its finally blocks run when the fiber is
         // destroyed, and may not yield.
         let cur = self.gen_peek_root(id);
-        if self.generators[&cur].status == GenStatus::Running {
+        if self.gen_ref(cur).status == GenStatus::Running {
             self.gen(id).forced_close = true;
             return Ok(());
         }
         self.gen(id).destroyed = true;
         let mut released = Ok(());
-        if let Some((pid, ph)) = self.gen(id).parent.take() {
+        let parent = self.gen(id).parent.take();
+        if let Some((pid, ph)) = parent {
             self.gen_remove_child(pid, id);
             self.gen_clear_link_to_root(id);
             drop(ph);
@@ -997,16 +1269,15 @@ impl Vm {
         } else {
             self.gen_clear_link_to_leaf(id);
         }
-        let g = &self.generators[&id];
-        if g.status != GenStatus::Suspended {
+        // (After a bailout no finally block runs.)
+        if self.gen_ref(id).status != GenStatus::Suspended || self.unclean_shutdown {
             self.gen_close(id);
             return released;
         }
-        let Some(frame) = g.frame.as_ref() else {
-            return released;
+        let (proto, op) = match &self.gen_ref(id).frame {
+            Some(f) => (f.proto.clone(), (f.pc() as u32).saturating_sub(1)),
+            None => return released,
         };
-        let proto = frame.proto.clone();
-        let op = (frame.pc() as u32).saturating_sub(1);
         for r in &proto.exception_table {
             let Some(f) = r.finally else {
                 continue;
@@ -1015,7 +1286,7 @@ impl Vm {
                 // Go to the finally block, freeing what the try left
                 // live (zend_generator_cleanup_unfinished_execution).
                 let mut frame = self.gen(id).frame.take().expect("suspended frame");
-                self.forget_unfinished_news(&frame);
+                forget_unfinished_news(&frame);
                 frame.take_pending(f);
                 let pend = &mut frame.rare.make().pending;
                 pend.push((f, FinallyCont::ForcedClose));
@@ -1024,9 +1295,11 @@ impl Vm {
                 self.stack.push(frame);
                 let freed = self.free_try_temps(at, r.temps);
                 let frame = self.stack.pop().expect("the generator frame");
-                let g = self.gen(id);
-                g.frame = Some(frame);
-                g.forced_close = true;
+                {
+                    let mut g = self.gen(id);
+                    g.frame = Some(frame);
+                    g.forced_close = true;
+                }
                 if freed && !self.destructibles.is_empty() {
                     released = released.and(self.collect_released_now());
                 }
@@ -1035,9 +1308,12 @@ impl Vm {
             }
             if op >= f && op < r.finally_end {
                 // A running finally block: what it was finishing goes.
-                if let Some(fr) = self.gen(id).frame.as_mut() {
-                    fr.take_pending(f);
-                }
+                let kept = self
+                    .gen(id)
+                    .frame
+                    .as_mut()
+                    .and_then(|fr| fr.take_pending(f));
+                drop(kept);
             }
         }
         self.gen_close(id);
@@ -1046,25 +1322,28 @@ impl Vm {
 
     /// zend_generator_close: the frame goes (its variables are released).
     fn gen_close(&mut self, id: u32) {
-        let g = self.gen(id);
-        g.status = GenStatus::Finished;
-        let frame = g.frame.take();
-        self.gen_release_current(id);
-        if let Some(f) = &frame {
-            self.forget_unfinished_news(f);
+        let frame = {
+            let mut g = self.gen(id);
+            g.status = GenStatus::Finished;
+            g.frame.take()
+        };
+        if let Some(mut f) = frame {
+            forget_unfinished_news(&f);
+            if self.release_pending() {
+                if let Some(r) = f.yielded_array() {
+                    self.note_drops(f.values_at(r));
+                }
+                f.free_yielded_array();
+                self.release_frame_noted(&mut f, true);
+            }
         }
-        if frame.is_some() {
-            self.dtor_check |= self.release_pending();
-        }
-        drop(frame);
     }
 }
 
 impl Vm {
-    /// Drop the state of generators whose object was freed (php frees the
-    /// frame with the generator; its variables are released then). True: a
-    /// state held the last reference to another generator (the one it
-    /// yields from), whose turn is next.
+    /// Forget the generators whose object was freed. What they held went with
+    /// the object ([`GenOwner`]), unless that was freed in the middle of
+    /// something. True: such a state was dropped now.
     pub(crate) fn drop_freed_generators(&mut self) -> bool {
         let ids = FREED.with(|f| {
             let mut f = f.borrow_mut();
@@ -1074,56 +1353,59 @@ impl Vm {
                 std::mem::take(&mut *f)
             }
         });
+        let mut late = false;
         for id in ids {
-            if let Some(g) = self.generators.get(&id) {
-                if g.status != GenStatus::Running {
-                    if let Some(g) = self.gen_remove(id) {
-                        if let Some(f) = &g.frame {
-                            self.forget_unfinished_news(f);
-                        }
-                        drop(g);
-                    }
+            let running = |g: &GenRef| g.borrow().status == GenStatus::Running;
+            if self.generators.get(&id).is_some_and(|g| !running(g)) {
+                if let Some(g) = self.gen_remove(id) {
+                    late |= g.borrow().holds_something();
                 }
             }
         }
         self.gen_table_changed();
-        self.generator_freed()
+        late
     }
 
-    /// Whether a freed generator waits for [`Vm::drop_freed_generators`].
+    /// Whether a freed generator still holds something, until
+    /// [`Vm::drop_freed_generators`].
+    #[cfg(debug_assertions)]
     pub(crate) fn generator_freed(&self) -> bool {
         FREED.with(|f| {
             f.borrow().iter().any(|id| {
-                self.generators
-                    .get(id)
-                    .is_some_and(|g| g.status != GenStatus::Running)
+                self.generators.get(id).is_some_and(|g| {
+                    let g = g.borrow();
+                    g.status != GenStatus::Running && g.holds_something()
+                })
             })
         })
     }
 
     /// Take generator `id`'s state out of the table, unlinking it from its
     /// tree (no dangling handle may stay: handles are reused).
-    pub(crate) fn gen_remove(&mut self, id: u32) -> Option<GenState> {
-        let mut g = self.generators.remove(&id)?;
+    pub(crate) fn gen_remove(&mut self, id: u32) -> Option<GenRef> {
+        let state = self.generators.remove(&id)?;
+        let mut g = state.borrow_mut();
         if let Some(root) = g.root.take() {
-            if let Some(r) = self.generators.get_mut(&root) {
-                r.leaf = None;
+            if let Some(r) = self.generators.get(&root) {
+                r.borrow_mut().leaf = None;
             }
         }
         if let Some(leaf) = g.leaf.take() {
-            if let Some(l) = self.generators.get_mut(&leaf) {
-                l.root = None;
+            if let Some(l) = self.generators.get(&leaf) {
+                l.borrow_mut().root = None;
             }
         }
         if let Some((pid, _)) = &g.parent {
             self.gen_remove_child(*pid, id);
         }
         for c in std::mem::take(&mut g.children) {
-            if let Some(c) = self.generators.get_mut(&c) {
-                c.parent = None;
+            if let Some(c) = self.generators.get(&c) {
+                let parent = c.borrow_mut().parent.take();
+                drop(parent);
             }
         }
-        Some(g)
+        drop(g);
+        Some(state)
     }
 
     /// After states left the generator table: with none left, frees are
@@ -1134,26 +1416,20 @@ impl Vm {
         }
     }
 
-    /// A suspended frame is destroyed: objects whose `new` had not called
-    /// the constructor yet are never destructed (zend_cleanup_unfinished_calls).
-    fn forget_unfinished_news(&mut self, f: &Frame) {
-        let pc = f.pc() as u32;
-        for &(start, end, dst) in &f.proto.new_ranges {
-            if pc > start && pc < end {
-                if let Some(Value::Object(h)) = f.regs.get(dst as usize) {
-                    self.destructibles.retain(|d| !Rc::ptr_eq(d, h));
-                }
-            }
-        }
-    }
-
     /// The values generator `id`'s state holds (zend_generator_get_gc):
     /// the suspended frame's registers, the current and returned values
     /// and the generator it yields from.
-    pub(crate) fn gen_gc_children(&self, id: u32, out: &mut Vec<Value>) {
+    pub(crate) fn gen_gc_children(&self, h: &ObjectHandle, id: u32, out: &mut Vec<Value>) {
+        // The object's own hold on the function's Closure (a frame has
+        // the other).
+        let owner = h.try_borrow().ok().and_then(|o| o.payload::<GenOwner>());
+        if let Some(c) = owner.as_ref().and_then(|o| o.closure.as_ref()) {
+            out.push(Value::Closure(c.clone()));
+        }
         let Some(g) = self.generators.get(&id) else {
             return;
         };
+        let g = g.borrow();
         if let Some(f) = &g.frame {
             f.gc_children(out, |_| false);
         }
@@ -1173,63 +1449,56 @@ impl Vm {
     /// Whether generator `id` still has a frame to destroy (php's
     /// generator `dtor_obj` has work to do).
     pub(crate) fn gen_has_frame(&self, id: u32) -> bool {
-        self.generators.get(&id).is_some_and(|g| g.frame.is_some())
+        self.generators
+            .get(&id)
+            .is_some_and(|g| g.borrow().frame.is_some())
     }
 
     /// The cycle collector destroys generator `id`: its frame and values
     /// go.
     pub(crate) fn gen_gc_close(&mut self, id: u32) {
-        let Some(g) = self.generators.get_mut(&id) else {
+        let Some(g) = self.generators.get(&id) else {
             return;
         };
-        if g.status == GenStatus::Running {
+        if g.borrow().status == GenStatus::Running {
             return;
         }
-        let parent = g.parent.take();
+        let parent = g.borrow_mut().parent.take();
         if let Some((pid, _)) = &parent {
             self.gen_remove_child(*pid, id);
             self.gen_clear_link_to_root(id);
         }
         self.gen_close(id);
-        let g = self.gen(id);
-        let cur = (
-            std::mem::replace(&mut g.current_key, Value::Null),
-            std::mem::replace(&mut g.current_val, Value::Null),
-        );
-        drop(cur);
         drop(parent);
     }
 
     /// The generator object of handle `id` is being freed by the cycle
     /// collector: its state goes with it.
-    pub(crate) fn gen_gc_free(&mut self, id: u32) -> Option<GenState> {
+    pub(crate) fn gen_gc_free(&mut self, id: u32) -> Option<Held> {
         let g = self.generators.get(&id)?;
-        if g.status == GenStatus::Running {
+        if g.borrow().status == GenStatus::Running {
             return None;
         }
         let g = self.gen_remove(id)?;
         self.gen_table_changed();
-        if let Some(f) = &g.frame {
-            self.forget_unfinished_news(f);
-        }
-        Some(g)
+        let held = g.borrow_mut().take_held();
+        Some(held)
     }
 
     /// The trace frames of the generators between `root` (running) and
     /// the leaf `orig` it runs for: each one's function, called from the
     /// next one's suspended `yield from` (zend_generator_check_placeholder_frame).
     /// Innermost first, ending with `orig`.
-    pub(crate) fn gen_chain(&self, root: u32, orig: u32) -> Vec<&Frame> {
+    pub(crate) fn gen_chain(&self, root: u32, orig: u32) -> Vec<GenFrame<'_>> {
         let mut chain = Vec::new();
         let mut g = orig;
         while g != root {
             match self.generators.get(&g) {
                 Some(s) => {
-                    if let Some(f) = &s.frame {
-                        chain.push(f);
-                    }
-                    match &s.parent {
-                        Some((p, _)) => g = *p,
+                    let next = s.borrow().parent.as_ref().map(|p| p.0);
+                    chain.extend(GenFrame::suspended(s));
+                    match next {
+                        Some(p) => g = p,
                         None => break,
                     }
                 }
@@ -1256,8 +1525,10 @@ impl Frame {
     #[inline(always)]
     pub(crate) fn variadic_len(&self) -> usize {
         match &self.variadic_args {
-            Some(_) => (self.argc as usize + 1).saturating_sub(self.proto.params.len()),
-            None => 0,
+            Some(_) if self.proto.params.last().is_some_and(|p| p.variadic) => {
+                (self.argc as usize + 1).saturating_sub(self.proto.params.len())
+            }
+            _ => 0,
         }
     }
 
@@ -1305,13 +1576,12 @@ pub(crate) fn generator_method_name(name_lc: &[u8]) -> Option<&'static str> {
 impl Vm {
     /// Generator `id`'s frame: suspended in its state, or running on the
     /// stack (its line then comes from the running instruction).
-    fn gen_frame(&self, id: u32) -> Option<&Frame> {
-        let g = self.generators.get(&id)?;
-        if let Some(f) = &g.frame {
+    fn gen_frame(&self, id: u32) -> Option<GenFrame<'_>> {
+        if let Some(f) = GenFrame::suspended(self.generators.get(&id)?) {
             return Some(f);
         }
         let &(at, _, _) = self.gen_resumes.iter().rev().find(|r| r.1 == id)?;
-        self.stack.get(at)
+        self.stack.get(at).map(GenFrame::Running)
     }
 
     /// `__reflect('gen', $op, $generator, $options)`: ReflectionGenerator
@@ -1327,6 +1597,7 @@ impl Vm {
         let Some(g) = self.generators.get(&id) else {
             return Ok(Value::Null);
         };
+        let g = g.borrow();
         let closed = g.status == GenStatus::Finished;
         if op == b"closed" {
             return Ok(Value::Bool(closed));
@@ -1337,9 +1608,9 @@ impl Vm {
             let mut a = PhpArray::new();
             let (proto, class) = &g.func;
             let key = |s: &str| ArrayKey::Str(PhpStr::from(s));
-            let closure = h.borrow().payload::<Rc<rhp_values::ClosureData>>();
-            if let Some(c) = closure {
-                a.insert(key("closure"), Value::Closure((*c).clone()));
+            let owner = h.borrow().payload::<GenOwner>();
+            if let Some(c) = owner.as_ref().and_then(|o| o.closure.as_ref()) {
+                a.insert(key("closure"), Value::Closure(c.clone()));
             } else {
                 if let Some(c) = class {
                     a.insert(key("class"), Value::Str(self.class(*c).name.clone()));
@@ -1356,11 +1627,14 @@ impl Vm {
             return Ok(Value::Null);
         };
         Ok(match op {
-            // An unstarted generator stands at its declaration.
-            b"line" if not_started => Value::Int(f.proto.meta.start_line as i64),
-            b"line" => Value::Int(crate::errors::frame_line(f) as i64),
+            // An unstarted generator stands at the last parameter.
+            b"line" if not_started => Value::Int(i64::from(match f.proto.params_line {
+                0 => f.proto.meta.start_line,
+                n => n,
+            })),
+            b"line" => Value::Int(crate::errors::frame_line(&f) as i64),
             b"file" => Value::Str(f.proto.debug.file.clone()),
-            b"this" => match frame_this(f) {
+            b"this" => match frame_this(&f) {
                 Some(o) => Value::Object(o),
                 None => Value::Null,
             },
@@ -1368,7 +1642,7 @@ impl Vm {
             b"current" => {
                 let mut cur = h.clone();
                 let mut g = id;
-                while let Some((p, ph)) = self.generators.get(&g).and_then(|s| s.parent.clone()) {
+                while let Some((p, ph)) = self.gen_delegate(g) {
                     g = p;
                     cur = ph;
                 }
@@ -1384,7 +1658,7 @@ impl Vm {
     /// next one's `yield from`; `id`'s own frame has no caller.
     fn gen_trace(&self, id: u32, opts: i64) -> PhpArray {
         let (provide_object, ignore_args) = (opts & 1 != 0, opts & 2 != 0);
-        let mut chain: Vec<&Frame> = Vec::new();
+        let mut chain: Vec<GenFrame<'_>> = Vec::new();
         let mut g = Some(id);
         while let Some(cur) = g {
             if let Some(f) = self.gen_frame(cur) {

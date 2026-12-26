@@ -22,7 +22,7 @@ impl ProtoBuilder<'_> {
 
     fn compile_expr_deep(&mut self, expr: &Expression) -> Result<Reg, Thrown> {
         use mago_span::HasSpan;
-        if self.scope_kind == ScopeKind::Init {
+        if self.scope_kind == ScopeKind::Init || self.in_param_default {
             // A constant expression reports at the line of the node being
             // evaluated (zend_ast_evaluate_ex's EG(lineno_override)).
             let line = self.cx.line_of(expr.span().start.offset);
@@ -400,7 +400,11 @@ impl ProtoBuilder<'_> {
             Expression::PartialApplication(pa) => self.compile_fcc(pa),
             Expression::Yield(y) => self.compile_yield(y),
             Expression::MagicConstant(mc) => self.compile_magic_const(mc),
-            Expression::ArrayAppend(_) if self.func_arg_read => {
+            Expression::ArrayAppend(ap) if self.func_arg_read => {
+                // (The fetch of a variable is the refused one itself.)
+                if !matches!(ap.array, Expression::Variable(_)) {
+                    self.compile_expr(ap.array)?;
+                }
                 let k = self.intern_const(Value::str("Cannot use [] for reading"));
                 self.emit(Instr::ThrowError { k });
                 Ok(self.alloc_temp())
@@ -572,6 +576,7 @@ impl ProtoBuilder<'_> {
         // (A constant expression reports at the node's own line.)
         let line = match self.scope_kind {
             ScopeKind::Init => self.cur_line,
+            _ if self.in_param_default => self.cur_line,
             _ => line.max(self.cur_line),
         };
         let saved = std::mem::replace(&mut self.cur_line, line);
@@ -738,10 +743,10 @@ impl ProtoBuilder<'_> {
     fn compile_coalesce(&mut self, b: &crate::parse::cst::Binary) -> Result<Reg, Thrown> {
         let dst = self.alloc_temp();
         let a = self.compile_quiet(b.lhs)?;
-        if crate::control::may_own(b.lhs) {
-            self.mov_branch(dst, a);
-        } else {
+        if a < self.num_cvs {
             self.emit(Instr::MovIs { dst, src: a });
+        } else {
+            self.mov_branch(dst, a);
         }
         let jnn = self.code.len();
         self.emit(Instr::Nop); // JmpNotNull dst -> end
@@ -812,12 +817,6 @@ impl ProtoBuilder<'_> {
             return Ok(dst);
         }
         self.emit(instr);
-        if matches!(
-            u.operator,
-            Op::ArrayCast(..) | Op::ObjectCast(..) | Op::StringCast(..)
-        ) {
-            self.free_operand(u.operand, a);
-        }
         Ok(dst)
     }
 

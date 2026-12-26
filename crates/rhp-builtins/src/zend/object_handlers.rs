@@ -86,6 +86,10 @@ pub type CastFn = fn(&mut dyn Host, &ObjectHandle, CastTarget) -> Result<Option<
 /// `free_obj_host` (once, with a host, after it).
 pub type DtorFn = fn(&mut dyn Host, &ObjectHandle) -> Result<(), Thrown>;
 
+/// `dtor_obj_after` (once, with a host, right after `__destruct`, if there
+/// is one). The last argument: that threw, and the exception is pending.
+pub type AfterDtorFn = fn(&mut dyn Host, &ObjectHandle, bool) -> Result<(), Thrown>;
+
 /// The fetch a `read_dimension` serves (php's `BP_VAR_*`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DimType {
@@ -196,6 +200,18 @@ pub enum CloneObj {
     None,
 }
 
+/// See [`ObjectHandlers::free_order`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum FreeOrder {
+    /// As they are stored.
+    Stored,
+    /// From the last to the first.
+    LastFirst,
+    /// Each object, then its data (`SplObjectStorage`, whose first two
+    /// properties are the objects and the data).
+    ObjectThenInfo,
+}
+
 /// One internal class's handlers. `free_obj` is the payload's `Drop`
 /// ([`rhp_values::Payload`]).
 #[derive(Clone, Copy)]
@@ -221,6 +237,9 @@ pub struct ObjectHandlers {
     pub do_operation: Option<DoOperationFn>,
     pub cast_object: Option<CastFn>,
     pub dtor_obj: Option<DtorFn>,
+    /// The part of php's `dtor_obj` after its call of `__destruct`, which
+    /// runs even if that kept the object (ZipArchive gives up its archive).
+    pub dtor_obj_after: Option<AfterDtorFn>,
     /// The part of php's `free_obj` that may call PHP (ZipArchive closing
     /// its archive runs the archive's callbacks): run by the destructor
     /// pass right after `__destruct` (in its place when there is none),
@@ -247,6 +266,8 @@ pub struct ObjectHandlers {
     /// `dtor` of php's iterator funcs.
     pub iterator_made: Option<fn(&ObjectHandle, &ObjectHandle)>,
     pub get_gc: Option<GetGcFn>,
+    /// The order in which php's `free_obj` lets go of the elements.
+    pub free_order: FreeOrder,
     /// `count_elements`: what `count($o)` answers, instead of calling the
     /// class's `count()` method.
     pub count_elements: Option<CountFn>,
@@ -302,6 +323,7 @@ impl ObjectHandlers {
         do_operation: None,
         cast_object: None,
         dtor_obj: None,
+        dtor_obj_after: None,
         free_obj_host: None,
         free_on_request: false,
         dimension: None,
@@ -310,6 +332,7 @@ impl ObjectHandlers {
         get_iterator: None,
         iterator_made: None,
         get_gc: None,
+        free_order: FreeOrder::Stored,
         count_elements: None,
         write_property: None,
         unset_property: None,
@@ -687,11 +710,10 @@ pub fn object_to_number(
     };
     host.emit_diagnostic(
         crate::E_WARNING,
-        format!(
+        &rhp_values::text::bytes(&format!(
             "Object of class {} could not be converted to {ty}",
-            String::from_utf8_lossy(&class)
-        )
-        .as_bytes(),
+            rhp_values::text::lossless(&class)
+        )),
     )?;
     Ok(Some(one))
 }

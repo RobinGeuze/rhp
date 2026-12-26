@@ -16,18 +16,19 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
     #[\Deprecated(since: '8.6')]
     public function setFlags(int $flags): void { __spl_array_flags($this, $flags); }
     #[\Deprecated(since: '8.6')]
-    public function asort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this, 'asort'); try { asort($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
+    public function asort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this, 'asort'); try { ('asort')($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
     #[\Deprecated(since: '8.6')]
-    public function ksort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this, 'ksort'); try { ksort($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
-    // spl_array_method parses the callback as "z": uasort() checks it.
+    public function ksort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this, 'ksort'); try { ('ksort')($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
+    // spl_array_method: a call of its own (hence the string), on traces too.
+    // The callback is parsed as "z": uasort() checks it.
     #[\Deprecated(since: '8.6')]
-    public function uasort($callback): true { $a = __spl_array_sort($this, 'uasort'); try { uasort($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
+    public function uasort($callback): true { $a = __spl_array_sort($this, 'uasort'); try { ('uasort')($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
     #[\Deprecated(since: '8.6')]
-    public function uksort($callback): true { $a = __spl_array_sort($this, 'uksort'); try { uksort($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
+    public function uksort($callback): true { $a = __spl_array_sort($this, 'uksort'); try { ('uksort')($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
     #[\Deprecated(since: '8.6')]
-    public function natsort(): true { $a = __spl_array_sort($this, 'natsort'); try { natsort($a); } finally { __spl_array_sort($this, $a); } return true; }
+    public function natsort(): true { $a = __spl_array_sort($this, 'natsort'); try { ('natsort')($a); } finally { __spl_array_sort($this, $a); } return true; }
     #[\Deprecated(since: '8.6')]
-    public function natcasesort(): true { $a = __spl_array_sort($this, 'natcasesort'); try { natcasesort($a); } finally { __spl_array_sort($this, $a); } return true; }
+    public function natcasesort(): true { $a = __spl_array_sort($this, 'natcasesort'); try { ('natcasesort')($a); } finally { __spl_array_sort($this, $a); } return true; }
     #[\Deprecated(since: '8.6')]
     public function serialize(): string {
         __serialize_init();
@@ -106,13 +107,13 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
     public function count(): int { return __spl_array_count($this); }
     public function getFlags(): int { return __spl_array_flags($this); }
     public function setFlags(int $flags): void { __spl_array_flags($this, $flags); }
-    public function asort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this, 'asort'); try { asort($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
-    public function ksort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this, 'ksort'); try { ksort($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
+    public function asort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this, 'asort'); try { ('asort')($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
+    public function ksort(int $flags = SORT_REGULAR): true { $a = __spl_array_sort($this, 'ksort'); try { ('ksort')($a, $flags); } finally { __spl_array_sort($this, $a); } return true; }
     // spl_array_method parses the callback as "z": uasort() checks it.
-    public function uasort($callback): true { $a = __spl_array_sort($this, 'uasort'); try { uasort($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
-    public function uksort($callback): true { $a = __spl_array_sort($this, 'uksort'); try { uksort($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
-    public function natsort(): true { $a = __spl_array_sort($this, 'natsort'); try { natsort($a); } finally { __spl_array_sort($this, $a); } return true; }
-    public function natcasesort(): true { $a = __spl_array_sort($this, 'natcasesort'); try { natcasesort($a); } finally { __spl_array_sort($this, $a); } return true; }
+    public function uasort($callback): true { $a = __spl_array_sort($this, 'uasort'); try { ('uasort')($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
+    public function uksort($callback): true { $a = __spl_array_sort($this, 'uksort'); try { ('uksort')($a, $callback); } finally { __spl_array_sort($this, $a); } return true; }
+    public function natsort(): true { $a = __spl_array_sort($this, 'natsort'); try { ('natsort')($a); } finally { __spl_array_sort($this, $a); } return true; }
+    public function natcasesort(): true { $a = __spl_array_sort($this, 'natcasesort'); try { ('natcasesort')($a); } finally { __spl_array_sort($this, $a); } return true; }
     public function serialize(): string {
         __serialize_init();
         try {
@@ -188,7 +189,7 @@ class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess, Serializa
     private function __flags(): int {
         return $this->__fl ??= ($this instanceof SplStack ? 6 : ($this instanceof SplQueue ? 4 : 0));
     }
-    private function __push($v): void {
+    protected function __push($v): void {
         $id = ++$this->__id;
         $this->__v[$id] = $v;
         if ($this->__t !== null) { $this->__pv[$id] = $this->__t; $this->__nx[$this->__t] = $id; } else { $this->__h = $id; }
@@ -203,7 +204,8 @@ class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess, Serializa
         $v = $this->__v[$t]; $this->__drop($t);
         return $v;
     }
-    private function __shift() {
+    protected function __shift() {
+        if ($this->__n === 0) { throw new RuntimeException("Can't shift from an empty datastructure"); }
         $h = $this->__h;
         $nx = $this->__nx[$h] ?? null;
         if ($nx !== null) { unset($this->__pv[$nx]); } else { $this->__t = null; }
@@ -233,7 +235,7 @@ class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess, Serializa
         $this->__n++;
     }
     public function pop(): mixed { if ($this->__n === 0) { throw new RuntimeException("Can't pop from an empty datastructure"); } return $this->__pop(); }
-    public function shift(): mixed { if ($this->__n === 0) { throw new RuntimeException("Can't shift from an empty datastructure"); } return $this->__shift(); }
+    public function shift(): mixed { return $this->__shift(); }
     public function push(mixed $value): void { $this->__push($value); }
     public function unshift(mixed $value): void {
         $id = ++$this->__id;
@@ -350,8 +352,8 @@ class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess, Serializa
 }
 
 class SplQueue extends SplDoublyLinkedList {
-    public function enqueue(mixed $value): void { $this->push($value); }
-    public function dequeue(): mixed { return $this->shift(); }
+    public function enqueue(mixed $value): void { $this->__push($value); }
+    public function dequeue(): mixed { return $this->__shift(); }
 }
 
 class SplStack extends SplDoublyLinkedList {}
@@ -409,11 +411,11 @@ function iterator_count(Traversable|array $iterator) {
 }
 
 function iterator_apply(Traversable $iterator, callable $callback, ?array $args = null) {
-    $callback = __spl_fcc($callback);
+    $call = __spl_fcc($callback);
     $count = 0;
     $it = IteratorIterator::__newIterator($iterator, true);
     if (!($it instanceof Iterator) || $it instanceof SplDoublyLinkedList || $it instanceof DirectoryIterator) {
-        foreach ($it as $_) { unset($_); $count++; if (!call_user_func_array($callback, $args ?? [])) { break; } }
+        foreach ($it as $_) { unset($_); $count++; if (!call_user_func_array($call, $args ?? [])) { break; } }
         return $count;
     }
     IteratorIterator::__opened($it);
@@ -421,7 +423,7 @@ function iterator_apply(Traversable $iterator, callable $callback, ?array $args 
     for ($it->rewind(); $it->valid(); $it->next()) {
         // spl_iterator_func_apply: the call that stops it counts too.
         $count++;
-        if (!call_user_func_array($callback, $args ?? [])) { break; }
+        if (!call_user_func_array($call, $args ?? [])) { break; }
     }
     return $count;
 }

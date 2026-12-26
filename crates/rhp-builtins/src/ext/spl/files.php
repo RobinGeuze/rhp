@@ -365,7 +365,8 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
     public function getMaxLineLen(): int { return $this->__maxlen; }
     public function hasChildren(): bool { return false; }
     public function getChildren(): ?RecursiveIterator { return null; }
-    private function __csvArgs(string $m, ?string $d, ?string $e, ?string $esc, int $base): array {
+    private function __csvArgs(string $m, array $args, int $base): array {
+        [$d, $e, $esc] = $args + [null, null, null];
         if ($d !== null && strlen($d) !== 1) { throw new ValueError("SplFileObject::$m(): Argument #$base (\$separator) must be a single character"); }
         if ($e !== null && strlen($e) !== 1) { throw new ValueError("SplFileObject::$m(): Argument #" . ($base + 1) . " (\$enclosure) must be a single character"); }
         if ($esc === null) {
@@ -377,23 +378,23 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
         return [$d ?? $this->__d, $e ?? $this->__e, $esc];
     }
     #[\Deprecated(since: '8.6')]
-    public function fgetcsv(?string $separator = null, ?string $enclosure = null, ?string $escape = null): array|false {
+    public function fgetcsv(string $separator = ',', string $enclosure = '"', string $escape = '\\'): array|false {
         $this->__check();
-        [$d, $e, $esc] = $this->__csvArgs('fgetcsv', $separator, $enclosure, $escape, 1);
+        [$d, $e, $esc] = $this->__csvArgs('fgetcsv', func_get_args(), 1);
         if (!$this->__readCsv($d, $e, $esc, true)) { return false; }
         return $this->__zval;
     }
     #[\Deprecated(since: '8.6')]
-    public function fputcsv(array $fields, ?string $separator = null, ?string $enclosure = null, ?string $escape = null, string $eol = "\n"): int|false {
+    public function fputcsv(array $fields, string $separator = ',', string $enclosure = '"', string $escape = '\\', string $eol = "\n"): int|false {
         $this->__check();
-        [$d, $e, $esc] = $this->__csvArgs('fputcsv', $separator, $enclosure, $escape, 2);
+        [$d, $e, $esc] = $this->__csvArgs('fputcsv', array_slice(func_get_args(), 1), 2);
         return fputcsv($this->__fp, $fields, $d, $e, $esc, $eol);
     }
     #[\Deprecated(since: '8.6')]
-    public function setCsvControl(string $separator = ',', string $enclosure = '"', ?string $escape = null): void {
+    public function setCsvControl(string $separator = ',', string $enclosure = '"', string $escape = '\\'): void {
         if (strlen($separator) !== 1) { throw new ValueError('SplFileObject::setCsvControl(): Argument #1 ($separator) must be a single character'); }
         if (strlen($enclosure) !== 1) { throw new ValueError('SplFileObject::setCsvControl(): Argument #2 ($enclosure) must be a single character'); }
-        if ($escape !== null) {
+        if (func_num_args() > 2) {
             if (strlen($escape) > 1) { throw new ValueError('SplFileObject::setCsvControl(): Argument #3 ($escape) must be empty or a single character'); }
             $this->__escdef = false; $this->__esc = $escape;
         } else {
@@ -425,9 +426,9 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
         $this->__read(false, false);
         return sscanf($this->__line, $format, ...$vars);
     }
-    public function fwrite(string $data, int $length = 0): int|false {
+    public function fwrite(string $data, ?int $length = null): int|false {
         $this->__check();
-        if (func_num_args() > 1) { $data = $length >= 0 ? substr($data, 0, $length) : ''; }
+        if ($length !== null) { $data = $length >= 0 ? substr($data, 0, $length) : ''; }
         if ($data === '') { return 0; }
         return fwrite($this->__fp, $data);
     }

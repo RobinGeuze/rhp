@@ -411,7 +411,12 @@ impl Vm {
                 .wrapper_for(&url)
                 .and_then(|w| w.put_contents(&url, &buf))
                 .is_some(),
-            Some(StreamState::Ops(mut s)) => s.close(self, write_filters)?,
+            Some(StreamState::Ops(mut s)) => {
+                if s.close_runs_code() {
+                    self.filtered_streams = self.filtered_streams.saturating_sub(1);
+                }
+                s.close(self, write_filters)?
+            }
             Some(StreamState::User(s)) => {
                 self.filtered_streams = self.filtered_streams.saturating_sub(1);
                 self.close_user_state(s)
@@ -683,12 +688,10 @@ impl Vm {
         let Some(i) = self.destructibles.iter().rposition(|d| Rc::ptr_eq(d, h)) else {
             return;
         };
-        let h = self.destructibles.remove(i);
+        let h = self.destructibles.remove(i).expect("listed");
         drop(v);
-        // (what the object holds goes with it)
-        self.dtor_check = true;
         let held = self.pending_throw.take();
-        if let Err(t) = self.destruct_released(vec![h]) {
+        if let Err(t) = self.run_released(vec![h], false) {
             self.pending_throw = Some(t);
         }
         if let Some(prev) = held {
@@ -878,6 +881,9 @@ impl Vm {
     pub(crate) fn make_stream(&mut self, state: StreamState, type_name: &'static str) -> Value {
         let id = self.next_resource_id;
         self.next_resource_id += 1;
+        if matches!(&state, StreamState::Ops(s) if s.close_runs_code()) {
+            self.filtered_streams += 1;
+        }
         self.streams.insert(id, state);
         self.listed_resource(id, type_name)
     }
@@ -1002,7 +1008,11 @@ impl Vm {
 
     fn raise_ops_diags(&mut self, diags: Vec<(i64, String)>) {
         for (level, msg) in diags {
-            stream_errors::push_kind(stream_errors::Kind::Docref, level, msg.into_bytes());
+            stream_errors::push_kind(
+                stream_errors::Kind::Docref,
+                level,
+                rhp_values::text::bytes(&msg).into_owned(),
+            );
         }
         if stream_errors::pending() {
             self.settle_stream_errors();

@@ -226,7 +226,7 @@ impl Vm {
     /// zend_call_known_function).
     pub(crate) fn run_autoloader(&mut self, a: Autoloader, class: Value) -> Result<(), Thrown> {
         if let Some(c) = a.closure {
-            return self.call_callable_value(&c, vec![class]).map(|_| ());
+            return self.call_and_release(&c, vec![class]).map(|_| ());
         }
         let args = self.callee_by_ref_args(&a.callee, vec![class])?;
         self.run_callee(a.callee, args, None, false).map(|_| ())

@@ -370,7 +370,7 @@ fn external_entity_loader(
                     Err::<(), _>(Thrown::type_error(format!(
                         "{}(): The user entity loader callback \"{}\" has returned a resource, but it is not a stream",
                         super::ffi::fname(),
-                        String::from_utf8_lossy(&name)
+                        rhp_values::text::lossless(&name)
                     )))
                 });
             }
@@ -419,7 +419,7 @@ pub(crate) fn to_string(h: &mut dyn Host, v: &Value) -> Result<Vec<u8>, Thrown> 
                     "Error",
                     format!(
                         "Object of class {} could not be converted to string",
-                        String::from_utf8_lossy(&cls)
+                        rhp_values::text::lossless(&cls)
                     ),
                 ))
             }

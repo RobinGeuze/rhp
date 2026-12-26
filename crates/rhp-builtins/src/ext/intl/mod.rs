@@ -205,9 +205,22 @@ pub(crate) fn prelude_flags(class: Option<&[u8]>, name: &[u8]) -> rhp_bytecode::
 }
 
 /// `intl_error_reset(NULL)` ahead of zend_parse_parameters, for the
-/// prelude functions with ProtoFlags::BEFORE_ZPP.
-pub(crate) fn before_zpp() {
+/// prelude functions with ProtoFlags::BEFORE_ZPP, and the deprecations
+/// that depend on the number of arguments.
+pub(crate) fn before_zpp(
+    host: &mut dyn Host,
+    class: Option<&[u8]>,
+    name: &[u8],
+    argc: usize,
+) -> Result<(), Thrown> {
     error::error_reset();
+    match (class, name) {
+        (Some(b"IntlCalendar"), b"set") if argc > 2 => host.emit_diagnostic(
+            crate::E_DEPRECATED,
+            b"Calling IntlCalendar::set() with more than 2 arguments is deprecated, use either IntlCalendar::setDate() or IntlCalendar::setDateTime() instead",
+        ),
+        _ => Ok(()),
+    }
 }
 
 /// [`before_zpp`] for intl's native functions: all but these reset the

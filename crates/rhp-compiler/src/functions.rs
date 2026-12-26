@@ -179,10 +179,7 @@ pub(crate) fn compile_method(
         // one, else of the last one.
         if let Some(what) = c.ctor_or_dtor() {
             let list = &m.parameter_list.parameters;
-            let last = list
-                .iter()
-                .rfind(|p| !p.modifiers.is_empty() || p.hooks.is_some())
-                .or(list.iter().last());
+            let last = list.iter().rfind(|p| is_promoted(p)).or(list.iter().last());
             cx.diag(
                 rhp_values::E_DEPRECATED,
                 last.map_or(m.function.span.start.offset, param_offset),
@@ -192,6 +189,9 @@ pub(crate) fn compile_method(
     }
     c.check_generator_type(cx.line_of(m.function.span.start.offset))?;
     let num_params = params.len() as u16;
+    let list = &m.parameter_list.parameters;
+    let last = list.iter().rfind(|p| is_promoted(p)).or(list.iter().last());
+    let params_line = last.map_or(0, |p| cx.line_of(param_offset(p)));
 
     let empty: &[Statement] = &[];
     let body_stmts: &[_] = match &m.body {
@@ -234,6 +234,8 @@ pub(crate) fn compile_method(
         }
     }
     c.cur_line = decl_line;
+    let needed = !nonconst_defaults.is_empty() || !promo_stores.is_empty();
+    c.emit_create_generator(params_line, needed);
 
     for s in body_stmts {
         c.compile_stmt(s)?;
@@ -246,6 +248,7 @@ pub(crate) fn compile_method(
 
     let mut proto = c.finish()?;
     proto.num_params = num_params;
+    proto.params_line = params_line;
     proto.params = params;
     proto.this_cv = if is_static { None } else { Some(0) };
     proto.is_static = is_static;
@@ -313,6 +316,12 @@ pub(crate) fn compile_function(
         c.lower_params(&func.parameter_list, &display, false, None)?;
     c.check_generator_type(cx.line_of(func.function.span.start.offset))?;
     let num_params = params.len() as u16;
+    let params_line = func
+        .parameter_list
+        .parameters
+        .iter()
+        .last()
+        .map_or(0, |p| cx.line_of(param_offset(p)));
 
     // Scan the body for the rest of the function's local variables.
     for s in func.body.statements.iter() {
@@ -324,6 +333,7 @@ pub(crate) fn compile_function(
     c.freeze_cvs();
 
     c.emit_param_defaults(&nonconst_defaults)?;
+    c.emit_create_generator(params_line, !nonconst_defaults.is_empty());
 
     for s in func.body.statements.iter() {
         c.compile_stmt(s)?;
@@ -332,6 +342,7 @@ pub(crate) fn compile_function(
 
     let mut proto = c.finish()?;
     proto.num_params = num_params;
+    proto.params_line = params_line;
     proto.params = params;
     proto.is_generator = block_has_yield(&func.body.statements);
     proto.return_type = return_type;
@@ -599,6 +610,11 @@ impl ProtoBuilder<'_> {
             c.lower_params(param_list, &display, true, cname.as_ref())?;
         c.check_generator_type(meta.start_line)?;
         let num_params = params.len() as u16;
+        let params_line = param_list
+            .parameters
+            .iter()
+            .last()
+            .map_or(0, |p| self.cx.line_of(param_offset(p)));
 
         match body {
             ClosureBody::Arrow(e) => {
@@ -615,6 +631,7 @@ impl ProtoBuilder<'_> {
         c.freeze_cvs();
 
         c.emit_param_defaults(&nonconst_defaults)?;
+        c.emit_create_generator(params_line, !nonconst_defaults.is_empty());
 
         match body {
             ClosureBody::Arrow(e) => {
@@ -643,6 +660,7 @@ impl ProtoBuilder<'_> {
         let mut proto = c.finish()?;
         proto.this_cv = this_cv;
         proto.num_params = num_params;
+        proto.params_line = params_line;
         proto.params = params;
         proto.num_captures = nc;
         proto.is_static = is_static;
@@ -694,13 +712,40 @@ impl ProtoBuilder<'_> {
     }
 }
 
-/// One parameter list's lowered parameters, their non-constant defaults
-/// (index, cv, expression) and php's view of each declared type.
+/// A default value that is evaluated at each call: the parameter's index and
+/// CV, the expression, the parameter's line, and whether it has a type.
+pub(crate) type ComputedDefault<'a> = (u16, Reg, &'a Expression<'a>, u32, bool);
+
+/// One parameter list's lowered parameters, their non-constant defaults and
+/// php's view of each declared type.
 type LoweredParams<'a> = (
     Vec<rhp_bytecode::ParamInfo>,
-    Vec<(u16, Reg, &'a Expression<'a>, Option<u32>)>,
+    Vec<ComputedDefault<'a>>,
     Vec<Option<PhpType>>,
 );
+
+/// Whether the parameter `p` declares a property too.
+fn is_promoted(p: &crate::parse::cst::FunctionLikeParameter) -> bool {
+    !p.modifiers.is_empty() || p.hooks.is_some()
+}
+
+/// Where the last constant name of a default value is:
+/// zend_compile_const_expr_const leaves CG(zend_lineno) at its line, so that
+/// the parameter's ZEND_RECV_INIT gets it.
+fn last_constant(e: &Expression) -> Option<u32> {
+    use mago_span::HasSpan;
+    fn walk(node: Node, last: &mut Option<u32>) {
+        match node {
+            Node::ConstantAccess(c) => *last = Some(c.span().start.offset),
+            Node::Closure(_) | Node::ArrowFunction(_) => return,
+            _ => {}
+        }
+        node.visit_children(|ch| crate::deep_node(ch, || walk(ch, last)));
+    }
+    let mut last = None;
+    walk(Node::Expression(e), &mut last);
+    last
+}
 
 /// Where php's ZEND_AST_PARAM starts: at the type, else the variable, not
 /// at the attributes or modifiers.
@@ -846,7 +891,8 @@ impl ProtoBuilder<'_> {
                             true => e,
                             false => &REFUSED,
                         };
-                    nonconst.push((idx as u16, cv, e, type_hint.is_some().then_some(line)));
+                    let line = last_constant(e).map_or(line, |at| cx.line_of(at));
+                    nonconst.push((idx as u16, cv, e, line, type_hint.is_some()));
                     rhp_bytecode::ParamDefault::Init
                 }
             });

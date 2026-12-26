@@ -138,6 +138,7 @@ them. rhp resets them, so each request starts as a fresh php process does.
 | where | static | kind | reset by |
 |---|---|---|---|
 | `fmt.rs` | `PRECISION`, `SERIALIZE_PRECISION` | request | `fmt::reset_precision` via rhp-builtins' `ini::reset_state` |
+| `handles.rs` | `STORE` (the object handles in use and free, and `Due`: what the last releases still have to destruct and give back) | request | `handles::reset_object_ids` (every new `Vm` and its drop) |
 | `lib.rs` | `DROPPED_STREAMS` (resources whose last reference went), `ANY_DROPPED` (whether there are any) | request | `reset_dropped_streams` |
 | `lib.rs` | `OBJECT_FREE_HOOK` (set by every `Vm::new`) | thread | — |
 | `lib.rs` | `WEAK_NOTIFY_HOOK` (php's `zend_weakrefs_notify`; set by every `Vm::new`) | thread | — |

@@ -45,6 +45,11 @@ pub trait StreamOps {
     /// runs its callbacks); an exception from there is returned. Else whether
     /// it returned 0, which is what `fclose` answers.
     fn close(&mut self, host: &mut dyn Host) -> Result<bool, Thrown>;
+    /// Whether the close may reach PHP: such a stream closes at once when its
+    /// last reference goes, and with a host at the end of the request.
+    fn close_runs_code(&self) -> bool {
+        false
+    }
     /// The stream under this one that `ops->set_option` hands the locking
     /// and meta data options to (`php_gziop_set_option`).
     fn inner(&self) -> Option<&Value> {
@@ -368,6 +373,11 @@ impl OpsStream {
     }
 
     /// The stream that answers for locks and meta data ([`StreamOps::inner`]).
+    /// [`StreamOps::close_runs_code`].
+    pub fn close_runs_code(&self) -> bool {
+        self.ops.close_runs_code()
+    }
+
     pub fn inner(&self) -> Option<&Value> {
         self.ops.inner()
     }

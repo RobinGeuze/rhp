@@ -1,0 +1,20 @@
+static: Error: Attempt to assign property "q" on null {"a":null}
+prop: Error: Attempt to assign property "q" on null {"p":{"a":null},"n":null,"t":[]}
+prop typed: Error: Attempt to assign property "q" on null {"p":[],"n":null,"t":{"a":null}}
+prop null: Error: Attempt to assign property "q" on null {"p":[],"n":{"a":null},"t":[]}
+prop null2: Error: Attempt to assign property "q" on null {"p":[],"n":{"a":{"b":null}},"t":[]}
+elem: Error: Attempt to assign property "q" on null {"x":{"a":null}}
+elem2: Error: Attempt to assign property "q" on null {"x":{"a":null}}
+elem push: Error: Attempt to assign property "q" on null {"x":[null]}
+elem ref: Error: Attempt to modify property "q" on null {"x":{"a":null}}
+elem illegal: TypeError: Cannot access offset of type array on array {"x":[]}
+elem illegal2: TypeError: Cannot access offset of type array on array {"x":[]}
+elem illegal3: TypeError: Cannot access offset of type array on array {"p":[],"n":{"q":[]},"t":[]}
+elem incdec: 
+Warning: Undefined array key "x" in write_path_left_behind.php on line 18
+TypeError: Cannot access offset of type array on array {"x":[]}
+elem op: TypeError: Cannot access offset of type array on array {"x":[]}
+op prop: Error: Attempt to assign property "y" on null {"x":null}
+op unsup: TypeError: Unsupported operand types: null + array {"x":null}
+op unsup p: DivisionByZeroError: Division by zero {"p":[],"n":{"k":{"j":null}},"t":[]}
+op unsup str: Error: Attempt to assign property "j" on null {"p":[],"n":{"k":null},"t":[]}

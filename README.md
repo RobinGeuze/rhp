@@ -50,12 +50,12 @@ except the 46 whose own `--SKIPIF--` skips them there.
 <!-- phpt-table start: written by `rhp-difftest gen readme`; edit only the notes -->
 | area | passing | total | % | notes |
 |---|---:|---:|---:|---|
-| Zend/tests | 5,580 | 5,739 | 97.2% | fibers 122/122, lazy objects 229/230 |
+| Zend/tests | 5,582 | 5,739 | 97.3% | fibers 122/122, lazy objects 229/230 |
 | tests | 868 | 910 | 95.4% | php-src's tests of the language, functions, classes and output |
 | sapi/cli | 118 | 131 | 90.1% | tests that spawn the php binary run rhp, the `-S` server tests included |
 | sapi/cgi | 25 | 26 | 96.2% | `rhp --cgi` against php-cgi |
 | ext/standard | 3,623 | 4,111 | 88.1% | |
-| ext/bcmath | 168 | 171 | 98.2% | the `bc*` functions and `BcMath\Number` |
+| ext/bcmath | 170 | 171 | 99.4% | the `bc*` functions and `BcMath\Number` |
 | ext/bz2 | 32 | 36 | 88.9% | libbz2 1.0.8, linked statically |
 | ext/calendar | 49 | 55 | 89.1% | php-src's calendar conversions, compiled in (rhp-csrc); the 6 others skip (32-bit) |
 | ext/ctype | 48 | 49 | 98.0% | |
@@ -73,9 +73,9 @@ except the 46 whose own `--SKIPIF--` skips them there.
 | ext/intl | 523 | 571 | 91.6% | on ICU: every class and function, reported as loaded |
 | ext/json | 111 | 111 | 100.0% | |
 | ext/libxml | 24 | 32 | 75.0% | on libxml2 |
-| ext/mbstring | 454 | 458 | 99.1% | on php-src's libmbfl (rhp-mbfl-sys); mb_ereg* on oniguruma |
+| ext/mbstring | 455 | 458 | 99.3% | on php-src's libmbfl (rhp-mbfl-sys); mb_ereg* on oniguruma |
 | ext/mysqli | 476 | 500 | 95.2% | on a Rust port of mysqlnd, checked against MySQL 8.4; php skips the others (PAM, MySQL 9, debug builds, ...), except one that prints a thread id |
-| ext/opcache | 955 | 1,037 | 92.1% | the compiled-script cache only; no optimizer, JIT or file cache |
+| ext/opcache | 959 | 1,037 | 92.5% | the compiled-script cache only; no optimizer, JIT or file cache |
 | ext/openssl | 274 | 291 | 94.2% | on OpenSSL |
 | ext/pcntl | 56 | 70 | 80.0% | |
 | ext/pcre | 174 | 178 | 97.8% | PCRE2, linked statically |
@@ -86,11 +86,11 @@ except the 46 whose own `--SKIPIF--` skips them there.
 | ext/posix | 63 | 63 | 100.0% | |
 | ext/random | 70 | 71 | 98.6% | the functions, `Random\Randomizer` and the engines |
 | ext/readline | 19 | 35 | 54.3% | on libedit: the functions, history, the callback interface and the interactive shell (`php -a`) |
-| ext/reflection | 553 | 582 | 95.0% | |
+| ext/reflection | 554 | 582 | 95.2% | |
 | ext/session | 287 | 293 | 98.0% | |
 | ext/simplexml | 166 | 169 | 98.2% | on libxml2 |
 | ext/sockets | 109 | 140 | 77.9% | the socket calls, `socket_sendmsg`/`socket_recvmsg` and the multicast options included, `AddressInfo` and the constants |
-| ext/sodium | 43 | 44 | 97.7% | on libsodium, linked statically |
+| ext/sodium | 44 | 44 | 100.0% | on libsodium, linked statically |
 | ext/spl | 810 | 823 | 98.4% | |
 | ext/sqlite3 | 103 | 108 | 95.4% | `SQLite3` on the libsqlite3 pdo_sqlite links |
 | ext/tokenizer | 51 | 54 | 94.4% | a port of the Zend scanner |
@@ -102,7 +102,7 @@ except the 46 whose own `--SKIPIF--` skips them there.
 | ext/zlib | 160 | 172 | 93.0% | system zlib |
 | other ext/ | 0 | 1,916 | 0.0% | |
 | other sapi/ | 0 | 256 | 0.0% | |
-| **total** | **20,605** | **24,006** | **85.8%** | |
+| **total** | **20,616** | **24,006** | **85.9%** | |
 
 Not implemented, so counted under other ext/: com_dotnet, dba, dl_test, enchant, ffi, ftp, imap, ldap, odbc, pdo_dblib, pdo_firebird, pdo_odbc, pdo_pgsql, pgsql, shmop, skeleton, snmp, soap, sysvmsg, sysvsem, sysvshm, tidy, xsl, zend_test; other sapi/: apache2handler, fpm, phpdbg.
 <!-- phpt-table end -->

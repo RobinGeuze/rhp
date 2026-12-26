@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use rhp_builtins::{self as builtins, Host};
 use rhp_bytecode::{FunctionProto, Instr};
+use rhp_values::text::{lossless, Message};
 use rhp_values::{conv, ArrayKey, ClassId, ObjectHandle, PhpArray, Thrown, Value};
 
 use crate::calls::{is_engine_helper_name, is_handler_accessor};
@@ -179,8 +180,8 @@ impl Vm {
     /// returns false, nothing else; otherwise php_error_cb: `error_get_last`
     /// and the display / log step (masked by `error_reporting` and `@`). An
     /// exception from the handler becomes `pending_throw`.
-    pub(crate) fn raise_error(&mut self, level: i64, msg: &(impl AsRef<[u8]> + ?Sized)) {
-        let msg = msg.as_ref();
+    pub(crate) fn raise_error(&mut self, level: i64, msg: &(impl Message + ?Sized)) {
+        let msg = &*msg.message();
         if let Some((file, line)) = self.const_expr_site() {
             return self.raise_error_at(level, msg, file, line as i64);
         }
@@ -376,7 +377,7 @@ impl Vm {
             .find(|&i| !self.is_internal_frame(i))
         {
             Some(i) => t.with_location(
-                || String::from_utf8_lossy(&self.current_file(i)).into_owned(),
+                || lossless(&self.current_file(i)).into_owned(),
                 self.current_line(i),
             ),
             None => t,
@@ -485,6 +486,33 @@ impl Vm {
             .any(|n| n.caller == i && n.hook.is_none())
     }
 
+    /// zend_fetch_debug_backtrace lists a frameless call from its operands,
+    /// and only if none of them is an undefined variable.
+    fn unlisted_icall(&self, n: &crate::calls::NativeCall) -> bool {
+        n.frameless_icall && (0..n.args.len()).any(|i| self.undefined_operand(n.caller, i))
+    }
+
+    /// Whether argument `idx` of the call frame `at` is making is a variable
+    /// that is not set: the register it was copied from says so.
+    pub(crate) fn undefined_operand(&self, at: usize, idx: usize) -> bool {
+        use rhp_bytecode::Instr;
+        let f = &self.stack[at];
+        let code = &f.proto.code[..f.pc()];
+        let Some((&Instr::Call { base, argc, .. }, before)) = code.split_last() else {
+            return false;
+        };
+        // (Each argument has one such instruction, in order.)
+        let from = before.len().saturating_sub(argc as usize);
+        before[from..].iter().any(|i| match *i {
+            Instr::Mov { dst, src } => {
+                dst as usize == base as usize + idx
+                    && src < f.proto.num_cvs
+                    && matches!(f.regs[src as usize], Value::Undef)
+            }
+            _ => false,
+        })
+    }
+
     /// Whether a trace gives a call made while the builtins `calls` run (the
     /// innermost last, all of one frame) that frame's file and line:
     /// zend_fetch_debug_backtrace looks through a trampoline
@@ -494,7 +522,12 @@ impl Vm {
             .iter()
             .rev()
             .take_while(|n| n.caller >= caller)
-            .all(|n| n.caller != caller || n.hook.is_some() || n.is_closure_invoke())
+            .all(|n| {
+                n.caller != caller
+                    || n.hook.is_some()
+                    || n.is_closure_invoke()
+                    || self.unlisted_icall(n)
+            })
     }
 
     /// Frame `i` runs a constant-expression thunk (a class constant,
@@ -509,17 +542,34 @@ impl Vm {
 
     /// EG(filename_override)/EG(lineno_override) while a constant expression
     /// is evaluated (zend_ast_evaluate_ex): the innermost thunk's file and
-    /// current line (a plain constant name sets none).
+    /// current line (a plain constant name sets none), a parameter's default
+    /// value in a function with a class scope included. The file is that of
+    /// the scope (`scope->info.user.filename`), also for a trait's code.
     pub(crate) fn const_expr_site(&self) -> Option<(Vec<u8>, u32)> {
         use rhp_bytecode::ProtoFlags as F;
         let i = (0..self.stack.len()).rev().find(|&i| {
             let flags = self.stack[i].proto.flags;
-            flags.contains(F::CONST_EXPR) && !flags.contains(F::CONST_EXPR_PLAIN)
+            if flags.contains(F::CONST_EXPR) {
+                return !flags.contains(F::CONST_EXPR_PLAIN);
+            }
+            self.stack[i].defining_class.is_some()
+                && param_default_code(&self.stack[i]).is_some_and(|d| !d.plain)
         })?;
         if self.autoload_depths.last().is_some_and(|&d| d > i) {
             return None;
         }
-        Some((self.current_file(i), self.current_line(i)))
+        let f = &self.stack[i];
+        let file = match f.defining_class {
+            Some(c) => {
+                let file = &self.classes[c as usize].decl_file;
+                match file.as_bytes() {
+                    b"" => self.current_file(i),
+                    file => file.to_vec(),
+                }
+            }
+            _ => self.current_file(i),
+        };
+        Some((file, node_line(f)))
     }
 
     /// Where php's `zend_get_executed_filename/lineno` point: the innermost
@@ -546,7 +596,11 @@ impl Vm {
     /// / "passed in %s on line %d" only then).
     pub(crate) fn user_call_site(&self) -> Option<(Vec<u8>, u32)> {
         let top = self.stack.len().checked_sub(1)?;
-        if self.is_internal_frame(top) || self.native_active_from(top) {
+        // (A frameless call has no frame of its own.)
+        let native = |n: &crate::calls::NativeCall| {
+            n.caller == top && n.hook.is_none() && !n.frameless_icall
+        };
+        if self.is_internal_frame(top) || self.native_calls.iter().any(native) {
             return None;
         }
         Some((self.current_file(top), self.current_line(top)))
@@ -558,16 +612,12 @@ impl Vm {
         proto: &FunctionProto,
         scope: Option<ClassId>,
     ) -> String {
-        let f = String::from_utf8_lossy(match scope {
+        let f = lossless(match scope {
             Some(c) => self.public_method_name(c, proto.name.as_bytes()),
             None => proto.name.as_bytes(),
         });
         match scope {
-            Some(c) => format!(
-                "{}::{}",
-                String::from_utf8_lossy(self.class(c).name.as_bytes()),
-                f
-            ),
+            Some(c) => format!("{}::{}", lossless(self.class(c).name.as_bytes()), f),
             None => f.into_owned(),
         }
     }
@@ -615,9 +665,20 @@ impl Vm {
                 break;
             }
             if k >= f.argc as usize {
+                // Too few, but unknown names were collected.
+                let last = f.proto.params.last().filter(|p| p.variadic);
+                if let Some(a) = last.and_then(|p| f.collected(p.cv)) {
+                    let k = f.proto.params.len() - 1;
+                    for (key, v) in a.iter() {
+                        if matches!(key, ArrayKey::Str(_)) {
+                            args.insert(key.clone(), shown(k, deref(v)));
+                        }
+                    }
+                }
                 break;
             }
-            args.push(shown(k, deref(&f.regs[p.cv as usize])));
+            let v = f.as_passed(k).unwrap_or(&f.regs[p.cv as usize]);
+            args.push(shown(k, deref(v)));
         }
         for v in f.extra_args() {
             args.push(deref(v));
@@ -636,33 +697,50 @@ impl Vm {
     /// [`Vm::build_trace`] with debug_backtrace's options: `$trace['object']` for
     /// frames with a `$this`, and no `args`.
     pub(crate) fn build_trace_ex(&mut self, provide_object: bool, ignore_args: bool) -> PhpArray {
-        self.build_trace_skip(provide_object, ignore_args, false)
+        self.build_trace_skip(provide_object, ignore_args, false, 0)
     }
 
     /// [`Vm::build_trace_ex`]; `skip_last` leaves out the innermost running
     /// builtin (debug_backtrace() itself, zend_fetch_debug_backtrace's
-    /// `skip_last`).
+    /// `skip_last`). `limit`: the most frames, or 0.
     pub(crate) fn build_trace_skip(
         &mut self,
         provide_object: bool,
         ignore_args: bool,
         skip_last: bool,
+        limit: usize,
     ) -> PhpArray {
-        let mut out = self.build_trace_part(provide_object, ignore_args, skip_last, true);
+        let mut free = Vec::new();
+        let mut out =
+            self.build_trace_part(provide_object, ignore_args, skip_last, true, &mut free);
         if self.active_fiber.is_some() {
             self.fiber_trace_tail(&mut out, provide_object, ignore_args);
         }
-        out
+        if limit == 0 {
+            return out;
+        }
+        let mut cut = PhpArray::new();
+        let mut counted = 0;
+        for (i, v) in out.values().enumerate() {
+            if counted == limit {
+                break;
+            }
+            cut.push(v.clone());
+            counted += usize::from(!free.contains(&i));
+        }
+        cut
     }
 
     /// The trace frames of the running stack; `innermost`: it is the
-    /// running context's (not a fiber resumer's below it).
+    /// running context's (not a fiber resumer's below it). `free` gets the
+    /// positions of the frameless calls, which `$limit` does not count.
     pub(crate) fn build_trace_part(
         &self,
         provide_object: bool,
         ignore_args: bool,
         skip_last: bool,
         innermost: bool,
+        free: &mut Vec<usize>,
     ) -> PhpArray {
         let mut skip_native = skip_last;
         // Keys and file names are shared (Rc) rather than re-allocated per
@@ -722,11 +800,11 @@ impl Vm {
                 .flags
                 .contains(rhp_bytecode::ProtoFlags::SHUTDOWN_SCOPE);
             // The prelude's own calls are php's C code, except for a
-            // closure's `__invoke()` (ReflectionMethod::invoke()).
+            // callback it runs, a builtin or a closure's `__invoke()`.
             let internal = self.is_internal_frame(i) && !no_frame;
             {
                 for (at, n) in self.native_calls.iter().enumerate().rev() {
-                    if n.caller != i || internal && !n.is_closure_invoke() {
+                    if n.caller != i || internal && !n.is_callback() || self.unlisted_icall(n) {
                         continue;
                     }
                     if std::mem::take(&mut skip_native) {
@@ -746,11 +824,14 @@ impl Vm {
                     };
                     e.insert(k(b"function"), name);
                     if let Some((class, this)) = &n.method_of {
-                        e.insert(k(b"class"), Value::str(class.as_bytes()));
-                        if provide_object {
+                        let class = rhp_values::text::bytes(class);
+                        e.insert(k(b"class"), Value::str(&*class));
+                        let on_object = !matches!(this, Value::Null);
+                        if provide_object && on_object {
                             e.insert(k(b"object"), this.clone());
                         }
-                        e.insert(k(b"type"), Value::str("->"));
+                        let ty = if on_object { "->" } else { "::" };
+                        e.insert(k(b"type"), Value::str(ty));
                     }
                     if !ignore_args {
                         let mut a = PhpArray::new();
@@ -762,10 +843,8 @@ impl Vm {
                             use rhp_bytecode::signatures::Signature;
                             if sig.and_then(|s| s.param(j)).is_some_and(|p| p.sensitive()) {
                                 a.push(self.sensitive_value(deref(v)));
-                            } else if j < 64 && n.shown_str >> j & 1 != 0 {
-                                a.push(Value::str(rhp_values::conv::to_string_bytes(&deref(v))));
                             } else {
-                                a.push(deref(v));
+                                a.push(self.traced_arg(n, j, v));
                             }
                         }
                         // SAFETY: as for `args`.
@@ -773,6 +852,9 @@ impl Vm {
                             a.insert(ArrayKey::Str(name.clone()), deref(v));
                         }
                         e.insert(k(b"args"), Value::Array(a));
+                    }
+                    if n.frameless_icall {
+                        free.push(out.len());
                     }
                     out.push(Value::Array(e));
                 }
@@ -866,7 +948,7 @@ impl Vm {
                     e.insert(k(b"file"), Value::Str(f.proto.debug.file.clone()));
                     e.insert(k(b"line"), Value::Int(frame_line(f) as i64));
                 };
-                at(&mut e, chain[0]);
+                at(&mut e, &chain[0]);
                 out.push(Value::Array(e));
                 for (n, g) in chain.iter().enumerate() {
                     let mut e = PhpArray::new();
@@ -1003,7 +1085,7 @@ impl Vm {
             let mut b = obj.borrow_mut();
             b.props_mut().insert(
                 rhp_values::PhpStr::from("message"),
-                Value::str(message.as_bytes()),
+                Value::str(&*rhp_values::text::bytes(message)),
             );
             if let Some((file, line)) = at {
                 b.props_mut()
@@ -1042,7 +1124,7 @@ impl Vm {
             return Some(self.stack_limit_fatal());
         }
         let before = self.exception_handlers.len();
-        let r = self.call_callable_value(&handler, vec![arg]);
+        let r = self.call_and_release(&handler, vec![arg]);
         self.stack.truncate(1);
         match r {
             Ok(_) => None,
@@ -1053,8 +1135,31 @@ impl Vm {
                 // The fatal error for it bails out before the handler is
                 // put back: none is set from here on.
                 self.exception_handlers.push(Value::Null);
+                // (And before the first exception is let go of.)
+                self._request_state.left.push(Value::Object(obj.clone()));
                 Some(t)
             }
+        }
+    }
+
+    /// Call `f` for the engine (an exception handler, an autoloader). What
+    /// its frame let go of is destructed before the call is over, so an
+    /// exception from such a destructor is one of the call.
+    pub(crate) fn call_and_release(
+        &mut self,
+        f: &Value,
+        args: Vec<Value>,
+    ) -> Result<Value, Thrown> {
+        let r = self.call_callable_value(f, args);
+        if r.as_ref().is_err_and(|t| !t.is_catchable()) || !(self.releases.any || self.dtor_check) {
+            return r;
+        }
+        match self.collect_due() {
+            Ok(()) => r,
+            Err(t) => Err(match r {
+                Err(first) if t.is_catchable() => rhp_builtins::Host::chain_thrown(self, t, first),
+                _ => t,
+            }),
         }
     }
 
@@ -1062,7 +1167,7 @@ impl Vm {
     /// has nowhere to throw the Error, so its text is the fatal error.
     fn stack_limit_fatal(&mut self) -> Thrown {
         let message = match builtins::zend::call_stack::size_error() {
-            Thrown::Error { message, .. } => message.into_bytes(),
+            Thrown::Error { message, .. } => rhp_values::text::bytes(&message).into_owned(),
             _ => Vec::new(),
         };
         self.fatal_error_at(1, &message, b"Unknown".to_vec(), 0)
@@ -1279,7 +1384,8 @@ impl Vm {
             Thrown::Error { class, message } => {
                 let (file, line) = self.throw_site();
                 let msg = format!("Uncaught {class}: {message}");
-                self.fatal_error(ty, label, msg.as_bytes(), &file, line as i64);
+                let msg = rhp_values::text::bytes(&msg);
+                self.fatal_error(ty, label, &msg, &file, line as i64);
                 return None;
             }
             _ => return None,
@@ -1336,7 +1442,7 @@ impl Vm {
             }
             Ok(_) => {
                 let name = self.class(cls).name.clone();
-                let mut m = String::from_utf8_lossy(name.as_bytes()).into_owned();
+                let mut m = lossless(name.as_bytes()).into_owned();
                 m.push_str("::__toString() must return a string");
                 self.raise_error(builtins::E_WARNING, &m);
             }
@@ -1551,7 +1657,9 @@ impl Vm {
             }
             // cleanup_live_vars: the frame's temporaries go before it is
             // left, their destructors running at the throwing line.
-            if self.free_try_temps(top, proto.num_cvs) && !self.destructibles.is_empty() {
+            // (And what a call that failed on its arguments let go of.)
+            let freed = self.free_try_temps(top, proto.num_cvs) | self.releases.any;
+            if freed && !self.destructibles.is_empty() {
                 match self.collect_released() {
                     Ok(()) => {}
                     Err(e) if !e.is_catchable() => return Err(e),
@@ -1561,6 +1669,11 @@ impl Vm {
                         thrown = e;
                     }
                 }
+            }
+            // A method that is C in php leaves through its call's interrupt
+            // check.
+            if proto.is_internal() && self.called_by_program(top) {
+                thrown = self.signals_after_throw(thrown);
             }
             let popped = self.stack.pop();
             if let Some(f) = &popped {
@@ -1582,7 +1695,9 @@ impl Vm {
             // zend_leave_helper: the frame's variables are freed before the
             // caller handles the exception, so its locals are destructed
             // ahead of the caller's catch / finally.
-            drop(popped);
+            if let Some(f) = popped {
+                self.release_left_frame(f);
+            }
             // A collection the frame's release made due runs there too
             // (php collects inside the release that fills the buffer), not
             // in the destructor of a variable freed before it.
@@ -1707,7 +1822,9 @@ impl Vm {
                 if let Some((_, ptr)) = self.ctor_frames.pop_if(|c| c.0 == top) {
                     self.destructibles.retain(|d| Rc::as_ptr(d) as usize != ptr);
                 }
-                drop(popped);
+                if let Some(f) = popped {
+                    self.release_left_frame(f);
+                }
                 left = self.collect_released();
             }
             if let Some(r) = self.exit_goes_on(left, &mut code, floor) {
@@ -1753,22 +1870,104 @@ impl Vm {
                 crate::dispatch::release_fe_iter(&mut f.regs, pos, arr, by_ref, id);
             }
         }
-        let n = self.stack[top].regs.len();
+        let n = self.stack[top].regs.len() as rhp_bytecode::Reg;
         let mut freed = false;
-        for r in from as usize..n {
-            if matches!(self.stack[top].regs[r], Value::Object(_) | Value::Array(_)) {
-                freed = true;
+        let mut free = |vm: &mut Vm, r: rhp_bytecode::Reg| {
+            if r < from || r >= n {
+                return;
             }
-            if !matches!(self.stack[top].regs[r], Value::Undef | Value::Null) {
-                self.reg_set(top, r as rhp_bytecode::Reg, Value::Null);
+            let v = &vm.stack[top].regs[r as usize];
+            freed |= matches!(v, Value::Object(_) | Value::Array(_));
+            if !matches!(v, Value::Undef | Value::Null) {
+                vm.reg_set(top, r, Value::Null);
             }
+        };
+        // The operands of what failed, then the arguments of the calls that
+        // were not made yet (cleanup_unfinished_calls), then the rest
+        // (cleanup_live_vars).
+        if self.release_pending() {
+            let proto = self.stack[top].proto.clone();
+            let at = (self.stack[top].pc() as rhp_bytecode::Pc).saturating_sub(1);
+            let operands = match proto.code.get(at as usize) {
+                Some(
+                    Instr::Concat { a, b, .. }
+                    | Instr::Add { a, b, .. }
+                    | Instr::Sub { a, b, .. }
+                    | Instr::Mul { a, b, .. }
+                    | Instr::Div { a, b, .. }
+                    | Instr::Mod { a, b, .. }
+                    | Instr::Pow { a, b, .. }
+                    | Instr::Cmp { a, b, .. },
+                ) => [*a, *b],
+                // (OP_DATA before the dimension.)
+                Some(Instr::AssignLval { src, .. }) => [*src; 2],
+                Some(Instr::ArrSet { key, val, .. }) => [*val, *key],
+                Some(Instr::DimFetch { arr, key, .. } | Instr::DimFetchIs { arr, key, .. }) => {
+                    [*key, *arr]
+                }
+                _ => [n; 2],
+            };
+            for r in operands {
+                free(self, r);
+            }
+            // (A key that `op=` can't fetch by: its value comes after it.)
+            let at_key = match proto.code.get(at as usize) {
+                Some(Instr::FetchLvalRw { .. }) => (at as usize).wrapping_sub(1),
+                _ => at as usize,
+            };
+            if let Some(Instr::LvalKey { key }) = proto.code.get(at_key) {
+                for r in (*key..n).rev() {
+                    free(self, r);
+                }
+            }
+            for c in proto
+                .arg_ranges
+                .iter()
+                .filter(|c| c.start <= at && at < c.end)
+            {
+                for r in c.from..c.to {
+                    free(self, r);
+                }
+                free(self, c.callee);
+            }
+            // What it had made already (ZEND_HANDLE_EXCEPTION). The object of
+            // a method's call goes in an instruction of its own.
+            let made = match proto.code.get(at as usize) {
+                Some(Instr::ClearTemps { .. }) => at.checked_sub(1),
+                _ => Some(at),
+            };
+            if let Some(
+                Instr::Call { dst, .. }
+                | Instr::CallV { dst, .. }
+                | Instr::CallDyn { dst, .. }
+                | Instr::CallDynV { dst, .. }
+                | Instr::CallMethod { dst, .. }
+                | Instr::CallMethodV { dst, .. }
+                | Instr::CallMethodDyn { dst, .. }
+                | Instr::CallMethodDynV { dst, .. }
+                | Instr::CallStatic { dst, .. }
+                | Instr::CallStaticV { dst, .. }
+                | Instr::CallStaticDyn { dst, .. }
+                | Instr::CallStaticDynV { dst, .. }
+                | Instr::CloneObj { dst, .. }
+                | Instr::Add { dst, .. }
+                | Instr::DimFetch { dst, .. },
+            ) = made.and_then(|at| proto.code.get(at as usize))
+            {
+                free(self, *dst);
+            }
+        }
+        for r in from..n {
+            free(self, r);
         }
         freed
     }
 
     /// Record what the finally block starting at `fin` does when it ends.
     pub(crate) fn push_pending(&mut self, top: usize, fin: u32, cont: FinallyCont) {
-        let pend = &mut self.stack[top].rare.make().pending;
+        let rare = &mut self.stack[top].rare;
+        rare.reuse(&mut self.spare_rare);
+        let pend = &mut rare.make().pending;
         pend.retain(|(k, _)| *k != fin);
         pend.push((fin, cont));
     }
@@ -1895,7 +2094,7 @@ impl Vm {
                 let obj = self.new_object(cls);
                 obj.borrow_mut().props_mut().insert(
                     rhp_values::PhpStr::from("message"),
-                    Value::str(message.clone()),
+                    Value::str(&*rhp_values::text::bytes(message)),
                 );
                 Ok(Value::Object(obj))
             }
@@ -1978,11 +2177,7 @@ impl Vm {
         }
     }
 
-    pub(crate) fn diag(
-        &mut self,
-        level: i64,
-        msg: &(impl AsRef<[u8]> + ?Sized),
-    ) -> Result<(), Thrown> {
+    pub(crate) fn diag(&mut self, level: i64, msg: &(impl Message + ?Sized)) -> Result<(), Thrown> {
         self.raise_error(level, msg);
         if self.hold_throw {
             return Ok(());
@@ -2025,6 +2220,25 @@ pub(crate) fn display_errors_mode(v: &[u8]) -> DisplayErrors {
 
 /// The current line of frame `f`.
 pub(crate) fn frame_line(f: &Frame) -> u32 {
+    match param_default_code(f) {
+        Some(d) => d.line,
+        None => node_line(f),
+    }
+}
+
+/// The parameter default whose code frame `f` is running.
+fn param_default_code(f: &Frame) -> Option<&rhp_bytecode::ParamDefaultCode> {
+    let defaults = &f.proto.debug.param_defaults;
+    if defaults.is_empty() {
+        return None;
+    }
+    let pc = f.pc().saturating_sub(1) as u32;
+    defaults.iter().find(|d| (d.start..d.end).contains(&pc))
+}
+
+/// The line of `f`'s current instruction itself; in a constant expression
+/// that of the node being evaluated.
+fn node_line(f: &Frame) -> u32 {
     let pc = f.pc().saturating_sub(1) as u32;
     let lines = &f.proto.debug.lines;
     // Largest (pc,line) entry whose pc <= the current pc.

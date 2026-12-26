@@ -300,7 +300,7 @@ impl Vm {
         if self.destructibles.iter().any(called) {
             let all = std::mem::take(&mut self.destructibles);
             let (gone, kept): (Vec<_>, Vec<_>) = all.into_iter().partition(called);
-            self.destructibles = kept;
+            self.destructibles = kept.into();
             for h in &gone {
                 let id = h.try_borrow().map(|o| o.id).unwrap_or(0);
                 gc::set_flag(id, gc::CALLED, false);
@@ -384,7 +384,7 @@ impl Vm {
                 let (cls, id, extra) = (o.class, o.id, o.has_extra());
                 drop(o);
                 if self.generators.contains_key(&id) && self.is_generator_class(cls) {
-                    self.gen_gc_children(id, out);
+                    self.gen_gc_children(h, id, out);
                 }
                 if let Some(get_gc) = self.class(cls).handlers.and_then(|t| t.get_gc) {
                     get_gc(h, out);
@@ -421,7 +421,7 @@ impl Vm {
         }
     }
 
-    fn is_generator_class(&self, cls: rhp_values::ClassId) -> bool {
+    pub(crate) fn is_generator_class(&self, cls: rhp_values::ClassId) -> bool {
         self.class(cls).name.as_bytes() == b"Generator"
     }
 

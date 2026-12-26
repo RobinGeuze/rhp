@@ -19,6 +19,40 @@ pub struct Filtered {
     pub source: Option<Vec<u8>>,
     /// The scanner's output filter, if any: (from, to) encoding names.
     pub output: Option<OutputFilter>,
+    /// The input filter: the script before it, and its encodings (to,
+    /// from).
+    #[cfg(feature = "mbstring-libmbfl")]
+    input: Option<(
+        Vec<u8>,
+        &'static rhp_mbfl_sys::Encoding,
+        &'static rhp_mbfl_sys::Encoding,
+    )>,
+}
+
+impl Filtered {
+    /// zend_get_scanned_file_offset: how far into the script the offset
+    /// `at` of `source` is.
+    pub fn original_offset(&self, at: usize) -> usize {
+        #[cfg(feature = "mbstring-libmbfl")]
+        if let Some((script, to, from)) = &self.input {
+            let mut offset = at.min(script.len());
+            // (A step each way finds no offset of exactly that length: php
+            // would not come back.)
+            let mut up = false;
+            loop {
+                let len = crate::ext::mbstring::convert_script(&script[..offset], to, from).len();
+                if len > at && !up && offset > 0 {
+                    offset -= 1;
+                } else if len < at && offset < script.len() {
+                    offset += 1;
+                    up = true;
+                } else {
+                    return offset;
+                }
+            }
+        }
+        at
+    }
 }
 
 /// The scanner's output filter: converts string values.
@@ -81,6 +115,7 @@ pub fn filter(src: &[u8]) -> Option<Filtered> {
         return stripped.then(|| Filtered {
             source: Some(script.to_vec()),
             output: None,
+            input: None,
         });
     };
     // zend_multibyte_set_filter
@@ -107,6 +142,7 @@ pub fn filter(src: &[u8]) -> Option<Filtered> {
     Some(Filtered {
         source,
         output: output.map(|(from, to)| OutputFilter { from, to }),
+        input: input.map(|to| (script.to_vec(), to, script_enc)),
     })
 }
 

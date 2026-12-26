@@ -1763,7 +1763,7 @@ fn fn_mb_ord(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "ValueError",
             format!(
                 "mb_ord() does not support the \"{}\" encoding",
-                String::from_utf8_lossy(enc.name())
+                rhp_values::text::lossless(enc.name())
             ),
         ));
     }
@@ -1788,7 +1788,7 @@ fn fn_mb_chr(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             "ValueError",
             format!(
                 "mb_chr() does not support the \"{}\" encoding",
-                String::from_utf8_lossy(enc.name())
+                rhp_values::text::lossless(enc.name())
             ),
         ));
     }

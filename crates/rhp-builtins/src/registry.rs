@@ -185,16 +185,32 @@ pub fn prelude_flags(class: Option<&[u8]>, name: &[u8]) -> rhp_bytecode::ProtoFl
     {
         return rhp_bytecode::ProtoFlags::ZPP_CALLABLE;
     }
+    if (c, name) == (b"ReflectionMethod", b"__construct") {
+        return rhp_bytecode::ProtoFlags::BEFORE_ZPP;
+    }
     ext::intl::prelude_flags(class, name)
 }
 
 /// What php's body of a prelude function does before
 /// zend_parse_parameters: called by the VM for a proto with
 /// `ProtoFlags::BEFORE_ZPP`. Only intl has such functions (it resets its
-/// global error first).
-pub fn before_zpp(_host: &mut dyn Host) -> Result<(), Thrown> {
-    ext::intl::before_zpp();
-    Ok(())
+/// global error first), and ReflectionMethod's constructor. `argc`: how many arguments `class::name` got.
+pub fn before_zpp(
+    host: &mut dyn Host,
+    class: Option<&[u8]>,
+    name: &[u8],
+    argc: usize,
+) -> Result<(), Thrown> {
+    if (class, name) == (Some(b"ReflectionMethod"), b"__construct") {
+        if argc == 1 {
+            host.emit_diagnostic(
+                crate::E_DEPRECATED,
+                b"Calling ReflectionMethod::__construct() with 1 argument is deprecated, use ReflectionMethod::createFromMethodName() instead",
+            )?;
+        }
+        return Ok(());
+    }
+    ext::intl::before_zpp(host, class, name, argc)
 }
 
 /// [`before_zpp`] for a native builtin of extension `ext` whose arguments

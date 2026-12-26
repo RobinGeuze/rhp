@@ -35,7 +35,7 @@ pub(crate) const INT: Kinds = 1 << 2;
 pub(crate) const FLOAT: Kinds = 1 << 3;
 pub(crate) const STR: Kinds = 1 << 4;
 pub(crate) const ARRAY: Kinds = 1 << 5;
-const OBJECT: Kinds = 1 << 6;
+pub(crate) const OBJECT: Kinds = 1 << 6;
 pub(crate) const CLOSURE: Kinds = 1 << 7;
 pub(crate) const RESOURCE: Kinds = 1 << 8;
 /// `true` or `false` alone, looked at when `BOOL` is not in the set.
@@ -660,6 +660,46 @@ impl Vm {
         true
     }
 
+    /// Push the frame of the `__call` or `__callStatic` `t` with its two
+    /// arguments, for a call of the running frame. False, with nothing done:
+    /// the general path has to make the call.
+    pub(crate) fn enter_trampoline(
+        &mut self,
+        t: &'static Target,
+        this: Option<&ObjectHandle>,
+        called: ClassId,
+        args: &mut [Value; 2],
+        dst: Reg,
+    ) -> bool {
+        let Some(s) = &t.shape else {
+            return false;
+        };
+        if s.ncaptures != 0 || (this.is_some() && s.this == Reg::MAX) {
+            return false;
+        }
+        let caller = self.stack.len() - 1;
+        let proto = &self.stack[caller].proto;
+        let (weak, internal) = (!proto.strict_types, proto.is_internal());
+        // SAFETY: there are two values. What the arguments leave behind is
+        // null.
+        unsafe {
+            let window = args.as_mut_ptr();
+            if !self.args_fit(t, s, window, 2, Some(called), weak) {
+                return false;
+            }
+            let how = Entry {
+                dst,
+                discard: self.frame_at_discarded_call(caller),
+                capture: false,
+                internal_caller: internal,
+                closure: None,
+            };
+            let this = this.map(|o| Value::Object(o.clone()));
+            self.push_direct(t, s, this, Some(called), (window, 2), how);
+        }
+        true
+    }
+
     /// Put the value that the frame `f` returns from register `src`
     /// (`Reg::MAX`: null, from the end of the body) in `v`, which is null;
     /// it is taken from a temporary. False, with nothing done: it has to be
@@ -713,7 +753,7 @@ impl Vm {
         pending: bool,
     ) {
         if pending && !self.release_frame_held(f) {
-            self.release_frame_noted(f);
+            self.release_frame_noted(f, false);
         }
         let regs = f.regs.base();
         let ncvs = f.proto.num_cvs;
@@ -790,12 +830,16 @@ impl Vm {
         let pending = self.release_pending();
         if (CLOSURE || f.direct & DISCARDED != 0)
             && matches!(v, Value::Object(_) | Value::Array(_) | Value::Closure(_))
+            && !s.internal
             && (!CLOSURE || self.frame_at_discarded_call(self.stack.len() - 2))
         {
             // ZEND_RETURN frees an unused result before the callee's
-            // variables and `$this` (the handles come back in that order).
+            // variables and `$this` (the handles come back in that order);
+            // ZEND_DO_FCALL that of an internal function after its
+            // arguments, but before `$this`.
             if pending {
-                self.note_drops(std::iter::once(&v).chain(f.regs.iter()));
+                let temps = f.regs.iter().skip(f.proto.num_cvs as usize);
+                self.note_drops(std::iter::once(&v).chain(temps));
             }
             v = Value::Null;
             // A temporary may still hold it.
@@ -805,6 +849,17 @@ impl Vm {
                     clear(p);
                 }
             }
+        }
+        if s.internal
+            && s.this != Reg::MAX
+            && f.direct & DISCARDED != 0
+            && matches!(v, Value::Object(_) | Value::Array(_) | Value::Closure(_))
+        {
+            let this = std::mem::replace(&mut *f.regs.base().add(s.this as usize), Value::Null);
+            self.release_direct::<CLOSURE>(f, s, pending);
+            self.stack.pop_direct();
+            self.release_unused_internal(v, this);
+            return true;
         }
         let mut unwanted = std::mem::MaybeUninit::<Value>::uninit();
         let wanted = f.ret_dst != Reg::MAX;
@@ -830,6 +885,40 @@ impl Vm {
             unwanted.assume_init_drop();
         }
         true
+    }
+
+    /// The arguments of the call `call` that frame `top` made go, then as
+    /// [`Vm::release_unused_internal`] its result.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn release_unused_of(&mut self, top: usize, call: CallRegs, this: Value) {
+        if self.stack.len() != top + 1 {
+            return;
+        }
+        let mut take = |r: Reg| {
+            let slot = &mut self.stack[top].regs[r as usize];
+            std::mem::replace(slot, Value::Null)
+        };
+        let v = take(call.dst);
+        let args: Vec<Value> = (0..call.argc).map(|i| take(call.base + i)).collect();
+        if self.release_pending() {
+            self.note_drops(args.iter());
+        }
+        drop(args);
+        self.release_unused_internal(v, this);
+    }
+
+    /// ZEND_DO_FCALL after an internal function whose arguments are gone:
+    /// its unused result `v` goes, then the `$this` the call held.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn release_unused_internal(&mut self, v: Value, this: Value) {
+        if self.release_pending() {
+            self.note_drops([&v, &this].into_iter());
+        }
+        drop(v);
+        gc::possible_root_in(self.gc, &this);
+        drop(this);
     }
 
     /// [`Vm::return_direct`] for a frame that [`Vm::enter_captured`] pushed:

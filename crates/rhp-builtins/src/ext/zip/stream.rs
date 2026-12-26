@@ -71,6 +71,11 @@ impl StreamOps for ZipStream {
         }
     }
 
+    /// (It may be the archive's last owner.)
+    fn close_runs_code(&self) -> bool {
+        self.archive.is_some()
+    }
+
     /// php_zip_ops_stat: reopens the archive the path names.
     fn stat(&mut self) -> Option<StatInfo> {
         let path = self.orig_path.clone();

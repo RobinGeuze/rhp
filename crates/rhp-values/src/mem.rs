@@ -959,12 +959,17 @@ pub fn read_to_end(r: &mut dyn std::io::Read, out: &mut Vec<u8>) -> std::io::Res
     Ok(())
 }
 
-/// [`read_to_end`] of the file `f`, into a buffer of its size.
+/// [`read_to_end`] of the file `f`, a long one into a buffer of its size.
 pub fn read_file(f: &mut std::fs::File, out: &mut Vec<u8>) -> std::io::Result<()> {
+    use std::io::Read;
+    const FIRST: usize = 8192;
+    if grow_buffer(out, FIRST) && f.take(FIRST as u64).read_to_end(out)? < FIRST {
+        return Ok(());
+    }
     if let Ok(m) = f.metadata() {
         // (A chunk more, so that the end shows without another buffer.)
-        let size = usize::try_from(m.len()).unwrap_or(usize::MAX);
-        grow_buffer(out, size.saturating_add(8192));
+        let left = usize::try_from(m.len()).unwrap_or(usize::MAX);
+        grow_buffer(out, left.max(FIRST));
     }
     read_to_end(f, out)
 }

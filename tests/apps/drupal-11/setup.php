@@ -53,3 +53,6 @@ drush('theme:install', 'olivero');
 drush('php:script', 'seed.php');
 drush('cron');
 drush('cache:rebuild');
+// The first use of Twig stores a random prefix, which is in the name of each
+// compiled template: here, so that both engines start with the same one.
+drush('php:eval', "\\Drupal::service('twig');");

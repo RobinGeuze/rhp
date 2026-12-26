@@ -6,6 +6,8 @@ state = ["var", "web/sites/default/files"]
 warmup = "none"
 ini = ["memory_limit=512M", "max_execution_time=300"]
 clock = true
+# Pages with random ids are a digit longer or shorter.
+body_length = true
 
 tokens = [
     # Form ids, form and URL tokens, the session, ids of views in a page.
@@ -45,13 +47,6 @@ replace = "<AGE>"
 name = "created-now"
 pattern = '(name="created\[0\]\[value\]\[time\]" value=")[\d:]+'
 replace = "$1<TIME>"
-
-# Pages with such ids are a digit longer or shorter.
-[[mask]]
-name = "content-length"
-pattern = '^\d+$'
-replace = "<LENGTH>"
-in = ["headers"]
 
 # The log's measure of each cron hook, and the hashed id of the session.
 [[mask]]

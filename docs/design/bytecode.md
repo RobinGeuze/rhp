@@ -1173,6 +1173,9 @@ register borrow and `&mut self`.
 >   called class and `$this` are the closure's. `$f()` in PHP code pushes a
 >   frame on the general path too and never nests a run of the interpreter, so
 >   recursion through closures is bounded by memory, as in php.
+> - `$f()` of a user function, by its name or as a first-class callable, finds
+>   the function in the table each time and enters it directly
+>   (`Vm::enter_function`).
 > - A callback, a magic method or another call from Rust code goes through
 >   `Vm::enter_captured`. That frame is the first of a nested run and has the
 >   `CAPTURED` bit: the stack limit is checked on entry, and `return_captured`

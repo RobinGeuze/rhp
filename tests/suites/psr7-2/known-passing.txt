@@ -105,6 +105,8 @@ GuzzleHttp\Tests\Psr7\HeaderTest::testSplitList with data set #9
 GuzzleHttp\Tests\Psr7\HeaderTest::testSplitListArrayContainingNonStrings
 GuzzleHttp\Tests\Psr7\HeaderTest::testSplitListRejectsNestedArrays
 GuzzleHttp\Tests\Psr7\HeaderTest::testSplitListRejectsNonStrings
+GuzzleHttp\Tests\Psr7\InflateStreamTest::testCloseReleasesSourceStream
+GuzzleHttp\Tests\Psr7\InflateStreamTest::testClosingDetachedResourceReleasesTheSourceStream
 GuzzleHttp\Tests\Psr7\InflateStreamTest::testInflatesRfc1950Streams
 GuzzleHttp\Tests\Psr7\InflateStreamTest::testInflatesRfc1952Streams
 GuzzleHttp\Tests\Psr7\InflateStreamTest::testInflatesRfc1952StreamsWithExtraFlags

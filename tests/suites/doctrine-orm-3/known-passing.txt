@@ -3491,6 +3491,7 @@ Doctrine\Tests\ORM\Tools\DebugTest::testExportDateTime
 Doctrine\Tests\ORM\Tools\DebugTest::testExportDateTimeImmutable
 Doctrine\Tests\ORM\Tools\DebugTest::testExportDateTimeZone
 Doctrine\Tests\ORM\Tools\DebugTest::testExportObject
+Doctrine\Tests\ORM\Tools\DebugTest::testExportObjectWithReference
 Doctrine\Tests\ORM\Tools\DebugTest::testExportParentAttributes with data set "different-attributes"
 Doctrine\Tests\ORM\Tools\DebugTest::testExportParentAttributes with data set "same-attributes"
 Doctrine\Tests\ORM\Tools\Pagination\CountOutputWalkerTest::testCountQuery

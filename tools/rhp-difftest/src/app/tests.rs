@@ -449,3 +449,52 @@ fn sqlite_files_are_compared_as_dumps() {
     assert!(n.fired.contains("sqlite-dump"));
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn times_in_a_database_must_fit_the_run() {
+    // The candidate ran 100 s after the reference; both took 10 s.
+    let (a0, b0) = (1_798_250_400.0, 1_798_250_500.0); // 2026-12-26 02:00:00
+    let align = |a: &str, b: &str| {
+        let (a, b) = align_times(a.as_bytes(), b.as_bytes(), [a0, b0], 12.0);
+        (String::from_utf8(a).unwrap(), String::from_utf8(b).unwrap())
+    };
+    let same = |a: &str, b: &str| {
+        let (x, y) = align(a, b);
+        x == y
+    };
+    let (a, b) = align(
+        "(1,'2026-12-26 02:00:03','2026-01-01 12:00:00',1798254003)\n",
+        "(1,'2026-12-26 02:01:42','2026-01-01 12:00:00',1798254104)\n",
+    );
+    assert_eq!(a, "(1,'<TIME>','2026-01-01 12:00:00',<TIME>)\n");
+    assert_eq!(a, b);
+    assert!(same("2026-12-26T02:00:00.123", "2026-12-26T02:01:41.456"));
+    // Midnight, a month and a leap day apart.
+    assert!(same("2027-12-31 23:59:00", "2028-01-01 00:00:40"));
+    assert!(same("2028-02-28 23:59:00", "2028-02-29 00:00:40"));
+    assert!(same("2028-02-29 23:59:00", "2028-03-01 00:00:40"));
+    // An expiry with another term, another zone, year or precision; data.
+    assert!(!same("1798254000", "1798257700"));
+    assert!(!same("2026-12-26 02:00:00", "2026-12-26 03:01:40"));
+    assert!(!same("2026-12-26 02:00:00", "2027-12-26 02:01:40"));
+    assert!(!same("2026-12-26 02:00:00.000", "2026-12-26 02:01:40"));
+    assert!(!same("2026-01-01 10:00:00", "1999-12-31 23:59:59"));
+    // (A longer number is no time, and a line too many hides nothing.)
+    assert!(!same("17982504001", "17982505001"));
+    assert!(!same("1798250400\n", "1798250500\nx\n"));
+}
+
+#[test]
+fn a_database_dump_keeps_its_times() {
+    let corpus = corpus_from(
+        "[[mask]]\nname = \"n\"\npattern = '1'\nreplace = \"F\"\nin = [\"files\"]\n\
+         [[mask]]\nname = \"u\"\npattern = 'x'\nreplace = \"U\"\nin = [\"database\"]\n",
+    )
+    .unwrap();
+    let mut n = Normalizer::new(&corpus, "default", None);
+    let text = Some(b"x 2026-01-01 12:00:00".to_vec());
+    let (_, out) = n.file(Path::new(DATABASE_FILE), &text);
+    assert_eq!(out.unwrap(), b"U 2026-01-01 12:00:00");
+    let (_, out) = n.file(Path::new("var/log"), &text);
+    assert_eq!(out.unwrap(), b"x <TIMESTAMP>");
+}

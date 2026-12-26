@@ -206,8 +206,9 @@ can use `{cookie:NAME}`, which is the jar's URL-decoded value, and
    | `laravel-cookie` | Decrypts encrypted cookies with the `APP_KEY` from `.env` (AES-256-CBC, with the MAC checked) and shows them as `decrypted(<prefix>\|<value>)` |
    | `token-rename` | Renames each capture of the corpus `tokens` patterns, and each decrypted cookie value, to `<TOKn>`. Numbering follows the order of first appearance in the run, so equal tokens stay equal across headers, bodies, steps and written files |
    | `log-timestamp` | Masks ISO 8601 and `Y-m-d H:i:s` timestamps in stderr and in written files |
+   | `database-time` | Only for `@database`, the dump of a database on a server (`--database`), whose times are not masked: a time that differs is hidden only when it lies as far from the start of its engine's run as the other one does, give or take the length of a run. So "now" and "now plus an hour" pass, while a wrong date, zone or expiry, and a change to seeded data, are differences |
    | `sqlite-dump` | Shows a written SQLite database (any file starting with `SQLite format 3`) as `sqlite3 -readonly <file> .dump` prints it, then applies the other file rules to that text. The bytes differ between any two runs (page layout, free list, change counter) |
-   | `mask:<name>` | Applies a corpus `[[mask]]` (`name`, `pattern`, `replace`, `in = ["body", "headers", "stderr", "files"]`, and `pass = [...]` to limit it to some passes) |
+   | `mask:<name>` | Applies a corpus `[[mask]]` (`name`, `pattern`, `replace`, `in = ["body", "headers", "stderr", "files", "database"]`, and `pass = [...]` to limit it to some passes) |
 
 4. The files each engine created, changed or deleted under the state dirs,
    such as compiled Blade views, the Twig cache and session files, are

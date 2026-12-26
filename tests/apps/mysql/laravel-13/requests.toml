@@ -7,14 +7,7 @@
 name = "uuid"
 pattern = '[0-9a-f]{8}-[0-9a-f]{4}-[47][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
 replace = "<UUID>"
-in = ["body", "files"]
-
-# Unix times of the run in `cache`, `jobs` and `sessions`.
-[[mask]]
-name = "epoch"
-pattern = '\b1[789]\d{8}\b'
-replace = "<EPOCH>"
-in = ["files"]
+in = ["body", "files", "database"]
 
 # created_at of what a request made; the seeded rows are of January 2026.
 [[mask]]

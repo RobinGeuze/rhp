@@ -61,7 +61,8 @@ struct Mask {
     name: String,
     re: Regex,
     replace: Vec<u8>,
-    /// Where it applies: any of "headers", "body", "stderr", "files".
+    /// Where it applies: any of "headers", "body", "stderr", "files",
+    /// "database" (the dump of `--database`, which "files" leaves alone).
     targets: Vec<String>,
     /// The passes it applies in (`pass = [...]`); empty means every pass.
     passes: Vec<String>,
@@ -1264,11 +1265,99 @@ impl<'a> Normalizer<'a> {
         let p = String::from_utf8_lossy(&p).into_owned();
         let data = data.map(|d| {
             let d = self.rename(&d);
+            if path == Path::new(DATABASE_FILE) {
+                // Its times are data: `align_times` compares them.
+                return self.masks("database", d);
+            }
             let d = self.timestamps(d);
             self.masks("files", d)
         });
         (p, data)
     }
+}
+
+/// A time in a database dump: `(start, end, unix seconds, digits of the
+/// fraction)`. A Unix time is one of 2023 to 2033, for a date and time any
+/// year; a date and time is read as UTC, whatever zone the app writes.
+type Time = (usize, usize, f64, usize);
+
+fn times(text: &[u8]) -> Vec<Time> {
+    let re = regex(
+        r"(?<!\d)(?:(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d):(\d\d)(?:\.(\d+))?|1[789]\d{8})(?!\d)",
+    )
+    .expect("builtin regex");
+    let mut out = Vec::new();
+    for caps in re.captures_all(text) {
+        let Some((start, end)) = caps[0] else {
+            continue;
+        };
+        let num = |i: usize| -> Option<i64> {
+            let (s, e) = caps.get(i).copied().flatten()?;
+            std::str::from_utf8(&text[s..e]).ok()?.parse().ok()
+        };
+        let (secs, digits) = match (num(1), num(2), num(3), num(4), num(5), num(6)) {
+            (Some(y), Some(m), Some(d), Some(h), Some(i), Some(s)) => {
+                // Days since 1970-01-01 of a Gregorian date (years from March).
+                let (y, m) = if m > 2 { (y, m - 3) } else { (y - 1, m + 9) };
+                let days = 365 * y + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + d - 719_469;
+                let digits = caps.get(7).copied().flatten().map_or(0, |(s, e)| e - s);
+                (days * 86400 + h * 3600 + i * 60 + s, digits)
+            }
+            _ => match std::str::from_utf8(&text[start..end]).map(str::parse) {
+                Ok(Ok(n)) => (n, 0),
+                _ => continue,
+            },
+        };
+        out.push((start, end, secs as f64, digits));
+    }
+    out
+}
+
+/// Seconds since the epoch.
+fn unix(t: SystemTime) -> f64 {
+    t.duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64())
+}
+
+/// Compare the times in what two runs left in the database. The runs were
+/// not at the same time, so a time that depends on the clock differs by as
+/// much as their starts do, give or take what a run lasts (`slack`): a login,
+/// a cache entry's expiry, tomorrow's cron job. Such a pair becomes
+/// `<TIME>` in both texts. Any other time stays and must be equal: data, or
+/// a wrong zone, year or expiry.
+fn align_times(a: &[u8], b: &[u8], start: [f64; 2], slack: f64) -> (Vec<u8>, Vec<u8>) {
+    // Line by line, so that a line only one run has does not shift the rest.
+    let (la, lb) = (split_lines(a), split_lines(b));
+    let (ta, tb) = (
+        la.iter().map(|l| times(l)).collect::<Vec<_>>(),
+        lb.iter().map(|l| times(l)).collect::<Vec<_>>(),
+    );
+    if la.len() != lb.len() {
+        return (a.to_vec(), b.to_vec());
+    }
+    let (mut oa, mut ob) = (Vec::new(), Vec::new());
+    for i in 0..la.len() {
+        let (mut pa, mut pb) = (0, 0);
+        if ta[i].len() == tb[i].len() {
+            for (x, y) in ta[i].iter().zip(&tb[i]) {
+                let same_run_time = ((x.2 - start[0]) - (y.2 - start[1])).abs() <= slack;
+                if la[i][x.0..x.1] != lb[i][y.0..y.1] && x.3 == y.3 && same_run_time {
+                    oa.extend_from_slice(&la[i][pa..x.0]);
+                    ob.extend_from_slice(&lb[i][pb..y.0]);
+                    oa.extend_from_slice(b"<TIME>");
+                    ob.extend_from_slice(b"<TIME>");
+                    (pa, pb) = (x.1, y.1);
+                }
+            }
+        }
+        oa.extend_from_slice(&la[i][pa..]);
+        ob.extend_from_slice(&lb[i][pb..]);
+    }
+    (oa, ob)
+}
+
+fn split_lines(text: &[u8]) -> Vec<&[u8]> {
+    text.split_inclusive(|c| *c == b'\n').collect()
 }
 
 const SQLITE_MAGIC: &[u8] = b"SQLite format 3\0";
@@ -1312,6 +1401,9 @@ struct EngineRun {
     /// Raw responses, in corpus order (`Err` = the request couldn't be sent).
     responses: Vec<Result<Response, String>>,
     written: BTreeMap<PathBuf, Option<Vec<u8>>>,
+    /// When the first request started, and what all of them took.
+    started: SystemTime,
+    took: Duration,
 }
 
 type Env = Vec<(String, String)>;
@@ -1980,11 +2072,15 @@ fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
     let mut runs = Vec::new();
     for engine in [c.reference, c.cand] {
         restore(&app.root, &corpus.state, c.database, &pristine)?;
+        let (started, clock) = (SystemTime::now(), Instant::now());
         let responses = run_corpus(app, corpus, pass, engine, false, c.timeout, c.o.verbose);
+        let took = clock.elapsed();
         let after = snapshot(&app.root, &corpus.state, c.database)?;
         runs.push(EngineRun {
             responses,
             written: written_files(&pristine, &after),
+            started,
+            took,
         });
     }
     let requests = pass.select(&corpus.requests);
@@ -2041,10 +2137,22 @@ fn run_pass(c: &PassCtx, pass: &Pass) -> Result<PassResult, String> {
     // Written files, normalized with the same token maps.
     norm_ref.fired.clear();
     norm_cand.fired.clear();
-    let files_a = norm_ref.files(&runs[0].written);
-    let files_b = norm_cand.files(&runs[1].written);
+    let mut files_a = norm_ref.files(&runs[0].written);
+    let mut files_b = norm_cand.files(&runs[1].written);
     let mut files_rules: BTreeSet<String> =
         norm_ref.fired.union(&norm_cand.fired).cloned().collect();
+    if let (Some(Some(a)), Some(Some(b))) = (
+        files_a.get_mut(DATABASE_FILE),
+        files_b.get_mut(DATABASE_FILE),
+    ) {
+        let slack = runs[0].took.max(runs[1].took).as_secs_f64() + 2.0;
+        let start = [unix(runs[0].started), unix(runs[1].started)];
+        let aligned = align_times(a, b, start, slack);
+        if aligned.0 != *a {
+            files_rules.insert("database-time".into());
+            (*a, *b) = aligned;
+        }
+    }
     let files_detail = {
         let names: BTreeSet<&String> = files_a.keys().chain(files_b.keys()).collect();
         let differing: Vec<String> = names

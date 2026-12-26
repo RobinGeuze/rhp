@@ -7,4 +7,4 @@
 name = "db-session-token-escaped"
 pattern = 's:64:\\"[0-9a-f]{64}\\"'
 replace = 's:64:\"<SESSION>\"'
-in = ["files"]
+in = ["database"]

@@ -1,0 +1,76 @@
+string(2) "xy"
+int(7)
+int(8)
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+}
+object(ArrayObject)#2 (1) {
+  ["storage":"ArrayObject":private]=>
+  array(5) {
+    ["s"]=>
+    &string(2) "xy"
+    ["n"]=>
+    &int(7)
+    ["a"]=>
+    &array(2) {
+      [0]=>
+      int(1)
+      [1]=>
+      int(2)
+    }
+    ["p"]=>
+    int(10)
+    ["u"]=>
+    string(1) "d"
+  }
+}
+string(2) "xy"
+int(7)
+Undefined array key "zz"
+Undefined array key "z2"
+int(7)
+object(ArrayObject)#2 (1) {
+  ["storage":"ArrayObject":private]=>
+  array(7) {
+    ["s"]=>
+    string(3) "xyz"
+    ["n"]=>
+    int(6)
+    ["a"]=>
+    &array(2) {
+      [0]=>
+      int(1)
+      [1]=>
+      int(2)
+    }
+    ["p"]=>
+    int(10)
+    ["u"]=>
+    string(1) "d"
+    ["zz"]=>
+    string(3) "new"
+    ["z2"]=>
+    int(1)
+  }
+}
+int(7)
+string(3) "xyq"
+set s
+get s
+set s
+get s
+Increment on non-numeric string is deprecated, use str_increment() instead
+set s
+string(3) "xyq"
+object(AO)#4 (2) {
+  ["d"]=>
+  string(2) "11"
+  ["storage":"ArrayObject":private]=>
+  array(1) {
+    ["s"]=>
+    string(2) "1x"
+  }
+}

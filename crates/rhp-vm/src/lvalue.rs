@@ -3518,6 +3518,18 @@ impl Vm {
                     self.cursor_root = CursorRoot::Cell(cell);
                     self.cursor_steps = CursorSteps::from(&steps[i + 1..]);
                 }
+                // `$ao->p .= …` under ARRAY_AS_PROPS works on the element
+                // itself, a reference included, unless offsetGet() is
+                // overridden (spl_array_get_property_ptr_ptr).
+                MagicSplit::Offset(i, h)
+                    if matches!(steps[i], CursorStep::Prop(_))
+                        && self.spl_array_owner(&h, b"offsetget").is_some() =>
+                {
+                    let key = aa_key(&steps[i]).unwrap_or(Value::Null);
+                    let cell = self.aa_fetch_w(&h, &steps[i], key, DimFetch::Rw)?;
+                    self.cursor_root = CursorRoot::Cell(cell);
+                    self.cursor_steps = CursorSteps::new();
+                }
                 // (`__get` runs once, and what it returns by reference is
                 // read and written.)
                 MagicSplit::Nested(i, h, name) => {

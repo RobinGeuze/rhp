@@ -772,6 +772,16 @@ impl Vm {
         out.insert(at, Value::Array(e));
     }
 
+    /// The include or eval that frame `i` is at.
+    fn including(&self, i: usize) -> Option<&'static str> {
+        let f = &self.stack[i];
+        match f.pc().checked_sub(1).and_then(|pc| f.proto.code.get(pc))? {
+            rhp_bytecode::Instr::Include { kind, .. } => Some(kind.name()),
+            rhp_bytecode::Instr::Eval { .. } => Some("eval"),
+            _ => None,
+        }
+    }
+
     /// The trace frames of the running stack; `innermost`: it is the
     /// running context's (not a fiber resumer's below it). `free` gets the
     /// positions of the frameless calls, which `limit` (0: none) does not
@@ -928,6 +938,45 @@ impl Vm {
                 include_file = None;
                 continue;
             }
+            // (Nearly every frame.)
+            if f.include_kind().is_none()
+                && shown_as.is_none()
+                && !ignore_args
+                && self.gen_resumes.is_empty()
+                && !self.is_internal_frame(caller)
+                && self.including(caller).is_none()
+                && self.traced_through(self.native_calls.len(), caller)
+            {
+                let file = file_of(caller);
+                include_file = Some(file.clone());
+                let line = Value::Int(self.current_line(caller) as i64);
+                let function = Value::Str(f.proto.name.clone());
+                let args = Value::Array(self.frame_args(i));
+                out.push(Value::Array(match f.defining_class {
+                    Some(c) => {
+                        let class = Value::Str(self.class(c).name.clone());
+                        let this = self.current_this(i);
+                        let ty = if this.is_some() { &k.arrow } else { &k.colons };
+                        let ty = Value::Str(ty.clone());
+                        match this.filter(|_| provide_object) {
+                            Some(o) => k.on_object.with_values([
+                                file,
+                                line,
+                                function,
+                                class,
+                                Value::Object(o),
+                                ty,
+                                args,
+                            ]),
+                            None => k
+                                .method
+                                .with_values([file, line, function, class, ty, args]),
+                        }
+                    }
+                    None => k.call.with_values([file, line, function, args]),
+                }));
+                continue;
+            }
             let mut e = frame();
             if !self.is_internal_frame(caller)
                 && self.traced_through(self.native_calls.len(), caller)
@@ -1033,14 +1082,7 @@ impl Vm {
             // while its caller runs an include or eval that has not started a
             // frame yet: php adds the include as a frame of its own.
             if f.include_kind().is_none() && !self.is_internal_frame(caller) {
-                let cf = &self.stack[caller];
-                let at = cf.pc().checked_sub(1).and_then(|pc| cf.proto.code.get(pc));
-                let kind = match at {
-                    Some(rhp_bytecode::Instr::Include { kind, .. }) => Some(kind.name()),
-                    Some(rhp_bytecode::Instr::Eval { .. }) => Some("eval"),
-                    _ => None,
-                };
-                if let Some(kind) = kind {
+                if let Some(kind) = self.including(caller) {
                     let mut e = frame();
                     e.insert_new(k.file.clone(), file_of(caller));
                     e.insert_new(k.line.clone(), Value::Int(self.current_line(caller) as i64));
@@ -2274,18 +2316,37 @@ pub(crate) struct TraceNames {
     colons: rhp_values::PhpStr,
     /// The arguments of a call without any.
     no_args: PhpArray,
+    /// The keys of the frame of a method and of a function, both called by
+    /// PHP code.
+    method: PhpArray,
+    call: PhpArray,
+    /// `method` with the object.
+    on_object: PhpArray,
 }
 
 impl Default for TraceNames {
     fn default() -> Self {
+        let [file, line, function, class, object, ty, args]: [rhp_values::PhpStr; 7] = [
+            "file", "line", "function", "class", "object", "type", "args",
+        ]
+        .map(Into::into);
+        let keys = |keys: &[&rhp_values::PhpStr]| {
+            let mut a = PhpArray::with_capacity_mixed(8);
+            keys.iter()
+                .for_each(|&k| a.insert_new(k.clone(), Value::Null));
+            a
+        };
         TraceNames {
-            file: "file".into(),
-            line: "line".into(),
-            function: "function".into(),
-            class: "class".into(),
-            object: "object".into(),
-            r#type: "type".into(),
-            args: "args".into(),
+            method: keys(&[&file, &line, &function, &class, &ty, &args]),
+            call: keys(&[&file, &line, &function, &args]),
+            on_object: keys(&[&file, &line, &function, &class, &object, &ty, &args]),
+            file,
+            line,
+            function,
+            class,
+            object,
+            r#type: ty,
+            args,
             arrow: "->".into(),
             colons: "::".into(),
             no_args: PhpArray::new(),

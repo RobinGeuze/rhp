@@ -294,10 +294,19 @@ impl Clone for ArrayData {
                     out.used += 1;
                 }
             }
+            View::Hash(b, index) if self.count as usize == used => {
+                out.data = alloc_block(hash_layout(self.size()));
+                out.index_mut().copy_from_slice(index);
+                for p in b {
+                    // SAFETY: as in the arm above; the index names the same
+                    // positions.
+                    unsafe { out.write_bucket(dup(&p.val), p) };
+                }
+            }
             View::Hash(b, _) => {
                 out.data = alloc_block(hash_layout(self.size()));
                 out.index_mut().fill(EMPTY);
-                let holes = self.count as usize != used;
+                let holes = true;
                 // One past the previous live position: the iterators and the
                 // pointer on the holes before an element move with it
                 // (zend_array_dup_elements).
@@ -625,6 +634,26 @@ impl ArrayData {
                 v,
             )
         };
+        self.used += 1;
+    }
+
+    /// Append the value `val` with the key of `at`, which the index has
+    /// already.
+    ///
+    /// # Safety
+    /// The table is a hash with room.
+    #[inline(always)]
+    unsafe fn write_bucket(&mut self, val: Value, at: &Bucket) {
+        debug_assert!(self.is_hash() && self.used < self.size());
+        let b = Bucket {
+            val,
+            h: at.h,
+            key: at.key.clone(),
+        };
+        ptr::write(
+            (self.data.as_ptr() as *mut Bucket).add(self.used as usize),
+            b,
+        );
         self.used += 1;
     }
 
@@ -1705,6 +1734,28 @@ impl PhpArray {
         let mut d = ArrayData::new();
         d.size = check_size(n);
         d.init_hash();
+        PhpArray(Rc::new(d))
+    }
+
+    /// An array with the keys of this one, a hash without holes, and `vals`
+    /// for its values, in order.
+    pub fn with_values<const N: usize>(&self, vals: [Value; N]) -> PhpArray {
+        let from = &*self.0;
+        let View::Hash(b, index) = from.view() else {
+            panic!("a list has no keys");
+        };
+        assert!(b.len() == N && from.count as usize == N);
+        let mut d = ArrayData::new();
+        d.size = from.size;
+        d.next_free = from.next_free;
+        d.data = alloc_block(hash_layout(from.size()));
+        d.index_mut().copy_from_slice(index);
+        for (v, p) in vals.into_iter().zip(b) {
+            // SAFETY: `N` buckets fit, as they do in `from`; `count` stays 0
+            // until all are there.
+            unsafe { d.write_bucket(v, p) };
+        }
+        d.count = N as u32;
         PhpArray(Rc::new(d))
     }
 

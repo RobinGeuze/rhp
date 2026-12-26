@@ -58,6 +58,10 @@ to_xml: Error: Invalid callback Hidden::m, cannot access private method Hidden::
 to_xml of a WSDL: Error: Invalid callback Hidden::m, cannot access private method Hidden::m()
 to_xml: Error: Invalid callback Hidden::n, class Hidden does not have a method "n"
 to_xml of a WSDL: Error: Invalid callback Hidden::n, class Hidden does not have a method "n"
+-- xsd:any elements of the same name
+{"any":[1,2]}
+{"any":[1,2]}
+{"any":{"0":2,"1":3,"c":4,"2":"<c i:nil=\"1\"\/>"}}
 -- a server without a constructor
 no class: TypeError: SoapServer::setClass(): Argument #1 ($class) must be a valid class name, "nosuch" given
 class: Error: Cannot fetch SoapServer object

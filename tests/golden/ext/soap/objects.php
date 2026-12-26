@@ -55,6 +55,17 @@ foreach (['nosuch', ['Hidden', 'm'], [new Hidden, 'n']] as $f) {
     attempt('to_xml of a WSDL', fn() => $c->f('x'));
 }
 
+echo "-- xsd:any elements of the same name\n";
+$s = new SoapServer($wsdl('<xsd:complexType name="T0"><xsd:sequence><xsd:element name="z" type="xsd:string"/><xsd:any/></xsd:sequence></xsd:complexType>'), ['cache_wsdl' => WSDL_CACHE_NONE, 'send_errors' => true]);
+$s->addFunction('f');
+function f($p) { global $got; $got = json_encode($p); }
+foreach (['<a i:type="x:int">1</a><a i:type="x:int">2</a>', '<b>t</b><a i:type="x:int">1</a><c i:type="x:int">3</c><a i:type="x:int">2</a>', '<b>t</b><a i:nil="1"/><a i:type="x:int">2</a><a i:type="x:int">3</a><c i:type="x:int">4</c><c i:nil="1"/>'] as $any) {
+    ob_start();
+    $s->handle('<E:Envelope xmlns:E="http://schemas.xmlsoap.org/soap/envelope/" xmlns:i="http://www.w3.org/2001/XMLSchema-instance" xmlns:x="http://www.w3.org/2001/XMLSchema"><E:Body><m:f xmlns:m="urn:t"><p>' . $any . '</p></m:f></E:Body></E:Envelope>');
+    ob_end_clean();
+    echo $got, "\n";
+}
+
 echo "-- a server without a constructor\n";
 $s = (new ReflectionClass('SoapServer'))->newInstanceWithoutConstructor();
 attempt('no class', fn() => $s->setClass('nosuch'));

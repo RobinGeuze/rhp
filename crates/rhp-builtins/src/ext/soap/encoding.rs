@@ -1436,8 +1436,14 @@ unsafe fn model_to_zval_any(host: &mut dyn Host, ret: &Value, mut node: Node) ->
                 // Add array element
                 (Some(Value::Array(a)), Some(n)) => match a.get_mut(&str_key(&n)) {
                     Some(Value::Array(el)) => el.push(val),
-                    // (php adds it to an array it then forgets)
-                    Some(_) => {}
+                    // Convert into array: php makes it where `any` itself is,
+                    // so the other elements are gone.
+                    Some(el) => {
+                        let mut arr = PhpArray::new();
+                        arr.push(std::mem::replace(el, Value::Null));
+                        arr.push(val);
+                        any = Some(Value::Array(arr));
+                    }
                     None => a.insert(str_key(&n), val),
                 },
                 (Some(Value::Array(a)), None) => a.push(val),

@@ -3,6 +3,7 @@
 
     python3 tests/apps/memory.py [ROW...] [--candidate BIN] [--rounds N]
     python3 tests/apps/memory.py --worker [--candidate BIN]
+    python3 tests/apps/memory.py --server [--candidate BIN]
 
 Without --worker: each row of memory/grow.php (one kind of work: streams,
 cycles, fibers, DOM, PDO, curl, ...) is done ROUNDS times after a warm-up,
@@ -11,6 +12,10 @@ under `php -n` and `rhp -n`, and the growth of the process is compared.
 --worker: a Laravel queue worker runs 1000 jobs in one process
 (laravel-ecosystem-13/console/worker.php; `apps.py setup` first), and its
 growth between the 200th and the last job is compared.
+
+--server: `-S` without opcache serves a page that includes a class map of
+1.5 MB and 300 classes, and its growth between the 10th and the 40th request
+is compared.
 
 The limit is relative to php's own growth: twice as much, and at least
 FLOOR KB more, which allocators need to settle (a leak of 64 bytes a round is
@@ -24,9 +29,12 @@ target/release/rhp.
 
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -78,6 +86,47 @@ def worker(engine):
         return int(sizes["1000"]) - int(sizes["200"])
 
 
+def server(engine):
+    """The growth from the 10th request to the 40th."""
+    with tempfile.TemporaryDirectory(prefix="rhp-memory-") as tmp:
+        root = Path(tmp)
+        (root / "map.php").write_text(
+            "<?php return [\n"
+            + "".join(f"    'Vendor\\\\Package\\\\Class{i}' => __DIR__ . '/vendor/package/src/Class{i}.php',\n" for i in range(18000))
+            + "];\n"
+        )
+        for i in range(300):
+            (root / f"c{i}.php").write_text(
+                f"<?php class C{i} {{ public $a = [{i}]; function f($x) {{ return fn() => $x . {i}; }} }}\n"
+            )
+        (root / "index.php").write_text(
+            "<?php $m = require 'map.php'; for ($i = 0; $i < 300; $i++) require \"c$i.php\";\n"
+            "echo count($m), (new C7)->f('x')();\n"
+        )
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        cmd = [engine, "-n", "-d", "opcache.enable=0", "-S", f"127.0.0.1:{port}", "-t", tmp]
+        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(200):
+                try:
+                    socket.create_connection(("127.0.0.1", port)).close()
+                    break
+                except OSError:
+                    time.sleep(0.05)
+            size = {}
+            for n in range(1, 41):
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=60) as r:
+                    if (body := r.read()) != b"18000x7":
+                        sys.exit(f"{engine}: the page is {body[:2000]!r}")
+                size[n] = int(run(["ps", "-o", "rss=", "-p", str(p.pid)]))
+            return size[40] - size[10]
+        finally:
+            p.terminate()
+            p.wait()
+
+
 def check(name, measure, php, rhp):
     """Print a row; True when rhp's growth is within the limit."""
     for n in range(1, TRIES + 1):
@@ -97,7 +146,7 @@ def check(name, measure, php, rhp):
 def main(argv):
     php = os.environ.get("RHP_PHP", "php")
     rhp = os.environ.get("RHP") or str(REPO / "target/release/rhp")
-    rounds, rows, laravel = ROUNDS, [], False
+    rounds, rows, laravel, served = ROUNDS, [], False, False
     args = iter(argv)
     for a in args:
         if a in ("-h", "--help"):
@@ -109,6 +158,8 @@ def main(argv):
             rounds = int(next(args))
         elif a == "--worker":
             laravel = True
+        elif a == "--server":
+            served = True
         elif a.startswith("-"):
             sys.exit(f"unknown option {a}; see --help")
         else:
@@ -117,6 +168,8 @@ def main(argv):
         if not (WORKER / "database/database.sqlite").is_file():
             sys.exit("run `python3 tests/apps/apps.py setup laravel-ecosystem-13` first")
         over = [] if check("queue-worker", worker, php, rhp) else ["queue-worker"]
+    elif served:
+        over = [] if check("server", server, php, rhp) else ["server"]
     else:
         known = run([php, "-n", str(GROW), "list"]).split()
         if bad := [r for r in rows if r not in known]:

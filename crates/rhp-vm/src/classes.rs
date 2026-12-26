@@ -1152,6 +1152,7 @@ impl Vm {
         });
         if let Some(p) = linked {
             self.link_cache.on = true;
+            crate::link_cache::forget_dead();
             self.classes = copy_classes(&p.classes, p.capacity.0);
             self.class_ids = p.class_ids.clone();
             self.class_order = Vec::with_capacity(p.capacity.1);
@@ -1176,6 +1177,7 @@ impl Vm {
             // From the thread's second request on, user classes are cached
             // too (`link_cache`).
             self.link_cache.on = true;
+            crate::link_cache::forget_dead();
             let p = LinkedPrelude {
                 protos: protos.to_vec(),
                 classes: copy_classes(&self.classes, 0),

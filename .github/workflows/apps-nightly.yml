@@ -81,6 +81,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p rhp-cli
       - run: python3 tests/apps/memory.py
+      - run: python3 tests/apps/memory.py --server
       - run: python3 tests/apps/apps.py setup laravel-ecosystem-13
       - name: A queue worker of 1000 jobs
         run: python3 tests/apps/memory.py --worker

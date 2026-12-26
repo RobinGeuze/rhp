@@ -959,6 +959,24 @@ pub fn read_to_end(r: &mut dyn std::io::Read, out: &mut Vec<u8>) -> std::io::Res
     Ok(())
 }
 
+/// [`read_to_end`] of the file `f`, into a buffer of its size.
+pub fn read_file(f: &mut std::fs::File, out: &mut Vec<u8>) -> std::io::Result<()> {
+    if let Ok(m) = f.metadata() {
+        // (A chunk more, so that the end shows without another buffer.)
+        let size = usize::try_from(m.len()).unwrap_or(usize::MAX);
+        grow_buffer(out, size.saturating_add(8192));
+    }
+    read_to_end(f, out)
+}
+
+/// Whether `size` bytes more are sure to fit below `memory_limit`. Nothing
+/// is recorded when they may not.
+pub fn fits(size: usize) -> bool {
+    let s = state();
+    let room = s.limit().saturating_sub(s.real());
+    !s.active.get() || size.saturating_add(2 * CHUNK_SIZE) <= room
+}
+
 /// [`reserve`] for `n * size + offset` bytes, computed as zend_safe_address
 /// does: an overflow records php's "Possible integer overflow in memory
 /// allocation" error instead.
@@ -1095,6 +1113,29 @@ unsafe fn realloc_class(ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u
     p
 }
 
+/// macOS's realloc of a large block moves its pages or cuts some off, and
+/// leaves a region of another size each time in its cache of free ones: a
+/// server that fills the same buffers for every request grew by a few MB
+/// with each, up to hundreds.
+const MOVE_LARGE: bool = cfg!(target_os = "macos");
+
+/// Whether a large block goes from `old` to `new` bytes as a buffer does that
+/// doubles, or is cut to its size at the end.
+fn resized_much(old: usize, new: usize) -> bool {
+    old.max(new) >= 1 << 20 && (new < old || new / 5 >= old / 4)
+}
+
+/// `realloc` to another block, so that the system can use the old one again.
+#[inline(never)]
+unsafe fn move_large(ptr: *mut u8, old: Layout, new: Layout) -> *mut u8 {
+    let p = System.alloc(new);
+    if !p.is_null() {
+        std::ptr::copy_nonoverlapping(ptr, p, old.size().min(new.size()));
+        System.dealloc(ptr, old);
+    }
+    p
+}
+
 // SAFETY: a block of a listed size class is a `System` block of
 // `class_layout`, every other block a `System` block of the caller's layout,
 // wherever it is allocated, resized or freed. A block is on a free list only
@@ -1165,7 +1206,11 @@ unsafe impl GlobalAlloc for CountingAlloc {
         if old.is_some() || new.is_some() {
             return realloc_class(ptr, layout, new_size);
         }
-        let p = System.realloc(ptr, layout, new_size);
+        let p = if MOVE_LARGE && resized_much(layout.size(), new_size) {
+            move_large(ptr, layout, new_layout)
+        } else {
+            System.realloc(ptr, layout, new_size)
+        };
         if !p.is_null() {
             Self::count(|s| s.on_realloc(layout.size(), new_size));
         }

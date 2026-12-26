@@ -2250,9 +2250,6 @@ fn reserve_file_read(url: &[u8], offset: i64, maxlen: Option<usize>) -> bool {
         Ok(m) if m.is_file() && m.len() > 0 => m.len() as i64,
         _ => return true,
     };
-    if std::fs::File::open(&path).is_err() {
-        return true;
-    }
     // (A seek before the start fails before php allocates.)
     let pos = match offset {
         o if o < 0 && size + o < 0 => return true,
@@ -2265,7 +2262,10 @@ fn reserve_file_read(url: &[u8], offset: i64, maxlen: Option<usize>) -> bool {
             len = m;
         }
     }
-    rhp_values::mem::reserve_str(len)
+    // (php opens the file first.)
+    rhp_values::mem::fits(len)
+        || std::fs::File::open(&path).is_err()
+        || rhp_values::mem::reserve_str(len)
 }
 
 /// file_get_contents() of part of a regular file (`$offset` or `$length`

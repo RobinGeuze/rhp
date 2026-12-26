@@ -397,6 +397,7 @@ Commands that newly match are printed as hints; regenerate the list with
 ```sh
 python3 tests/apps/memory.py               # memory/grow.php, 29 kinds of work
 python3 tests/apps/memory.py --worker      # a queue worker of laravel-ecosystem-13, 1000 jobs
+python3 tests/apps/memory.py --server      # `-S` without opcache, 40 requests that compile 1.5 MB
 ```
 
 Compares how much a process grows under rhp with how much it grows under
@@ -404,7 +405,7 @@ php; the limit (twice php's growth, and at least 1200 KB more than it) and
 the retries are in the docstring. The rows whose garbage waits for the cycle
 collector run 20 times as many rounds, with a limit of their own. `stream_context_create` is not in the list
 yet: rhp keeps about 2 KB for each context (a note in `grow.php` says so).
-The nightly's `memory` job runs both.
+The nightly's `memory` job runs all three.
 
 ## Apps on MySQL (`mysql_apps.py`)
 

@@ -152,11 +152,46 @@ url = "https://github.com/wp-cli/wp-cli/releases/download/v3.0.1/wp-cli-3.0.1.ph
 sha256 = "9fa301a5a49818abc77f5a0c70656978487cefc53150c1abc3ac2562d733a161"
 to = "wp-cli.phar"
 
+# Laravel with the packages applications are built from: Livewire, Filament,
+# Fortify, Sanctum, Telescope, Horizon, spatie/laravel-permission,
+# Laravel Excel and dompdf, on a SQLite database.
+[[app]]
+name = "laravel-ecosystem-13"
+framework = "laravel"
+version = "13"
+docroot = "public"
+front_controller = "public/index.php"
+console = "artisan"
+nightly = true
+install = "composer install --no-scripts --no-plugins --no-interaction"
+setup = [
+    "php artisan package:discover",
+    "rm -f database/database.sqlite",
+    "touch database/database.sqlite",
+    "env TELESCOPE_ENABLED=false php artisan migrate --seed --force",
+]
+lint = ["vendor", "app", "bootstrap", "config", "routes", "public"]
+known_refused = "known-refused.txt"
+known_requests = "known-passing-requests.txt"
+console_list = "console.toml"
+known_console = "known-passing-console.txt"
+smoke = [
+    "GET / 200",
+    "GET /posts 200",
+    "GET /pdf 200",
+    "GET /xlsx 200",
+    "GET /admin/login 200",
+    "GET /telescope 200",
+    "GET /up 200",
+    "GET /nope 404",
+]
+
 # A WooCommerce store on the same WordPress, with ACF and Yoast SEO: setup
 # reuses the wordpress-7.2 fixture's installation, then activates the plugins
 # and fills the store (seed.php).
 [[app]]
 name = "woocommerce-11.4"
+pr_passes = ["server"]
 framework = "wordpress"
 version = "11.4"
 docroot = "wordpress"

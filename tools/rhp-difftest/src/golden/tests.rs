@@ -13,6 +13,8 @@ fn paths_of_one_machine_are_found() {
         Some("#0 /Users/some.one/rhp/a.php(1)")
     );
     assert!(find("/home/runner/work/a.php").is_some());
+    assert!(find("(include_path='.:/usr/share/php')").is_some());
+    assert!(find("(include_path='.:/opt/homebrew/Cellar/php/8.6.1/share/php/pear')").is_some());
     assert!(find(r#"{"file":"\/srv\/checkout\/a.php"}"#).is_some());
     // Paths that are the same everywhere, or made up by a fixture.
     for fine in [

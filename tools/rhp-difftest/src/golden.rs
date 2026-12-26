@@ -108,7 +108,14 @@ pub fn machine_path(out: &[u8], dir: &Path) -> Option<String> {
     };
     // A checkout at the root ("/") would match every path.
     let is_checkout = |at: usize| checkout.len() > 1 && out[at..].starts_with(checkout);
-    let at = (0..out.len()).find(|&i| out[i] == b'/' && (is_checkout(i) || is_home(i)))?;
+    // The reference php's installation (its default include_path).
+    let is_php = |at: usize| {
+        [&b"/opt/homebrew/"[..], b"/usr/share/php"]
+            .iter()
+            .any(|p| out[at..].starts_with(p))
+    };
+    let at =
+        (0..out.len()).find(|&i| out[i] == b'/' && (is_checkout(i) || is_home(i) || is_php(i)))?;
     let start = out[..at]
         .iter()
         .rposition(|&b| b == b'\n')

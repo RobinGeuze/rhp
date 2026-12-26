@@ -2,7 +2,7 @@
 
 // `return $x;` of an undefined variable warns, and once more after a return
 // type was checked against it.
-error_reporting(-1); set_error_handler(function($n,$m){ echo "[$m]"; return true; });
+ini_set('include_path', '.'); error_reporting(-1); set_error_handler(function($n,$m){ echo "[$m]"; return true; });
 function a(): mixed { return $x; }
 function b(): ?int { return $x; }
 function b2(): int { return $x; }

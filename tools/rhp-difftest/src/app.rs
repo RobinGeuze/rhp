@@ -184,6 +184,9 @@ struct Corpus {
     ini: Vec<String>,
     /// `clock = true`: mask the times of the run ([`clock`]).
     clock: bool,
+    /// `body_length = true`: a `Content-Length` that is the size of the body
+    /// is shown as `<BODY>`, for pages whose random ids vary in length.
+    body_length: bool,
     tokens: Vec<Regex>,
     masks: Vec<Mask>,
     /// `default` first, then the `[[pass]]` tables in order.
@@ -430,6 +433,10 @@ fn load_corpus(app: &App, path: &Path) -> Result<Corpus, String> {
         warmup_drop: strs_of(&t, "warmup_drop")?,
         ini: strs_of(&t, "ini")?,
         clock: t.get("clock").and_then(|v| v.as_bool()).unwrap_or(false),
+        body_length: t
+            .get("body_length")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
         tokens,
         masks,
         passes,
@@ -518,10 +525,10 @@ fn resolve_app(target: &str, manifest: Option<&Path>) -> Result<App, String> {
 // app state: snapshot / restore / written-file diff
 // ---------------------------------------------------------------------------
 
-/// The files (with mtimes) and directories under an app's state dirs.
+/// The files and directories (with mtimes) under an app's state dirs.
 #[derive(Default)]
 struct Snapshot {
-    dirs: BTreeSet<PathBuf>,
+    dirs: BTreeMap<PathBuf, Option<SystemTime>>,
     files: BTreeMap<PathBuf, (Vec<u8>, Option<SystemTime>)>,
 }
 
@@ -536,10 +543,11 @@ fn take_snapshot(root: &Path, state: &[String]) -> Snapshot {
             }
             return;
         }
-        let Ok(entries) = fs::read_dir(p) else {
+        let Ok(entries) = fs::read_dir(&p) else {
             return;
         };
-        snap.dirs.insert(rel.to_path_buf());
+        let mtime = fs::metadata(&p).ok().and_then(|m| m.modified().ok());
+        snap.dirs.insert(rel.to_path_buf(), mtime);
         for e in entries.flatten() {
             let sub = rel.join(e.file_name());
             match e.file_type() {
@@ -562,7 +570,8 @@ fn take_snapshot(root: &Path, state: &[String]) -> Snapshot {
 }
 
 /// Put the state dirs back exactly as `snap` has them (mtimes included:
-/// Blade and Twig decide freshness by them).
+/// Blade and Twig decide freshness by them, and Drupal names a compiled
+/// template after its directory's).
 fn restore_snapshot(root: &Path, state: &[String], snap: &Snapshot) -> std::io::Result<()> {
     for s in state {
         let p = root.join(s);
@@ -572,7 +581,7 @@ fn restore_snapshot(root: &Path, state: &[String], snap: &Snapshot) -> std::io::
             Err(_) => {}
         }
     }
-    for d in &snap.dirs {
+    for d in snap.dirs.keys() {
         fs::create_dir_all(root.join(d))?;
     }
     for (rel, (data, mtime)) in &snap.files {
@@ -586,6 +595,12 @@ fn restore_snapshot(root: &Path, state: &[String], snap: &Snapshot) -> std::io::
                 .write(true)
                 .open(&p)
                 .and_then(|f| f.set_modified(*t));
+        }
+    }
+    // Last: a file or directory made inside one changes its time.
+    for (d, mtime) in &snap.dirs {
+        if let Some(t) = mtime {
+            fs::File::open(root.join(d))?.set_modified(*t)?;
         }
     }
     Ok(())
@@ -1221,6 +1236,10 @@ impl<'a> Normalizer<'a> {
             if dated {
                 *v = "<HTTPDATE>".into();
                 self.fired.insert("date-header".into());
+            }
+            if self.corpus.body_length && lk == "content-length" && *v == r.body.len().to_string() {
+                *v = "<BODY>".into();
+                self.fired.insert("body-length".into());
             }
             if lk == "x-powered-by" {
                 if let Some((ours, theirs)) = &self.version {

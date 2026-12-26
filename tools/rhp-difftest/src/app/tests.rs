@@ -139,6 +139,7 @@ fn tokens_rename_consistently_and_rules_are_named() {
         warmup_drop: vec![],
         ini: vec![],
         clock: false,
+        body_length: false,
         tokens: vec![regex(r"sid=([A-Za-z0-9]+)").unwrap()],
         masks: vec![],
         passes: vec![],
@@ -236,6 +237,13 @@ fn snapshot_restore_round_trips() {
         "var/missing".to_string(),
         "config/ref.php".to_string(),
     ];
+    // Drupal names a compiled template after its directory's time.
+    let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let time = |p: &str| fs::metadata(dir.join(p)).unwrap().modified().unwrap();
+    for d in ["var/cache/x", "var/cache"] {
+        let d = fs::File::open(dir.join(d)).unwrap();
+        d.set_modified(old).unwrap();
+    }
     let snap = take_snapshot(&dir, &state);
     fs::write(dir.join("var/cache/x/a.php"), "changed").unwrap();
     fs::write(dir.join("var/cache/new.php"), "N").unwrap();
@@ -252,6 +260,7 @@ fn snapshot_restore_round_trips() {
     );
     assert!(!dir.join("var/cache/new.php").exists());
     assert!(!dir.join("var/missing").exists());
+    assert_eq!((time("var/cache/x"), time("var/cache")), (old, old));
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -289,6 +298,25 @@ fn a_php_path_runs_that_script() {
     assert_eq!(script_for(&app, "/../secret.php"), front);
     assert_eq!(script_for(&app, "/x?next=/login.php"), front);
     let _ = fs::remove_dir_all(&dir);
+}
+
+/// `body_length` hides the length of a page with random ids, not a wrong one.
+#[test]
+fn a_content_length_is_compared_with_the_body() {
+    let shown = |corpus: &Corpus, length: &str| {
+        let r = Normalizer::new(corpus, "default", None).response(&Response {
+            headers: vec![("Content-Length".into(), length.into())],
+            body: b"twelve bytes".to_vec(),
+            ..Response::default()
+        });
+        r.headers[0].1.clone()
+    };
+    let request = "[[request]]\nid = \"a\"\npath = \"/\"\n";
+    let on = corpus_from(&format!("body_length = true\n{request}")).unwrap();
+    assert_eq!(shown(&on, "12"), "<BODY>");
+    assert_eq!(shown(&on, "5"), "5");
+    let off = corpus_from(request).unwrap();
+    assert_eq!(shown(&off, "12"), "12");
 }
 
 fn corpus_from(toml: &str) -> Result<Corpus, String> {

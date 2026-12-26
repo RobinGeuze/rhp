@@ -12,7 +12,7 @@ use crate::builder::ScopeKind;
 use crate::calls::{has_named, has_spread, ArgRefTarget};
 use crate::decl::compile_anon_class;
 use crate::fold::fold_const;
-use crate::util::{compile_error, strip_dollar};
+use crate::util::{compile_error, is_superglobal, strip_dollar};
 
 /// zend_zval_value_name of a compile-time constant.
 pub(crate) fn value_name(v: &Value) -> &'static str {
@@ -649,6 +649,15 @@ impl ProtoBuilder<'_> {
             Expression::Access(Access::StaticProperty(spa)) => self.static_prop_object(spa),
             // (`$GLOBALS['x']`: BP_VAR_UNSET, no warning.)
             Expression::ArrayAccess(_) => self.compile_quiet(e),
+            Expression::Variable(Variable::Indirect(_) | Variable::Nested(_)) => {
+                self.compile_quiet(e)
+            }
+            Expression::Variable(Variable::Direct(d)) if is_superglobal(strip_dollar(d.name)) => {
+                let src = self.cv(strip_dollar(d.name));
+                let dst = self.alloc_temp();
+                self.emit(Instr::MovIs { dst, src });
+                Ok(dst)
+            }
             _ => self.compile_expr(e),
         }
     }

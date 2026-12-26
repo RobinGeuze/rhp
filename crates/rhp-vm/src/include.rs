@@ -811,24 +811,6 @@ impl Vm {
         }
     }
 
-    /// php -l: the first top-level function of `prog` whose name an
-    /// internal function has (zend_begin_func_decl's compile error), as
-    /// (message, line).
-    pub fn internal_redeclaration(&self, prog: &Program) -> Option<(String, u32)> {
-        prog.functions
-            .iter()
-            .skip(prog.num_prelude_functions)
-            .find_map(|proto| {
-                let lc = proto.name.as_bytes().to_ascii_lowercase();
-                self.function_declared(&lc).then(|| {
-                    (
-                        self.redeclare_function_msg(&lc, &proto.name),
-                        proto.meta.start_line,
-                    )
-                })
-            })
-    }
-
     /// Whether declaring user function `lc` (lowercase) clashes with one
     /// in the function table: a user function, or an internal one (a
     /// builtin left after disable_functions, or a prelude function).
@@ -1228,9 +1210,12 @@ impl Vm {
             if let Some(caller_ci) = caller_proto.cv_var_names.iter().position(|n| n == name) {
                 let rc = self.promote_slot(caller_top, caller_ci as Reg);
                 frame.regs[ci] = Value::Ref(rc);
-            } else if name.as_bytes() != b"this"
-                && !main.superglobals.iter().any(|(r, _)| *r as usize == ci)
-            {
+            } else if name.as_bytes() == b"this" {
+                // The code between has no `$this` of its own to pass on.
+                if let Some(this) = self.current_this(caller_top) {
+                    frame.regs[ci] = Value::Object(this);
+                }
+            } else if !main.superglobals.iter().any(|(r, _)| *r as usize == ci) {
                 // A variable the caller has no slot for still lives in the
                 // caller's scope: the global symbol table at top level (so an
                 // included script sees `$argv`), else its by-name table.

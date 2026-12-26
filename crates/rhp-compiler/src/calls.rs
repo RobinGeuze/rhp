@@ -497,6 +497,23 @@ impl ProtoBuilder<'_> {
                         slots.push(ArgSlot::Value(self.emit_throw_error(&msg)));
                     }
                 }
+            } else if let Some((arr, skip, len)) = (fallback.is_none()
+                && builtin.is_some()
+                && (i, &name_lc[..]) == (1, b"call_user_func_array")
+                && argc == 2)
+                .then(|| self.sliced_args(p.value))
+                .flatten()
+            {
+                let arr = self.compile_expr(arr)?;
+                let len = self.compile_expr(len)?;
+                let dst = self.alloc_temp();
+                self.emit(Instr::SliceArgs {
+                    dst,
+                    arr,
+                    len,
+                    skip,
+                });
+                slots.push(ArgSlot::Value(dst));
             } else if let (2, Some(b)) = (i, in_array_flag) {
                 let dst = self.alloc_temp();
                 self.emit(Instr::LoadBool { dst, b });
@@ -666,6 +683,41 @@ impl ProtoBuilder<'_> {
             self.call_lines.pop();
         }
         Ok(dst)
+    }
+
+    /// zend_compile_func_cufa: the operands of `array_slice($arr, INT, $len)`
+    /// as the arguments of call_user_func_array().
+    fn sliced_args<'e>(
+        &self,
+        e: &'e Expression<'e>,
+    ) -> Option<(&'e Expression<'e>, u32, &'e Expression<'e>)> {
+        let Expression::Call(crate::parse::cst::Call::Function(f)) = unparen(e) else {
+            return None;
+        };
+        let Expression::Identifier(id) = f.function else {
+            return None;
+        };
+        let (name, fallback) = self.cx.resolve_name(id, NameKind::Func);
+        if fallback.is_some() || !name.eq_ignore_ascii_case(b"array_slice") {
+            return None;
+        }
+        let plain = |a: &'e Argument<'e>| match a {
+            Argument::Positional(p) if p.ellipsis.is_none() => Some(p.value),
+            _ => None,
+        };
+        let mut args = f.argument_list.arguments.iter().map(plain);
+        let (Some(Some(arr)), Some(Some(skip)), Some(Some(len)), None) =
+            (args.next(), args.next(), args.next(), args.next())
+        else {
+            return None;
+        };
+        let Expression::Literal(crate::parse::cst::Literal::Integer(n)) = unparen(skip) else {
+            return None;
+        };
+        let skip = u32::try_from(n.value?)
+            .ok()
+            .filter(|n| *n <= i32::MAX as u32)?;
+        Some((arr, skip, len))
     }
 
     /// The check of an unknown callee, where the arguments can show that it

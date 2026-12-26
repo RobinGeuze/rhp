@@ -677,6 +677,15 @@ pub enum Instr {
         callee: Reg,
         name: NIdx,
     },
+    /// ZEND_SEND_ARRAY of `call_user_func_array($f, array_slice($arr, SKIP,
+    /// $len))`: `dst` = the arguments, references among them kept (a call of
+    /// array_slice() gives up those only the array holds).
+    SliceArgs {
+        dst: Reg,
+        arr: Reg,
+        len: Reg,
+        skip: u32,
+    },
     /// Not from the compiler: default value `idx` of a function that is
     /// partially applied (the VM's table), in the body `MakePartial` makes.
     PartialDefault {
@@ -1282,6 +1291,14 @@ pub enum Instr {
     /// [`Instr::LvalGlobal`] for a read-modify-write (`$GLOBALS['x'] .= v`):
     /// an undefined global warns first ("Undefined global variable $x").
     LvalGlobalRw {
+        name: Reg,
+    },
+    /// [`Instr::LvalVarVar`] and [`Instr::LvalGlobal`] below which something
+    /// is unset (BP_VAR_UNSET): a variable that is not there stays so.
+    LvalVarVarUnset {
+        name: Reg,
+    },
+    LvalGlobalUnset {
         name: Reg,
     },
     /// `$GLOBALS[$name]` read: the global variable's value ("Undefined global

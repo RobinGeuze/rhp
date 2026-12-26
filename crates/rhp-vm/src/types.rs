@@ -931,7 +931,7 @@ impl Vm {
                             }
                             ArrayKey::Str(s) => s.clone(),
                         };
-                        b.props_mut().insert(name, deref(val));
+                        b.props_mut().insert(name, rhp_values::ops::copy_elem(val));
                     }
                 }
                 scalar => {

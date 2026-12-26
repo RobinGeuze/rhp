@@ -167,6 +167,15 @@ const UNCOUNTED_CTORS: &[&str] = &[
     "WeakReference",
 ];
 
+/// The native stack nested runs may take, in stacks of php's size: a level
+/// (a callback, a magic method, a getIterator()) needs up to 11 times what
+/// php's does.
+pub(crate) const NESTED_SHARE: usize = 12;
+
+/// [`NESTED_SHARE`] of call_user_func() and call_user_func_array(), which
+/// php nests up to its memory limit.
+const USER_CALL_SHARE: usize = 64;
+
 impl Vm {
     /// Whether parameter `idx` of the function `Instr::ResolveFunc` left in
     /// register `func` is by reference.
@@ -409,18 +418,17 @@ impl Vm {
             None if Some(cls) == self.incomplete_class => {
                 return Err(self.incomplete_error(&h, "call a method"))
             }
-            None => match self.enum_static(cls, mname) {
-                Some(callee) => {
-                    let args = (0..argc).map(|i| self.reg_get(top, base + i)).collect();
-                    let strict = self.stack[top].proto.strict_types;
-                    let r = self.run_callee(callee, args, Some(strict), false)?;
-                    self.reg_set(top, dst, r);
-                }
-                None => {
-                    self.note_drop(&Value::Object(h));
-                    return Err(self.undefined_method(cls, mname));
-                }
-            },
+            Some(Found::Enum(lc)) => {
+                self.note_drop(&Value::Object(h));
+                let args = (0..argc).map(|i| self.reg_get(top, base + i)).collect();
+                let strict = self.stack[top].proto.strict_types;
+                let r = self.enum_builtin_static(cls, &lc, args, strict)?;
+                self.reg_set(top, dst, r);
+            }
+            None => {
+                self.note_drop(&Value::Object(h));
+                return Err(self.undefined_method(cls, mname));
+            }
         }
         Ok(())
     }
@@ -572,6 +580,7 @@ impl Vm {
                 Some(Found::Method(m)) => (m, None),
                 Some(Found::Call(m)) => (m, Some(false)),
                 Some(Found::CallStatic(m)) => (m, Some(true)),
+                Some(Found::Enum(lc)) => return Ok(StaticTarget::Enum(lc)),
             }
         };
         let is_static = magic.unwrap_or(fbc.is_static);
@@ -746,9 +755,7 @@ impl Vm {
             if Some(cls) == self.incomplete_class {
                 return Err(self.incomplete_error(h, "call a method"));
             }
-            if self.enum_static(cls, mname).is_none() {
-                return Err(self.undefined_method(cls, mname));
-            }
+            return Err(self.undefined_method(cls, mname));
         }
         Ok(())
     }
@@ -842,18 +849,15 @@ impl Vm {
             Some(Found::Call(magic) | Found::CallStatic(magic)) => {
                 self.push_trampoline_args(&magic, Some(h.clone()), cls, &mname, arr, dst)
             }
-            None => match self.enum_static(cls, &mname) {
-                Some(callee) => {
-                    let lc = mname.to_ascii_lowercase();
-                    let (argv, named) = self.split_call_args(arr)?;
-                    let argv = self.enum_builtin_args(cls, &lc, argv, named)?;
-                    let strict = self.stack[top].proto.strict_types;
-                    let r = self.run_callee(callee, argv, Some(strict), false)?;
-                    self.reg_set(top, dst, r);
-                    Ok(())
-                }
-                None => Err(self.undefined_method(cls, &mname)),
-            },
+            Some(Found::Enum(lc)) => {
+                let (argv, named) = self.split_call_args(arr)?;
+                let argv = self.enum_builtin_args(cls, &lc, argv, named)?;
+                let strict = self.stack[top].proto.strict_types;
+                let r = self.enum_builtin_static(cls, &lc, argv, strict)?;
+                self.reg_set(top, dst, r);
+                Ok(())
+            }
+            None => Err(self.undefined_method(cls, &mname)),
         }
     }
 
@@ -1775,6 +1779,11 @@ impl Vm {
 
     #[inline(always)]
     fn run_from(&mut self, base: usize) -> Result<Value, Thrown> {
+        rhp_values::stack::deep_within(NESTED_SHARE, || self.run_from_here(base))
+    }
+
+    #[inline(always)]
+    fn run_from_here(&mut self, base: usize) -> Result<Value, Thrown> {
         self.check_stack_limit_entered()?;
         loop {
             match self.run_frames() {
@@ -2985,6 +2994,51 @@ impl Vm {
         Ok((pos, named))
     }
 
+    /// `SliceArgs`: ZEND_SEND_ARRAY with a length.
+    #[inline(never)]
+    pub(crate) fn slice_args(
+        &mut self,
+        top: usize,
+        dst: Reg,
+        (arr, len): (Reg, Reg),
+        skip: u32,
+    ) -> Result<(), Thrown> {
+        let a = match self.reg_r(top, arr)? {
+            Value::Array(a) => a,
+            v => {
+                return Err(Thrown::type_error(format!(
+                    "call_user_func_array(): Argument #2 ($args) must be of type array, {} given",
+                    rhp_builtins::zval_value_name(self, &v)
+                )))
+            }
+        };
+        let skip = skip as usize;
+        let rest = a.len() as i64 - skip as i64;
+        let mut n = match self.reg_r(top, len)? {
+            Value::Int(n) => n,
+            Value::Null => rest,
+            v => {
+                let strict = self.stack[top].proto.strict_types;
+                let n = if strict { None } else { self.long_weak(&v)? };
+                n.ok_or_else(|| {
+                    Thrown::type_error(format!(
+                        "array_slice(): Argument #3 ($length) must be of type ?int, {} given",
+                        rhp_builtins::zval_value_name(self, &v)
+                    ))
+                })?
+            }
+        };
+        if n < 0 {
+            n += rest;
+        }
+        let mut out = PhpArray::new();
+        for (_, v) in a.iter().skip(skip).take(n.clamp(0, rest.max(0)) as usize) {
+            out.push(v.clone());
+        }
+        self.reg_set(top, dst, Value::Array(out));
+        Ok(())
+    }
+
     /// php's `zend_handle_named_arg` + `zend_handle_undef_args`: place named
     /// arguments into `proto`'s parameter slots. Skipped parameters take
     /// their default (a constant one directly; a non-constant one through the
@@ -3716,7 +3770,10 @@ impl Vm {
         let strict = self.stack[top].proto.strict_types;
         self.call_direct = true;
         let unused = self.unused_call_depth == self.stack.len();
-        let mut r = self.run_builtin_sig(builtin, sig, args, &[], frameless, icall, strict);
+        // (php's opcodes for this call take no native stack.)
+        let mut r = rhp_values::stack::deep_ahead(USER_CALL_SHARE, || {
+            self.run_builtin_sig(builtin, sig, args, &[], frameless, icall, strict)
+        });
         if let Some(c) = callback {
             // (A result nobody uses goes as the callee returns.)
             if let (true, Ok(v)) = (unused, &mut r) {

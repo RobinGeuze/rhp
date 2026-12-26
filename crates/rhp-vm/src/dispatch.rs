@@ -294,6 +294,76 @@ impl Vm {
         Ok(())
     }
 
+    /// The null in `src` that passed ZEND_VERIFY_RETURN_TYPE: of an
+    /// undefined variable, ZEND_RETURN warns once more.
+    #[cold]
+    #[inline(never)]
+    fn return_undef_again(
+        &mut self,
+        proto: &FunctionProto,
+        top: usize,
+        src: Reg,
+    ) -> Result<Value, Thrown> {
+        use rhp_bytecode::TypeKind;
+        let undef = match &self.stack[top].regs[src as usize] {
+            Value::Undef => true,
+            Value::Ref(rc) => rc.borrow().is_undef(),
+            _ => false,
+        };
+        let verified = proto
+            .return_type
+            .as_ref()
+            .is_some_and(|t| !t.kinds.contains(&TypeKind::Mixed));
+        if undef && verified {
+            return self.reg_r(top, src);
+        }
+        Ok(Value::Null)
+    }
+
+    /// `LvalVarVarUnset` / `LvalGlobalUnset`.
+    #[cold]
+    #[inline(never)]
+    fn lval_unset(&mut self, top: usize, name: Reg, global: bool) -> Result<(), Thrown> {
+        let vname = if global {
+            conv::to_string_bytes(&self.reg_r(top, name)?)
+        } else {
+            self.var_name(top, name, false)?
+        };
+        let absent = if global {
+            self.globals
+                .get(&vname[..])
+                .is_none_or(|c| c.borrow().is_undef())
+        } else {
+            match self.var_var_lookup(top, &vname) {
+                Some(Ok(cv)) => match &self.stack[top].regs[cv as usize] {
+                    Value::Ref(rc) => rc.borrow().is_undef(),
+                    v => v.is_undef(),
+                },
+                Some(Err(cell)) => cell.borrow().is_undef(),
+                None => vname != b"this",
+            }
+        };
+        if absent {
+            self.cursor_at(CursorRoot::Cell(Rc::new(RefCell::new(Value::Null))));
+            Ok(())
+        } else if global {
+            self.lval_global(top, name, false)
+        } else {
+            self.lval_var_var(top, name, false)
+        }
+    }
+
+    /// Start a cursor at `root`.
+    fn cursor_at(&mut self, root: CursorRoot) {
+        self.cursor_root = root;
+        self.cursor_static = None;
+        self.cursor_global = None;
+        self.cursor_steps.clear();
+        self.rw_null_keys = 0;
+        self.cursor_null_key = false;
+        self.cursor_ref_null = 0;
+    }
+
     /// `LvalGlobal` / `LvalGlobalRw`: a cursor rooted at global `name`
     /// (`$GLOBALS[...]` as an lvalue; a read-modify-write warns first when
     /// it is undefined).
@@ -2266,6 +2336,14 @@ impl Vm {
                         let c = self.reg_get(top, callee);
                         self.init_user_call(&c, &proto.names[name as usize])?;
                     }
+                    Instr::SliceArgs {
+                        dst,
+                        arr,
+                        len,
+                        skip,
+                    } => {
+                        self.slice_args(top, dst, (arr, len), skip)?;
+                    }
                     Instr::PartialDefault { dst, idx } => {
                         let v = self.partial_default(top, idx)?;
                         self.reg_set(top, dst, v);
@@ -2429,17 +2507,21 @@ impl Vm {
                     }
                     Instr::LvalCvUnset { cv } => {
                         // Unsetting below an undefined variable leaves it so.
-                        self.cursor_root = if self.stack[top].regs[cv as usize].is_undef() {
+                        // (Of a superglobal, without a warning.)
+                        let global = proto.superglobals.iter().any(|(r, _)| *r == cv);
+                        let undef = match reg!(cv) {
+                            Value::Undef => true,
+                            Value::Ref(rc) => rc.borrow().is_undef(),
+                            _ => false,
+                        };
+                        if undef && !global {
                             self.undef_cv(top, cv)?;
+                        }
+                        self.cursor_at(if undef {
                             CursorRoot::Cell(Rc::new(RefCell::new(Value::Null)))
                         } else {
                             CursorRoot::Cv(cv)
-                        };
-                        self.cursor_global = None;
-                        self.cursor_steps.clear();
-                        self.rw_null_keys = 0;
-                        self.cursor_null_key = false;
-                        self.cursor_ref_null = 0;
+                        });
                     }
                     // The variable is created when the write lands (after its
                     // value was read: `$a[0] = $a` reads an undefined `$a`):
@@ -2548,6 +2630,8 @@ impl Vm {
                     Instr::FetchStaticPropDynIs { dst, class, name } => {
                         self.fetch_static_prop_dyn_is(top, dst, class, name)?;
                     }
+                    Instr::LvalVarVarUnset { name } => self.lval_unset(top, name, false)?,
+                    Instr::LvalGlobalUnset { name } => self.lval_unset(top, name, true)?,
                     Instr::LvalGlobal { name } => self.lval_global(top, name, false)?,
                     Instr::LvalGlobalRw { name } => self.lval_global(top, name, true)?,
                     Instr::FetchGlobal { dst, name, write } => {
@@ -3702,6 +3786,9 @@ impl Vm {
                             let ctx = self.stack[top].defining_class;
                             v = self.coerce_stringable(v, ty, proto.strict_types, ctx)?;
                             v = self.check_return_type(proto, top, v)?;
+                            if let Value::Null = v {
+                                v = self.return_undef_again(proto, top, src)?;
+                            }
                         }
                         if let Some(done) = self.do_return(v) {
                             return Ok(done);

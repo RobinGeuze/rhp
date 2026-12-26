@@ -1012,24 +1012,24 @@ impl ProtoBuilder<'_> {
             match el {
                 ArrayElement::KeyValue(kv) => {
                     let key = self.compile_expr(kv.key)?;
-                    if let Some(inner) = as_reference(kv.value).filter(|i| !is_this_var(i)) {
+                    if let Some(inner) = as_reference(kv.value) {
                         self.check_ref_element(inner)?;
                         let val = self.compile_ref_source(inner)?;
                         self.emit(Instr::ArrSetRef { arr: dst, key, val });
+                        self.this_ref_moved(inner, val);
                     } else {
-                        let v = as_reference(kv.value).unwrap_or(kv.value);
-                        let val = self.compile_expr(v)?;
+                        let val = self.compile_expr(kv.value)?;
                         self.emit(Instr::ArrSet { arr: dst, key, val });
                     }
                 }
                 ArrayElement::Value(v) => {
-                    if let Some(inner) = as_reference(v.value).filter(|i| !is_this_var(i)) {
+                    if let Some(inner) = as_reference(v.value) {
                         self.check_ref_element(inner)?;
                         let val = self.compile_ref_source(inner)?;
                         self.emit(Instr::ArrPushRef { arr: dst, val });
+                        self.this_ref_moved(inner, val);
                     } else {
-                        let e = as_reference(v.value).unwrap_or(v.value);
-                        let val = self.compile_expr(e)?;
+                        let val = self.compile_expr(v.value)?;
                         self.emit(Instr::ArrPush { arr: dst, val });
                     }
                 }
@@ -1044,6 +1044,13 @@ impl ProtoBuilder<'_> {
             }
         }
         Ok(dst)
+    }
+
+    /// The reference made for `[&$this]` has the element alone as its holder.
+    fn this_ref_moved(&mut self, source: &Expression, val: Reg) {
+        if is_this_var(source) {
+            self.emit(Instr::LoadNull { dst: val });
+        }
     }
 
     /// zend_ast_add_unpacked_element: a constant expression unpacks

@@ -654,6 +654,11 @@ impl Vm {
     /// Run generator `id`'s frame (resumed through leaf `orig`) until it
     /// yields, delegates, returns or an exception leaves it.
     fn gen_run(&mut self, id: u32, orig: u32) -> Result<Step, Thrown> {
+        rhp_values::stack::deep_within(crate::calls::NESTED_SHARE, || self.gen_run_here(id, orig))
+    }
+
+    #[inline(always)]
+    fn gen_run_here(&mut self, id: u32, orig: u32) -> Result<Step, Thrown> {
         rhp_builtins::zend::call_stack::check()?;
         let mut g = self.gen(id);
         let Some(mut frame) = g.frame.take() else {

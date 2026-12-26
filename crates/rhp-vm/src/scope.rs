@@ -239,11 +239,9 @@ impl Vm {
         // A read (not isset) of `$$n` with `$n = 'this'` is `$this`
         // (zend_fetch_var's BP_VAR_R special case).
         if !quiet && vname == b"this" {
-            if let Some(cv) = self.stack[top].proto.this_cv {
-                if let v @ Value::Object(_) = self.reg_get(top, cv) {
-                    self.reg_set(top, dst, v);
-                    return Ok(());
-                }
+            if let Some(this) = self.current_this(top) {
+                self.reg_set(top, dst, Value::Object(this));
+                return Ok(());
             }
         }
         let v = match self.var_var_lookup(top, &vname) {
@@ -264,12 +262,7 @@ impl Vm {
     /// `$this` of the builtin's scope (compact('this')).
     pub(crate) fn scope_this(&self) -> Option<Value> {
         let top = self.scope_top()?;
-        let f = &self.stack[top];
-        let cv = f.proto.this_cv?;
-        match f.regs.get(cv as usize)? {
-            v @ Value::Object(_) => Some(v.clone()),
-            _ => None,
-        }
+        self.current_this(top).map(Value::Object)
     }
 }
 

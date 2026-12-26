@@ -667,6 +667,14 @@ impl Vm {
         })
     }
 
+    /// zend_parse_arg_long_weak: `None` when `v` is no number.
+    pub(crate) fn long_weak(&mut self, v: &Value) -> Result<Option<i64>, Thrown> {
+        Ok(match self.zpp_long(v)? {
+            Got::Set(Value::Int(n)) => Some(n),
+            _ => None,
+        })
+    }
+
     /// php 8.5's warning when NAN converts to a string or a bool.
     fn nan_coerced(&mut self, f: f64, to: &str) -> Result<(), Thrown> {
         if f.is_nan() {

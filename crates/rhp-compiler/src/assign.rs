@@ -866,10 +866,12 @@ impl ProtoBuilder<'_> {
             }),
             LvalRoot::VarVar(name) => self.emit(match mode {
                 LvalMode::Rw => Instr::LvalVarVarRw { name },
+                LvalMode::Unset => Instr::LvalVarVarUnset { name },
                 _ => Instr::LvalVarVar { name },
             }),
             LvalRoot::Global(name) => self.emit(match mode {
                 LvalMode::Rw => Instr::LvalGlobalRw { name },
+                LvalMode::Unset => Instr::LvalGlobalUnset { name },
                 _ => Instr::LvalGlobal { name },
             }),
         }

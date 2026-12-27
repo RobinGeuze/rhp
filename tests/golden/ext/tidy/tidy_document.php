@@ -1,6 +1,10 @@
 <?php
 // A document's nodes, configuration and life; libtidy's own messages are only
 // counted.
+set_error_handler(function (int $no, string $message): bool {
+    echo "[$no] $message\n";
+    return true;
+});
 function tr(callable $f): void
 {
     try {

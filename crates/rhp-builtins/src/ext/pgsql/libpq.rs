@@ -136,8 +136,8 @@ impl Conn {
                 p.len(),
                 p.types_ptr(),
                 values.as_ptr(),
-                p.lengths.as_ptr(),
-                p.formats.as_ptr(),
+                p.ints_ptr(&p.lengths),
+                p.ints_ptr(&p.formats),
                 0,
             )
         })
@@ -163,8 +163,8 @@ impl Conn {
                 c_string(name).as_ptr(),
                 p.len(),
                 values.as_ptr(),
-                p.lengths.as_ptr(),
-                p.formats.as_ptr(),
+                p.ints_ptr(&p.lengths),
+                p.ints_ptr(&p.formats),
                 0,
             )
         })
@@ -191,8 +191,8 @@ impl Conn {
                 p.len(),
                 p.types_ptr(),
                 values.as_ptr(),
-                p.lengths.as_ptr(),
-                p.formats.as_ptr(),
+                p.ints_ptr(&p.lengths),
+                p.ints_ptr(&p.formats),
                 0,
             ) != 0
         }
@@ -218,8 +218,8 @@ impl Conn {
                 c_string(name).as_ptr(),
                 p.len(),
                 values.as_ptr(),
-                p.lengths.as_ptr(),
-                p.formats.as_ptr(),
+                p.ints_ptr(&p.lengths),
+                p.ints_ptr(&p.formats),
                 0,
             ) != 0
         }
@@ -364,7 +364,8 @@ pub(crate) struct Params {
     lengths: Vec<c_int>,
     formats: Vec<c_int>,
     types: Vec<Oid>,
-    /// The server finds the types: they are not sent at all.
+    /// All is text and the server finds the types: types, lengths and
+    /// formats are not given to libpq at all.
     untyped: bool,
 }
 
@@ -379,6 +380,14 @@ impl Params {
             return ptr::null();
         }
         self.types.as_ptr()
+    }
+
+    /// Lengths or formats: php gives neither where it gives no types.
+    fn ints_ptr(&self, ints: &[c_int]) -> *const c_int {
+        if self.untyped {
+            return ptr::null();
+        }
+        ints.as_ptr()
     }
 
     pub(crate) fn push(&mut self, value: Option<&[u8]>, format: c_int, ty: Oid) {
@@ -441,7 +450,7 @@ impl Res {
     /// `pdo_pgsql_sqlstate`
     pub(crate) fn sqlstate(&self) -> Option<String> {
         let state = self.error_field(sys::PG_DIAG_SQLSTATE)?;
-        Some(String::from_utf8_lossy(&state).into_owned())
+        Some(rhp_values::text::lossless(&state).into_owned())
     }
 
     pub(crate) fn memory_size(&self) -> usize {

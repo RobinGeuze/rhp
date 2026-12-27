@@ -467,7 +467,7 @@ pub(crate) fn throw_exception(
 ) -> Thrown {
     let msg = msg.as_ref();
     let mut info = PhpArray::new();
-    info.push(Value::str(state));
+    info.push(state_value(state));
     info.push(Value::Int(code));
     info.push(Value::str(msg));
     exception(
@@ -476,6 +476,12 @@ pub(crate) fn throw_exception(
         Value::Int(code),
         Some(info),
     )
+}
+
+/// An SQLSTATE as a value. It is text here, with the bytes that are not kept
+/// as `rhp_values::text` has them: a server may send any.
+pub(crate) fn state_value(state: &str) -> Value {
+    Value::str(&*rhp_values::text::bytes(state))
 }
 
 /// pdo_raise_impl_error
@@ -502,9 +508,9 @@ pub(crate) fn raise_impl_error(
         return cx.warn(&message);
     }
     let mut info = PhpArray::new();
-    info.push(Value::str(state));
+    info.push(state_value(state));
     info.push(Value::Int(0));
-    Err(exception(cx.host, &message, Value::str(state), Some(info)))
+    Err(exception(cx.host, &message, state_value(state), Some(info)))
 }
 
 /// pdo_handle_error
@@ -518,7 +524,7 @@ pub(crate) fn handle_error(cx: &mut Cx, dbh: &Dbh, stmt: Option<&Stmt>) -> Resul
     };
     let msg = sqlstate::description(&state).unwrap_or("<<Unknown error>>");
     let mut info = PhpArray::new();
-    info.push(Value::str(state.as_str()));
+    info.push(state_value(&state));
     let mut native = 0;
     let mut supp = None;
     if let Some(d) = dbh.driver() {
@@ -530,7 +536,13 @@ pub(crate) fn handle_error(cx: &mut Cx, dbh: &Dbh, stmt: Option<&Stmt>) -> Resul
             supp = Some(conv::to_string_bytes(v));
         }
     }
-    let mut message = format!("SQLSTATE[{state}]: {msg}").into_bytes();
+    let mut message = [
+        b"SQLSTATE[",
+        &*rhp_values::text::bytes(&state),
+        b"]: ",
+        msg.as_bytes(),
+    ]
+    .concat();
     if let Some(supp) = supp {
         message.extend_from_slice(b": ");
         if native != 0 {
@@ -547,7 +559,7 @@ pub(crate) fn handle_error(cx: &mut Cx, dbh: &Dbh, stmt: Option<&Stmt>) -> Resul
     Err(exception(
         cx.host,
         &message,
-        Value::str(state.as_str()),
+        state_value(&state),
         Some(info),
     ))
 }

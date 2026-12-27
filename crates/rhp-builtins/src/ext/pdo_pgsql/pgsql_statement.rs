@@ -565,9 +565,10 @@ impl StmtDriver for PdoPgsqlStmt {
             BOOLOID => Value::Bool(v.first() == Some(&b't')),
             INT2OID | INT4OID | INT8OID => Value::Int(crate::c_atol(v)),
             FLOAT4OID | FLOAT8OID => Value::Float(match v {
-                b"Infinity" => f64::INFINITY,
-                b"-Infinity" => f64::NEG_INFINITY,
-                b"NaN" => f64::NAN,
+                // (strncmp of the value's length: "" is the first, too)
+                v if b"Infinity".starts_with(v) => f64::INFINITY,
+                v if b"-Infinity".starts_with(v) => f64::NEG_INFINITY,
+                v if b"NaN".starts_with(v) => f64::NAN,
                 v => rhp_values::conv::scan_number(v).map_or(0.0, |(n, _)| n.as_f64()),
             }),
             OIDOID => {

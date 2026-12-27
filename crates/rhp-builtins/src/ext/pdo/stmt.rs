@@ -1500,13 +1500,13 @@ fn stmt_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<V
             Ok(if c.is_empty() {
                 Value::Null
             } else {
-                Value::str(c)
+                super::state_value(&c)
             })
         }
         "errorInfo" => {
             let mut out = PhpArray::new();
             let code = stmt.error_code.borrow().clone();
-            out.push(Value::str(code.as_str()));
+            out.push(super::state_value(&code));
             if code != ERR_NONE {
                 if let Some(d) = dbh.driver() {
                     d.fetch_err(&dbh, Some(&stmt), &mut out);

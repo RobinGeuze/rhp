@@ -124,13 +124,13 @@ fn dbh_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<Va
                 }
                 "errorCode" => {
                     if let Some((_, s)) = dbh.query_stmt.borrow().as_ref() {
-                        return Ok(Value::str(s.error_code.borrow().as_str()));
+                        return Ok(super::state_value(&s.error_code.borrow()));
                     }
                     let c = dbh.error_code.borrow().clone();
                     Ok(if c.is_empty() {
                         Value::Null
                     } else {
-                        Value::str(c)
+                        super::state_value(&c)
                     })
                 }
                 "errorInfo" => {
@@ -140,7 +140,7 @@ fn dbh_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<Va
                         Some(s) => s.error_code.borrow().clone(),
                         None => dbh.error_code.borrow().clone(),
                     };
-                    out.push(Value::str(code.as_str()));
+                    out.push(super::state_value(&code));
                     if code != ERR_NONE {
                         drv.fetch_err(&dbh, q.as_deref(), &mut out);
                     }

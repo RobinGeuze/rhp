@@ -74,7 +74,9 @@ impl Handle {
             None => trim_message(&self.server.error_message()),
         };
         *self.errmsg.borrow_mut() = Some(msg);
-        let state = sqlstate.filter(|s| s.len() < 6).unwrap_or("HY000");
+        let state = sqlstate
+            .filter(|s| rhp_values::text::bytes(s).len() < 6)
+            .unwrap_or("HY000");
         match stmt {
             Some(s) => s.set_error(state),
             None => dbh.set_error(state),
@@ -445,7 +447,7 @@ impl DbhDriver for Handle {
             Some(name) => {
                 let mut p = crate::ext::pgsql::libpq::Params::default();
                 p.push(Some(name), 0, 0);
-                self.server.exec_params(b"SELECT CURRVAL($1)", &p)
+                self.server.exec_params(b"SELECT CURRVAL($1)", &p.untyped())
             }
         };
         let status = res.status();

@@ -102,9 +102,9 @@ fn msg_stat_queue(_: &mut dyn Host, args: &[Value]) -> R {
     add("msg_perm.uid", i64::from(perm.uid));
     add("msg_perm.gid", i64::from(perm.gid));
     add("msg_perm.mode", i64::from(perm.mode));
-    add("msg_stime", stat.msg_stime as i64);
-    add("msg_rtime", stat.msg_rtime as i64);
-    add("msg_ctime", stat.msg_ctime as i64);
+    add("msg_stime", stat.msg_stime);
+    add("msg_rtime", stat.msg_rtime);
+    add("msg_ctime", stat.msg_ctime);
     add("msg_qnum", stat.msg_qnum as i64);
     add("msg_qbytes", stat.msg_qbytes as i64);
     add("msg_lspid", i64::from(stat.msg_lspid));

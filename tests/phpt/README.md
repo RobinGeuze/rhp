@@ -189,6 +189,10 @@ target/release/rhp-difftest phpt --php-src ../php-src --timeout 60 --jobs 1 --no
   --check-known tests/phpt/known-passing-pgsql.txt
 ```
 
+Without the variables the tests are skipped: `rhp-difftest phpt` gives them an
+address nobody listens on, not php-src's default (`localhost:5432`, which may
+be a server somebody uses).
+
 - Always set both variables. Without them the tests connect to
   `localhost:5432` as `postgres`, and they create and drop tables, types and
   large objects in whatever server answers there.

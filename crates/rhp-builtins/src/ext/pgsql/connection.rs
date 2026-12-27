@@ -433,7 +433,9 @@ pub(super) fn pg_last_notice(cx: &mut Cx, args: &[Value]) -> R {
     let mut notices = link.notices.borrow_mut();
     match long(args, 1, PGSQL_NOTICE_LAST) {
         PGSQL_NOTICE_LAST => {
-            let last = notices.as_ref().and_then(|n| n.values().last().cloned());
+            let last = notices
+                .as_ref()
+                .and_then(|n| n.values().next_back().cloned());
             Ok(last.unwrap_or_else(|| Value::str("")))
         }
         PGSQL_NOTICE_ALL => Ok(Value::Array(notices.clone().unwrap_or_default())),
@@ -731,12 +733,12 @@ pub(super) fn pg_put_copy_end(cx: &mut Cx, args: &[Value]) -> R {
 
 // --- escaping ----------------------------------------------------------------
 
+/// The link (none for the default one), a string and the index of what follows.
+type LinkAndString = (Option<Rc<PgConn>>, Vec<u8>, usize);
+
 /// The connection and the string of an escaping function. Without a
 /// connection php escapes with the last one's settings (libpq's own).
-fn escape_args(
-    cx: &mut Cx,
-    args: &[Value],
-) -> Result<(Option<Rc<PgConn>>, Vec<u8>, usize), Thrown> {
+fn escape_args(cx: &mut Cx, args: &[Value]) -> Result<LinkAndString, Thrown> {
     let (link, at) = LinkArg::overloaded(cx, args, 2)?;
     let from = string(cx, args, at)?;
     let conn = match link {

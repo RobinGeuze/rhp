@@ -136,7 +136,7 @@ pub(crate) fn segment_size(shmid: c_int) -> Option<usize> {
     // SAFETY: the kernel fills it, and zeros are one as well.
     unsafe {
         (libc::shmctl(shmid, libc::IPC_STAT, shm.as_mut_ptr()) == 0)
-            .then(|| shm.assume_init().shm_segsz as usize)
+            .then(|| shm.assume_init().shm_segsz)
     }
 }
 

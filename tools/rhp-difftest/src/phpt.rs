@@ -3461,7 +3461,23 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
 }
 
 /// `rhp-difftest phpt ...` entry point.
+/// Without these php-src's tests take the PostgreSQL server on localhost:5432
+/// for theirs and drop tables there; it may be anybody's. They get one that
+/// is not there instead, and their SKIPIF skips them.
+const NO_PGSQL: [(&str, &str); 2] = [
+    ("PGSQL_TEST_CONNSTR", "host=127.0.0.1 port=1 dbname=test"),
+    (
+        "PDO_PGSQL_TEST_DSN",
+        "pgsql:host=127.0.0.1 port=1 dbname=test",
+    ),
+];
+
 pub fn main(args: &[String]) -> ExitCode {
+    for (name, value) in NO_PGSQL {
+        if std::env::var_os(name).is_none() {
+            std::env::set_var(name, value);
+        }
+    }
     let o = match parse_opts(args) {
         Ok(o) => o,
         Err(e) => {

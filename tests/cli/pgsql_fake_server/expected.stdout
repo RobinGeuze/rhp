@@ -1110,6 +1110,37 @@ array(3) {
   [2]=>
   int(2)
 }
+-- PDO ROW '{}' ?? 'a' null
+bool(true)
+-- PDO ROW '{}' ?? 'a' [1]
+[2] PDOStatement::execute(): SQLSTATE[HY093]: Invalid parameter number: parameter was not defined
+bool(false)
+-- PDO ROW '{}' ?? 'a' {"a":1}
+[2] PDOStatement::execute(): SQLSTATE[HY093]: Invalid parameter number: :a
+bool(false)
+-- PDO ROW a ??| :a null
+bool(true)
+-- PDO ROW a ??| :a [1]
+bool(true)
+-- PDO ROW a ??| :a {"a":1}
+bool(true)
+-- PDO ROW $$ ? $$ ? $x$ ?? $x$ null
+[8192] PDO::prepare(): Escaping question marks inside dollar quoted strings is not required anymore and is deprecated
+bool(true)
+-- PDO ROW $$ ? $$ ? $x$ ?? $x$ [1]
+[8192] PDO::prepare(): Escaping question marks inside dollar quoted strings is not required anymore and is deprecated
+bool(true)
+-- PDO ROW $$ ? $$ ? $x$ ?? $x$ {"a":1}
+[8192] PDO::prepare(): Escaping question marks inside dollar quoted strings is not required anymore and is deprecated
+[2] PDOStatement::execute(): SQLSTATE[HY093]: Invalid parameter number: :a
+bool(false)
+-- PDO ROW E'\' ?' ? '\' null
+bool(true)
+-- PDO ROW E'\' ?' ? '\' [1]
+bool(true)
+-- PDO ROW E'\' ?' ? '\' {"a":1}
+[2] PDOStatement::execute(): SQLSTATE[HY093]: Invalid parameter number: :a
+bool(false)
 -- PDO last id
 [2] PDO::lastInsertId(): SQLSTATE[HY000]: General error: 1
 bool(false)
@@ -1254,6 +1285,46 @@ B \000pdo_stmt_00000002\000\000\002\000\000\000\001\000\002\000\000\000\001t\000
 D P\000
 E \000\000\000\000\000
 C Spdo_stmt_00000002\000
+P pdo_stmt_00000003\000ROW '{}' ? 'a'\000\000\000
+B \000pdo_stmt_00000003\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_00000003\000
+P pdo_stmt_00000006\000ROW a ?| $1\000\000\000
+B \000pdo_stmt_00000006\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_00000006\000
+P pdo_stmt_00000007\000ROW a ?| $1\000\000\001\000\000\000\000
+B \000pdo_stmt_00000007\000\000\001\000\000\000\001\000\000\000\0011\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_00000007\000
+P pdo_stmt_00000008\000ROW a ?| $1\000\000\001\000\000\000\000
+B \000pdo_stmt_00000008\000\000\001\000\000\000\001\000\000\000\0011\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_00000008\000
+P pdo_stmt_00000009\000ROW $$ ? $$ $1 $x$ ? $x$\000\000\000
+B \000pdo_stmt_00000009\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_00000009\000
+P pdo_stmt_0000000a\000ROW $$ ? $$ $1 $x$ ? $x$\000\000\001\000\000\000\000
+B \000pdo_stmt_0000000a\000\000\001\000\000\000\001\000\000\000\0011\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_0000000a\000
+P pdo_stmt_0000000c\000ROW E'\\' ?' $1 '\\'\000\000\000
+B \000pdo_stmt_0000000c\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_0000000c\000
+P pdo_stmt_0000000d\000ROW E'\\' ?' $1 '\\'\000\000\001\000\000\000\000
+B \000pdo_stmt_0000000d\000\000\001\000\000\000\001\000\000\000\0011\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_0000000d\000
 P \000SELECT CURRVAL($1)\000\000\000
 B \000\000\000\000\000\001\000\000\000\003seq\000\001\000\000
 D P\000

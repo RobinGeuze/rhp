@@ -312,6 +312,11 @@ show('PDO parameters', function () use ($pdo) {
     $st->bindValue(':b', "x\0y", PDO::PARAM_LOB);
     return [$st->execute(), $st->fetchAll(PDO::FETCH_ASSOC), $st->rowCount()];
 });
+foreach (["ROW '{}' ?? 'a'", 'ROW a ??| :a', 'ROW $$ ? $$ ? $x$ ?? $x$', "ROW E'\\' ?' ? '\\'"] as $q) {
+    foreach ([null, [1], ['a' => 1]] as $values) {
+        show("PDO $q " . json_encode($values), fn() => $pdo->prepare($q)->execute($values));
+    }
+}
 show('PDO last id', fn() => $pdo->lastInsertId('seq'));
 unset($pdo, $db);
 

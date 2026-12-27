@@ -293,7 +293,10 @@ pub(crate) fn parse_params(cx: &mut Cx, stmt: &Stmt, query: &[u8]) -> Result<Par
                 Token::EscapedQuestion if native == PLACEHOLDER_POSITIONAL => continue,
                 Token::EscapedQuestion => {}
                 Token::Bind => {
-                    if s.tok > 0 && query[s.tok - 1].is_ascii_alphanumeric() {
+                    // SAFETY: isalnum takes an unsigned char's value. (It
+                    // reads the locale of the process, as php's does.)
+                    let alnum = |b: u8| unsafe { libc::isalnum(b.into()) } != 0;
+                    if s.tok > 0 && alnum(query[s.tok - 1]) {
                         continue;
                     }
                     query_type |= PLACEHOLDER_NAMED;
@@ -371,12 +374,15 @@ pub(crate) fn parse_params(cx: &mut Cx, stmt: &Stmt, query: &[u8]) -> Result<Par
             }
         }
     } else if template {
-        // rewrite ? and :name to $n; a query of escapes only has no map
+        // rewrite ? and :name to $n; a query of escapes only has none, and is
+        // rewritten as :name to ? (its map has only the escapes, at -1)
         let mut map = stmt.rewrite_map.borrow_mut();
+        let map = map.get_or_insert_with(Default::default);
         let map = if query_type == PLACEHOLDER_NONE {
+            map.insert(PKey::Num(-1), 0);
             None
         } else {
-            Some(map.get_or_insert_with(Default::default))
+            Some(map)
         };
         if let Some(map) = map {
             let mut bind_no = 1;
@@ -528,6 +534,25 @@ mod tests {
     }
 
     #[test]
+    fn pgsql_placeholders() {
+        let b = |q: &str| binds(pdo_pgsql_scanner, q.as_bytes());
+        assert_eq!(b("a::int ?:b ??"), ["?", ":b", "??"]);
+        // a backslash escapes in E'' only
+        assert_eq!(b(r"'\' ? E'\' ?' '?"), ["?", "?"]);
+        assert_eq!(b("\"?\"\"?\" ? /* ? * */ --?\n?"), ["?", "?"]);
+        // a comment without an end is text
+        assert_eq!(b("/* ?"), ["?"]);
+        let quotes = |q: &str| {
+            let tokens = tokens(pdo_pgsql_scanner, q.as_bytes()).into_iter();
+            let quotes = tokens.filter(|(t, _)| *t == Token::CustomQuote);
+            quotes
+                .map(|(_, s)| String::from_utf8(s).unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(quotes("$$ $1$ $a1$ $é$ $a-$ $"), ["$$", "$a1$", "$é$"]);
+    }
+
+    #[test]
     fn default_placeholders() {
         let b = |q: &str| binds(default_scanner, q.as_bytes());
         assert_eq!(b(r"'\' ? '"), ["?"]);
@@ -539,7 +564,11 @@ mod tests {
     fn tokens_cover_the_query() {
         // Every string of these, up to five long.
         let alphabet = b"?:a'\\-\n/*#` \0";
-        for scan in [pdo_mysql_scanner as Scan, default_scanner] {
+        for scan in [
+            pdo_mysql_scanner as Scan,
+            pdo_pgsql_scanner,
+            default_scanner,
+        ] {
             let mut level: Vec<Vec<u8>> = vec![vec![]];
             for _ in 0..5 {
                 level = level

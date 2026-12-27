@@ -347,6 +347,9 @@ NewArray   { dst, cap: u32 }          empty PhpArray (reserve cap)
 ArrPush    { arr, val }               arr[] = deref(val)        (PhpArray::push; make_mut COW on the `arr` slot)
 ArrSet     { arr, key, val }          arr[ArrayKey::from_value(key)] = deref(val) ?  (TypeError on illegal offset)
 ArrSpread  { arr, src }               merge: int keys renumber (push), string keys overwrite
+ArrMake    { dst, base, n, shape }    a literal whose keys are known: the n values move out of base.., the keys come
+                                      from the array consts[shape] (NO_SHAPE: a list). References, unpacks, repeated keys
+                                      and more than 32 elements keep to NewArray
 DimFetchR  { dst, arr, key }          dst = deref(arr)[norm(key)] or Null (+undef-key warning); no autovivify ?
 DimFetchIs { dst, arr, key }          like R but NO warning, Null if arr not array   (for ?? / nested isset)
 DimFetchUnset { dst, arr, key }       element below `unset($a[$k]->p)`: missing key silent; string offset / scalar container Err ?
@@ -474,6 +477,8 @@ over it when the variable is rebound (`foreach ($v as &$v)`).
 FeReset    { arr_reg, pos_reg, src, end }            start, with an Iterator's rewind() and first valid(); empty/non-iterable (warns) -> Jmp end
 FeFetch    { arr_reg, pos_reg, keycv, valcv, end }    bind next key?/value, or Jmp end
 FeResetRef { arr_cv, pos_reg, end }                   by-ref: make arr_cv a Ref (held in pos_reg+1), separate, add an iterator
+                                                        (value first, then what it replaced is let go, then the key;
+                                                        an iterator's key() runs before both)
 FeFetchRef { arr_cv, pos_reg, keycv, valcv, end }     promote the next element of the held array to Ref, bind valcv to it
 FeFree     { arr, pos_reg, by_ref, clear_arr, end }   ZEND_FE_FREE: drop iterator, handle, temporary
 ```
@@ -615,6 +620,8 @@ RetNull     {}                                    return Null
    handler; a failed `new`'s evaluated arguments go before its object
 -- arg-staging refinements, emitted before the Call* as needed --
 SendRef    { slot, cv }               place MakeRef(cv) into the arg window (by-ref parameter)
+                                      (arguments are sent in turn: a by-ref argument that a later one may see or write
+                                      is fetched into a temporary at once, `later_arg_sees` in the compiler)
 ArgName    { slot, name: NIdx }       tag a window slot named (CallUser rebinds by ParamInfo.name)
 SpreadArgs { src }                    dynamic argc: switch to the *_V path (CallUserV{dst,fnidx,argsvec}) materializing Vec<Value>
 ```

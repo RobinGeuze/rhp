@@ -2268,6 +2268,36 @@ impl Vm {
                         let a = rhp_values::PhpArray::with_capacity(cap as usize);
                         self.reg_set(top, dst, Value::Array(a));
                     }
+                    Instr::ArrMake {
+                        dst,
+                        base,
+                        n,
+                        shape,
+                    } => {
+                        debug_assert!((base + n) as usize <= unsafe { (&(*fp).regs).len() });
+                        // SAFETY: registers of the running frame.
+                        let vals = unsafe {
+                            std::slice::from_raw_parts_mut(regs.add(base as usize), n as usize)
+                        };
+                        debug_assert!(!vals
+                            .iter()
+                            .any(|v| matches!(v, Value::Ref(_) | Value::Undef)));
+                        let a = if shape == rhp_bytecode::NO_SHAPE {
+                            rhp_values::PhpArray::list_of_moved(vals)
+                        } else if let Value::Array(keys) = &proto.consts[shape as usize] {
+                            keys.with_moved(vals)
+                        } else {
+                            unreachable!("a shape is an array")
+                        };
+                        let slot = reg!(dst);
+                        if is_scalar(slot) {
+                            // SAFETY: a scalar needs no drop.
+                            unsafe { std::ptr::write(slot, Value::Array(a)) };
+                            // (It may have crossed the memory limit.)
+                            stay!();
+                        }
+                        self.reg_set(top, dst, Value::Array(a));
+                    }
                     Instr::ArrPush { arr, val } => {
                         if let v @ (Value::Int(_) | Value::Str(_)) = &*reg!(val) {
                             let v = v.clone();

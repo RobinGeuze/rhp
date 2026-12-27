@@ -6,7 +6,7 @@ use crate::parse::cst::{
     UnaryPrefixOperator, Variable,
 };
 use rhp_bytecode::{ClassRef, CmpKind, IncludeKind, Instr, Quiet, Reg, VarFetch};
-use rhp_values::{Thrown, Value};
+use rhp_values::{PhpArray, Thrown, Value};
 
 use crate::assign::{as_reference, check_globals_write, is_globals_var};
 use crate::builder::{ProtoBuilder, ScopeKind};
@@ -1066,6 +1066,9 @@ impl ProtoBuilder<'_> {
             self.emit(Instr::LoadConst { dst, k });
             return Ok(dst);
         }
+        if let Some(shape) = self.known_shape(els.clone()) {
+            return self.compile_shaped_array(els, shape);
+        }
         let dst = self.alloc_temp();
         // ZEND_INIT_ARRAY's size: the number of elements.
         let cap = els.clone().count() as u32;
@@ -1105,6 +1108,103 @@ impl ProtoBuilder<'_> {
                 ArrayElement::Missing(_) => {}
             }
         }
+        Ok(dst)
+    }
+
+    /// The array with the keys of a literal that are known now, all different
+    /// (`None` inside: a list). `None`: one is not, or there is a reference or
+    /// an unpack among the elements, or many of them.
+    fn known_shape<'a>(
+        &self,
+        els: impl Iterator<Item = &'a ArrayElement<'a>>,
+    ) -> Option<Option<PhpArray>> {
+        use rhp_values::ArrayKey;
+        const MOST: usize = 32;
+        if self.in_const_expr() {
+            return None;
+        }
+        let mut shape = PhpArray::new();
+        let mut n = 0;
+        let mut list = true;
+        for el in els {
+            let value = match el {
+                ArrayElement::KeyValue(kv) => {
+                    let key = match crate::fold::fold_const(self.cx, kv.key).ok()? {
+                        Value::Int(n) => ArrayKey::Int(n),
+                        k @ Value::Str(_) => ArrayKey::from_value(&k)?,
+                        _ => return None,
+                    };
+                    list = false;
+                    shape.insert(key, Value::Null);
+                    kv.value
+                }
+                ArrayElement::Value(v) => {
+                    if !shape.try_push(Value::Null) {
+                        return None;
+                    }
+                    v.value
+                }
+                _ => return None,
+            };
+            n += 1;
+            if n > MOST || shape.len() != n || as_reference(value).is_some() {
+                return None;
+            }
+        }
+        // (A list with its keys written out keeps to the general way.)
+        match (n, list) {
+            (0, _) => None,
+            (_, true) => Some(None),
+            _ => (!shape.data().is_packed()).then_some(Some(shape)),
+        }
+    }
+
+    /// The literal `els` with the keys of `shape`: its values in registers
+    /// that follow each other, then the array at once.
+    fn compile_shaped_array<'a>(
+        &mut self,
+        els: impl Iterator<Item = &'a ArrayElement<'a>> + Clone,
+        shape: Option<PhpArray>,
+    ) -> Result<Reg, Thrown> {
+        let dst = self.alloc_temp();
+        let n = els.clone().count() as u16;
+        let base = self.alloc_temps(n);
+        let mark = self.next_temp;
+        for (slot, el) in (base..).zip(els) {
+            self.reclaim_temps(mark);
+            let e = match el {
+                ArrayElement::KeyValue(kv) => kv.value,
+                ArrayElement::Value(v) => v.value,
+                _ => unreachable!("known_shape"),
+            };
+            let from = self.code.len();
+            let src = self.compile_expr(e)?;
+            let alone = self.code.len() == from + 1;
+            match self.code.last_mut() {
+                // (A value that is one instruction goes to its place.)
+                Some(
+                    Instr::LoadConst { dst, .. }
+                    | Instr::LoadInt { dst, .. }
+                    | Instr::LoadBool { dst, .. }
+                    | Instr::LoadNull { dst },
+                ) if alone && *dst == src => *dst = slot,
+                _ if src >= self.num_cvs => {
+                    self.emit(Instr::MovTake { dst: slot, src });
+                }
+                _ => {
+                    self.emit(Instr::Mov { dst: slot, src });
+                }
+            }
+        }
+        let shape = shape.map_or(rhp_bytecode::NO_SHAPE, |s| {
+            self.intern_const(Value::Array(s))
+        });
+        self.emit(Instr::ArrMake {
+            dst,
+            base,
+            n,
+            shape,
+        });
         Ok(dst)
     }
 

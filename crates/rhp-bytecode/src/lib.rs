@@ -21,6 +21,8 @@ pub type NIdx = u32; // index into FunctionProto.names (interned identifier byte
 /// reach a property or a class (`FunctionProto::number_sites`): where the VM
 /// keeps what it resolved to.
 pub type SiteIdx = u32;
+/// The `shape` of an [`Instr::ArrMake`] that makes a list.
+pub const NO_SHAPE: CIdx = CIdx::MAX;
 /// Sentinel `NIdx` meaning "no name" — used for the optional global-fallback name
 /// on namespaced unqualified function/const references (see `Call`/`FetchConst`).
 pub const NO_NAME: NIdx = u32::MAX;
@@ -379,6 +381,15 @@ pub enum Instr {
     NewArray {
         dst: Reg,
         cap: u32,
+    },
+    /// The array of the `n` values from register `base` up, which move: a
+    /// literal whose keys the compiler knows. The array `consts[shape]` has
+    /// the keys, in order; [`NO_SHAPE`]: a list.
+    ArrMake {
+        dst: Reg,
+        base: Reg,
+        n: u16,
+        shape: CIdx,
     },
     ArrPush {
         arr: Reg,

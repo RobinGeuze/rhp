@@ -202,6 +202,9 @@ impl Vm {
     /// `output_buffering` ini (a buffer opened before the script runs), else
     /// `implicit_flush`.
     pub(crate) fn output_startup(&mut self) {
+        // php_output_activate: the warnings of the module startup, already
+        // written, are not this request's.
+        self.output.flags &= !(O_WRITTEN | O_SENT);
         let ini = |vm: &Self, n: &[u8]| vm.ini_get(n).unwrap_or_default();
         let handler = ini(self, b"output_handler");
         // OnUpdateLong: "On" etc. read as 0 (atol), so php ignores them.

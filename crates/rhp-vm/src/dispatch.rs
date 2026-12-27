@@ -5718,6 +5718,23 @@ impl Vm {
                     self.stack[top].set_pc(end as usize);
                 } else {
                     h.borrow_mut().prop_iter_set(id, 0);
+                    // The loop holds a reference to a variable, as for an
+                    // array. (Not to `$this`, or to a temporary.)
+                    let f = &mut self.stack[top];
+                    let this = Some(arr_cv) == f.proto.this_cv;
+                    if arr_cv < f.proto.num_cvs && !this {
+                        let slot = &mut f.regs[arr_cv as usize];
+                        let made = !matches!(slot, Value::Ref(_));
+                        if made {
+                            let v = std::mem::replace(slot, Value::Null);
+                            *slot = Value::Ref(Rc::new(RefCell::new(v)));
+                        }
+                        let held = slot.clone();
+                        if made {
+                            self.sync_global_cv(top, arr_cv);
+                        }
+                        self.stack[top].regs[pos_reg as usize + 1] = held;
+                    }
                     self.reg_set(top, pos_reg, Value::Int(id as i64));
                     self.fe_track(top, pos_reg, arr_cv, true, id);
                 }
@@ -6228,8 +6245,13 @@ impl Vm {
         }
         // By-reference foreach over a plain object: alias each
         // accessible property slot so writes through the loop var are
-        // visible on the object (matches PHP).
-        match deref(&self.stack[top].regs[arr_cv as usize]) {
+        // visible on the object (matches PHP). What the reference holds by
+        // now counts, wherever the variable points.
+        let held = match &self.stack[top].regs[pos_reg as usize + 1] {
+            v @ Value::Ref(_) => deref(v),
+            _ => deref(&self.stack[top].regs[arr_cv as usize]),
+        };
+        match held {
             Value::Object(h) => {
                 let h = self.lazy_props_object(&h)?;
                 match self.prop_iter_next(top, &h, id, true)? {

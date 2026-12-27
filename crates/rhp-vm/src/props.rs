@@ -690,6 +690,16 @@ impl Vm {
                         {
                             return Ok(Value::Null);
                         }
+                        // One that was unset is null from now on.
+                        if pe.hooks.is_none()
+                            && pe.ty.is_none()
+                            && !h.borrow().is_lazy()
+                            && !h.borrow().props().contains_key(&k)
+                            && self.lookup_method(cls, b"__get").is_none()
+                        {
+                            h.borrow_mut().props_mut().insert(k, Value::Null);
+                            return Ok(Value::Null);
+                        }
                     }
                 }
                 if Some(cls) != self.incomplete_class

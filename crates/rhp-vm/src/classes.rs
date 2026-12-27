@@ -676,15 +676,21 @@ fn set_level_error(
     ))
 }
 
-/// do_inherit_property's static rules for `proto`'s properties against
-/// the parent's: static and non-static may not redeclare each other, and a
-/// static may not narrow its access level.
+/// do_inherit_property's rules for the static properties of `proto` and its
+/// `traits`, against the parent's: a final one is not redeclared, static and
+/// non-static may not redeclare each other, and a static may not narrow its
+/// access level.
 fn static_prop_errors(
     classes: &[ClassEntry],
     proto: &ClassProto,
+    traits: &[Option<ClassId>],
     parent: &ClassEntry,
 ) -> Option<String> {
     let cn = lossless(proto.name.as_bytes()).into_owned();
+    let final_error = |of: ClassId, name: &[u8]| {
+        let of = cname(classes, of);
+        format!("Cannot override final property {of}::${}", lossless(name))
+    };
     let redeclare = |pstatic: bool, pcls: ClassId, name: &[u8]| {
         let word = |s: bool| if s { "static " } else { "non static " };
         let n = lossless(name);
@@ -695,42 +701,55 @@ fn static_prop_errors(
             word(!pstatic)
         )
     };
-    for pp in &proto.props {
+    let of_traits = || traits.iter().flatten().map(|&t| &classes[t as usize]);
+    let props = proto.props.iter().map(|p| p.name.as_bytes());
+    let props = props.chain(of_traits().flat_map(|t| t.props.values().map(|p| p.name.as_bytes())));
+    for name in props {
         if let Some(ps) = parent
             .static_props
-            .get(pp.name.as_bytes())
+            .get(name)
             .filter(|ps| ps.visibility != Visibility::Private)
         {
-            return Some(redeclare(true, ps.declaring_class, pp.name.as_bytes()));
+            return Some(match ps.is_final {
+                true => final_error(ps.declaring_class, name),
+                false => redeclare(true, ps.declaring_class, name),
+            });
         }
     }
-    for sp in &proto.static_props {
+    let own =
+        |sp: &rhp_bytecode::StaticPropProto| (sp.name.clone(), sp.visibility, sp.set_visibility);
+    let used = |(k, sp): (&Vec<u8>, &StaticProp)| {
+        (PhpStr::from_bytes(k), sp.visibility, sp.set_visibility)
+    };
+    let statics = proto.static_props.iter().map(own);
+    let statics = statics.chain(of_traits().flat_map(|t| t.static_props.iter().map(used)));
+    for (key, visibility, set_visibility) in statics {
         let inst = parent
             .prop_visible
-            .get(&sp.name)
+            .get(&key)
             .and_then(|k| parent.props.get(k))
             .filter(|p| p.visibility != Visibility::Private);
         if let Some(p) = inst {
-            return Some(redeclare(false, p.declaring_class, sp.name.as_bytes()));
+            return Some(match p.is_final {
+                true => final_error(p.declaring_class, key.as_bytes()),
+                false => redeclare(false, p.declaring_class, key.as_bytes()),
+            });
         }
         if let Some(ps) = parent
             .static_props
-            .get(sp.name.as_bytes())
+            .get(key.as_bytes())
             .filter(|ps| ps.visibility != Visibility::Private)
         {
-            let (name, of) = (
-                lossless(sp.name.as_bytes()),
-                cname(classes, ps.declaring_class),
-            );
             if ps.is_final {
-                return Some(format!("Cannot override final property {of}::${name}"));
+                return Some(final_error(ps.declaring_class, key.as_bytes()));
             }
+            let (name, of) = (lossless(key.as_bytes()), cname(classes, ps.declaring_class));
             let to = (ps.visibility, ps.set_visibility, &*of);
-            let set = sp.set_visibility.filter(|v| *v != Visibility::Public);
+            let set = set_visibility.filter(|v| *v != Visibility::Public);
             if let Some(e) = set.and_then(|v| set_level_error(&cn, &name, v, to)) {
                 return Some(e);
             }
-            if rank(sp.visibility) > rank(ps.visibility) {
+            if rank(visibility) > rank(ps.visibility) {
                 return Some(access_level_error(&cn, &name, ps.visibility, &of));
             }
         }
@@ -1305,18 +1324,19 @@ impl Vm {
         }
     }
 
-    /// The position of class `id` in php's class table: its file's classes
-    /// have the slots of that file, in the order they end.
-    pub(crate) fn compiled_at(&self, id: usize) -> usize {
-        let slot = self.class_order[id];
-        let Some(d) = self.decl_classes.get(slot) else {
-            return slot;
-        };
-        let of_file = |s: &&DeclSlot| s.unit == d.unit;
-        let before = self.decl_classes[..slot].iter().rev().take_while(of_file);
-        let start = slot - before.count();
-        let ends = self.decl_classes[start..].iter().take_while(of_file);
-        start + ends.filter(|s| s.proto.decl_end < d.proto.decl_end).count()
+    /// The position of each class from `from` on in php's class table: a
+    /// file's classes have the slots of that file, in the order they end.
+    pub(crate) fn compiled_at(&self, from: usize) -> Vec<usize> {
+        let mut at: Vec<usize> = Vec::with_capacity(self.decl_classes.len());
+        for file in self.decl_classes.chunk_by(|a, b| a.unit == b.unit) {
+            let mut ends: Vec<_> = file.iter().map(|s| s.proto.decl_end).collect();
+            ends.sort_unstable();
+            let start = at.len();
+            let slot = |s: &DeclSlot| start + ends.partition_point(|e| *e < s.proto.decl_end);
+            at.extend(file.iter().map(slot));
+        }
+        let order = self.class_order[from..].iter();
+        order.map(|&s| at.get(s).copied().unwrap_or(s)).collect()
     }
 
     /// Hoist (early-bind) the top-level classes in `range`, in declaration
@@ -1743,8 +1763,10 @@ impl Vm {
             props.insert(key, pe);
             Ok(())
         };
-        let mut link_err: Option<String> = parent
-            .and_then(|p| static_prop_errors(&self.classes, proto, &self.classes[p as usize]));
+        let mut link_err: Option<String> = parent.and_then(|p| {
+            let of = &self.classes[p as usize];
+            static_prop_errors(&self.classes, proto, &used_traits, of)
+        });
         // zend_enum_register_props: `name` (and a backed enum's `value`) are
         // public readonly properties.
         if proto.kind == ClassKind::Enum {

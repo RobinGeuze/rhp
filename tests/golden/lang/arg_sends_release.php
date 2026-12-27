@@ -13,5 +13,5 @@ foreach ([
     fn () => $o->m(a: d(9), b: new D(10)),
     fn () => new class(d(11), new D(12)) { function __construct($a, &$b) {} },
 ] as $f) {
-    try { $f(); } catch (Error $e) { echo $e->getMessage(), "\n"; }
+    try { $f(); } catch (Error $e) { echo preg_replace("/\0.*(?=::)/", "", $e->getMessage()), "\n"; }
 }

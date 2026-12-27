@@ -10,7 +10,7 @@ class DI extends ArrayIterator {
         if ($this->what === 'unset') { unset($this->m[$this]); } else { $this->m->detachIterator($this->what ?? $this); }
     }
     function current(): mixed { $this->act('current'); return parent::current(); }
-    function key(): mixed { $this->act('key'); return parent::key(); }
+    function key(): string|int|null { $this->act('key'); return parent::key(); }
     function valid(): bool { $this->act('valid'); return parent::valid(); }
     function next(): void { $this->act('next'); parent::next(); }
     function rewind(): void { $this->act('rewind'); parent::rewind(); }

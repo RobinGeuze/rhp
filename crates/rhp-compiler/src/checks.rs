@@ -396,7 +396,19 @@ fn check_property(cx: &FileCtx, d: &Decl, cname: &str, p: &Property, props: &mut
         Property::Hooked(h) => (&h.modifiers, h.hint.as_ref(), vec![&h.item], true),
     };
     if d.kind == DeclKind::Interface && !hooked {
-        cx.fatal(at, "Interfaces may only include hooked properties".into());
+        // (Of these modifiers `compile_property` tells.)
+        let refused = |m: &Modifier| {
+            matches!(
+                m,
+                Modifier::Final(_)
+                    | Modifier::Private(_)
+                    | Modifier::Protected(_)
+                    | Modifier::Abstract(_)
+            )
+        };
+        if !has_modifier(mods, refused) {
+            cx.fatal(at, "Interfaces may only include hooked properties".into());
+        }
         return;
     }
     let is_static = has_modifier(mods, |m| matches!(m, Modifier::Static(_)));

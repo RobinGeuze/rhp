@@ -1,0 +1,5 @@
+
+Fatal error: Property in interface cannot be protected or private in {DIR}/interface_protected_property.php on line 3
+Stack trace:
+#0 {main}
+Errors parsing {DIR}/interface_protected_property.php

@@ -1349,6 +1349,7 @@ fn compile_member(
                 Some(class_name),
                 &AttrTarget::new(crate::attrs::TARGET_CLASS_CONST, first),
             )?;
+            let deprecated = crate::attrs::has(&attributes, b"deprecated");
             for (i, item) in c.items.iter().enumerate() {
                 if let Some(h) = c.hint.as_ref().filter(|_| i > 0) {
                     // As for a property: once per constant.
@@ -1364,6 +1365,8 @@ fn compile_member(
                             .ok()
                     }
                 };
+                // (zend_verify_ct_const_access: a deprecated one is not folded.)
+                let known = known.filter(|_| !deprecated);
                 if let (Some(v), Some(scope)) = (known, cx.class_scope.borrow().as_ref()) {
                     scope
                         .consts

@@ -5359,7 +5359,7 @@ impl Vm {
     /// `regs` is the register file of the running frame, whose body is
     /// `proto`, and `at` are its registers for the array, the position, the
     /// key (or `Reg::MAX`) and the value.
-    #[inline(never)]
+    #[inline(always)]
     unsafe fn fe_fetch_direct(
         &mut self,
         proto: &FunctionProto,
@@ -5387,11 +5387,10 @@ impl Vm {
             KeyAt::Int(n) => Value::Int(n),
             KeyAt::Str(s) => Value::Str(s.clone()),
         });
-        self.put_cv(proto, regs.add(val as usize), v);
+        if self.put_cv(proto, regs.add(val as usize), v) && k.is_some() && self.releases.any {
+            return FeStep::Value;
+        }
         if let Some(k) = k {
-            if self.releases.any {
-                return FeStep::Value;
-            }
             self.put_cv(proto, regs.add(key as usize), k);
         }
         FeStep::Element
@@ -5421,12 +5420,13 @@ impl Vm {
         self.cv_assign(top, key, k)
     }
 
-    /// Put `v` in the variable at `slot`, or what it refers to.
+    /// Put `v` in the variable at `slot`, or what it refers to. Whether that
+    /// let go of more than a scalar or a string.
     ///
     /// # Safety
     /// It is a variable of the running frame, whose body is `proto`.
     #[inline(always)]
-    unsafe fn put_cv(&mut self, proto: &FunctionProto, slot: *mut Value, v: Value) {
+    unsafe fn put_cv(&mut self, proto: &FunctionProto, slot: *mut Value, v: Value) -> bool {
         let old = match &*slot {
             Value::Ref(rc) => rc.replace(v),
             _ => std::ptr::replace(slot, v),
@@ -5434,8 +5434,12 @@ impl Vm {
         match old {
             Value::Str(s) => drop(s),
             old if is_scalar(&old) => std::mem::forget(old),
-            old => self.release_reg(old, true, proto),
+            old => {
+                self.release_reg(old, true, proto);
+                return true;
+            }
         }
+        false
     }
 
     /// `FeFetch`: bind the next key/value of a by-value foreach, or jump to `end`.

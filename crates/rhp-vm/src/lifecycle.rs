@@ -326,7 +326,10 @@ impl Vm {
     /// live global-scope frame ({main}, top-level includes) follows. What
     /// they held is let go at once.
     pub(crate) fn rebind_global(&mut self, name: &[u8], cell: Rc<RefCell<Value>>) {
-        let old = self.globals.insert(name.to_vec(), cell.clone());
+        let old = match self.globals.get_mut(name) {
+            Some(slot) => Some(std::mem::replace(slot, cell.clone())),
+            None => self.globals.insert(name.to_vec(), cell.clone()),
+        };
         let mut old: SmallVec<[Value; 2]> = old.map(Value::Ref).into_iter().collect();
         for f in self.stack.iter_mut().filter(|f| f.global_scope) {
             if let Some(i) = f
@@ -400,7 +403,9 @@ impl Vm {
         }
         let cell = match &self.stack[top].regs[cv as usize] {
             Value::Ref(rc) => {
-                self.ref_globals.insert(name.clone());
+                if !self.ref_globals.contains(&name) {
+                    self.ref_globals.insert(name.clone());
+                }
                 rc.clone()
             }
             v => {

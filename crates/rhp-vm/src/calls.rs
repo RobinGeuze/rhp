@@ -1155,6 +1155,8 @@ impl Vm {
                 *slot = Value::Ref(Rc::new(std::cell::RefCell::new(v)));
                 continue;
             }
+            // (Its operand goes first, FREE_OP1.)
+            self.reg_set(top, base + idx, Value::Null);
             return Err(Thrown::error(
                 "Error",
                 format!(
@@ -2748,6 +2750,7 @@ impl Vm {
         if !proto.params.iter().any(|p| p.by_ref) {
             return Ok(args);
         }
+        let name = &*must_be_ref_name(name);
         for i in 0..args.len() {
             if matches!(args[i], Value::Ref(_)) || !param_is_ref(proto, i as u16) {
                 continue;
@@ -4868,6 +4871,17 @@ fn required_params(proto: &FunctionProto) -> usize {
 
 /// zend_handle_named_arg: a callee without such a parameter.
 #[cold]
+/// The function `name` as zend_param_must_be_ref prints it: `%s` ends the name
+/// of an anonymous class at its NUL.
+pub(crate) fn must_be_ref_name(name: &str) -> std::borrow::Cow<'_, str> {
+    match (name.find('\0'), name.rfind("::")) {
+        (Some(nul), Some(method)) if nul < method => {
+            format!("{}{}", &name[..nul], &name[method..]).into()
+        }
+        _ => name.into(),
+    }
+}
+
 pub(crate) fn unknown_named_param(name: &PhpStr) -> Thrown {
     let name = lossless(name.as_bytes());
     Thrown::error("Error", format!("Unknown named parameter ${name}"))

@@ -360,7 +360,7 @@ abstract class ReflectionFunctionAbstract implements Reflector {
 class ReflectionFunction extends ReflectionFunctionAbstract {
     const IS_DEPRECATED = 2048;
     public function __construct(Closure|string $function) {
-        $i = __reflect('fn', $function);
+        $i = is_string($function) && str_contains($function, '::') ? null : __reflect('fn', $function);
         if ($i === null) { throw new ReflectionException('Function ' . $function . '() does not exist'); }
         $this->__i = $i;
         $this->__l = $function instanceof Closure ? $function : $i['loc'];
@@ -564,7 +564,7 @@ class ReflectionParameter implements Reflector {
     private $__l; private $__f; private $__p;
     public function __construct($function, int|string $param) {
         if (is_string($function)) {
-            if (__reflect('fn', $function) === null) { throw new ReflectionException('Function ' . $function . '() does not exist'); }
+            if (str_contains($function, '::') || __reflect('fn', $function) === null) { throw new ReflectionException('Function ' . $function . '() does not exist'); }
             $f = new ReflectionFunction($function);
         } elseif (is_array($function)) {
             if (!array_key_exists(0, $function) || !array_key_exists(1, $function)) {

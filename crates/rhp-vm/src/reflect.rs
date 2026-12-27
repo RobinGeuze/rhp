@@ -543,8 +543,9 @@ impl Vm {
                     .into_iter()
                     .map(|(rank, id, alias)| (false, rank, id, alias))
                     .chain(
-                        (self.internal_classes..self.classes.len())
-                            .map(|id| (true, 2 * self.compiled_at(id) + 1, id, None)),
+                        (self.internal_classes..)
+                            .zip(self.compiled_at(self.internal_classes))
+                            .map(|(id, at)| (true, 2 * at + 1, id, None)),
                     )
                     .collect();
                 for (alias, cid, at) in &self.class_aliases {
@@ -884,6 +885,7 @@ impl Vm {
                     ArrayKey::Str(_) => None,
                 };
                 let vals: Vec<Value> = a.iter().filter_map(positional).collect();
+                let given = vals.len();
                 let name = format!(
                     "{}::{}",
                     lossless(self.class(m.defining_class).name.as_bytes()),
@@ -893,19 +895,32 @@ impl Vm {
                 for (i, v) in vals.into_iter().enumerate() {
                     a.insert(ArrayKey::Int(i as i64), v);
                 }
-                for (i, p) in m.proto.params.iter().enumerate() {
-                    let pname = &m.proto.names[p.name as usize];
-                    let key = ArrayKey::Str(pname.clone());
+                let name = crate::calls::must_be_ref_name(&name);
+                let params = &m.proto.params;
+                let pname = |i: usize| &m.proto.names[params[i].name as usize];
+                for key in a.keys().collect::<Vec<_>>() {
+                    let ArrayKey::Str(arg) = &key else { continue };
+                    let named = (0..params.len()).find(|&i| !params[i].variadic && pname(i) == arg);
+                    let collects = || params.iter().position(|p| p.variadic);
+                    let Some(i) = named.or_else(collects) else {
+                        break; // (`new` throws)
+                    };
+                    if named.is_some_and(|i| i < given) {
+                        break; // (here too)
+                    }
                     let Some(v) = a.get(&key).cloned() else {
                         continue;
                     };
-                    if !p.by_ref || p.variadic || matches!(v, Value::Ref(_)) {
+                    if !params[i].by_ref || matches!(v, Value::Ref(_)) {
                         continue;
                     }
+                    let label = match named {
+                        Some(i) => format!(" (${})", lossless(pname(i).as_bytes())),
+                        None => String::new(),
+                    };
                     let msg = format!(
-                        "{name}(): Argument #{} (${}) must be passed by reference, value given",
+                        "{name}(): Argument #{}{label} must be passed by reference, value given",
                         i + 1,
-                        lossless(pname.as_bytes())
                     );
                     self.diag(rhp_builtins::E_WARNING, &msg)?;
                     a.insert(key, Value::Ref(Rc::new(RefCell::new(v))));
@@ -3047,7 +3062,16 @@ impl Vm {
         this: &Option<Value>,
     ) -> Value {
         let is_static = this.is_none();
-        let cname = self.classes[cid as usize].name.clone();
+        let magic: &[u8] = if is_static {
+            b"__callStatic"
+        } else {
+            b"__call"
+        };
+        let scope = self
+            .lookup_method(cid, magic)
+            .map_or(cid, |m| m.defining_class);
+        let cname = self.classes[scope as usize].name.clone();
+        let called = self.classes[cid as usize].name.clone();
         let mut a = PhpArray::new();
         put(&mut a, "ext", Value::Bool(false));
         put(&mut a, "name", s(name));
@@ -3063,8 +3087,8 @@ impl Vm {
         put(&mut a, "variadic", Value::Bool(true));
         put(&mut a, "static", Value::Bool(is_static));
         put(&mut a, "class", Value::Str(cname.clone()));
-        put(&mut a, "scope", Value::Str(cname.clone()));
-        put(&mut a, "calledScope", Value::Str(cname));
+        put(&mut a, "scope", Value::Str(cname));
+        put(&mut a, "calledScope", Value::Str(called));
         put(&mut a, "vis", Value::Int(1));
         put(
             &mut a,

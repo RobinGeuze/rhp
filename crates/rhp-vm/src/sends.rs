@@ -191,6 +191,14 @@ impl Vm {
             }
             if s.kind != SEND_VAR {
                 let label = p.name.map(|n| format!(" (${n})")).unwrap_or_default();
+                // (Its operand goes first, FREE_OP1.)
+                let mut sent = Value::Null;
+                self.with_sent(top, check, s, name, |v| {
+                    std::mem::swap(v, &mut sent);
+                    true
+                });
+                self.note_drop(&sent);
+                drop(sent);
                 return Err(Thrown::error(
                     "Error",
                     format!(

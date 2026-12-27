@@ -844,16 +844,17 @@ impl Vm {
                 ability_flags(flags),
             )),
             // php_output_handler_create_internal through the alias.
-            _ if alias.is_some() => alias.map(|a| {
-                if let Some(init) = a.init {
-                    init(chunk);
+            _ if alias.is_some() => alias.and_then(|a| {
+                if let Some(Err(refused)) = a.init.map(|init| init(chunk)) {
+                    self.ob_diag(E_WARNING, refused);
+                    return None;
                 }
-                Handler::new(
+                Some(Handler::new(
                     a.name.as_bytes().to_vec(),
                     Func::Internal(a.func),
                     chunk,
                     ability_flags(flags),
-                )
+                ))
             }),
             cb => match self
                 .autoload_callable_class(&cb)
@@ -1088,6 +1089,7 @@ impl Vm {
                     Value::Array(arr)
                 }
             },
+            ObCall::Status => Value::Int(self.output.flags.into()),
             ObCall::ImplicitFlush(on) => {
                 if on {
                     self.output.flags |= O_IMPLICITFLUSH;

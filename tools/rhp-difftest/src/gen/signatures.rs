@@ -83,6 +83,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("ext/spl", "SPL"),
     ("ext/sqlite3", "sqlite3"),
     ("ext/standard", "standard"),
+    ("ext/tidy", "tidy"),
     ("ext/tokenizer", "tokenizer"),
     ("ext/uri", "uri"),
     ("ext/xml", "xml"),

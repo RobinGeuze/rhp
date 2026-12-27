@@ -772,6 +772,7 @@ pub(crate) const LOADED_EXTS: &[&str] = &[
     "sysvmsg",
     "sysvsem",
     "sysvshm",
+    "tidy",
     "tokenizer",
     "exif",
     "xml",

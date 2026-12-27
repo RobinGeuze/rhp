@@ -122,7 +122,7 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 }
 
 /// `php_zlib_output_handler_init`'s ZLIBG part.
-fn handler_init(chunk: usize) {
+fn handler_init(chunk: usize) -> Result<(), &'static str> {
     with(|s| {
         if s.output_compression == 0 {
             s.output_compression = if chunk != 0 {
@@ -134,6 +134,7 @@ fn handler_init(chunk: usize) {
         s.handler_registered = true;
         s.handler = HCtx::default();
     });
+    Ok(())
 }
 
 fn level(host: &dyn Host) -> i64 {
@@ -260,7 +261,7 @@ fn compression_start(host: &mut dyn Host) -> Result<(), Thrown> {
         return Ok(());
     }
     let chunk = with(|s| s.output_compression);
-    handler_init(chunk as usize);
+    let _ = handler_init(chunk as usize);
     let started = host.output_control(ObCall::StartInternal {
         name: HANDLER_NAME,
         func: output_handler,

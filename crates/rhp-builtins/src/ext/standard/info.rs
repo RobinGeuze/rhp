@@ -682,6 +682,12 @@ fn print_module(o: &mut Info, e: &str) {
         }
     } else if matches!(e, "shmop" | "sysvmsg" | "sysvsem" | "sysvshm") {
         o.row(&[&format!("{e} support"), "enabled"]);
+    } else if e == "tidy" {
+        o.row(&["Tidy support", "enabled"]);
+        o.row(&["libTidy Version", &crate::ext::tidy::library_version()]);
+        o.row(&["libTidy Release", &crate::ext::tidy::release_date()]);
+        o.table_end();
+        print_ini(o, "tidy");
     } else if e == "fileinfo" {
         o.row(&["fileinfo support", "enabled"]);
         o.row(&["libmagic", &crate::ext::fileinfo::libmagic_version()]);
@@ -893,6 +899,7 @@ const BOOLEAN_INI: &[&str] = &[
     "short_open_tag",
     "soap.wsdl_cache_enabled",
     "sqlite3.defensive",
+    "tidy.clean_output",
     "xmlrpc_errors",
     "zend.detect_unicode",
     "zend.enable_gc",

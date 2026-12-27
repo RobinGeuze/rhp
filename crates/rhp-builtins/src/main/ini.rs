@@ -1265,7 +1265,9 @@ pub(crate) fn alter_ini_entry_ex(
         return Ok(None);
     }
     crate::ext::iconv::ini_runtime_update(host, name, func)?;
-    if !crate::ext::zlib::output::ini_update(host, name, &newv, func)? {
+    if !crate::ext::zlib::output::ini_update(host, name, &newv, func)?
+        || !crate::ext::tidy::output::ini_update(host, name, &newv, func)?
+    {
         return Ok(None);
     }
     #[cfg(feature = "mbstring-libmbfl")]

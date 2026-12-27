@@ -53,6 +53,7 @@ pub mod standard;
 pub(crate) mod sysvmsg;
 pub(crate) mod sysvsem;
 pub(crate) mod sysvshm;
+pub(crate) mod tidy;
 pub mod tokenizer;
 pub mod uri;
 pub mod xml;
@@ -94,6 +95,7 @@ pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::Cla
         sysvmsg::CLASSES,
         sysvsem::CLASSES,
         sysvshm::CLASSES,
+        tidy::CLASSES,
         date::CLASSES,
         date::time_duration::CLASSES,
         uri::CLASSES,
@@ -678,6 +680,16 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             prelude_php: sysvshm::PRELUDE_PHP,
             wrappers: no_wrappers,
             reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "tidy",
+            cli_only: false,
+            functions: tidy::register,
+            constants: tidy::constants,
+            prelude_php: tidy::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: tidy::output::reset_state,
             object_freed: None,
         },
     ]

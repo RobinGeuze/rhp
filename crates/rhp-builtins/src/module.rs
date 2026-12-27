@@ -65,8 +65,9 @@ pub struct OutputHandlerAlias {
     pub func: OutputHandlerFn,
     pub conflicts: &'static [&'static str],
     /// Run when the handler is created, with its chunk size
-    /// (`php_zlib_output_handler_init`).
-    pub init: Option<fn(usize)>,
+    /// (`php_zlib_output_handler_init`). An error is the warning after which
+    /// there is no handler.
+    pub init: Option<fn(usize) -> Result<(), &'static str>>,
 }
 
 /// php_output_handler_func_t: run the handler; `false` is FAILURE.
@@ -98,5 +99,6 @@ pub fn output_handler_alias(name: &[u8]) -> Option<&'static OutputHandlerAlias> 
     crate::ext::iconv::OUTPUT_HANDLERS
         .iter()
         .chain(crate::ext::zlib::output::OUTPUT_HANDLERS)
+        .chain(crate::ext::tidy::output::OUTPUT_HANDLERS)
         .find(|a| a.name.as_bytes() == name)
 }

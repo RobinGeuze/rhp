@@ -428,6 +428,8 @@ const RHP_INI: &[&str] = &[
     "soap.wsdl_cache_limit",
     "soap.wsdl_cache_ttl",
     "sys_temp_dir",
+    "tidy.clean_output",
+    "tidy.default_config",
     "url_rewriter.hosts",
     "url_rewriter.tags",
     "variables_order",

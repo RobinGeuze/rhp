@@ -344,6 +344,23 @@ pub const LIBS: &[Lib] = &[
         ),
         install: "macOS: brew install libpq; Debian/Ubuntu: apt install pkg-config libpq-dev",
     },
+    // php links Homebrew's tidy-html5 on macOS and the distro's libtidy58 on
+    // Linux. Licence: W3C-like (HTML Tidy's own).
+    Lib {
+        name: "TIDY",
+        pkg: "tidy",
+        brew: Some("tidy-html5"),
+        macos_sdk: false,
+        link: "tidy",
+        incdir: "",
+        header: "tidyenum.h",
+        macros: &[],
+        version: &[],
+        macos: Mode::Static,
+        linux: Mode::Static,
+        install: "macOS: brew install tidy-html5; Debian/Ubuntu: apt install pkg-config \
+                  libtidy-dev",
+    },
     // LGPL-3.0+/GPL-2.0+: a dynamic system library only, never static.
     Lib {
         name: "GMP",
@@ -480,6 +497,10 @@ fn link(lib: &Lib) -> Result<(PathBuf, PathBuf), String> {
         if multiarch.join(lib.header).is_file() {
             include = multiarch;
         }
+        // Debian/Ubuntu's tidy.pc leaves out that its headers are in tidy/.
+        if include.join(lib.pkg).join(lib.header).is_file() {
+            include = include.join(lib.pkg);
+        }
     }
     let header = include.join(lib.header);
     let text = fs::read_to_string(&header).map_err(|e| {
@@ -507,7 +528,12 @@ fn link(lib: &Lib) -> Result<(PathBuf, PathBuf), String> {
         .join(".");
     // PG_VERSION also names the distribution's package: "18.7 (Ubuntu …)".
     let version = version.split(' ').next().unwrap_or_default();
-    if let Some(pc) = &found.pc_version {
+    // (libtidy's headers do not name their version.)
+    if let Some(pc) = found
+        .pc_version
+        .as_ref()
+        .filter(|_| !lib.version.is_empty())
+    {
         if *pc != version {
             return Err(format!(
                 "{} {} has version {version}, but its pkg-config file says {pc}: the \

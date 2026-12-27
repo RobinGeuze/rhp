@@ -680,6 +680,8 @@ fn print_module(o: &mut Info, e: &str) {
             o.table_end();
             print_ini(o, "pdo_mysql");
         }
+    } else if matches!(e, "shmop" | "sysvmsg" | "sysvsem" | "sysvshm") {
+        o.row(&[&format!("{e} support"), "enabled"]);
     } else if e == "fileinfo" {
         o.row(&["fileinfo support", "enabled"]);
         o.row(&["libmagic", &crate::ext::fileinfo::libmagic_version()]);

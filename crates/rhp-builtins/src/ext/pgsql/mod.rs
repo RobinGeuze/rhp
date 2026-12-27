@@ -33,7 +33,7 @@ use self::libpq_trace::Trace;
 use self::sys::Oid;
 use crate::ext::mysqlnd::structs::Cx;
 use crate::main::ini::{ini_parse_bool, ini_parse_quantity, ini_value};
-use crate::zend::object_handlers::{self, ClassHandlers, CloneObj, ObjectHandlers};
+use crate::zend::object_handlers::{self, ClassHandlers, ObjectHandlers};
 use crate::zend::zpp;
 use crate::{Host, Thrown};
 
@@ -276,25 +276,20 @@ struct LobSlot {
     lofd: i32,
 }
 
-const HANDLERS: &ObjectHandlers = &ObjectHandlers {
-    clone_obj: CloneObj::None,
-    ..ObjectHandlers::STD
-};
-
 pub(crate) static CLASSES: &[ClassHandlers] = &[
     ClassHandlers {
         class: "PgSql\\Connection",
-        handlers: HANDLERS,
+        handlers: &ObjectHandlers::OPAQUE,
         create_object: true,
     },
     ClassHandlers {
         class: "PgSql\\Result",
-        handlers: HANDLERS,
+        handlers: &ObjectHandlers::OPAQUE,
         create_object: true,
     },
     ClassHandlers {
         class: "PgSql\\Lob",
-        handlers: HANDLERS,
+        handlers: &ObjectHandlers::OPAQUE,
         create_object: true,
     },
 ];

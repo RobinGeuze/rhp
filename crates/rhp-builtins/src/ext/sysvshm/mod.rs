@@ -306,7 +306,7 @@ fn shm_remove(host: &mut dyn Host, args: &[Value]) -> R {
 fn shm_put_var(host: &mut dyn Host, args: &[Value]) -> R {
     let shm = attached(args)?;
     let mut data = Vec::new();
-    let mut ser = SessionSer::begin(false);
+    let mut ser = SessionSer::begin(false).named("shm_put_var");
     let r = ser.value(host, &mut data, &deref(&args[2]));
     let thrown = r.err().or(ser.take_exception());
     ser.end();
@@ -331,19 +331,18 @@ fn shm_put_var(host: &mut dyn Host, args: &[Value]) -> R {
 }
 
 /// `php_var_unserialize` of a value that may have more behind it: `None`
-/// when it is broken.
-pub(crate) fn var_unserialize(host: &mut dyn Host, data: &[u8], fname: &str) -> R2 {
+/// when it is broken. An exception is held; one of the delayed
+/// `__unserialize()` calls leaves the value.
+pub(crate) fn var_unserialize(cx: &mut Cx, data: &[u8]) -> Option<Value> {
     let mut un = SessionUnser::begin(false);
-    let r = un.value(host, data, 0, fname);
-    let v = un.take_values(host).pop();
-    let failed = !matches!(r, Ok((true, ..)));
-    let end = un.end(host, failed);
-    let (ok, ..) = r?;
-    end?;
-    Ok(v.filter(|_| ok).map(|v| deref(&v)))
+    let r = un.value(cx.host, data, 0, cx.fname);
+    let v = un.take_values(cx.host).pop();
+    let ok = matches!(r, Ok((true, ..)));
+    cx.hold(r);
+    let end = un.end(cx.host, !ok);
+    cx.hold(end);
+    v.filter(|_| ok).map(|v| deref(&v))
 }
-
-type R2 = Result<Option<Value>, Thrown>;
 
 fn no_such_key(host: &mut dyn Host, fname: &str, key: i64) -> R {
     let mut cx = Cx::new(host, fname);
@@ -358,11 +357,10 @@ fn shm_get_var(host: &mut dyn Host, args: &[Value]) -> R {
         return no_such_key(host, "shm_get_var", key);
     };
     let data = shm.data(pos, chunk);
-    match var_unserialize(host, &data, "shm_get_var") {
-        Ok(Some(v)) => Ok(v),
-        broken => {
-            let mut cx = Cx::new(host, "shm_get_var");
-            cx.hold(broken);
+    let mut cx = Cx::new(host, "shm_get_var");
+    match var_unserialize(&mut cx, &data) {
+        Some(v) => cx.finish(v),
+        None => {
             cx.warn("Variable data in shared memory is corrupted");
             cx.finish(Value::Bool(false))
         }

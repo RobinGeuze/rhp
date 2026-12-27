@@ -201,8 +201,7 @@ fn receive(cx: &mut Cx, args: &[Value]) -> R {
         assign(cx, 4, Value::str(text));
         return Ok(Value::Bool(true));
     }
-    let r = var_unserialize(cx.host, text, cx.fname);
-    match cx.hold(r).flatten() {
+    match var_unserialize(cx, text) {
         Some(v) => {
             assign(cx, 4, v);
             Ok(Value::Bool(true))
@@ -226,7 +225,7 @@ fn send(cx: &mut Cx, args: &[Value]) -> R {
     let flag = |i: usize| args.get(i).is_none_or(|v| conv::to_bool(&deref(v)));
     let message = deref(&args[2]);
     let text = if flag(3) {
-        crate::ext::standard::var::serialize(cx.host, &message)?
+        crate::ext::standard::var::serialize_as(cx.host, &message, "msg_send")?
     } else {
         match &message {
             Value::Str(s) => s.as_bytes().to_vec(),
@@ -236,6 +235,8 @@ fn send(cx: &mut Cx, args: &[Value]) -> R {
             Value::Float(f) if f.is_nan() => b"nan".to_vec(),
             // (spprintf: also of -INF)
             Value::Float(f) if f.is_infinite() => b"inf".to_vec(),
+            // (no sign for a zero)
+            Value::Float(0.0) => b"0.000000".to_vec(),
             Value::Float(f) => format!("{f:.6}").into_bytes(),
             v => {
                 return Err(Thrown::type_error(format!(

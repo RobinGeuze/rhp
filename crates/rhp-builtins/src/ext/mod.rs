@@ -33,13 +33,16 @@ pub mod pcntl;
 pub mod pcre;
 pub mod pdo;
 pub(crate) mod pdo_mysql;
+pub(crate) mod pdo_pgsql;
 pub mod pdo_sqlite;
+pub(crate) mod pgsql;
 pub mod phar;
 pub mod posix;
 pub mod random;
 pub mod readline;
 pub mod reflection;
 pub mod session;
+pub(crate) mod shmop;
 pub mod simplexml;
 pub mod soap;
 pub mod sockets;
@@ -47,6 +50,10 @@ pub mod sodium;
 pub mod spl;
 pub mod sqlite3;
 pub mod standard;
+pub(crate) mod sysvmsg;
+pub(crate) mod sysvsem;
+pub(crate) mod sysvshm;
+pub(crate) mod tidy;
 pub mod tokenizer;
 pub mod uri;
 pub mod xml;
@@ -83,6 +90,12 @@ pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::Cla
         pdo::CLASSES,
         sqlite3::CLASSES,
         mysqli::CLASSES,
+        pgsql::CLASSES,
+        shmop::CLASSES,
+        sysvmsg::CLASSES,
+        sysvsem::CLASSES,
+        sysvshm::CLASSES,
+        tidy::CLASSES,
         date::CLASSES,
         date::time_duration::CLASSES,
         uri::CLASSES,
@@ -607,6 +620,76 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             prelude_php: "",
             wrappers: no_wrappers,
             reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "pdo_pgsql",
+            cli_only: false,
+            functions: pdo_pgsql::register,
+            constants: no_constants,
+            prelude_php: pdo_pgsql::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "pgsql",
+            cli_only: false,
+            functions: pgsql::register,
+            constants: pgsql::constants,
+            prelude_php: pgsql::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: pgsql::reset_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "shmop",
+            cli_only: false,
+            functions: shmop::register,
+            constants: no_constants,
+            prelude_php: shmop::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "sysvmsg",
+            cli_only: false,
+            functions: sysvmsg::register,
+            constants: sysvmsg::constants,
+            prelude_php: sysvmsg::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "sysvsem",
+            cli_only: false,
+            functions: sysvsem::register,
+            constants: no_constants,
+            prelude_php: sysvsem::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "sysvshm",
+            cli_only: false,
+            functions: sysvshm::register,
+            constants: no_constants,
+            prelude_php: sysvshm::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "tidy",
+            cli_only: false,
+            functions: tidy::register,
+            constants: tidy::constants,
+            prelude_php: tidy::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: tidy::output::reset_state,
             object_freed: None,
         },
     ]

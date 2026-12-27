@@ -14,6 +14,7 @@ the nightly workflow `suites-nightly.yml` runs every suite.
 | `twig-3`, `php-parser-5`, `uuid-4`, `dompdf-3`, `psr7-2`, `guzzle-7`, `monolog-3`, `phpmyadmin-5.2` | the library's own suite, from a clone at the tag | in `suites.toml` | one, `all` |
 | `carbon-3`, `doctrine-dbal-4`, `doctrine-orm-3` | the same (Doctrine on SQLite in memory) | in `suites.toml` | one, `all` |
 | `doctrine-dbal-4-mysql`, `doctrine-orm-3-mysql` | the same clones on a MySQL server | as their `base` | `pdo_mysql` and `mysqli` |
+| `doctrine-dbal-4-pgsql` | the same clone on a PostgreSQL server | as its `base` | `pdo_pgsql` and `pgsql` |
 | `phpspreadsheet-5` | the same | 5.13.0 | one, `all` |
 
 ## What is committed
@@ -61,6 +62,9 @@ python3 tests/suites/suites.py run libraries --engine php --out /tmp/suites   # 
 The suites with a `mysql` table need a server: `RHP_MYSQL_HOST`, `_PORT` and
 `_PASSWORD` (root's) say where, as for `tests/apps/mysql_apps.py`. They drop
 and create the databases `rhp_suite_*`. Without a server the run fails.
+Those with a `pgsql` table take `RHP_PGSQL_HOST`, `_PORT`, `_USER` (a
+superuser, default `postgres`) and `_PASSWORD`; the port has no default, so
+that no run drops databases on a server that happens to listen on 5432.
 
 Write lists with network access: some listed tests need it (phpMyAdmin's
 `HttpRequestTest` and `GitTest` and PhpSpreadsheet's image tests fetch from a
@@ -77,7 +81,7 @@ the DNS).
 - Outcomes: `pass`, `fail` (failure or error), `skip` (skipped or
   incomplete), `crash`. A test run by two parts (WordPress groups overlap)
   keeps the worse outcome. Where the parts are database drivers (the suites
-  with a `mysql` table) a test counts for each driver, as
+  with a `mysql` or `pgsql` table) a test counts for each driver, as
   `mysqli: Class::test`: some run with one driver only.
 - `compare`: a test passes when it passed in every `--ref` run and in the
   `--cand` run. `--check-known` exits 1 when a listed test that php passes

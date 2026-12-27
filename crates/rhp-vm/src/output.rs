@@ -202,6 +202,9 @@ impl Vm {
     /// `output_buffering` ini (a buffer opened before the script runs), else
     /// `implicit_flush`.
     pub(crate) fn output_startup(&mut self) {
+        // php_output_activate: the warnings of the module startup, already
+        // written, are not this request's.
+        self.output.flags &= !(O_WRITTEN | O_SENT);
         let ini = |vm: &Self, n: &[u8]| vm.ini_get(n).unwrap_or_default();
         let handler = ini(self, b"output_handler");
         // OnUpdateLong: "On" etc. read as 0 (atol), so php ignores them.
@@ -844,16 +847,17 @@ impl Vm {
                 ability_flags(flags),
             )),
             // php_output_handler_create_internal through the alias.
-            _ if alias.is_some() => alias.map(|a| {
-                if let Some(init) = a.init {
-                    init(chunk);
+            _ if alias.is_some() => alias.and_then(|a| {
+                if let Some(Err(refused)) = a.init.map(|init| init(chunk)) {
+                    self.ob_diag(E_WARNING, refused);
+                    return None;
                 }
-                Handler::new(
+                Some(Handler::new(
                     a.name.as_bytes().to_vec(),
                     Func::Internal(a.func),
                     chunk,
                     ability_flags(flags),
-                )
+                ))
             }),
             cb => match self
                 .autoload_callable_class(&cb)
@@ -1088,6 +1092,7 @@ impl Vm {
                     Value::Array(arr)
                 }
             },
+            ObCall::Status => Value::Int(self.output.flags.into()),
             ObCall::ImplicitFlush(on) => {
                 if on {
                     self.output.flags |= O_IMPLICITFLUSH;

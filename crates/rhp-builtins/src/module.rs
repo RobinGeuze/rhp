@@ -55,6 +55,10 @@ pub fn no_wrappers() -> Vec<WrapperReg> {
 /// The reset of a module that keeps no request state.
 pub fn no_state() {}
 
+/// Checks that a handler can start with this chunk size; the error is a
+/// message for a warning.
+pub type OutputHandlerInit = fn(usize) -> Result<(), &'static str>;
+
 /// An internal output handler an extension registers under a name
 /// (php_output_handler_alias_register): `ob_start("name")` and the
 /// `output_handler` directive start it instead of looking up a function. It
@@ -65,8 +69,9 @@ pub struct OutputHandlerAlias {
     pub func: OutputHandlerFn,
     pub conflicts: &'static [&'static str],
     /// Run when the handler is created, with its chunk size
-    /// (`php_zlib_output_handler_init`).
-    pub init: Option<fn(usize)>,
+    /// (`php_zlib_output_handler_init`). An error is the warning after which
+    /// there is no handler.
+    pub init: Option<OutputHandlerInit>,
 }
 
 /// php_output_handler_func_t: run the handler; `false` is FAILURE.
@@ -98,5 +103,6 @@ pub fn output_handler_alias(name: &[u8]) -> Option<&'static OutputHandlerAlias> 
     crate::ext::iconv::OUTPUT_HANDLERS
         .iter()
         .chain(crate::ext::zlib::output::OUTPUT_HANDLERS)
+        .chain(crate::ext::tidy::output::OUTPUT_HANDLERS)
         .find(|a| a.name.as_bytes() == name)
 }

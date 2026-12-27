@@ -445,35 +445,46 @@ pub(super) fn mysqli_fetch_object(cx: &mut Cx, args: &[Value], method: bool) -> 
 /// Not an interface, a trait or abstract. Rows are fetched in a loop, so the
 /// last class that passed is kept.
 fn can_instantiate(cx: &mut Cx, id: Option<u32>, class: &[u8]) -> Result<bool, Thrown> {
-    if id.is_none() || my_g(|g| g.fetch_class.get()) == id {
-        return Ok(true);
-    }
-    let plain = id.and_then(|id| cx.host.class_kind(id)) == Some(rhp_values::ClassKind::Class);
-    if !plain {
-        return Ok(false);
-    }
-    let Value::Array(info) = cx.host.reflect_op(b"class", &[Value::str(class)])? else {
+    let Some(id) = id.filter(|id| my_g(|g| g.fetch_class.get()) != Some(*id)) else {
         return Ok(true);
     };
-    if matches!(
+    let Some(plain) = instantiable(cx.host, id, class)? else {
+        return Ok(false);
+    };
+    my_g(|g| {
+        g.fetch_class.set(Some(id));
+        g.fetch_class_is_plain.set(plain);
+    });
+    Ok(true)
+}
+
+/// Whether the class can be instantiated: then whether it has no properties
+/// and no `__set`, so that a row may become its properties.
+pub(crate) fn instantiable(
+    host: &mut dyn Host,
+    id: u32,
+    class: &[u8],
+) -> Result<Option<bool>, Thrown> {
+    if host.class_kind(id) != Some(rhp_values::ClassKind::Class) {
+        return Ok(None);
+    }
+    let info = host.reflect_op(b"class", &[Value::str(class)])?;
+    if matches!(&info, Value::Array(info) if matches!(
         info.get(&ArrayKey::from_bytes(b"abstract")),
         Some(Value::Bool(true))
-    ) {
-        return Ok(false);
+    )) {
+        return Ok(None);
     }
     // `!ce->default_properties_count && !ce->__set`
-    let props = cx.host.reflect_op(b"props", &[Value::str(class)])?;
+    let props = host.reflect_op(b"props", &[Value::str(class)])?;
     let is_static = |p: &Value| match p {
         Value::Array(p) => matches!(p.get(&ArrayKey::Int(2)), Some(Value::Bool(true))),
         _ => false,
     };
-    let plain = matches!(&props, Value::Array(a) if a.iter().all(|(_, p)| is_static(p)))
-        && !id.is_some_and(|id| cx.host.class_has_method(id, b"__set"));
-    my_g(|g| {
-        g.fetch_class.set(id);
-        g.fetch_class_is_plain.set(plain);
-    });
-    Ok(true)
+    Ok(Some(
+        matches!(&props, Value::Array(a) if a.iter().all(|(_, p)| is_static(p)))
+            && !host.class_has_method(id, b"__set"),
+    ))
 }
 
 fn key_bytes(k: &ArrayKey) -> Vec<u8> {

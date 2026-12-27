@@ -380,6 +380,12 @@ const RHP_INI: &[&str] = &[
     "pcre.jit",
     "pcre.recursion_limit",
     // (rhp has no such cache, which only the phars' speed would show)
+    "pgsql.allow_persistent",
+    "pgsql.auto_reset_persistent",
+    "pgsql.ignore_notice",
+    "pgsql.log_notice",
+    "pgsql.max_links",
+    "pgsql.max_persistent",
     "phar.cache_list",
     "phar.readonly",
     "phar.require_hash",
@@ -422,6 +428,8 @@ const RHP_INI: &[&str] = &[
     "soap.wsdl_cache_limit",
     "soap.wsdl_cache_ttl",
     "sys_temp_dir",
+    "tidy.clean_output",
+    "tidy.default_config",
     "url_rewriter.hosts",
     "url_rewriter.tags",
     "variables_order",
@@ -3286,7 +3294,7 @@ selection:
                          the list and tests/phpt/ignored.txt share a test, or if an
                          ignored test is missing from --php-src
   --no-skipif            with --check-known: a listed test that its SKIPIF skips fails
-                         too. For tests/phpt/known-passing-mysql.txt, whose tests all
+                         too. For tests/phpt/known-passing-mysql.txt and -pgsql.txt, whose tests all
                          skip when their server is not there
   --cgi-only             only CGI tests (--GET--/--POST--/--CGI--/... sections)
   --shard <k>/<n>        only every n-th selected test, starting with the k-th (1-based),
@@ -3453,7 +3461,23 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
 }
 
 /// `rhp-difftest phpt ...` entry point.
+/// Without these php-src's tests take the PostgreSQL server on localhost:5432
+/// for theirs and drop tables there; it may be anybody's. They get one that
+/// is not there instead, and their SKIPIF skips them.
+const NO_PGSQL: [(&str, &str); 2] = [
+    ("PGSQL_TEST_CONNSTR", "host=127.0.0.1 port=1 dbname=test"),
+    (
+        "PDO_PGSQL_TEST_DSN",
+        "pgsql:host=127.0.0.1 port=1 dbname=test",
+    ),
+];
+
 pub fn main(args: &[String]) -> ExitCode {
+    for (name, value) in NO_PGSQL {
+        if std::env::var_os(name).is_none() {
+            std::env::set_var(name, value);
+        }
+    }
     let o = match parse_opts(args) {
         Ok(o) => o,
         Err(e) => {

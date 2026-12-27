@@ -10,6 +10,7 @@ mod mysqli_api;
 mod mysqli_driver;
 mod mysqli_exception;
 mod mysqli_nonapi;
+pub(crate) use mysqli_nonapi::instantiable;
 mod mysqli_prop;
 mod mysqli_report;
 mod mysqli_result_iterator;

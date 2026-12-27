@@ -60,6 +60,20 @@ pub trait StreamOps {
     fn error(&self) -> Option<i64> {
         None
     }
+    /// The descriptor `ops->cast` gives stream_select() and to who asks for
+    /// one.
+    fn fd(&self) -> Option<i32> {
+        None
+    }
+    /// Whether `PHP_STREAM_OPTION_CHECK_LIVENESS` does not fail; the stream
+    /// is at its end when it does.
+    fn alive(&self) -> bool {
+        true
+    }
+    /// `PHP_STREAM_OPTION_BLOCKING`; none when the ops do not have it.
+    fn set_blocking(&mut self, _blocking: bool) -> Option<bool> {
+        None
+    }
 }
 
 /// A `php_stream` over [`StreamOps`].
@@ -258,10 +272,9 @@ impl OpsStream {
         (!out.is_empty()).then_some(out)
     }
 
-    /// `_php_stream_eof`: buffered data is never eof. The ops have no
-    /// liveness check.
+    /// `_php_stream_eof`: buffered data is never eof.
     pub fn eof(&self) -> bool {
-        self.writepos == self.readpos && self.eof
+        self.writepos == self.readpos && (self.eof || !self.ops.alive())
     }
 
     /// `php_stream_write_buffer`: `None` when nothing could be written.
@@ -388,6 +401,16 @@ impl OpsStream {
         self.readpos = 0;
         self.writepos = 0;
         b
+    }
+
+    /// [`StreamOps::fd`]
+    pub fn fd(&self) -> Option<i32> {
+        self.ops.fd()
+    }
+
+    /// [`StreamOps::set_blocking`]
+    pub fn set_blocking(&mut self, blocking: bool) -> Option<bool> {
+        self.ops.set_blocking(blocking)
     }
 
     /// The library's last error ([`StreamOps::error`]).

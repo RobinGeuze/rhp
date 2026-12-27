@@ -1381,6 +1381,7 @@ class ReflectionExtension implements Reflector {
         'standard' => ['random' => 'Required', 'uri' => 'Required', 'session' => 'Optional'], 'libxml' => ['standard' => 'Required'],
         'PDO' => ['spl' => 'Required'], 'pdo_sqlite' => ['pdo' => 'Required'],
         'mysqlnd' => ['standard' => 'Required'], 'mysqli' => ['spl' => 'Required', 'mysqlnd' => 'Required'],
+        'pdo_pgsql' => ['pdo' => 'Required'], 'pgsql' => ['pcre' => 'Required'],
         'pdo_mysql' => ['pdo' => 'Required', 'mysqlnd' => 'Required'],
         'Phar' => ['apc' => 'Optional', 'bz2' => 'Optional', 'openssl' => 'Optional', 'zlib' => 'Optional', 'standard' => 'Optional', 'hash' => 'Required', 'spl' => 'Required'],
         'SimpleXML' => ['libxml' => 'Required', 'spl' => 'Required'],

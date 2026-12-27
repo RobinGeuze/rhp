@@ -351,19 +351,36 @@ def start_server(s, d, eng, env, log):
     sys.exit(f"{s['name']}: no server on {host}:{port}: {log.read_text(errors='replace')}")
 
 
-def mysql_config(s, d, part):
-    """The suite's own PHPUnit configuration for this driver, on our server
-    and with a database of its own (which the suite drops and creates)."""
-    host = os.environ.get("RHP_MYSQL_HOST", "127.0.0.1")
-    port = os.environ.get("RHP_MYSQL_PORT", "3306")
+def server_of(s):
+    """The table of a suite whose parts are the drivers of a database server."""
+    return s.get("mysql", s.get("pgsql"))
+
+
+def server_address(s):
+    """RHP_MYSQL_* or RHP_PGSQL_*: host, port, user and password. PostgreSQL
+    has no default port: 5432 may be a server somebody uses."""
+    if "mysql" in s:
+        name, prefix, port, user, password = "MySQL", "RHP_MYSQL", "3306", "root", "root"
+    else:
+        name, prefix, port, user, password = "PostgreSQL", "RHP_PGSQL", None, "postgres", "postgres"
+    host = os.environ.get(f"{prefix}_HOST", "127.0.0.1")
+    port = os.environ.get(f"{prefix}_PORT", port)
+    if not port:
+        sys.exit(f"{s['name']}: say which {name} server to use: {prefix}_PORT (its databases rhp_suite_* are dropped)")
     with socket.socket() as probe:
         if probe.connect_ex((host, int(port))):
-            sys.exit(f"{s['name']}: no MySQL server on {host}:{port} (RHP_MYSQL_HOST, RHP_MYSQL_PORT)")
-    values = {
-        "db_host": host, "db_port": port, "db_user": "root", "db_password": os.environ.get("RHP_MYSQL_PASSWORD", "root"),
-        "db_dbname": s["mysql"]["database"],
-    }  # fmt: skip
-    src = d / s["mysql"]["config"].format(part=part)
+            sys.exit(f"{s['name']}: no {name} server on {host}:{port} ({prefix}_HOST, {prefix}_PORT)")
+    if "pgsql" in s:
+        user = os.environ.get(f"{prefix}_USER", user)
+    return host, port, user, os.environ.get(f"{prefix}_PASSWORD", password)
+
+
+def server_config(s, d, part):
+    """The suite's own PHPUnit configuration for this driver, on our server
+    and with a database of its own (which the suite drops and creates)."""
+    host, port, user, password = server_address(s)
+    values = {"db_host": host, "db_port": port, "db_user": user, "db_password": password, "db_dbname": server_of(s)["database"]}
+    src = d / server_of(s)["config"].format(part=part)
     xml = re.sub(rf'\n *<var name="({"|".join(values)})" value="[^"]*" */>', "", src.read_text())
     lines = "".join(f'\n        <var name="{k}" value="{v}"/>' for k, v in values.items())
     if xml.count("<php>") != 1:
@@ -402,7 +419,10 @@ def run_part(s, d, eng, part, out):
     }
     if "PHP_INI_SCAN_DIR" in os.environ:  # the extensions CI leaves php
         env["PHP_INI_SCAN_DIR"] = os.environ["PHP_INI_SCAN_DIR"]
-    config = ["-c", str(mysql_config(s, d, part).relative_to(d))] if "mysql" in s else []
+    config = ["-c", str(server_config(s, d, part).relative_to(d))] if server_of(s) is not None else []
+    if "pgsql" in s:
+        # For a test that connects without saying where.
+        env["PGHOST"], env["PGPORT"] = server_address(s)[:2]
     argv = [*eng, s["phpunit"], *s.get("args", []), *config, *shlex.split(s.get("part_args", "").format(part=part)),
             "--log-teamcity", str(tc), "--log-junit", str(junit)]
     server = start_server(s, d, eng, env, out / f"{name}.server.log") if "server" in s else None
@@ -599,7 +619,7 @@ def load_results(s, d, out=None):
     for p in (d / "results.json", d / s["name"] / "results.json"):
         if p.exists():
             res = json.loads(p.read_text())
-            if "mysql" in s:
+            if server_of(s) is not None:
                 # The parts are the drivers and run the same tests, each under
                 # its own conditions: a test counts once for each of them.
                 for part, r in res["parts"].items():
@@ -717,7 +737,7 @@ def main(argv):
             rc |= cmd_compare(s, a.ref, a.cand, a.out, a.check_known, known, a.write_flaky, a.summary, a.top)
         return rc
     elif a.cmd == "matrix":
-        print(json.dumps([{"job": j, "mysql": any("mysql" in s for s, _ in ts)} for j, ts in jobs(suites).items()]))
+        print(json.dumps([{"job": j, "mysql": any("mysql" in s for s, _ in ts), "pgsql": any("pgsql" in s for s, _ in ts)} for j, ts in jobs(suites).items()]))
     return 0
 
 

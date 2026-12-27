@@ -55,11 +55,18 @@ const SOURCES: &[(&str, &str)] = &[
     ("ext/mbstring", "mbstring"),
     ("ext/opcache", "Zend OPcache"),
     ("ext/mysqli", "mysqli"),
+    ("ext/pgsql", "pgsql"),
+    ("ext/shmop", "shmop"),
+    ("ext/sysvmsg", "sysvmsg"),
+    ("ext/sysvsem", "sysvsem"),
+    ("ext/sysvshm", "sysvshm"),
     ("ext/openssl", "openssl"),
     ("ext/pcntl", "pcntl"),
     ("ext/pcre", "pcre"),
     ("ext/pdo", "PDO"),
     ("ext/pdo_mysql/pdo_mysql.stub.php", "pdo_mysql"),
+    // Not pgsql_driver.stub.php, see pdo_sqlite.
+    ("ext/pdo_pgsql/pdo_pgsql.stub.php", "pdo_pgsql"),
     // Not sqlite_driver.stub.php: PDO_SQLite_Ext only carries the arginfo of
     // the deprecated driver methods php adds to PDO objects.
     ("ext/pdo_sqlite/pdo_sqlite.stub.php", "pdo_sqlite"),
@@ -76,6 +83,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("ext/spl", "SPL"),
     ("ext/sqlite3", "sqlite3"),
     ("ext/standard", "standard"),
+    ("ext/tidy", "tidy"),
     ("ext/tokenizer", "tokenizer"),
     ("ext/uri", "uri"),
     ("ext/xml", "xml"),

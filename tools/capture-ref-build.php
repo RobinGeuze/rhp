@@ -148,6 +148,8 @@ foreach (['ICONV_IMPL', 'ICONV_VERSION', 'GMP_VERSION', 'ZLIB_VERSION', 'ZLIB_VE
 ext_row('zip', 'ZipArchive::LIBZIP_VERSION', fn () => ZipArchive::LIBZIP_VERSION);
 ext_row('gd', 'GD_VERSION', fn () => GD_VERSION);
 module_rows(['GD library Version']);
+ext_row('pgsql', 'PGSQL_LIBPQ_VERSION', fn () => PGSQL_LIBPQ_VERSION);
+module_rows(['libTidy Version']);
 module_rows(['GMP version']);
 ext_row('pdo_sqlite', 'PDO::ATTR_CLIENT_VERSION (sqlite)',
     fn () => (new PDO('sqlite::memory:'))->getAttribute(PDO::ATTR_CLIENT_VERSION));

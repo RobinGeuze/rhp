@@ -1785,7 +1785,10 @@ impl Host for Vm {
             return Err("TEMP");
         }
         match self.streams.get_mut(&id).ok_or("Unknown")? {
-            StreamState::Ops(s) => Err(s.label()),
+            StreamState::Ops(s) => match s.fd().and_then(dup_raw) {
+                Some(fd) => Ok(fd),
+                None => Err(s.label()),
+            },
             StreamState::Stdin => fail(dup_raw(0)),
             StreamState::Stdout => fail(dup_raw(1)),
             StreamState::Stderr => fail(dup_raw(2)),
@@ -1814,6 +1817,7 @@ impl Host for Vm {
             StreamState::Stderr => Some((2, false)),
             StreamState::Fd(f) => Some((f.raw_fd()?, f.has_buffered())),
             StreamState::File(f) => Some((f.fd(), f.unread() > 0)),
+            StreamState::Ops(s) => Some((s.fd()?, s.unread() > 0)),
             _ => None,
         }
     }
@@ -1829,6 +1833,9 @@ impl Host for Vm {
         }
         match self.streams.get_mut(&id) {
             Some(StreamState::Fd(f)) => f.set_blocking(blocking),
+            Some(StreamState::Ops(s)) if s.fd().is_some() => {
+                s.set_blocking(blocking).unwrap_or(true)
+            }
             Some(StreamState::Stdin) => {
                 builtins::main::streams::plain_wrapper::set_fd_blocking(0, blocking)
             }
@@ -2062,6 +2069,7 @@ impl Host for Vm {
             StreamState::Stdin => Some(0),
             StreamState::Stdout => Some(1),
             StreamState::Stderr => Some(2),
+            StreamState::Ops(s) => s.fd(),
             _ => None,
         }
     }

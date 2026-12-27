@@ -15,6 +15,8 @@ need no special handling.
   test.
 - `known-passing-mysql.txt` is the same for the tests that need a MySQL server
   (see [MySQL](#mysql)); `known-passing.txt` must pass without one.
+- `known-passing-pgsql.txt` is the same for the tests that need a PostgreSQL
+  server (see [PostgreSQL](#postgresql)).
 - `ignored.txt` lists tests that never run (see [the ignore list](#the-ignore-list)).
 - `totals.txt` counts php-src's tests per directory, for the PHP test support
   table in the top-level README.md. `rhp-difftest gen readme` rewrites that
@@ -169,6 +171,34 @@ target/release/rhp-difftest phpt --php-src ../php-src --timeout 60 --jobs 1 --no
   `--no-skipif`), take out what `known-passing.txt` has (a test is on one
   list only), and run `rhp-difftest gen readme` afterwards.
 - CI's `phpt-mysql` job runs the list against a `mysql:8.4` service.
+
+## PostgreSQL
+
+The tests of ext/pgsql and ext/pdo_pgsql, and those of ext/pdo that
+pdo_pgsql's `--REDIRECTTEST--` runs, are on `known-passing-pgsql.txt`,
+recorded against PostgreSQL 18; the few that connect to nothing are in
+`known-passing.txt`.
+
+```sh
+docker run -d --name rhp-pgsql -p 127.0.0.1:35432:5432 \
+  -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test postgres:18
+
+export PGSQL_TEST_CONNSTR='host=127.0.0.1 port=35432 dbname=test user=test password=test' \
+  PDO_PGSQL_TEST_DSN='pgsql:host=127.0.0.1 port=35432 dbname=test user=test password=test'
+target/release/rhp-difftest phpt --php-src ../php-src --timeout 60 --jobs 1 --no-skipif \
+  --check-known tests/phpt/known-passing-pgsql.txt
+```
+
+Without the variables the tests are skipped: `rhp-difftest phpt` gives them an
+address nobody listens on, not php-src's default (`localhost:5432`, which may
+be a server somebody uses).
+
+- Always set both variables. Without them the tests connect to
+  `localhost:5432` as `postgres`, and they create and drop tables, types and
+  large objects in whatever server answers there.
+- `--no-skipif` and `--jobs 1` as for MySQL. To record the list again,
+  use `--filter ext/pgsql/ --filter ext/pdo_pgsql/ --write-known FILE`.
+- CI's `phpt-pgsql` job runs the list against a `postgres:18` service.
 
 ## Checking on Linux
 

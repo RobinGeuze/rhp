@@ -2,9 +2,9 @@
 //! query with their values for a driver that has none. The scanners are the
 //! automata re2c makes of the .re files, written out by token.
 //!
-//! No driver here has escaped question marks, custom quotes or a
-//! `named_rewrite_template` (those are pdo_pgsql's and pdo_oci's), and none
-//! has named placeholders only: what the C does for them is left out.
+//! The one `named_rewrite_template` is pdo_pgsql's `$%d`: the template is a
+//! flag here, and the map a table of its own ([`Stmt::rewrite_map`]). No
+//! driver has named placeholders without it, so the C's `:pdo%d` is left out.
 
 use rhp_values::{conv, Value};
 
@@ -19,6 +19,8 @@ pub(crate) enum Token {
     Text,
     Bind,
     BindPos,
+    EscapedQuestion,
+    CustomQuote,
     Eoi,
 }
 
@@ -68,8 +70,12 @@ impl<'a> Scanner<'a> {
     /// A quoted string, a doubled quote inside. Without its end it is the
     /// longest string there was, or only the quote.
     fn quoted(&mut self, quote: u8, backslash: bool) -> Token {
+        self.quoted_from(self.tok + 1, quote, backslash)
+    }
+
+    /// [`Scanner::quoted`] whose text starts at `i`.
+    fn quoted_from(&mut self, mut i: usize, quote: u8, backslash: bool) -> Token {
         let mut end = None;
-        let mut i = self.tok + 1;
         loop {
             match self.at(i) {
                 0 => break,
@@ -183,12 +189,42 @@ pub(crate) fn pdo_mysql_scanner(s: &mut Scanner) -> Token {
     }
 }
 
+/// `pdo_pgsql_scanner` (ext/pdo_pgsql/pgsql_sql_parser.re)
+pub(crate) fn pdo_pgsql_scanner(s: &mut Scanner) -> Token {
+    if !s.start() {
+        return Token::Eoi;
+    }
+    let next = s.at(s.tok + 1);
+    match s.at(s.tok) {
+        b'e' | b'E' if next == b'\'' => s.quoted_from(s.tok + 2, b'\'', true),
+        q @ (b'"' | b'\'') => s.quoted(q, false),
+        b'$' => {
+            let cont = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80;
+            let end = if next.is_ascii_digit() {
+                s.tok + 1
+            } else {
+                s.run(s.tok + 1, cont)
+            };
+            if s.at(end) == b'$' {
+                return s.ret(end + 1, Token::CustomQuote);
+            }
+            s.skip_one()
+        }
+        b'?' if next == b'?' => s.ret(s.tok + 2, Token::EscapedQuestion),
+        b':' | b'?' => s.placeholder(),
+        b'-' if next == b'-' => s.line_comment(s.tok + 2),
+        b'/' if next == b'*' => s.comment(),
+        _ => s.text(b"$eE:?\"'/-"),
+    }
+}
+
 struct Placeholder {
     pos: usize,
     len: usize,
     /// quoted value
     quoted: Option<Vec<u8>>,
-    bindno: usize,
+    /// `None`: PDO_PARSER_BINDNO_ESCAPED_CHAR
+    bindno: Option<usize>,
 }
 
 /// What `pdo_parse_params` returns.
@@ -218,28 +254,64 @@ pub(crate) fn parse_params(cx: &mut Cx, stmt: &Stmt, query: &[u8]) -> Result<Par
     };
     let scan = drv.scanner();
     let mut s = Scanner::new(query);
+    let native = stmt.supports_placeholders.get();
     let mut query_type = PLACEHOLDER_NONE;
     let mut placeholders: Vec<Placeholder> = Vec::new();
+    let mut custom_quote: Option<&[u8]> = None;
+    let mut binds = 0;
 
     // phase 1: look for args
     loop {
-        match scan(&mut s) {
-            Token::Eoi => break,
-            Token::Text => continue,
-            Token::Bind => {
-                if s.tok > 0 && query[s.tok - 1].is_ascii_alphanumeric() {
+        let t = scan(&mut s);
+        if t == Token::Eoi {
+            break;
+        }
+        if let Some(quote) = custom_quote {
+            // Inside a custom quote
+            if t == Token::CustomQuote && quote == &query[s.tok..s.cur] {
+                // Matching closing quote found, end custom quoting
+                custom_quote = None;
+            }
+            if t != Token::EscapedQuestion {
+                continue;
+            }
+            // It was a workaround while dollar quoted strings were not
+            // supported: a deprecation, but it is still processed.
+            cx.docref(
+                crate::E_DEPRECATED,
+                "Escaping question marks inside dollar quoted strings is not required anymore and is deprecated",
+            )
+            .or_else(|t| cx.set_exception(t))?;
+        } else {
+            match t {
+                Token::Eoi | Token::Text => continue,
+                Token::CustomQuote => {
+                    custom_quote = Some(&query[s.tok..s.cur]);
                     continue;
                 }
-                query_type |= PLACEHOLDER_NAMED;
+                // escaped question marks unsupported, treat as text
+                Token::EscapedQuestion if native == PLACEHOLDER_POSITIONAL => continue,
+                Token::EscapedQuestion => {}
+                Token::Bind => {
+                    // SAFETY: isalnum takes an unsigned char's value. (It
+                    // reads the locale of the process, as php's does.)
+                    let alnum = |b: u8| unsafe { libc::isalnum(b.into()) } != 0;
+                    if s.tok > 0 && alnum(query[s.tok - 1]) {
+                        continue;
+                    }
+                    query_type |= PLACEHOLDER_NAMED;
+                }
+                Token::BindPos => query_type |= PLACEHOLDER_POSITIONAL,
             }
-            Token::BindPos => query_type |= PLACEHOLDER_POSITIONAL,
         }
+        let escaped = t == Token::EscapedQuestion;
         placeholders.push(Placeholder {
             pos: s.tok,
             len: s.cur - s.tok,
-            quoted: None,
-            bindno: placeholders.len(),
+            quoted: escaped.then(|| b"?".to_vec()),
+            bindno: (!escaped).then_some(binds),
         });
+        binds += usize::from(!escaped);
     }
     let name = |plc: &Placeholder| query[plc.pos..plc.pos + plc.len].to_vec();
 
@@ -248,11 +320,10 @@ pub(crate) fn parse_params(cx: &mut Cx, stmt: &Stmt, query: &[u8]) -> Result<Par
         // they mixed both types; punt
         return fail(cx, stmt, "HY093", "mixed named and positional parameters");
     }
-    let native = stmt.supports_placeholders.get();
     let bound = stmt.bound_params.borrow().as_ref().map(|p| p.len());
-    if let Some(bound) = bound.filter(|&n| native == PLACEHOLDER_NONE && n != placeholders.len()) {
+    if let Some(bound) = bound.filter(|&n| native == PLACEHOLDER_NONE && n != binds) {
         // The same parameter may be in the query more than once.
-        let ok = query_type != PLACEHOLDER_POSITIONAL && placeholders.len() > bound && {
+        let ok = query_type != PLACEHOLDER_POSITIONAL && binds > bound && {
             let params = stmt.bound_params.borrow();
             placeholders.iter().all(|plc| {
                 params
@@ -265,17 +336,26 @@ pub(crate) fn parse_params(cx: &mut Cx, stmt: &Stmt, query: &[u8]) -> Result<Par
             return fail(cx, stmt, "HY093", msg);
         }
     }
-    if placeholders.is_empty() || native == query_type {
+    if placeholders.is_empty() {
         // nothing to do; good!
         return Ok(Parsed::Same);
     }
+    let template = stmt.named_rewrite.get();
 
-    if native == PLACEHOLDER_NONE {
+    if native == query_type && !template {
+        // query matches native syntax
+        if binds == placeholders.len() {
+            return Ok(Parsed::Same);
+        }
+    } else if native == PLACEHOLDER_NONE {
         // query generation: let's quote all the values
-        if bound.is_some() {
+        if bound.is_some() && query_type != PLACEHOLDER_NONE {
             for plc in &mut placeholders {
+                let Some(bindno) = plc.bindno else {
+                    continue;
+                };
                 let key = if query_type == PLACEHOLDER_POSITIONAL {
-                    PKey::Num(plc.bindno as i64)
+                    PKey::Num(bindno as i64)
                 } else {
                     PKey::Name(name(plc))
                 };
@@ -291,6 +371,40 @@ pub(crate) fn parse_params(cx: &mut Cx, stmt: &Stmt, query: &[u8]) -> Result<Par
                     return Ok(Parsed::Failed);
                 };
                 plc.quoted = Some(quoted);
+            }
+        }
+    } else if template {
+        // rewrite ? and :name to $n; a query of escapes only has none, and is
+        // rewritten as :name to ? (its map has only the escapes, at -1)
+        let mut map = stmt.rewrite_map.borrow_mut();
+        let map = map.get_or_insert_with(Default::default);
+        let map = if query_type == PLACEHOLDER_NONE {
+            map.insert(PKey::Num(-1), 0);
+            None
+        } else {
+            Some(map)
+        };
+        if let Some(map) = map {
+            let mut bind_no = 1;
+            for plc in &mut placeholders {
+                let Some(bindno) = plc.bindno else {
+                    continue;
+                };
+                // check if bound parameter is already available
+                let name = name(plc);
+                let known = if name == b"?" {
+                    None
+                } else {
+                    map.get(&PKey::Name(name.clone())).copied()
+                };
+                let n = known.unwrap_or_else(|| {
+                    bind_no += 1;
+                    map.insert(PKey::Name(name), bind_no - 1);
+                    bind_no - 1
+                });
+                plc.quoted = Some(format!("${n}").into_bytes());
+                // map number to name
+                map.insert(PKey::Num(bindno as i64), n);
             }
         }
     } else {
@@ -420,6 +534,25 @@ mod tests {
     }
 
     #[test]
+    fn pgsql_placeholders() {
+        let b = |q: &str| binds(pdo_pgsql_scanner, q.as_bytes());
+        assert_eq!(b("a::int ?:b ??"), ["?", ":b", "??"]);
+        // a backslash escapes in E'' only
+        assert_eq!(b(r"'\' ? E'\' ?' '?"), ["?", "?"]);
+        assert_eq!(b("\"?\"\"?\" ? /* ? * */ --?\n?"), ["?", "?"]);
+        // a comment without an end is the end
+        assert_eq!(b("? /* ?"), ["?"]);
+        let quotes = |q: &str| {
+            let tokens = tokens(pdo_pgsql_scanner, q.as_bytes()).into_iter();
+            let quotes = tokens.filter(|(t, _)| *t == Token::CustomQuote);
+            quotes
+                .map(|(_, s)| String::from_utf8(s).unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(quotes("$$ $1$ $a1$ $é$ $a-$ $"), ["$$", "$a1$", "$é$"]);
+    }
+
+    #[test]
     fn default_placeholders() {
         let b = |q: &str| binds(default_scanner, q.as_bytes());
         assert_eq!(b(r"'\' ? '"), ["?"]);
@@ -431,7 +564,11 @@ mod tests {
     fn tokens_cover_the_query() {
         // Every string of these, up to five long.
         let alphabet = b"?:a'\\-\n/*#` \0";
-        for scan in [pdo_mysql_scanner as Scan, default_scanner] {
+        for scan in [
+            pdo_mysql_scanner as Scan,
+            pdo_pgsql_scanner,
+            default_scanner,
+        ] {
             let mut level: Vec<Vec<u8>> = vec![vec![]];
             for _ in 0..5 {
                 level = level

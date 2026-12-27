@@ -1215,6 +1215,8 @@ struct Serializer {
     incomplete_classes_only: bool,
     /// A `__serialize()` returned objects, which may go with `d`.
     made_objects: bool,
+    /// The function its warnings name (`get_active_function_name()`).
+    fname: &'static str,
 }
 
 impl Serializer {
@@ -1454,7 +1456,8 @@ impl Serializer {
                     host.emit_diagnostic(
                         crate::E_WARNING,
                         &rhp_values::text::bytes(&format!(
-                            "serialize(): {}::__sleep() should return an array only containing the names of instance-variables to serialize",
+                            "{}(): {}::__sleep() should return an array only containing the names of instance-variables to serialize",
+                            self.fname,
                             rhp_values::text::lossless(&cname)
                         )))?;
                     out.extend_from_slice(b"N;");
@@ -1493,7 +1496,8 @@ impl Serializer {
                     host.emit_diagnostic(
                         crate::E_WARNING,
                         &rhp_values::text::bytes(&format!(
-                            "serialize(): {}::__sleep() should return an array only containing the names of instance-variables to serialize",
+                            "{}(): {}::__sleep() should return an array only containing the names of instance-variables to serialize",
+                            self.fname,
                             rhp_values::text::lossless(&cname)
                         )))?;
                 }
@@ -1511,7 +1515,8 @@ impl Serializer {
                             host.emit_diagnostic(
                                 crate::E_WARNING,
                                 &[
-                                    b"serialize(): \"".as_slice(),
+                                    self.fname.as_bytes(),
+                                    b"(): \"",
                                     &n,
                                     b"\" is returned from __sleep() multiple times",
                                 ]
@@ -1526,7 +1531,8 @@ impl Serializer {
                     None => host.emit_diagnostic(
                         crate::E_WARNING,
                         &[
-                            b"serialize(): \"".as_slice(),
+                            self.fname.as_bytes(),
+                            b"(): \"",
                             &n,
                             b"\" returned as member variable from __sleep() but does not exist",
                         ]
@@ -1617,12 +1623,22 @@ fn fn_serialize(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 /// php_var_serialize, for one value.
 pub(crate) fn serialize(host: &mut dyn Host, value: &Value) -> Result<Vec<u8>, Thrown> {
+    serialize_as(host, value, "serialize")
+}
+
+/// [`serialize`] for the function `fname`.
+pub(crate) fn serialize_as(
+    host: &mut dyn Host,
+    value: &Value,
+    fname: &'static str,
+) -> Result<Vec<u8>, Thrown> {
     let mut out = Vec::new();
     let mut s = Serializer {
         d: ser_init(),
         held: None,
         incomplete_classes_only: false,
         made_objects: false,
+        fname,
     };
     let r = s.value(host, &mut out, value);
     ser_destroy();
@@ -3647,7 +3663,14 @@ impl SessionSer {
             held: Some(None),
             incomplete_classes_only,
             made_objects: false,
+            fname: "serialize",
         })
+    }
+
+    /// Warnings name the function `fname`.
+    pub(crate) fn named(mut self, fname: &'static str) -> Self {
+        self.0.fname = fname;
+        self
     }
 
     /// The exception a value threw: held, and nothing serialized since.

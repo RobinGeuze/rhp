@@ -74,7 +74,12 @@ pub use ext::pcntl::{dispatch as pcntl_dispatch, interrupt_pending as pcntl_inte
 /// [`pcntl_interrupt_pending`] between instructions and, when set, calls
 /// [`pcntl_dispatch`] to run the queued PHP signal handlers.
 pub use ext::standard::basic_functions::run_tick_functions;
-pub use ext::zlib::output::request_startup as zlib_request_startup;
+
+/// The output handlers that settings start with the request.
+pub fn output_handlers_startup(host: &mut dyn Host) -> Result<(), Thrown> {
+    ext::zlib::output::request_startup(host)?;
+    ext::tidy::output::request_startup(host)
+}
 
 #[rustfmt::skip]
 mod class_modules;

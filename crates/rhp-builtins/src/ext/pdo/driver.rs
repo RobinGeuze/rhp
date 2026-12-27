@@ -17,6 +17,7 @@ pub(crate) const PARAM_LOB: i64 = 3;
 pub(crate) const PARAM_STMT: i64 = 4;
 pub(crate) const PARAM_BOOL: i64 = 5;
 pub(crate) const PARAM_FLAGS: i64 = 0xFFFF_0000;
+pub(crate) const PARAM_INPUT_OUTPUT: i64 = 0x8000_0000;
 pub(crate) const PARAM_STR_CHAR: i64 = 0x2000_0000;
 pub(crate) const PARAM_STR_NATL: i64 = 0x4000_0000;
 
@@ -47,6 +48,7 @@ pub(crate) const FETCH_SERIALIZE: i64 = 1 << 9;
 pub(crate) const FIRST_INVALID_FLAG: i64 = 1 << 10;
 
 pub(crate) const ATTR_AUTOCOMMIT: i64 = 0;
+pub(crate) const ATTR_PREFETCH: i64 = 1;
 pub(crate) const ATTR_TIMEOUT: i64 = 2;
 pub(crate) const ATTR_ERRMODE: i64 = 3;
 pub(crate) const ATTR_SERVER_VERSION: i64 = 4;
@@ -79,6 +81,14 @@ pub(crate) const NULL_EMPTY_STRING: i64 = 1;
 pub(crate) const NULL_TO_STRING: i64 = 2;
 
 pub(crate) const CURSOR_FWDONLY: i64 = 0;
+pub(crate) const CURSOR_SCROLL: i64 = 1;
+
+pub(crate) const FETCH_ORI_NEXT: i64 = 0;
+pub(crate) const FETCH_ORI_PRIOR: i64 = 1;
+pub(crate) const FETCH_ORI_FIRST: i64 = 2;
+pub(crate) const FETCH_ORI_LAST: i64 = 3;
+pub(crate) const FETCH_ORI_ABS: i64 = 4;
+pub(crate) const FETCH_ORI_REL: i64 = 5;
 
 pub(crate) const PARAM_EVT_EXEC_PRE: u32 = 2;
 pub(crate) const PARAM_EVT_EXEC_POST: u32 = 3;
@@ -176,12 +186,13 @@ pub(crate) trait DbhDriver {
 pub(crate) trait StmtDriver {
     /// `executer`
     fn execute(&self, cx: &mut Cx, stmt: &Stmt) -> bool;
-    /// `fetcher` (forward only)
-    fn fetch(&self, cx: &mut Cx, stmt: &Stmt) -> bool;
+    /// `fetcher`, of the row `ori` (FETCH_ORI_*) and `offset` name.
+    fn fetch(&self, cx: &mut Cx, stmt: &Stmt, ori: i64, offset: i64) -> bool;
     /// `describer`: `None` on error.
     fn describe(&self, cx: &mut Cx, stmt: &Stmt, col: i32) -> Option<Column>;
-    /// `get_col`
-    fn get_col(&self, cx: &mut Cx, stmt: &Stmt, col: i32) -> Value;
+    /// `get_col`; `ty` is the type a bound column asks for. Null is also
+    /// what a failure leaves.
+    fn get_col(&self, cx: &mut Cx, stmt: &Stmt, col: i32, ty: Option<i64>) -> Value;
     /// `param_hook`
     fn param_hook(
         &self,
@@ -193,6 +204,10 @@ pub(crate) trait StmtDriver {
     /// Whether there are a `set_attribute` and a `get_attribute`.
     fn has_attributes(&self) -> bool {
         false
+    }
+    /// Whether the `set_attribute` is one of them.
+    fn sets_attributes(&self) -> bool {
+        self.has_attributes()
     }
     /// `set_attribute`
     fn set_attribute(&self, _: &mut Cx, _: &Stmt, _: i64, _: &Value) -> Result<bool, Thrown> {

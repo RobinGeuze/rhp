@@ -144,6 +144,8 @@ pub enum ObCall {
     GetStatus {
         full: bool,
     },
+    /// php_output_get_status(): the `PHP_OUTPUT_*` bits.
+    Status,
     ImplicitFlush(bool),
     /// `flush()`: sapi_flush.
     SapiFlush,

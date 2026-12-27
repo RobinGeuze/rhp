@@ -1,0 +1,1717 @@
+-- GARBAGE
+["b",16,-1,7,0]
+["raw",17,-1,7,0]
+["i",23,-1,7,0]
+["big",20,-1,7,0]
+["f",701,-1,7,0]
+["o",26,-1,7,0]
+["s",25,-1,7,0]
+["j",114,-1,7,0]
+["u",999999,-1,7,0]
+array(4) {
+  [0]=>
+  int(4)
+  [1]=>
+  int(4)
+  [2]=>
+  array(4) {
+    [0]=>
+    array(9) {
+      ["b"]=>
+      string(7) "garbage"
+      ["raw"]=>
+      string(7) "garbage"
+      ["i"]=>
+      string(7) "garbage"
+      ["big"]=>
+      string(7) "garbage"
+      ["f"]=>
+      string(7) "garbage"
+      ["o"]=>
+      string(7) "garbage"
+      ["s"]=>
+      string(7) "garbage"
+      ["j"]=>
+      string(7) "garbage"
+      ["u"]=>
+      string(7) "garbage"
+    }
+    [1]=>
+    array(9) {
+      ["b"]=>
+      string(0) ""
+      ["raw"]=>
+      string(0) ""
+      ["i"]=>
+      string(0) ""
+      ["big"]=>
+      string(0) ""
+      ["f"]=>
+      string(0) ""
+      ["o"]=>
+      string(0) ""
+      ["s"]=>
+      string(0) ""
+      ["j"]=>
+      string(0) ""
+      ["u"]=>
+      string(0) ""
+    }
+    [2]=>
+    array(9) {
+      ["b"]=>
+      string(1) "ÿ"
+      ["raw"]=>
+      string(1) "ÿ"
+      ["i"]=>
+      string(1) "ÿ"
+      ["big"]=>
+      string(1) "ÿ"
+      ["f"]=>
+      string(1) "ÿ"
+      ["o"]=>
+      string(1) "ÿ"
+      ["s"]=>
+      string(1) "ÿ"
+      ["j"]=>
+      string(1) "ÿ"
+      ["u"]=>
+      string(1) "ÿ"
+    }
+    [3]=>
+    array(9) {
+      ["b"]=>
+      string(1) "-"
+      ["raw"]=>
+      string(1) "-"
+      ["i"]=>
+      string(1) "-"
+      ["big"]=>
+      string(1) "-"
+      ["f"]=>
+      string(1) "-"
+      ["o"]=>
+      string(1) "-"
+      ["s"]=>
+      string(1) "-"
+      ["j"]=>
+      string(1) "-"
+      ["u"]=>
+      string(1) "-"
+    }
+  }
+  [3]=>
+  bool(false)
+}
+-- NUMBERS
+["b",16,-1,1,0]
+["raw",17,-1,6,0]
+["i",23,-1,2,0]
+["big",20,-1,19,0]
+["f",701,-1,3,0]
+["o",26,-1,1,0]
+["s",25,-1,4,0]
+["j",114,-1,7,0]
+["u",999999,-1,1,0]
+array(4) {
+  [0]=>
+  int(5)
+  [1]=>
+  int(5)
+  [2]=>
+  array(5) {
+    [0]=>
+    array(9) {
+      ["b"]=>
+      string(1) "t"
+      ["raw"]=>
+      string(6) "\x00ff"
+      ["i"]=>
+      string(2) "-7"
+      ["big"]=>
+      string(19) "9223372036854775807"
+      ["f"]=>
+      string(3) "1.5"
+      ["o"]=>
+      string(1) "7"
+      ["s"]=>
+      string(4) "text"
+      ["j"]=>
+      string(7) "{"a":1}"
+      ["u"]=>
+      string(1) "x"
+    }
+    [1]=>
+    array(9) {
+      ["b"]=>
+      string(1) "f"
+      ["raw"]=>
+      string(10) "a\000\134b"
+      ["i"]=>
+      string(11) "99999999999"
+      ["big"]=>
+      string(19) "9223372036854775808"
+      ["f"]=>
+      string(6) "-1e999"
+      ["o"]=>
+      string(10) "4294967295"
+      ["s"]=>
+      string(0) ""
+      ["j"]=>
+      string(4) "null"
+      ["u"]=>
+      string(0) ""
+    }
+    [2]=>
+    array(9) {
+      ["b"]=>
+      string(4) "true"
+      ["raw"]=>
+      string(4) "\xZZ"
+      ["i"]=>
+      string(2) " 1"
+      ["big"]=>
+      string(3) "1.5"
+      ["f"]=>
+      string(3) "NaN"
+      ["o"]=>
+      string(2) "-1"
+      ["s"]=>
+      string(1) "é"
+      ["j"]=>
+      string(0) ""
+      ["u"]=>
+      NULL
+    }
+    [3]=>
+    array(9) {
+      ["b"]=>
+      string(1) "T"
+      ["raw"]=>
+      string(5) "\x123"
+      ["i"]=>
+      string(2) "1x"
+      ["big"]=>
+      string(1) "-"
+      ["f"]=>
+      string(8) "Infinity"
+      ["o"]=>
+      string(0) ""
+      ["s"]=>
+      string(2) "Ã©"
+      ["j"]=>
+      string(1) "["
+      ["u"]=>
+      string(1) "1"
+    }
+    [4]=>
+    array(9) {
+      ["b"]=>
+      NULL
+      ["raw"]=>
+      NULL
+      ["i"]=>
+      NULL
+      ["big"]=>
+      NULL
+      ["f"]=>
+      NULL
+      ["o"]=>
+      NULL
+      ["s"]=>
+      NULL
+      ["j"]=>
+      NULL
+      ["u"]=>
+      NULL
+    }
+  }
+  [3]=>
+  bool(false)
+}
+-- NAMES
+["",25,-1,1,0]
+["\ufffd\n",25,-1,1,0]
+["0",25,-1,1,0]
+["-5",25,-1,1,0]
+["nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",25,-1,1,0]
+array(4) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(1)
+  [2]=>
+  array(1) {
+    [0]=>
+    array(5) {
+      [""]=>
+      string(1) "a"
+      ["é
+"]=>
+      string(1) "b"
+      [0]=>
+      string(1) "c"
+      [-5]=>
+      string(1) "d"
+      ["nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"]=>
+      string(1) "e"
+    }
+  }
+  [3]=>
+  bool(false)
+}
+-- NOCOLUMNS
+array(4) {
+  [0]=>
+  int(2)
+  [1]=>
+  int(2)
+  [2]=>
+  array(2) {
+    [0]=>
+    array(0) {
+    }
+    [1]=>
+    array(0) {
+    }
+  }
+  [3]=>
+  bool(false)
+}
+-- BINARY
+["i",23,-1,4,0]
+["s",25,-1,1,0]
+array(4) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(1)
+  [2]=>
+  array(1) {
+    [0]=>
+    array(2) {
+      ["i"]=>
+      string(0) ""
+      ["s"]=>
+      string(1) "x"
+    }
+  }
+  [3]=>
+  bool(false)
+}
+-- WRONGCOUNT
+[2] pg_query(): Query failed: unexpected field count in "D" message
+string(37) "unexpected field count in "D" message"
+-- MULTI
+["i",23,-1,1,0]
+array(4) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(1)
+  [2]=>
+  array(1) {
+    [0]=>
+    array(1) {
+      ["i"]=>
+      string(1) "2"
+    }
+  }
+  [3]=>
+  bool(false)
+}
+-- ROWTHENERROR
+[2] pg_query(): Query failed: ERROR:  division by zero
+string(24) "ERROR:  division by zero"
+-- TAG 1
+array(3) {
+  [0]=>
+  int(0)
+  [1]=>
+  bool(false)
+  [2]=>
+  string(0) ""
+}
+-- TAG 2
+array(3) {
+  [0]=>
+  int(-1)
+  [1]=>
+  bool(false)
+  [2]=>
+  string(32) "INSERT 0 99999999999999999999999"
+}
+-- TAG 3
+array(3) {
+  [0]=>
+  int(3)
+  [1]=>
+  int(12345)
+  [2]=>
+  string(14) "INSERT 12345 3"
+}
+-- TAG 4
+array(3) {
+  [0]=>
+  int(0)
+  [1]=>
+  bool(false)
+  [2]=>
+  string(8) "UPDATE x"
+}
+-- TAG 5
+array(3) {
+  [0]=>
+  int(0)
+  [1]=>
+  bool(false)
+  [2]=>
+  string(9) "DELETE -4"
+}
+-- TAG 6
+array(3) {
+  [0]=>
+  int(0)
+  [1]=>
+  bool(false)
+  [2]=>
+  string(10) "WHAT 5 6 7"
+}
+-- empty query
+[2] pg_query(): Query failed:
+bool(false)
+-- notices
+array(4) {
+  [0]=>
+  object(PgSql\Result)#5 (0) {
+  }
+  [1]=>
+  array(5) {
+    [0]=>
+    string(48) "could not interpret result from server: UPDATE x"
+    [1]=>
+    string(49) "could not interpret result from server: DELETE -4"
+    [2]=>
+    string(14) "NOTICE:  first"
+    [3]=>
+    string(21) "WARNING:  second
+line"
+    [4]=>
+    string(14) "NOTICE:  third"
+  }
+  [2]=>
+  bool(true)
+  [3]=>
+  string(0) ""
+}
+-- ERROR
+array(9) {
+  [0]=>
+  string(5) "ERROR"
+  [1]=>
+  string(5) "42P01"
+  [2]=>
+  string(27) "relation "x" does not exist"
+  [3]=>
+  string(10) "the detail"
+  [4]=>
+  string(8) "the hint"
+  [5]=>
+  string(2) "15"
+  [6]=>
+  string(6) "schema"
+  [7]=>
+  NULL
+  [8]=>
+  string(1) "1"
+}
+-- STATE
+array(9) {
+  [0]=>
+  string(5) "ERROR"
+  [1]=>
+  string(4) "4é%s"
+  [2]=>
+  string(9) "odd state"
+  [3]=>
+  NULL
+  [4]=>
+  NULL
+  [5]=>
+  NULL
+  [6]=>
+  NULL
+  [7]=>
+  NULL
+  [8]=>
+  NULL
+}
+-- NAMELESS
+array(9) {
+  [0]=>
+  NULL
+  [1]=>
+  NULL
+  [2]=>
+  NULL
+  [3]=>
+  NULL
+  [4]=>
+  NULL
+  [5]=>
+  NULL
+  [6]=>
+  NULL
+  [7]=>
+  NULL
+  [8]=>
+  NULL
+}
+-- notifications
+array(4) {
+  [0]=>
+  object(PgSql\Result)#5 (0) {
+  }
+  [1]=>
+  array(3) {
+    ["message"]=>
+    string(7) "channel"
+    ["pid"]=>
+    int(77)
+    ["payload"]=>
+    string(7) "payload"
+  }
+  [2]=>
+  array(3) {
+    [0]=>
+    string(0) ""
+    [1]=>
+    int(78)
+    [2]=>
+    string(0) ""
+  }
+  [3]=>
+  bool(false)
+}
+-- parameters
+array(4) {
+  [0]=>
+  object(PgSql\Result)#5 (0) {
+  }
+  [1]=>
+  string(9) "SQL_ASCII"
+  [2]=>
+  string(4) "18.1"
+  [3]=>
+  bool(false)
+}
+-- copy to
+array(3) {
+  [0]=>
+  string(6) "1	one
+"
+  [1]=>
+  string(5) "\N	é
+"
+  [2]=>
+  string(10) "no newline"
+}
+-- copy from
+bool(true)
+-- copy from with an exception
+Exception: stop
+-- copy in by hand
+array(5) {
+  [0]=>
+  object(PgSql\Result)#4 (0) {
+  }
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(true)
+  [3]=>
+  bool(true)
+  [4]=>
+  object(PgSql\Result)#6 (0) {
+  }
+}
+-- large object
+int(5)
+int(0)
+bool(false)
+int(10)
+int(10)
+[2] pg_lo_create(): Unable to create PostgreSQL large object
+array(7) {
+  [0]=>
+  int(2147483647)
+  [1]=>
+  bool(false)
+  [2]=>
+  int(-1)
+  [3]=>
+  bool(true)
+  [4]=>
+  bool(false)
+  [5]=>
+  bool(true)
+  [6]=>
+  bool(true)
+}
+-- meta data
+array(3) {
+  ["id"]=>
+  array(11) {
+    ["num"]=>
+    int(1)
+    ["type"]=>
+    string(4) "int4"
+    ["len"]=>
+    int(4)
+    ["not null"]=>
+    bool(true)
+    ["has default"]=>
+    bool(true)
+    ["array dims"]=>
+    int(0)
+    ["is enum"]=>
+    bool(false)
+    ["is base"]=>
+    bool(true)
+    ["is composite"]=>
+    bool(false)
+    ["is pseudo"]=>
+    bool(false)
+    ["description"]=>
+    string(0) ""
+  }
+  ["name"]=>
+  array(11) {
+    ["num"]=>
+    int(0)
+    ["type"]=>
+    string(10) "nosuchtype"
+    ["len"]=>
+    int(-1)
+    ["not null"]=>
+    bool(false)
+    ["has default"]=>
+    bool(false)
+    ["array dims"]=>
+    int(1215752191)
+    ["is enum"]=>
+    bool(true)
+    ["is base"]=>
+    bool(false)
+    ["is composite"]=>
+    bool(false)
+    ["is pseudo"]=>
+    bool(false)
+    ["description"]=>
+    string(0) ""
+  }
+  [""]=>
+  array(11) {
+    ["num"]=>
+    int(-3)
+    ["type"]=>
+    string(0) ""
+    ["len"]=>
+    int(0)
+    ["not null"]=>
+    bool(false)
+    ["has default"]=>
+    bool(false)
+    ["array dims"]=>
+    int(0)
+    ["is enum"]=>
+    bool(false)
+    ["is base"]=>
+    bool(false)
+    ["is composite"]=>
+    bool(false)
+    ["is pseudo"]=>
+    bool(false)
+    ["description"]=>
+    string(1) "d"
+  }
+}
+-- convert
+TypeError: pg_convert(): Field "id" must be of type int|null, int4 given
+-- convert unknown
+[8] pg_convert(): Invalid field name (none) in values
+bool(false)
+-- insert
+string(34) "INSERT INTO "t" ("id") VALUES (5);"
+-- field table
+bool(false)
+-- parameters of a query
+array(2) {
+  [0]=>
+  array(2) {
+    ["id"]=>
+    string(1) "1"
+    ["name"]=>
+    string(3) "one"
+  }
+  [1]=>
+  array(2) {
+    ["id"]=>
+    string(1) "2"
+    ["name"]=>
+    NULL
+  }
+}
+-- prepared
+array(3) {
+  [0]=>
+  object(PgSql\Result)#8 (0) {
+  }
+  [1]=>
+  object(stdClass)#5 (2) {
+    ["id"]=>
+    string(1) "1"
+    ["name"]=>
+    string(3) "one"
+  }
+  [2]=>
+  object(PgSql\Result)#4 (0) {
+  }
+}
+-- asynchronous
+array(3) {
+  [0]=>
+  array(2) {
+    [0]=>
+    int(2)
+    [1]=>
+    array(1) {
+      [0]=>
+      array(1) {
+        ["i"]=>
+        string(1) "1"
+      }
+    }
+  }
+  [1]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    array(0) {
+    }
+  }
+  [2]=>
+  array(2) {
+    [0]=>
+    int(2)
+    [1]=>
+    array(1) {
+      [0]=>
+      array(1) {
+        ["i"]=>
+        string(1) "2"
+      }
+    }
+  }
+}
+-- a result outlives its connection
+array(2) {
+  [0]=>
+  array(2) {
+    ["id"]=>
+    string(1) "1"
+    ["name"]=>
+    string(3) "one"
+  }
+  [1]=>
+  array(2) {
+    ["id"]=>
+    string(1) "2"
+    ["name"]=>
+    NULL
+  }
+}
+-- a handler closes the connection
+[2] pg_query(): Query failed: ERROR:  relation "x" does not exist
+DETAIL:  the detail
+HINT:  the hint
+Error: PostgreSQL connection has already been closed
+-- CUT
+[2] pg_query(): Query failed: server closed the connection unexpectedly
+	This probably means the server terminated abnormally
+	before or while processing the request.
+array(2) {
+  [0]=>
+  bool(false)
+  [1]=>
+  bool(true)
+}
+-- LENGTH
+[2] pg_query(): Query failed: lost synchronization with server: got message type "T", length 2
+array(2) {
+  [0]=>
+  bool(false)
+  [1]=>
+  bool(true)
+}
+-- UNKNOWN
+[2] pg_query(): Query failed: unexpected response from server; first received character was "?"
+array(2) {
+  [0]=>
+  bool(false)
+  [1]=>
+  bool(false)
+}
+-- PDO GARBAGE
+array(4) {
+  [0]=>
+  array(9) {
+    [0]=>
+    bool(false)
+    [1]=>
+    string(22) "stream: 67617262616765"
+    [2]=>
+    int(0)
+    [3]=>
+    int(0)
+    [4]=>
+    float(0)
+    [5]=>
+    int(0)
+    [6]=>
+    string(7) "garbage"
+    [7]=>
+    string(7) "garbage"
+    [8]=>
+    string(7) "garbage"
+  }
+  [1]=>
+  array(9) {
+    [0]=>
+    bool(false)
+    [1]=>
+    string(8) "stream: "
+    [2]=>
+    int(0)
+    [3]=>
+    int(0)
+    [4]=>
+    float(INF)
+    [5]=>
+    int(0)
+    [6]=>
+    string(0) ""
+    [7]=>
+    string(0) ""
+    [8]=>
+    string(0) ""
+  }
+  [2]=>
+  array(9) {
+    [0]=>
+    bool(false)
+    [1]=>
+    string(10) "stream: ff"
+    [2]=>
+    int(0)
+    [3]=>
+    int(0)
+    [4]=>
+    float(0)
+    [5]=>
+    int(0)
+    [6]=>
+    string(3) "ÿ þ"
+    [7]=>
+    string(3) "ÿ þ"
+    [8]=>
+    string(3) "ÿ þ"
+  }
+  [3]=>
+  array(9) {
+    [0]=>
+    bool(false)
+    [1]=>
+    string(10) "stream: 2d"
+    [2]=>
+    int(0)
+    [3]=>
+    int(0)
+    [4]=>
+    float(-INF)
+    [5]=>
+    int(0)
+    [6]=>
+    string(1) "-"
+    [7]=>
+    string(1) "-"
+    [8]=>
+    string(1) "-"
+  }
+}
+-- PDO NUMBERS
+array(5) {
+  [0]=>
+  array(9) {
+    [0]=>
+    bool(true)
+    [1]=>
+    string(12) "stream: 00ff"
+    [2]=>
+    int(-7)
+    [3]=>
+    int(9223372036854775807)
+    [4]=>
+    float(1.5)
+    [5]=>
+    int(7)
+    [6]=>
+    string(4) "text"
+    [7]=>
+    string(7) "{"a":1}"
+    [8]=>
+    string(1) "x"
+  }
+  [1]=>
+  array(9) {
+    [0]=>
+    bool(false)
+    [1]=>
+    string(16) "stream: 61005c62"
+    [2]=>
+    int(99999999999)
+    [3]=>
+    int(9223372036854775807)
+    [4]=>
+    float(-INF)
+    [5]=>
+    int(4294967295)
+    [6]=>
+    string(0) ""
+    [7]=>
+    string(4) "null"
+    [8]=>
+    string(0) ""
+  }
+  [2]=>
+  array(9) {
+    [0]=>
+    bool(true)
+    [1]=>
+    string(8) "stream: "
+    [2]=>
+    int(1)
+    [3]=>
+    int(1)
+    [4]=>
+    float(NAN)
+    [5]=>
+    int(4294967295)
+    [6]=>
+    string(1) "é"
+    [7]=>
+    string(0) ""
+    [8]=>
+    NULL
+  }
+  [3]=>
+  array(9) {
+    [0]=>
+    bool(false)
+    [1]=>
+    string(10) "stream: 12"
+    [2]=>
+    int(1)
+    [3]=>
+    int(0)
+    [4]=>
+    float(INF)
+    [5]=>
+    int(0)
+    [6]=>
+    string(2) "Ã©"
+    [7]=>
+    string(1) "["
+    [8]=>
+    string(1) "1"
+  }
+  [4]=>
+  array(9) {
+    [0]=>
+    NULL
+    [1]=>
+    NULL
+    [2]=>
+    NULL
+    [3]=>
+    NULL
+    [4]=>
+    NULL
+    [5]=>
+    NULL
+    [6]=>
+    NULL
+    [7]=>
+    NULL
+    [8]=>
+    NULL
+  }
+}
+-- PDO NAMES
+array(1) {
+  [0]=>
+  array(5) {
+    [0]=>
+    string(1) "a"
+    [1]=>
+    string(1) "b"
+    [2]=>
+    string(1) "c"
+    [3]=>
+    string(1) "d"
+    [4]=>
+    string(1) "e"
+  }
+}
+-- PDO NOCOLUMNS
+array(2) {
+  [0]=>
+  array(0) {
+  }
+  [1]=>
+  array(0) {
+  }
+}
+-- PDO BINARY
+array(1) {
+  [0]=>
+  array(2) {
+    [0]=>
+    int(0)
+    [1]=>
+    string(1) "x"
+  }
+}
+-- PDO WRONGCOUNT
+PDOException: SQLSTATE[HY000]: General error: 7 unexpected field count in "D" message
+-- PDO MULTI
+PDOException: SQLSTATE[HY000]: General error: 7 server sent data ("D" message) without prior row description ("T" message)
+-- PDO ERROR
+PDOException: SQLSTATE[42P01]: Undefined table: 7 ERROR:  relation "x" does not exist
+DETAIL:  the detail
+HINT:  the hint
+-- PDO STATE
+PDOException: SQLSTATE[4é%s]: <<Unknown error>>: 7 ERROR:  odd state
+-- PDO NAMELESS
+PDOException: SQLSTATE[HY000]: General error: 7 no error message available
+-- PDO COPY OUT
+PDOException: SQLSTATE[HY000]: General error: 3
+-- PDO tags
+notice: could not interpret result from server: UPDATE x
+notice: could not interpret result from server: DELETE -4
+array(6) {
+  [0]=>
+  int(0)
+  [1]=>
+  int(9223372036854775807)
+  [2]=>
+  int(3)
+  [3]=>
+  int(0)
+  [4]=>
+  int(0)
+  [5]=>
+  int(0)
+}
+-- PDO notices
+notice: NOTICE:  first
+notice: WARNING:  second
+line
+notice: NOTICE:  third
+int(0)
+-- PDO notify
+array(4) {
+  [0]=>
+  int(0)
+  [1]=>
+  array(3) {
+    ["message"]=>
+    string(7) "channel"
+    ["pid"]=>
+    int(77)
+    ["payload"]=>
+    string(7) "payload"
+  }
+  [2]=>
+  array(4) {
+    [0]=>
+    string(0) ""
+    [1]=>
+    int(78)
+    ["message"]=>
+    string(0) ""
+    ["pid"]=>
+    int(78)
+  }
+  [3]=>
+  bool(false)
+}
+-- PDO copy
+[2] Pdo\Pgsql::copyToArray(): SQLSTATE[HY000]: General error: 7
+array(2) {
+  [0]=>
+  bool(false)
+  [1]=>
+  bool(true)
+}
+-- PDO meta
+array(7) {
+  ["pgsql:oid"]=>
+  int(23)
+  ["pgsql:table_oid"]=>
+  int(0)
+  ["native_type"]=>
+  string(4) "int4"
+  ["pdo_type"]=>
+  int(1)
+  ["name"]=>
+  string(2) "id"
+  ["len"]=>
+  int(-1)
+  ["precision"]=>
+  int(-1)
+}
+-- PDO prepared
+[2] PDO::prepare(): SQLSTATE[HY093]: Invalid parameter number: mixed named and positional parameters
+[2] PDO::prepare(): SQLSTATE[HY093]: Invalid parameter number: 7
+bool(false)
+-- PDO parameters
+array(3) {
+  [0]=>
+  bool(true)
+  [1]=>
+  array(2) {
+    [0]=>
+    array(2) {
+      ["id"]=>
+      int(1)
+      ["name"]=>
+      string(3) "one"
+    }
+    [1]=>
+    array(2) {
+      ["id"]=>
+      int(2)
+      ["name"]=>
+      NULL
+    }
+  }
+  [2]=>
+  int(2)
+}
+-- PDO ROW '{}' ?? 'a' null
+bool(true)
+-- PDO ROW '{}' ?? 'a' [1]
+[2] PDOStatement::execute(): SQLSTATE[HY093]: Invalid parameter number: parameter was not defined
+bool(false)
+-- PDO ROW '{}' ?? 'a' {"a":1}
+[2] PDOStatement::execute(): SQLSTATE[HY093]: Invalid parameter number: :a
+bool(false)
+-- PDO ROW a ??| :a null
+bool(true)
+-- PDO ROW a ??| :a [1]
+bool(true)
+-- PDO ROW a ??| :a {"a":1}
+bool(true)
+-- PDO ROW $$ ? $$ ? $x$ ?? $x$ null
+[8192] PDO::prepare(): Escaping question marks inside dollar quoted strings is not required anymore and is deprecated
+bool(true)
+-- PDO ROW $$ ? $$ ? $x$ ?? $x$ [1]
+[8192] PDO::prepare(): Escaping question marks inside dollar quoted strings is not required anymore and is deprecated
+bool(true)
+-- PDO ROW $$ ? $$ ? $x$ ?? $x$ {"a":1}
+[8192] PDO::prepare(): Escaping question marks inside dollar quoted strings is not required anymore and is deprecated
+[2] PDOStatement::execute(): SQLSTATE[HY093]: Invalid parameter number: :a
+bool(false)
+-- PDO ROW E'\' ?' ? '\' null
+bool(true)
+-- PDO ROW E'\' ?' ? '\' [1]
+bool(true)
+-- PDO ROW E'\' ?' ? '\' {"a":1}
+[2] PDOStatement::execute(): SQLSTATE[HY093]: Invalid parameter number: :a
+bool(false)
+-- PDO last id
+[2] PDO::lastInsertId(): SQLSTATE[HY000]: General error: 1
+bool(false)
+-- copy from: an iterator
+rewind0 valid0 current0 next0 valid1 current1 next1 valid2 status 0
+bool(true)
+-- PDO copy from: an iterator
+rewind0 valid0 current0 next0 valid1 current1 next1 valid2 in transaction false
+bool(true)
+-- copy from: an aggregate
+rewind0 valid0 current0 next0 valid1 current1 next1 valid2 status 0
+bool(true)
+-- PDO copy from: an aggregate
+rewind0 valid0 current0 next0 valid1 current1 next1 valid2 in transaction false
+bool(true)
+-- copy from: rewind() throws
+rewind0 #0 main.php: Steps->step('rewind')
+#1 [internal function]: Steps->rewind()
+#2 main.php: pg_copy_from(Object(PgSql\Connection), 't', Object(Steps))
+#3 main.php: {closure:main.php:360}()
+#4 main.php: show('copy from: rewi...', Object(Closure))
+#5 {main}
+status 0
+Exception: at rewind0
+-- PDO copy from: rewind() throws
+rewind0 in transaction true
+Exception: at rewind0
+-- copy from: valid() throws
+rewind0 valid0 current0 next0 valid1 #0 main.php: Steps->step('valid')
+#1 [internal function]: Steps->valid()
+#2 main.php: pg_copy_from(Object(PgSql\Connection), 't', Object(Steps))
+#3 main.php: {closure:main.php:360}()
+#4 main.php: show('copy from: vali...', Object(Closure))
+#5 {main}
+status 0
+Exception: at valid1
+-- PDO copy from: valid() throws
+rewind0 valid0 current0 next0 valid1 in transaction false
+Exception: at valid1
+-- copy from: current() throws
+rewind0 valid0 current0 next0 valid1 current1 #0 main.php: Steps->step('current')
+#1 [internal function]: Steps->current()
+#2 main.php: pg_copy_from(Object(PgSql\Connection), 't', Object(Steps))
+#3 main.php: {closure:main.php:360}()
+#4 main.php: show('copy from: curr...', Object(Closure))
+#5 {main}
+status 0
+Exception: at current1
+-- PDO copy from: current() throws
+rewind0 valid0 current0 next0 valid1 current1 in transaction false
+Exception: at current1
+-- copy from: next() throws
+rewind0 valid0 current0 next0 valid1 current1 next1 #0 main.php: Steps->step('next')
+#1 [internal function]: Steps->next()
+#2 main.php: pg_copy_from(Object(PgSql\Connection), 't', Object(Steps))
+#3 main.php: {closure:main.php:360}()
+#4 main.php: show('copy from: next...', Object(Closure))
+#5 {main}
+status 0
+Exception: at next1
+-- PDO copy from: next() throws
+rewind0 valid0 current0 next0 valid1 current1 next1 in transaction false
+Exception: at next1
+-- copy from: getIterator() throws
+#0 [internal function]: Aggregate->getIterator()
+#1 main.php: pg_copy_from(Object(PgSql\Connection), 't', Object(Aggregate))
+#2 main.php: {closure:main.php:360}()
+#3 main.php: show('copy from: getI...', Object(Closure))
+#4 {main}
+status 1
+Exception: no iterator
+-- PDO copy from: getIterator() throws
+in transaction true
+Exception: no iterator
+-- copy from: an ArrayObject
+status 0
+bool(true)
+-- PDO copy from: an ArrayObject
+in transaction false
+bool(true)
+-- copy from: a finished generator
+#0 main.php: pg_copy_from(Object(PgSql\Connection), 't', Object(Generator))
+#1 main.php: {closure:main.php:360}()
+#2 main.php: show('copy from: a fi...', Object(Closure))
+#3 {main}
+status 1
+Exception: Cannot traverse an already closed generator
+-- PDO copy from: a finished generator
+in transaction true
+Exception: Cannot traverse an already closed generator
+-- copy from: odd rows
+finally status 0
+bool(true)
+-- PDO copy from: odd rows
+finally in transaction false
+bool(true)
+-- copy from: a row that throws
+#0 [internal function]: Row->__toString()
+#1 main.php: pg_copy_from(Object(PgSql\Connection), 't', Object(Generator))
+#2 main.php: {closure:main.php:360}()
+#3 main.php: show('copy from: a ro...', Object(Closure))
+#4 {main}
+status 1
+Exception: no string
+finally -- PDO copy from: a row that throws
+in transaction true
+Exception: no string
+finally -- copy from: an array for a row
+[2] Array to string conversion
+status 0
+bool(true)
+-- PDO copy from: an array for a row
+[2] Array to string conversion
+in transaction false
+bool(true)
+-- an object of Typed
+TypeError: Cannot assign string to property Typed::$a of type int
+-- an object of Typed without properties
+array(1) {
+  [" Typed z"]=>
+  NULL
+}
+-- an object of Magic
+set a
+set z
+array(0) {
+}
+-- an object of Magic without properties
+array(0) {
+}
+-- an object of Closure
+Error: Instantiation of class Closure is not allowed
+-- an object of Closure without properties
+Error: Instantiation of class Closure is not allowed
+-- an object of Generator
+Error: The "Generator" class is reserved for internal use and cannot be manually instantiated
+-- an object of Generator without properties
+Error: The "Generator" class is reserved for internal use and cannot be manually instantiated
+-- an object of Directory
+Error: Cannot directly construct Directory, use dir() instead
+-- an object of Directory without properties
+Error: Cannot directly construct Directory, use dir() instead
+-- pg_fetch_result null
+[8192] pg_fetch_result(): Passing null to parameter #3 ($field) of type string|int is deprecated
+string(1) "1"
+-- pg_field_is_null null
+[8192] pg_field_is_null(): Passing null to parameter #3 ($field) of type string|int is deprecated
+int(0)
+-- pg_field_prtlen null
+[8192] pg_field_prtlen(): Passing null to parameter #3 ($field) of type string|int is deprecated
+int(1)
+-- pg_fetch_result 1.5
+[8192] Implicit conversion from float 1.5 to int loses precision
+string(3) "one"
+-- pg_field_is_null 1.5
+[8192] Implicit conversion from float 1.5 to int loses precision
+int(0)
+-- pg_field_prtlen 1.5
+[8192] Implicit conversion from float 1.5 to int loses precision
+int(3)
+-- pg_fetch_result true
+string(3) "one"
+-- pg_field_is_null true
+int(0)
+-- pg_field_prtlen true
+int(3)
+-- pg_fetch_result 0
+[2] unexpected NAN value was coerced to string
+ValueError: Argument #3 must be a field name from this result set
+-- pg_field_is_null 0
+[2] unexpected NAN value was coerced to string
+ValueError: Argument #3 must be a field name from this result set
+-- pg_field_prtlen 0
+[2] unexpected NAN value was coerced to string
+ValueError: Argument #3 must be a field name from this result set
+-- pg_fetch_result 0
+ValueError: Argument #3 must be a field name from this result set
+-- pg_field_is_null 0
+ValueError: Argument #3 must be a field name from this result set
+-- pg_field_prtlen 0
+ValueError: Argument #3 must be a field name from this result set
+-- pg_fetch_result 1.0e+30
+ValueError: Argument #3 must be a field name from this result set
+-- pg_field_is_null 1.0e+30
+ValueError: Argument #3 must be a field name from this result set
+-- pg_field_prtlen 1.0e+30
+ValueError: Argument #3 must be a field name from this result set
+-- pg_fetch_result []
+TypeError: pg_fetch_result(): Argument #3 ($field) must be of type string|int, array given
+-- pg_field_is_null []
+TypeError: pg_field_is_null(): Argument #3 ($field) must be of type string|int, array given
+-- pg_field_prtlen []
+TypeError: pg_field_prtlen(): Argument #3 ($field) must be of type string|int, array given
+-- convert floats
+[2] The float NAN is not representable as an int, cast occurred
+[2] The float 1.0E+30 is not representable as an int, cast occurred
+array(3) {
+  [0]=>
+  array(1) {
+    [""id""]=>
+    int(1)
+  }
+  [1]=>
+  array(1) {
+    [""id""]=>
+    int(0)
+  }
+  [2]=>
+  array(1) {
+    [""id""]=>
+    int(5076964154930102272)
+  }
+}
+-- verbosity
+array(4) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(4294967295)
+  [2]=>
+  int(1)
+  [3]=>
+  int(4294967295)
+}
+-- trace to memory
+array(3) {
+  [0]=>
+  bool(true)
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(true)
+}
+-- the end of a socket
+array(3) {
+  [0]=>
+  bool(true)
+  [1]=>
+  string(0) ""
+  [2]=>
+  bool(true)
+}
+-- PDO NAN as a string
+[2] unexpected NAN value was coerced to string
+array(2) {
+  [0]=>
+  string(3) "NAN"
+  [1]=>
+  string(1) "2"
+}
+-- PDO escapeIdentifier 0
+array(2) {
+  [0]=>
+  string(6) ""a""b""
+  [1]=>
+  NULL
+}
+-- PDO escapeIdentifier 1
+[2] Pdo\Pgsql::escapeIdentifier(): SQLSTATE[HY000]: General error: 7 incomplete multibyte character
+array(2) {
+  [0]=>
+  string(6) ""a""b""
+  [1]=>
+  NULL
+}
+-- PDO escapeIdentifier 2
+PDOException: SQLSTATE[HY000]: General error: 7 incomplete multibyte character
+== sent
+Q GARBAGE\000
+Q NUMBERS\000
+Q NAMES\000
+Q NOCOLUMNS\000
+Q BINARY\000
+Q WRONGCOUNT\000
+Q MULTI\000
+Q ROWTHENERROR\000
+Q TAG 1\000
+Q TAG 2\000
+Q TAG 3\000
+Q TAG 4\000
+Q TAG 5\000
+Q TAG 6\000
+Q \000
+Q NOTICE\000
+Q ERROR\000
+Q STATE\000
+Q NAMELESS\000
+Q NOTIFY\000
+Q PARAMETER\000
+Q COPY t TO STDOUT DELIMITER E'\t' NULL AS E'\\\\N'\000
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 1\tx\n
+d 2\ty\n
+d 5\n
+c 
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d a\n
+c 
+Q COPY IN\000
+d a\n
+d b\n
+c 
+Q SELECT 1\000
+Q select proname, oid from pg_catalog.pg_proc where proname in ('lo_open', 'lo_close', 'lo_creat', 'lo_create', 'lo_unlink', 'lo_lseek', 'lo_lseek64', 'lo_tell', 'lo_tell64', 'lo_truncate', 'lo_truncate64', 'loread', 'lowrite') and pronamespace = (select oid from pg_catalog.pg_namespace where nspname = 'pg_catalog')\000
+F \000\000\000\001
+F \000\000\000\f
+F \000\000\000\f
+F \000\000\000\f
+F \000\000\000\f
+F \000\000\000\f
+F \000\000\000\r
+F \000\000\000\a
+F \000\000\000\t
+F \000\000\000\v
+F \000\000\000\003
+F \000\000\000\005
+F \000\000\000\002
+Q SELECT a.attname, a.attnum, t.typname, a.attlen, a.attnotNULL, a.atthasdef, a.attndims, t.typtype, d.description FROM pg_class as c  JOIN pg_attribute a ON (a.attrelid = c.oid)  JOIN pg_type t ON (a.atttypid = t.oid)  JOIN pg_namespace n ON (c.relnamespace = n.oid)  LEFT JOIN pg_description d ON (d.objoid=a.attrelid AND d.objsubid=a.attnum AND c.oid=d.objoid) WHERE a.attnum > 0  AND c.relname = 'table' AND n.nspname = 'some' ORDER BY a.attnum;\000
+Q SELECT a.attname, a.attnum, t.typname, a.attlen, a.attnotnull, a.atthasdef, a.attndims, t.typtype FROM pg_class as c  JOIN pg_attribute a ON (a.attrelid = c.oid)  JOIN pg_type t ON (a.atttypid = t.oid)  JOIN pg_namespace n ON (c.relnamespace = n.oid) WHERE a.attnum > 0 AND c.relname = 't' AND n.nspname = 'public' ORDER BY a.attnum;\000
+Q SELECT a.attname, a.attnum, t.typname, a.attlen, a.attnotnull, a.atthasdef, a.attndims, t.typtype FROM pg_class as c  JOIN pg_attribute a ON (a.attrelid = c.oid)  JOIN pg_type t ON (a.atttypid = t.oid)  JOIN pg_namespace n ON (c.relnamespace = n.oid) WHERE a.attnum > 0 AND c.relname = 't' AND n.nspname = 'public' ORDER BY a.attnum;\000
+Q SELECT a.attname, a.attnum, t.typname, a.attlen, a.attnotnull, a.atthasdef, a.attndims, t.typtype FROM pg_class as c  JOIN pg_attribute a ON (a.attrelid = c.oid)  JOIN pg_type t ON (a.atttypid = t.oid)  JOIN pg_namespace n ON (c.relnamespace = n.oid) WHERE a.attnum > 0 AND c.relname = 't' AND n.nspname = 'public' ORDER BY a.attnum;\000
+Q ROW\000
+P \000ROW\000\000\000
+B \000\000\000\000\000\005\377\377\377\377\000\000\000\0011\000\000\000\0031.5\000\000\000\001a\000\000\000\002-1\000\001\000\000
+D P\000
+E \000\000\000\000\000
+P st\000ROW\000\000\000
+B \000st\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Sst\000
+Q MULTI\000
+Q ROW\000
+Q ERROR\000
+Q CUT\000
+Q LENGTH\000
+Q UNKNOWN\000
+P pdo_stmt_00000001\000GARBAGE\000\000\000
+B \000pdo_stmt_00000001\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_00000001\000
+P pdo_stmt_00000002\000NUMBERS\000\000\000
+B \000pdo_stmt_00000002\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_00000002\000
+P pdo_stmt_00000003\000NAMES\000\000\000
+B \000pdo_stmt_00000003\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_00000003\000
+P pdo_stmt_00000004\000NOCOLUMNS\000\000\000
+B \000pdo_stmt_00000004\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_00000004\000
+P pdo_stmt_00000005\000BINARY\000\000\000
+B \000pdo_stmt_00000005\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_00000005\000
+P pdo_stmt_00000006\000WRONGCOUNT\000\000\000
+B \000pdo_stmt_00000006\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+P pdo_stmt_00000007\000MULTI\000\000\000
+B \000pdo_stmt_00000007\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+P pdo_stmt_00000008\000ERROR\000\000\000
+P pdo_stmt_00000009\000STATE\000\000\000
+B \000pdo_stmt_00000009\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+P pdo_stmt_0000000a\000NAMELESS\000\000\000
+B \000pdo_stmt_0000000a\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+P pdo_stmt_0000000b\000COPY OUT\000\000\000
+B \000pdo_stmt_0000000b\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+Q ROLLBACK\000
+Q TAG 1\000
+Q TAG 2\000
+Q TAG 3\000
+Q TAG 4\000
+Q TAG 5\000
+Q TAG 6\000
+Q NOTICE\000
+Q NOTIFY\000
+Q COPY t TO STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 1\tx\n
+d 2\ty\n
+c 
+P pdo_stmt_00000001\000ROW\000\000\000
+B \000pdo_stmt_00000001\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+Q SELECT RELNAME FROM PG_CLASS WHERE OID=0\000
+C Spdo_stmt_00000001\000
+P pdo_stmt_00000002\000ROW WHERE a = $1 AND b = $2 AND c = $1\000\000\002\000\000\000\000\000\000\000\000
+B \000pdo_stmt_00000002\000\000\002\000\000\000\001\000\002\000\000\000\001t\000\000\000\003x\000y\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_00000002\000
+P pdo_stmt_00000003\000ROW '{}' ? 'a'\000\000\000
+B \000pdo_stmt_00000003\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_00000003\000
+P pdo_stmt_00000006\000ROW a ?| $1\000\000\000
+B \000pdo_stmt_00000006\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_00000006\000
+P pdo_stmt_00000007\000ROW a ?| $1\000\000\001\000\000\000\000
+B \000pdo_stmt_00000007\000\000\001\000\000\000\001\000\000\000\0011\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_00000007\000
+P pdo_stmt_00000008\000ROW a ?| $1\000\000\001\000\000\000\000
+B \000pdo_stmt_00000008\000\000\001\000\000\000\001\000\000\000\0011\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_00000008\000
+P pdo_stmt_00000009\000ROW $$ ? $$ $1 $x$ ? $x$\000\000\000
+B \000pdo_stmt_00000009\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_00000009\000
+P pdo_stmt_0000000a\000ROW $$ ? $$ $1 $x$ ? $x$\000\000\001\000\000\000\000
+B \000pdo_stmt_0000000a\000\000\001\000\000\000\001\000\000\000\0011\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_0000000a\000
+P pdo_stmt_0000000c\000ROW E'\\' ?' $1 '\\'\000\000\000
+B \000pdo_stmt_0000000c\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_0000000c\000
+P pdo_stmt_0000000d\000ROW E'\\' ?' $1 '\\'\000\000\001\000\000\000\000
+B \000pdo_stmt_0000000d\000\000\001\000\000\000\001\000\000\000\0011\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_0000000d\000
+P \000SELECT CURRVAL($1)\000\000\000
+B \000\000\000\000\000\001\000\000\000\003seq\000\001\000\000
+D P\000
+E \000\000\000\000\000
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+d 1\tx\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+d 1\tx\n
+c 
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+d 1\tx\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+d 1\tx\n
+c 
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+f COPY terminated by new PQexec\000
+Q ROLLBACK\000
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+c 
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+c 
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+d 1\tx\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+d 1\tx\n
+c 
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+f COPY terminated by new PQexec\000
+Q ROLLBACK\000
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 1\ta\n
+d 2\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 1\ta\n
+d 2\n
+c 
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+f COPY terminated by new PQexec\000
+Q ROLLBACK\000
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 5\ts\n
+d 7\n
+d a\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 5\ts\n
+d 7\n
+d a\n
+c 
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d a\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d a\n
+f COPY terminated by new PQexec\000
+Q ROLLBACK\000
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d Array\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d Array\n
+c 
+Q NUMBERED\000
+Q NOCOLUMNS\000
+Q NUMBERED\000
+Q NOCOLUMNS\000
+Q NUMBERED\000
+Q NOCOLUMNS\000
+Q NUMBERED\000
+Q NOCOLUMNS\000
+Q NUMBERED\000
+Q NOCOLUMNS\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q SELECT a.attname, a.attnum, t.typname, a.attlen, a.attnotnull, a.atthasdef, a.attndims, t.typtype FROM pg_class as c  JOIN pg_attribute a ON (a.attrelid = c.oid)  JOIN pg_type t ON (a.atttypid = t.oid)  JOIN pg_namespace n ON (c.relnamespace = n.oid) WHERE a.attnum > 0 AND c.relname = 't' AND n.nspname = 'public' ORDER BY a.attnum;\000
+Q SELECT a.attname, a.attnum, t.typname, a.attlen, a.attnotnull, a.atthasdef, a.attndims, t.typtype FROM pg_class as c  JOIN pg_attribute a ON (a.attrelid = c.oid)  JOIN pg_type t ON (a.atttypid = t.oid)  JOIN pg_namespace n ON (c.relnamespace = n.oid) WHERE a.attnum > 0 AND c.relname = 't' AND n.nspname = 'public' ORDER BY a.attnum;\000
+Q SELECT a.attname, a.attnum, t.typname, a.attlen, a.attnotnull, a.atthasdef, a.attndims, t.typtype FROM pg_class as c  JOIN pg_attribute a ON (a.attrelid = c.oid)  JOIN pg_type t ON (a.atttypid = t.oid)  JOIN pg_namespace n ON (c.relnamespace = n.oid) WHERE a.attnum > 0 AND c.relname = 't' AND n.nspname = 'public' ORDER BY a.attnum;\000
+Q TAG 1\000
+P pdo_stmt_0000000f\000NAN\000\000\000
+B \000pdo_stmt_0000000f\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_0000000f\000

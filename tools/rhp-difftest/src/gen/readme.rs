@@ -1,7 +1,7 @@
 //! `gen readme [--php-src <dir>] [--check]`: the PHP test support table in
 //! README.md, between its phpt-table markers. The passing tests are
-//! tests/phpt/known-passing.txt and known-passing-mysql.txt (those that need
-//! a MySQL server); the totals are tests/phpt/totals.txt (the
+//! tests/phpt/known-passing.txt, known-passing-mysql.txt and
+//! known-passing-pgsql.txt (those that need a server); the totals are tests/phpt/totals.txt (the
 //! .phpt files in php-src, per directory) minus tests/phpt/ignored.txt. The
 //! notes column is written by hand, and each row keeps its note.
 //!
@@ -20,6 +20,7 @@ const README: &str = "README.md";
 const TOTALS: &str = "tests/phpt/totals.txt";
 const KNOWN: &str = "tests/phpt/known-passing.txt";
 const KNOWN_MYSQL: &str = "tests/phpt/known-passing-mysql.txt";
+const KNOWN_PGSQL: &str = "tests/phpt/known-passing-pgsql.txt";
 const IGNORED: &str = "tests/phpt/ignored.txt";
 
 const START: &str =
@@ -40,7 +41,10 @@ pub fn main(args: &[String]) -> ExitCode {
 
 fn files(args: &[String]) -> Result<Vec<(&'static str, String)>, String> {
     let root = repo_root();
-    let known_txt = read(&root.join(KNOWN))? + &read(&root.join(KNOWN_MYSQL))?;
+    let known_txt = [KNOWN, KNOWN_MYSQL, KNOWN_PGSQL]
+        .into_iter()
+        .map(|list| read(&root.join(list)))
+        .collect::<Result<String, _>>()?;
     let known = passing_files(&list(&known_txt));
     let ignored_txt = match std::fs::read_to_string(root.join(IGNORED)) {
         Ok(s) => s,

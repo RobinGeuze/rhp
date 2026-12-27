@@ -25,7 +25,7 @@ tests/                         data only
   cli/CASE/                    CLI fixtures: a script, RUN.cmd, RUN.stdout, …
   cgi/NAME.php|.cgi            CGI fixtures
   curl_http/NAME.php|.out      curl fixtures
-  phpt/                        known-passing.txt, known-passing-mysql.txt,
+  phpt/                        known-passing.txt, -mysql.txt, -pgsql.txt,
                                ignored.txt, php-src.ref, mysql.cnf
   api/                         known-differences.txt (internal-class surface)
   apps/                        pinned applications (Symfony, Laravel, WordPress, Drupal, MediaWiki, ...)
@@ -64,7 +64,7 @@ own). A fixture's `.inc` files sit next to it.
 | live-php test | `tools/rhp-difftest/tests`, `crates/rhp-cli/tests` | php on the machine, at test time | skips |
 | CGI fixture | `tests/cgi/NAME.php` (+ `NAME.cgi`) | php-cgi on the machine | skips |
 | curl fixture | `tests/curl_http/NAME.php` + `NAME.out` | committed output of `php -n` against the test's local server | yes |
-| phpt ratchet | `tests/phpt/known-passing.txt`, `known-passing-mysql.txt` (needs a MySQL server) | php on the machine, per php-src `.phpt` | no (CI job) |
+| phpt ratchet | `tests/phpt/known-passing.txt`, `known-passing-mysql.txt`, `known-passing-pgsql.txt` (need a server) | php on the machine, per php-src `.phpt` | no (CI job) |
 | API surface | `tests/api/known-differences.txt` | php's internal classes, methods, properties and constants (Reflection) | skips |
 | apps | `tests/apps/` | lint list; php-cgi for the request diff | no (CI job; the debug, cold and most server passes and network commands nightly) |
 | suites | `tests/suites/` | php runs the frameworks' PHPUnit suites; per-test known-passing lists | no (nightly job) |
@@ -300,6 +300,7 @@ test` checks it, and `gen readme --php-src` also recounts
 | release build | `cargo build --release -p rhp-cli -p rhp-difftest` once, as an artifact for the jobs below (with the licence files) |
 | phpt ratchet K/3 | the ratchet in three shards (`phpt --shard K/3`) |
 | phpt ratchet mysql | `known-passing-mysql.txt` against a `mysql:8.4` service |
+| phpt ratchet pgsql | `known-passing-pgsql.txt` against a `postgres:18` service |
 | generated tables | every `gen … --check` |
 | app NAME | per pinned app: smoke test, lint ratchet, request diff |
 | asan | its own AddressSanitizer build: `tests/asan` |

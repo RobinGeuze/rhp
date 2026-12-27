@@ -264,15 +264,15 @@ class Manifest(unittest.TestCase):
             for f in ("known-passing.txt", "flaky.txt"):
                 keys = suites.read_list(suites.HERE / s["name"] / f)
                 self.assertEqual([k for k in keys if k.startswith("?::/")], [], s["name"])
-                if "mysql" in s:  # `<driver>: Class::test`
+                if suites.server_of(s) is not None:  # `<driver>: Class::test`
                     self.assertEqual([k for k in keys if k.split(": ")[0] not in s["parts"]], [], s["name"])
 
     def test_suites_are_well_formed(self):
         for s in suites.load():
             for k in ("name", "title", "version", "phpunit", "parts"):
                 self.assertIn(k, s, s["name"])
-            if "mysql" in s:
-                self.assertIn("{part}", s["mysql"]["config"])
+            if suites.server_of(s) is not None:
+                self.assertIn("{part}", suites.server_of(s)["config"])
             elif s["parts"] != ["all"]:
                 self.assertIn("{part}", s["part_args"])
             for part in (p for ps in s.get("jobs", {}).values() for p in ps):

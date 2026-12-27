@@ -191,6 +191,10 @@ One directory per php-src extension, `ext/<name>/`:
 | `ext/soap/` | ext/soap over libxml2: soap.c (`mod.rs`; its messages in `serialize.rs`, SoapClient in `client.rs`, SoapServer in `server.rs`, the classes in `prelude.php`), php_encoding.c, php_schema.c, php_sdl.c (`sdl.rs`, the WSDL caches in `sdl_cache.rs`), php_http.c, php_packet_soap.c, php_xml.c |
 | `ext/uri/` | ext/uri: php_uri.c (`mod.rs`, the classes in `prelude.php`), php_uri_common.c's parser interface, uri_parser_rfc3986.c over uriparser (rhp-csrc), uri_parser_whatwg.c over lexbor (rhp-csrc), uri_parser_php_parse_url.c. filter_var() and the http, ftp and TLS streams parse through its registry (`uri_parser_class`) |
 | `ext/mysqlnd/`, `ext/mysqli/`, `ext/pdo_mysql/` | ext/mysqlnd, ext/mysqli and ext/pdo_mysql, ported file by file; [`mysql.md`](./mysql.md) maps the files |
+| `ext/pgsql/` | ext/pgsql over libpq: `connection.rs`, `result.rs`, `lob.rs` (large objects, COPY, notifications, the asynchronous functions' stream) and `convert.rs` (`pg_convert` and what uses it) hold pgsql.c's functions; `register.rs` its table, `prelude.php` the classes; `libpq.rs` opens the library, `sys.rs` declares it |
+| `ext/pdo_pgsql/` | ext/pdo_pgsql: pgsql_driver.c, pgsql_statement.c; the scanner of pgsql_sql_parser.re is with PDO's in `ext/pdo/pdo_sql_parser.rs` |
+| `ext/shmop/`, `ext/sysvmsg/`, `ext/sysvsem/`, `ext/sysvshm/` | the extensions of these names, a file each |
+| `ext/tidy/` | ext/tidy/tidy.c over libtidy: `mod.rs`, its output handler and `tidy.clean_output` in `output.rs` |
 
 The library-backed extensions (bcmath, bz2, calendar, ctype, curl, dom, exif, fileinfo, gd, gettext, gmp, hash,
 iconv, intl, libxml, mbstring, openssl, pcntl, pdo, pdo_sqlite, phar, posix,

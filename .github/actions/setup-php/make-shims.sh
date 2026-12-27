@@ -28,8 +28,8 @@ builtin="$(php -n -m | tr 'A-Z' 'a-z')"
 exts=""
 for e in bcmath bz2 calendar ctype curl dom exif fileinfo ftp gd gettext gmp iconv intl \
          mbstring openssl pcntl phar posix readline session shmop simplexml soap sockets sodium \
-         sysvmsg sysvsem sysvshm tokenizer xml xmlreader xmlwriter xsl zip pdo pdo_sqlite sqlite3 \
-         mysqlnd mysqli pdo_mysql \
+         sysvmsg sysvsem sysvshm tidy tokenizer xml xmlreader xmlwriter xsl zip pdo pdo_sqlite sqlite3 \
+         mysqlnd mysqli pdo_mysql pgsql pdo_pgsql \
          "$@"; do
   case " $exts " in *" $e "*) continue ;; esac
   if ! grep -qx "$e" <<<"$builtin" && [ -f "$extdir/$e.so" ]; then

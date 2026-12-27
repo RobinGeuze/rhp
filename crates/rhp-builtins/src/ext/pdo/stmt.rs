@@ -11,6 +11,7 @@ use super::pdo_sql_parser::{parse_params, Parsed};
 use super::{class_of, deref, handle_error, raise_impl_error, Cx, Dbh, DbhObject};
 use crate::zend::internal_iterator::IteratorFuncs;
 use crate::zend::object_handlers::{self, ObjectHandlers};
+use crate::zend::zpp;
 use crate::{Host, Thrown};
 
 /// pdo_dbstmt_object_handlers
@@ -138,6 +139,11 @@ pub(crate) struct Stmt {
     pub(crate) bound_columns: RefCell<Option<Params>>,
     /// The names of the placeholders that the driver knows by position.
     pub(crate) bound_param_map: RefCell<Option<Vec<Vec<u8>>>>,
+    /// `named_rewrite_template` is set (pdo_pgsql's `$%d`, the one there is).
+    pub(crate) named_rewrite: Cell<bool>,
+    /// `bound_param_map` under it: the `n` of `$n` by placeholder name and
+    /// by number.
+    pub(crate) rewrite_map: RefCell<Option<std::collections::HashMap<PKey, usize>>>,
     pub(crate) default_fetch_type: Cell<i64>,
     pub(crate) fetch: RefCell<Fetch>,
     pub(crate) in_fetch: Cell<bool>,
@@ -164,6 +170,8 @@ impl Stmt {
             bound_params: RefCell::new(None),
             bound_columns: RefCell::new(None),
             bound_param_map: RefCell::new(None),
+            named_rewrite: Cell::new(false),
+            rewrite_map: RefCell::new(None),
             default_fetch_type: Cell::new(FETCH_USE_DEFAULT),
             fetch: RefCell::new(Fetch::default()),
             in_fetch: Cell::new(false),
@@ -246,6 +254,7 @@ fn stmt_free_storage(host: &mut dyn Host, h: &ObjectHandle) -> Result<(), Thrown
     };
     drop(stmt.bound_params.take());
     stmt.bound_param_map.take();
+    stmt.rewrite_map.take();
     drop(stmt.bound_columns.take());
     let fname = host.active_function_name();
     let mut cx = Cx::new(host, fname);
@@ -652,7 +661,7 @@ fn fetch_value(
         return Err(Thrown::error("ValueError", "Invalid column index"));
     }
     let dbh = stmt.dbh();
-    let mut v = stmt.drv().get_col(cx, stmt, colno as i32);
+    let mut v = stmt.drv().get_col(cx, stmt, colno as i32, type_override);
     if dbh.oracle_nulls.get() == NULL_EMPTY_STRING && matches!(&v, Value::Str(s) if s.is_empty()) {
         v = Value::Null;
     }
@@ -664,13 +673,13 @@ fn fetch_value(
     if let Some(t) = type_override {
         if !matches!(v, Value::Null) {
             v = match t {
-                PARAM_INT => Value::Int(conv::to_int(&v)),
+                PARAM_INT => Value::Int(zpp::zval_get_long(cx.host, &v)?),
                 PARAM_BOOL => Value::Bool(conv::to_bool(&v)),
                 PARAM_STR => match &v {
                     Value::Bool(false) => Value::str("0"),
                     Value::Str(_) => v,
                     Value::Resource(_) => Value::str(copy_to_mem(cx, &v).unwrap_or_default()),
-                    other => Value::str(conv::to_string_bytes(other)),
+                    other => Value::str(zpp::zval_get_string(cx.host, other)?),
                 },
                 PARAM_NULL => Value::Null,
                 PARAM_LOB => match &v {
@@ -688,7 +697,7 @@ fn fetch_value(
 }
 
 /// php_stream_memory_open(TEMP_STREAM_READONLY, s)
-fn memory_stream(cx: &mut Cx, s: &[u8]) -> Value {
+pub(crate) fn memory_stream(cx: &mut Cx, s: &[u8]) -> Value {
     match cx.host.stream_open(b"php://memory", b"w+b") {
         Some(res) => {
             cx.host.stream_write(&res, s);
@@ -699,15 +708,20 @@ fn memory_stream(cx: &mut Cx, s: &[u8]) -> Value {
     }
 }
 
-/// do_fetch_common
+/// do_fetch_common, of the next row.
 fn do_fetch_common(cx: &mut Cx, stmt: &Stmt) -> Result<bool, Thrown> {
+    fetch_common(cx, stmt, FETCH_ORI_NEXT, 0)
+}
+
+/// do_fetch_common
+fn fetch_common(cx: &mut Cx, stmt: &Stmt, ori: i64, offset: i64) -> Result<bool, Thrown> {
     if !stmt.executed.get() || stmt.execute_incomplete.get() {
         return Ok(false);
     }
     if !dispatch_param_event(cx, stmt, PARAM_EVT_FETCH_PRE)? {
         return Ok(false);
     }
-    if !stmt.drv().fetch(cx, stmt) {
+    if !stmt.drv().fetch(cx, stmt, ori, offset) {
         return Ok(false);
     }
     if stmt.columns.borrow().is_none() && !describe_columns(cx, stmt) {
@@ -789,11 +803,22 @@ pub(crate) fn lookup_class(cx: &mut Cx, name: &[u8]) -> Result<Option<Vec<u8>>, 
     })
 }
 
-/// do_fetch: the row in mode `how`, or `None` (php's false).
+/// [`do_fetch_at`] the next row.
 fn do_fetch(
     cx: &mut Cx,
     stmt: &Stmt,
     how: i64,
+    group_key: Option<&mut Value>,
+) -> Result<Option<Value>, Thrown> {
+    do_fetch_at(cx, stmt, how, (FETCH_ORI_NEXT, 0), group_key)
+}
+
+/// do_fetch: the row in mode `how`, or `None` (php's false).
+fn do_fetch_at(
+    cx: &mut Cx,
+    stmt: &Stmt,
+    how: i64,
+    (ori, offset): (i64, i64),
     group_key: Option<&mut Value>,
 ) -> Result<Option<Value>, Thrown> {
     let how = if how == FETCH_USE_DEFAULT {
@@ -803,7 +828,7 @@ fn do_fetch(
     };
     let flags = how & FETCH_FLAGS;
     let how = how & !FETCH_FLAGS;
-    if !do_fetch_common(cx, stmt)? {
+    if !fetch_common(cx, stmt, ori, offset)? {
         return Ok(None);
     }
     if how == FETCH_BOUND {
@@ -1001,7 +1026,7 @@ fn do_fetch_row(
     let drv = stmt.drv();
     while idx < ncols {
         let val = if plain {
-            drv.get_col(cx, stmt, idx as i32)
+            drv.get_col(cx, stmt, idx as i32, None)
         } else {
             fetch_value(cx, stmt, idx, None)?
         };
@@ -1388,7 +1413,8 @@ fn stmt_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<V
                 }
                 return Ok(Value::Array(out));
             }
-            match do_fetch(cx, &stmt, how, None)? {
+            let at = (conv::to_int(&arg(a, 1)), conv::to_int(&arg(a, 2)));
+            match do_fetch_at(cx, &stmt, how, at, None)? {
                 Some(v) => Ok(v),
                 None => {
                     handle_stmt_err(cx, &dbh, &stmt)?;
@@ -1475,13 +1501,13 @@ fn stmt_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<V
             Ok(if c.is_empty() {
                 Value::Null
             } else {
-                Value::str(c)
+                super::state_value(&c)
             })
         }
         "errorInfo" => {
             let mut out = PhpArray::new();
             let code = stmt.error_code.borrow().clone();
-            out.push(Value::str(code.as_str()));
+            out.push(super::state_value(&code));
             if code != ERR_NONE {
                 if let Some(d) = dbh.driver() {
                     d.fetch_err(&dbh, Some(&stmt), &mut out);
@@ -1495,7 +1521,7 @@ fn stmt_method(cx: &mut Cx, method: &str, this: &Value, a: &[Value]) -> Result<V
         "setAttribute" => {
             let attr = conv::to_int(&arg(a, 0));
             let v = arg(a, 1);
-            if !stmt.drv().has_attributes() {
+            if !stmt.drv().sets_attributes() {
                 let msg = "This driver doesn't support setting attributes";
                 raise_impl_error(cx, &dbh, Some(&stmt), "IM001", Some(msg))?;
                 return Ok(b(false));

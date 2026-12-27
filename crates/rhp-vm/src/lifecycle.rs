@@ -1207,8 +1207,9 @@ impl Vm {
             self.output_startup();
             self.seed_superglobals();
             self.oom_startup()?;
-            // zlib's RINIT (zend_activate_modules): output compression
-            if let Err(t) = builtins::zlib_request_startup(self) {
+            // zlib's and tidy's RINIT (zend_activate_modules): their output
+            // handlers
+            if let Err(t) = builtins::output_handlers_startup(self) {
                 self.pending_throw.get_or_insert(t);
             }
         }

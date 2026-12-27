@@ -59,6 +59,11 @@ $helpers = [
     '__mysqli_stmt__prepare', '__mysqli_stmt__reset', '__mysqli_stmt__result_metadata',
     '__mysqli_stmt__send_long_data', '__mysqli_stmt__store_result', '__mysqli_warning__construct',
     '__mysqli_warning__next', '__mysqli_write_property', '__pdo_mysql',
+    '__pdo_pgsql', '__tidy____construct', '__tidy__body', '__tidy__cleanrepair', '__tidy__diagnose', '__tidy__getconfig', '__tidy__gethtmlver',
+    '__tidy__getopt', '__tidy__getoptdoc', '__tidy__getrelease', '__tidy__getstatus', '__tidy__head', '__tidy__html', '__tidy__isxhtml', '__tidy__isxml',
+    '__tidy__parsefile', '__tidy__parsestring', '__tidy__repairfile', '__tidy__repairstring', '__tidy__root', '__tidynode__getnextsibling',
+    '__tidynode__getparent', '__tidynode__getprevioussibling', '__tidynode__haschildren', '__tidynode__hassiblings', '__tidynode__isasp',
+    '__tidynode__iscomment', '__tidynode__ishtml', '__tidynode__isjste', '__tidynode__isphp', '__tidynode__istext',
 ];
 
 function attempt(callable|string $f): string

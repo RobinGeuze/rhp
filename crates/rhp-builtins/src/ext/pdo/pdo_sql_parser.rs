@@ -540,8 +540,8 @@ mod tests {
         // a backslash escapes in E'' only
         assert_eq!(b(r"'\' ? E'\' ?' '?"), ["?", "?"]);
         assert_eq!(b("\"?\"\"?\" ? /* ? * */ --?\n?"), ["?", "?"]);
-        // a comment without an end is text
-        assert_eq!(b("/* ?"), ["?"]);
+        // a comment without an end is the end
+        assert_eq!(b("? /* ?"), ["?"]);
         let quotes = |q: &str| {
             let tokens = tokens(pdo_pgsql_scanner, q.as_bytes()).into_iter();
             let quotes = tokens.filter(|(t, _)| *t == Token::CustomQuote);

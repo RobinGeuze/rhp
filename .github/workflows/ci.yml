@@ -345,6 +345,8 @@ jobs:
         with:
           name: release
       - run: tar -xf release.tar
+      # One of the tests skips without a German locale.
+      - run: sudo locale-gen de_DE de_DE.UTF-8
       - name: Known-passing PostgreSQL tests still match
         run: >-
           target/release/rhp-difftest phpt --php-src php-src

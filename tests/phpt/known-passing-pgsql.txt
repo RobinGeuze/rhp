@@ -256,7 +256,6 @@ ext/pgsql/tests/29nb_async_connect.phpt
 ext/pgsql/tests/30nb_async_query_params.phpt
 ext/pgsql/tests/31nb_async_query_prepared.phpt
 ext/pgsql/tests/32nb_async_query.phpt
-ext/pgsql/tests/80_bug14383.phpt
 ext/pgsql/tests/80_bug24499.phpt
 ext/pgsql/tests/80_bug27597.phpt
 ext/pgsql/tests/80_bug32223.phpt

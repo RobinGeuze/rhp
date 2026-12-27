@@ -85,6 +85,19 @@ rather than linking dynamically quietly.
   libgd than the one it loads: CI's php says it has AVIF, Ubuntu's libgd
   has it disabled, and the native-deps action passes php's answer on.
   `native-deps/gd-build-env.sh` asks the php for the value.
+- libpq (ext/pgsql, ext/pdo_pgsql), opened with `dlopen` on first use like
+  libgd (`Mode::Loaded`; `ext/pgsql/libpq.rs`). It could not be linked
+  statically: its archive needs MIT Kerberos (and OpenLDAP on Linux), which
+  have none, and Ubuntu's libpq-dev has no libpgcommon. It brings an OpenSSL
+  of its own, Homebrew's or the distro's shared one, next to the static copy
+  in rhp. Both stay apart: no OpenSSL object crosses the border, and the
+  functions libpq calls are those of its own copy. On macOS every image
+  binds a symbol to a library by name. An ELF binary, though, exports the
+  functions of its static OpenSSL that the shared libraries on its link line
+  name (libssh2, OpenLDAP: about 2000), and libpq's OpenSSL calls would bind
+  to them, so on Linux it is opened with `RTLD_DEEPBIND`. (AddressSanitizer
+  refuses that flag: test pgsql with ASan on macOS.) A process that never
+  uses pgsql pays nothing.
 - libedit (ext/readline) on Linux: php's readline extension loads the
   distro's libedit.so; libedit-dev's archive would also need libtinfo's.
   On macOS it is the SDK's /usr/lib/libedit, as listed above.
@@ -136,6 +149,8 @@ Today rhp-builtins links:
 | oniguruma (libonig; mbstring's mb_ereg*) | static, Homebrew oniguruma | dynamic, libonig-dev (no static archive) |
 | libsqlite3 (pdo_sqlite, sqlite3) | static, Homebrew sqlite (keg-only; php's pdo_sqlite loads its dylib) | static, libsqlite3-dev |
 | libgd (ext/gd), with its codecs | dynamic (dlopen on first use), Homebrew gd | dynamic (dlopen on first use), libgd-dev |
+| libpq (pgsql, pdo_pgsql), with its OpenSSL and Kerberos | dynamic (dlopen on first use), Homebrew libpq | dynamic (dlopen on first use), libpq-dev |
+| libtidy (tidy) | static, Homebrew tidy-html5 | static, libtidy-dev |
 | libedit (readline) | dynamic, the SDK's /usr/lib/libedit.3.dylib | dynamic, libedit-dev |
 
 ICU's data library is most of the size: linking ICU statically adds about
@@ -212,7 +227,7 @@ binary that links two PCRE2 copies is wrong too, so rhp-difftest uses
 
 `RHP_<LIB>_LINK=static|dynamic` (e.g. `RHP_PCRE2_LINK=dynamic`) overrides the
 policy for one build, for experiments. An LGPL row (`Mode::Lgpl`, libgmp)
-refuses `static`, as does a row opened on first use (`Mode::Loaded`, libgd);
+refuses `static`, as does a row opened on first use (`Mode::Loaded`: libgd, libpq);
 `dynamic` links that one at startup as well.
 
 The helper links a static archive from a directory under `OUT_DIR` that holds
@@ -649,7 +664,8 @@ One VM per OS thread (see the web SAPI plan). For C libraries:
    `/opt/homebrew/opt/<formula>` (`/usr/local/opt/<formula>`) or the SDK
    (`xcrun --show-sdk-path`); checks the header's version against the .pc
    file (a header Debian keeps in the multiarch directory, such as gmp.h,
-   is found there); links it; exports each macro as `env!("RHP_<MACRO>")`;
+   is found there, and so is one in a directory named as the library: Ubuntu's
+   tidy.pc does not name `/usr/include/tidy`); links it; exports each macro as `env!("RHP_<MACRO>")`;
    and returns the include directory, for a C shim built against the same
    headers.
 2. Declare the functions rhp calls in a hand-written `extern "C"` block

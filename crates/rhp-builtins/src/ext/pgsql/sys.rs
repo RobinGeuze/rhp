@@ -90,7 +90,13 @@ const LIBPQ: &str = concat!(env!("RHP_LIBPQ_DLOPEN"), "\0");
 fn handle() -> &'static Result<usize, String> {
     static HANDLE: OnceLock<Result<usize, String>> = OnceLock::new();
     HANDLE.get_or_init(|| unsafe {
-        let h = libc::dlopen(LIBPQ.as_ptr().cast(), libc::RTLD_NOW | libc::RTLD_LOCAL);
+        let flags = libc::RTLD_NOW | libc::RTLD_LOCAL;
+        // An ELF binary exports the functions of its static OpenSSL that its
+        // shared libraries name, and libpq would bind to those before its
+        // own OpenSSL's: two releases mixed in one connection.
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        let flags = flags | libc::RTLD_DEEPBIND;
+        let h = libc::dlopen(LIBPQ.as_ptr().cast(), flags);
         if h.is_null() {
             let err = CStr::from_ptr(libc::dlerror()).to_string_lossy();
             return Err(format!("cannot load libpq: {err}"));

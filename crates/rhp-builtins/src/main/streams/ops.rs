@@ -60,6 +60,15 @@ pub trait StreamOps {
     fn error(&self) -> Option<i64> {
         None
     }
+    /// The descriptor `ops->cast` gives stream_select() and to who asks for
+    /// one.
+    fn fd(&self) -> Option<i32> {
+        None
+    }
+    /// `PHP_STREAM_OPTION_BLOCKING`; none when the ops do not have it.
+    fn set_blocking(&mut self, _blocking: bool) -> Option<bool> {
+        None
+    }
 }
 
 /// A `php_stream` over [`StreamOps`].
@@ -391,6 +400,15 @@ impl OpsStream {
     }
 
     /// The library's last error ([`StreamOps::error`]).
+    pub fn fd(&self) -> Option<i32> {
+        self.ops.fd()
+    }
+
+    pub fn set_blocking(&mut self, blocking: bool) -> Option<bool> {
+        self.ops.set_blocking(blocking)
+    }
+
+    /// [`StreamOps::error`]
     pub fn error(&self) -> Option<i64> {
         self.ops.error()
     }

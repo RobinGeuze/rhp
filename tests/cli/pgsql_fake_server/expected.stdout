@@ -1144,6 +1144,270 @@ bool(false)
 -- PDO last id
 [2] PDO::lastInsertId(): SQLSTATE[HY000]: General error: 1
 bool(false)
+-- copy from: an iterator
+rewind0 valid0 current0 next0 valid1 current1 next1 valid2 status 0
+bool(true)
+-- PDO copy from: an iterator
+rewind0 valid0 current0 next0 valid1 current1 next1 valid2 in transaction false
+bool(true)
+-- copy from: an aggregate
+rewind0 valid0 current0 next0 valid1 current1 next1 valid2 status 0
+bool(true)
+-- PDO copy from: an aggregate
+rewind0 valid0 current0 next0 valid1 current1 next1 valid2 in transaction false
+bool(true)
+-- copy from: rewind() throws
+rewind0 #0 main.php: Steps->step('rewind')
+#1 [internal function]: Steps->rewind()
+#2 main.php: pg_copy_from(Object(PgSql\Connection), 't', Object(Steps))
+#3 main.php: {closure:main.php:360}()
+#4 main.php: show('copy from: rewi...', Object(Closure))
+#5 {main}
+status 0
+Exception: at rewind0
+-- PDO copy from: rewind() throws
+rewind0 in transaction true
+Exception: at rewind0
+-- copy from: valid() throws
+rewind0 valid0 current0 next0 valid1 #0 main.php: Steps->step('valid')
+#1 [internal function]: Steps->valid()
+#2 main.php: pg_copy_from(Object(PgSql\Connection), 't', Object(Steps))
+#3 main.php: {closure:main.php:360}()
+#4 main.php: show('copy from: vali...', Object(Closure))
+#5 {main}
+status 0
+Exception: at valid1
+-- PDO copy from: valid() throws
+rewind0 valid0 current0 next0 valid1 in transaction false
+Exception: at valid1
+-- copy from: current() throws
+rewind0 valid0 current0 next0 valid1 current1 #0 main.php: Steps->step('current')
+#1 [internal function]: Steps->current()
+#2 main.php: pg_copy_from(Object(PgSql\Connection), 't', Object(Steps))
+#3 main.php: {closure:main.php:360}()
+#4 main.php: show('copy from: curr...', Object(Closure))
+#5 {main}
+status 0
+Exception: at current1
+-- PDO copy from: current() throws
+rewind0 valid0 current0 next0 valid1 current1 in transaction false
+Exception: at current1
+-- copy from: next() throws
+rewind0 valid0 current0 next0 valid1 current1 next1 #0 main.php: Steps->step('next')
+#1 [internal function]: Steps->next()
+#2 main.php: pg_copy_from(Object(PgSql\Connection), 't', Object(Steps))
+#3 main.php: {closure:main.php:360}()
+#4 main.php: show('copy from: next...', Object(Closure))
+#5 {main}
+status 0
+Exception: at next1
+-- PDO copy from: next() throws
+rewind0 valid0 current0 next0 valid1 current1 next1 in transaction false
+Exception: at next1
+-- copy from: getIterator() throws
+#0 [internal function]: Aggregate->getIterator()
+#1 main.php: pg_copy_from(Object(PgSql\Connection), 't', Object(Aggregate))
+#2 main.php: {closure:main.php:360}()
+#3 main.php: show('copy from: getI...', Object(Closure))
+#4 {main}
+status 1
+Exception: no iterator
+-- PDO copy from: getIterator() throws
+in transaction true
+Exception: no iterator
+-- copy from: an ArrayObject
+status 0
+bool(true)
+-- PDO copy from: an ArrayObject
+in transaction false
+bool(true)
+-- copy from: a finished generator
+#0 main.php: pg_copy_from(Object(PgSql\Connection), 't', Object(Generator))
+#1 main.php: {closure:main.php:360}()
+#2 main.php: show('copy from: a fi...', Object(Closure))
+#3 {main}
+status 1
+Exception: Cannot traverse an already closed generator
+-- PDO copy from: a finished generator
+in transaction true
+Exception: Cannot traverse an already closed generator
+-- copy from: odd rows
+finally status 0
+bool(true)
+-- PDO copy from: odd rows
+finally in transaction false
+bool(true)
+-- copy from: a row that throws
+#0 [internal function]: Row->__toString()
+#1 main.php: pg_copy_from(Object(PgSql\Connection), 't', Object(Generator))
+#2 main.php: {closure:main.php:360}()
+#3 main.php: show('copy from: a ro...', Object(Closure))
+#4 {main}
+status 1
+Exception: no string
+finally -- PDO copy from: a row that throws
+in transaction true
+Exception: no string
+finally -- copy from: an array for a row
+[2] Array to string conversion
+status 0
+bool(true)
+-- PDO copy from: an array for a row
+[2] Array to string conversion
+in transaction false
+bool(true)
+-- an object of Typed
+TypeError: Cannot assign string to property Typed::$a of type int
+-- an object of Typed without properties
+array(1) {
+  [" Typed z"]=>
+  NULL
+}
+-- an object of Magic
+set a
+set z
+array(0) {
+}
+-- an object of Magic without properties
+array(0) {
+}
+-- an object of Closure
+Error: Instantiation of class Closure is not allowed
+-- an object of Closure without properties
+Error: Instantiation of class Closure is not allowed
+-- an object of Generator
+Error: The "Generator" class is reserved for internal use and cannot be manually instantiated
+-- an object of Generator without properties
+Error: The "Generator" class is reserved for internal use and cannot be manually instantiated
+-- an object of Directory
+Error: Cannot directly construct Directory, use dir() instead
+-- an object of Directory without properties
+Error: Cannot directly construct Directory, use dir() instead
+-- pg_fetch_result null
+[8192] pg_fetch_result(): Passing null to parameter #3 ($field) of type string|int is deprecated
+string(1) "1"
+-- pg_field_is_null null
+[8192] pg_field_is_null(): Passing null to parameter #3 ($field) of type string|int is deprecated
+int(0)
+-- pg_field_prtlen null
+[8192] pg_field_prtlen(): Passing null to parameter #3 ($field) of type string|int is deprecated
+int(1)
+-- pg_fetch_result 1.5
+[8192] Implicit conversion from float 1.5 to int loses precision
+string(3) "one"
+-- pg_field_is_null 1.5
+[8192] Implicit conversion from float 1.5 to int loses precision
+int(0)
+-- pg_field_prtlen 1.5
+[8192] Implicit conversion from float 1.5 to int loses precision
+int(3)
+-- pg_fetch_result true
+string(3) "one"
+-- pg_field_is_null true
+int(0)
+-- pg_field_prtlen true
+int(3)
+-- pg_fetch_result 0
+[2] unexpected NAN value was coerced to string
+ValueError: Argument #3 must be a field name from this result set
+-- pg_field_is_null 0
+[2] unexpected NAN value was coerced to string
+ValueError: Argument #3 must be a field name from this result set
+-- pg_field_prtlen 0
+[2] unexpected NAN value was coerced to string
+ValueError: Argument #3 must be a field name from this result set
+-- pg_fetch_result 0
+ValueError: Argument #3 must be a field name from this result set
+-- pg_field_is_null 0
+ValueError: Argument #3 must be a field name from this result set
+-- pg_field_prtlen 0
+ValueError: Argument #3 must be a field name from this result set
+-- pg_fetch_result 1.0e+30
+ValueError: Argument #3 must be a field name from this result set
+-- pg_field_is_null 1.0e+30
+ValueError: Argument #3 must be a field name from this result set
+-- pg_field_prtlen 1.0e+30
+ValueError: Argument #3 must be a field name from this result set
+-- pg_fetch_result []
+TypeError: pg_fetch_result(): Argument #3 ($field) must be of type string|int, array given
+-- pg_field_is_null []
+TypeError: pg_field_is_null(): Argument #3 ($field) must be of type string|int, array given
+-- pg_field_prtlen []
+TypeError: pg_field_prtlen(): Argument #3 ($field) must be of type string|int, array given
+-- convert floats
+[2] The float NAN is not representable as an int, cast occurred
+[2] The float 1.0E+30 is not representable as an int, cast occurred
+array(3) {
+  [0]=>
+  array(1) {
+    [""id""]=>
+    int(1)
+  }
+  [1]=>
+  array(1) {
+    [""id""]=>
+    int(0)
+  }
+  [2]=>
+  array(1) {
+    [""id""]=>
+    int(5076964154930102272)
+  }
+}
+-- verbosity
+array(4) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(4294967295)
+  [2]=>
+  int(1)
+  [3]=>
+  int(4294967295)
+}
+-- trace to memory
+array(3) {
+  [0]=>
+  bool(true)
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(true)
+}
+-- the end of a socket
+array(3) {
+  [0]=>
+  bool(true)
+  [1]=>
+  string(0) ""
+  [2]=>
+  bool(true)
+}
+-- PDO NAN as a string
+[2] unexpected NAN value was coerced to string
+array(2) {
+  [0]=>
+  string(3) "NAN"
+  [1]=>
+  string(1) "2"
+}
+-- PDO escapeIdentifier 0
+array(2) {
+  [0]=>
+  string(6) ""a""b""
+  [1]=>
+  NULL
+}
+-- PDO escapeIdentifier 1
+[2] Pdo\Pgsql::escapeIdentifier(): SQLSTATE[HY000]: General error: 7 incomplete multibyte character
+array(2) {
+  [0]=>
+  string(6) ""a""b""
+  [1]=>
+  NULL
+}
+-- PDO escapeIdentifier 2
+PDOException: SQLSTATE[HY000]: General error: 7 incomplete multibyte character
 == sent
 Q GARBAGE\000
 Q NUMBERS\000
@@ -1329,3 +1593,125 @@ P \000SELECT CURRVAL($1)\000\000\000
 B \000\000\000\000\000\001\000\000\000\003seq\000\001\000\000
 D P\000
 E \000\000\000\000\000
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+d 1\tx\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+d 1\tx\n
+c 
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+d 1\tx\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+d 1\tx\n
+c 
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+f COPY terminated by new PQexec\000
+Q ROLLBACK\000
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+c 
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+c 
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+d 1\tx\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 0\tx\n
+d 1\tx\n
+c 
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+f COPY terminated by new PQexec\000
+Q ROLLBACK\000
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 1\ta\n
+d 2\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 1\ta\n
+d 2\n
+c 
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+f COPY terminated by new PQexec\000
+Q ROLLBACK\000
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 5\ts\n
+d 7\n
+d a\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d 5\ts\n
+d 7\n
+d a\n
+c 
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d a\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d a\n
+f COPY terminated by new PQexec\000
+Q ROLLBACK\000
+Q COPY t FROM STDIN DELIMITER E'\t' NULL AS E'\\\\N'\000
+d Array\n
+c 
+Q COPY t FROM STDIN WITH DELIMITER E'\t' NULL AS E'\\\\N'\000
+d Array\n
+c 
+Q NUMBERED\000
+Q NOCOLUMNS\000
+Q NUMBERED\000
+Q NOCOLUMNS\000
+Q NUMBERED\000
+Q NOCOLUMNS\000
+Q NUMBERED\000
+Q NOCOLUMNS\000
+Q NUMBERED\000
+Q NOCOLUMNS\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q ROW\000
+Q SELECT a.attname, a.attnum, t.typname, a.attlen, a.attnotnull, a.atthasdef, a.attndims, t.typtype FROM pg_class as c  JOIN pg_attribute a ON (a.attrelid = c.oid)  JOIN pg_type t ON (a.atttypid = t.oid)  JOIN pg_namespace n ON (c.relnamespace = n.oid) WHERE a.attnum > 0 AND c.relname = 't' AND n.nspname = 'public' ORDER BY a.attnum;\000
+Q SELECT a.attname, a.attnum, t.typname, a.attlen, a.attnotnull, a.atthasdef, a.attndims, t.typtype FROM pg_class as c  JOIN pg_attribute a ON (a.attrelid = c.oid)  JOIN pg_type t ON (a.atttypid = t.oid)  JOIN pg_namespace n ON (c.relnamespace = n.oid) WHERE a.attnum > 0 AND c.relname = 't' AND n.nspname = 'public' ORDER BY a.attnum;\000
+Q SELECT a.attname, a.attnum, t.typname, a.attlen, a.attnotnull, a.atthasdef, a.attndims, t.typtype FROM pg_class as c  JOIN pg_attribute a ON (a.attrelid = c.oid)  JOIN pg_type t ON (a.atttypid = t.oid)  JOIN pg_namespace n ON (c.relnamespace = n.oid) WHERE a.attnum > 0 AND c.relname = 't' AND n.nspname = 'public' ORDER BY a.attnum;\000
+Q TAG 1\000
+P pdo_stmt_0000000f\000NAN\000\000\000
+B \000pdo_stmt_0000000f\000\000\000\000\000\000\001\000\000
+D P\000
+E \000\000\000\000\000
+C Spdo_stmt_0000000f\000

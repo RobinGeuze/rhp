@@ -74,12 +74,17 @@ fn shared_variables() {
 $h = @shm_attach(KEY, 2000) ?: exit('NO ID');
 function tr($f) { try { var_dump($f()); } catch (Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }
 class Sleeps { public $a = 1; function __sleep() { throw new Exception('asleep'); } }
+class Names { function __sleep() { return ['nope']; } }
+class Wakes { public $x = 1; function __serialize(): array { return [1]; } function __unserialize(array $d): void { throw new Exception('awake'); } }
 try {
     foreach ([1, 1.5, "a\0b", [1, 2, ['a' => null]], new ArrayObject([1]), true, null] as $i => $v) {
         var_dump(shm_put_var($h, $i, $v), shm_get_var($h, $i));
     }
     tr(fn() => shm_put_var($h, 9, str_repeat('x', 3000)));
     tr(fn() => shm_put_var($h, 9, new Sleeps));
+    var_dump(shm_put_var($h, 10, new Names), shm_get_var($h, 10), shm_put_var($h, 11, new Wakes));
+    tr(fn() => shm_get_var($h, 11));
+    var_dump(shm_remove_var($h, 10), shm_remove_var($h, 11));
     tr(fn() => shm_get_var($h, 99));
     var_dump(shm_has_var($h, 9), shm_remove_var($h, 2));
     tr(fn() => shm_remove_var($h, 2));
@@ -145,6 +150,8 @@ fn message_queue() {
         r#"<?php
 $q = @msg_get_queue(KEY, 0600) ?: exit('NO ID');
 function tr($f) { try { var_dump($f()); } catch (Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }
+class Names { function __sleep() { return ['nope']; } }
+class Wakes { public $x = 1; function __serialize(): array { return [1]; } function __unserialize(array $d): void { throw new Exception('awake'); } }
 try {
     foreach ([[1, 's'], [2, [1, 2]], [3, 1.5], [4, INF], [5, -INF], [6, NAN], [7, true], [8, -7], [9, null]] as [$t, $v]) {
         foreach ([true, false] as $serialize) {
@@ -155,6 +162,12 @@ try {
             });
         }
     }
+    foreach ([0.0, -0.0] as $zero) { msg_send($q, 1, $zero, false); msg_receive($q, 0, $type, 100, $out, false); var_dump($out); }
+    msg_send($q, 1, new Names);
+    msg_receive($q, 0, $type, 100, $out);
+    msg_send($q, 1, new Wakes);
+    tr(function () use ($q, &$out) { return msg_receive($q, 0, $type, 100, $out); });
+    var_dump($out);
     msg_send($q, 1, 'not serialized', false);
     tr(function () use ($q) { return [msg_receive($q, 0, $type, 100, $out, true, 0, $error), $out, $error]; });
     msg_send($q, 1, 'too long', false);

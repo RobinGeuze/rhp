@@ -97,6 +97,8 @@ function answer(string $sql): string
             . row('', '-3', '', '', null, null, null, null, 'd') . done('SELECT 3'),
         str_contains($sql, 'pg_type') => columns(['oid' => 26, 'typname' => 19]) . row('25', 'text') . row('x', '') . row(null, null) . done('SELECT 3'),
         str_contains($sql, 'pg_class') => columns(['relname' => 19]) . done('SELECT 0'),
+        str_starts_with($sql, 'NUMBERED') => columns(['a' => 25, '7' => 25, 'z' => 25]) . row('x', 'y', '1') . done('SELECT 1'),
+        str_starts_with($sql, 'NAN') => columns(['f' => 701, 'i' => 23]) . row('NaN', '2') . done('SELECT 1'),
         str_starts_with($sql, 'ROW') => columns(['id' => 23, 'name' => 25]) . row('1', 'one') . row('2', null) . done('SELECT 2'),
         default => done('DO'),
     };
@@ -318,6 +320,96 @@ foreach (["ROW '{}' ?? 'a'", 'ROW a ??| :a', 'ROW $$ ? $$ ? $x$ ?? $x$', "ROW E'
     }
 }
 show('PDO last id', fn() => $pdo->lastInsertId('seq'));
+// COPY FROM reads a Traversable row by row: each is sent before the next is asked for.
+class Steps implements Iterator
+{
+    private int $i = 0;
+    public function __construct(private string $throwsAt = '') {}
+    private function step(string $name): void
+    {
+        echo $name, $this->i, ' ';
+        $name . $this->i === $this->throwsAt && throw new Exception("at $this->throwsAt");
+    }
+    public function rewind(): void { $this->step('rewind'); }
+    public function valid(): bool { $this->step('valid'); return $this->i < 2; }
+    public function current(): mixed { $this->step('current'); return "$this->i\tx"; }
+    public function key(): mixed { $this->step('key'); return $this->i; }
+    public function next(): void { $this->step('next'); $this->i++; }
+}
+class Aggregate implements IteratorAggregate
+{
+    public function __construct(private ?Iterator $it) {}
+    public function getIterator(): Iterator { return $this->it ?? throw new Exception('no iterator'); }
+}
+class Row { public function __construct(private bool $throws) {} public function __toString(): string { return $this->throws ? throw new Exception('no string') : "5\ts"; } }
+$rows = [
+    'an iterator' => fn() => new Steps,
+    'an aggregate' => fn() => new Aggregate(new Steps),
+    'rewind() throws' => fn() => new Steps('rewind0'),
+    'valid() throws' => fn() => new Steps('valid1'),
+    'current() throws' => fn() => new Steps('current1'),
+    'next() throws' => fn() => new Steps('next1'),
+    'getIterator() throws' => fn() => new Aggregate(null),
+    'an ArrayObject' => fn() => new ArrayObject(["1\ta", 2]),
+    'a finished generator' => function () { $g = (fn() => yield 1)(); foreach ($g as $_); return $g; },
+    'odd rows' => fn() => (function () { try { yield new Row(false); yield null; yield 7; yield "a\n"; yield ''; } finally { echo 'finally '; } })(),
+    'a row that throws' => fn() => (function () { try { yield 'a'; yield new Row(true); echo 'never '; } finally { echo 'finally '; } })(),
+    'an array for a row' => fn() => (function () { yield ['a']; })(),
+];
+foreach ($rows as $name => $make) {
+    show("copy from: $name", function () use ($connect, $make) {
+        $db = $connect();
+        try {
+            return pg_copy_from($db, 't', $make());
+        } catch (Exception $e) {
+            echo str_replace(__DIR__ . '/', '', preg_replace('/\(\d+\): /', ': ', $e->getTraceAsString())), "\n";
+            throw $e;
+        } finally {
+            echo 'status ', $status = pg_transaction_status($db), "\n";
+            // (php never gets away from a connection that is left in a COPY)
+            $status === PGSQL_TRANSACTION_ACTIVE && pg_end_copy($db);
+        }
+    });
+    show("PDO copy from: $name", function () use ($conn, $make) {
+        $db = new Pdo\Pgsql("pgsql:$conn");
+        try {
+            return $db->copyFromArray('t', $make());
+        } finally {
+            echo 'in transaction ', json_encode($db->inTransaction()), "\n";
+        }
+    });
+}
+
+$db = $connect();
+class Typed { public int $a; private $z; }
+class Magic { public function __set(string $name, mixed $value): void { echo "set $name\n"; } }
+foreach (['Typed', 'Magic', 'Closure', 'Generator', 'Directory'] as $class) {
+    show("an object of $class", fn() => (array) pg_fetch_object(pg_query($db, 'NUMBERED'), null, $class));
+    show("an object of $class without properties", fn() => (array) pg_fetch_object(pg_query($db, 'NOCOLUMNS'), null, $class));
+}
+foreach ([null, 1.5, true, NAN, INF, 1e30, []] as $field) {
+    foreach (['pg_fetch_result', 'pg_field_is_null', 'pg_field_prtlen'] as $f) {
+        show("$f " . json_encode($field, JSON_PARTIAL_OUTPUT_ON_ERROR), fn() => $f(pg_query($db, 'ROW'), 0, $field));
+    }
+}
+show('convert floats', fn() => [pg_convert($db, 't', ['id' => 1.5]), pg_convert($db, 't', ['id' => NAN]), pg_convert($db, 't', ['id' => 1e30])]);
+show('verbosity', fn() => [pg_set_error_verbosity($db, -1), pg_set_error_verbosity($db, PGSQL_ERRORS_DEFAULT),
+    pg_set_error_context_visibility($db, -1), pg_set_error_context_visibility($db, PGSQL_SHOW_CONTEXT_ERRORS)]);
+show('trace to memory', fn() => [pg_trace('php://memory', 'w', $db), pg_query($db, 'TAG 1') !== false, pg_untrace($db)]);
+show('the end of a socket', function () use ($db) {
+    $s = pg_socket($db);
+    return [feof($s), stream_get_contents($s), feof($s)];
+});
+show('PDO NAN as a string', function () use ($pdo) {
+    $pdo->setAttribute(PDO::ATTR_STRINGIFY_FETCHES, true);
+    return $pdo->query('NAN')->fetch(PDO::FETCH_NUM);
+});
+foreach ([PDO::ERRMODE_SILENT, PDO::ERRMODE_WARNING, PDO::ERRMODE_EXCEPTION] as $mode) {
+    show("PDO escapeIdentifier $mode", function () use ($pdo, $mode) {
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, $mode);
+        return [$pdo->escapeIdentifier('a"b'), $pdo->escapeIdentifier("\xE9")];
+    });
+}
 unset($pdo, $db);
 
 posix_kill($child, SIGKILL);

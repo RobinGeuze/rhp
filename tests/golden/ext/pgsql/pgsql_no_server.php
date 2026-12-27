@@ -51,6 +51,14 @@ tr(fn() => pg_pconnect("host=127.0.0.1 port=1 nosuch='x"));
 tr(fn() => pg_fetch_row(null));
 tr(fn() => pg_connection_status(1));
 
+foreach (['pg_lo_import', 'pg_loimport', 'pg_lo_export', 'pg_loexport', 'pg_lo_open', 'pg_loopen', 'pg_lo_unlink', 'pg_lounlink',
+    'pg_parameter_status', 'pg_escape_string', 'pg_escape_bytea', 'pg_escape_literal', 'pg_escape_identifier'] as $f) {
+    foreach ([[], [1], ['a', 'b'], ['a', 'b', 'c'], [1, 2, 3, 4]] as $args) {
+        echo $f, ' ', count($args), ': ';
+        tr(fn() => $f(...$args));
+    }
+}
+
 echo "-- classes\n";
 foreach (['PgSql\Connection', 'PgSql\Result', 'PgSql\Lob'] as $c) {
     $r = new ReflectionClass($c);

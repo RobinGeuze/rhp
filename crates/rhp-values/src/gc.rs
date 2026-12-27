@@ -394,7 +394,8 @@ fn key_of(node: &Node) -> Option<Key> {
 /// A reference to `v` (a variable, a property, an element, a frame's
 /// `$this`) is about to go away (php's `zval_ptr_dtor` with
 /// `gc_check_possible_root`): if `v` stays referenced, it becomes a
-/// possible root. A reference adds the value it holds.
+/// possible root. A reference adds the value it holds; one that goes with `v`
+/// adds it if something else refers to that value.
 #[inline]
 pub fn possible_root(v: &Value) {
     if shared(v) {
@@ -429,8 +430,20 @@ fn shared(v: &Value) -> bool {
         // An empty array cannot be in a cycle (php's `[]` is the immutable
         // zend_empty_array).
         Value::Array(a) => Rc::strong_count(&a.0) > 1 && !a.0.is_empty(),
-        Value::Ref(r) => Rc::strong_count(r) > 1,
+        Value::Ref(r) => Rc::strong_count(r) > 1 || holds_shared(r),
         Value::Closure(c) => Rc::strong_count(c) > 1 && !c.gc_buffered.get(),
+        _ => false,
+    }
+}
+
+/// Whether the value of a reference that is being freed stays referenced
+/// (zend_reference_destroy releases it as any other).
+#[inline]
+fn holds_shared(r: &crate::PhpRef) -> bool {
+    match r.try_borrow().as_deref() {
+        Ok(Value::Object(h)) => Rc::strong_count(h) > 1,
+        Ok(Value::Array(a)) => Rc::strong_count(&a.0) > 1 && !a.0.is_empty(),
+        Ok(Value::Closure(c)) => Rc::strong_count(c) > 1 && !c.gc_buffered.get(),
         _ => false,
     }
 }
@@ -465,7 +478,11 @@ fn possible_root_slow(st: &State, v: &Value) {
         Value::Array(a) => add_array_root_in(st, a),
         Value::Ref(r) => {
             if let Ok(inner) = r.try_borrow() {
-                check_possible_root_in(st, &inner);
+                if Rc::strong_count(r) > 1 {
+                    check_possible_root_in(st, &inner);
+                } else {
+                    possible_root_in(st, &inner);
+                }
             }
         }
         _ => {}
@@ -1032,10 +1049,22 @@ pub fn free_all(left: Vec<Value>) {
 pub fn note_own_array(a: &Rc<ArrayData>) {
     with(|st| {
         let mut own = st.own_arrays.borrow_mut();
+        if own.last().is_some_and(|w| w.as_ptr() == Rc::as_ptr(a)) {
+            return;
+        }
         if own.len() >= 64 && own.len().is_power_of_two() {
             own.retain(|w| w.strong_count() != 0);
         }
+        reserve(&mut own, 1);
         own.push(Rc::downgrade(a));
+    });
+}
+
+/// Forget those a run freed (a `Weak` keeps the memory).
+pub fn forget_freed_arrays() {
+    with(|st| {
+        let mut own = st.own_arrays.borrow_mut();
+        own.retain(|w| w.strong_count() != 0);
     });
 }
 

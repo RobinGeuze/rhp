@@ -24,12 +24,14 @@ dropped:
   (`PhpArray::insert` / `remove`, the cursor writes in lvalue.rs);
 - the values an object, array or closure holds when it is freed
   (`ObjectData::drop`, `ArrayData::drop`, `ClosureData::drop`);
+  a WeakMap entry's value does so too;
   a prelude function's foreach array is dropped with `gc::drop_quietly`
   (php runs that code in C, where the array does not exist);
 - `unserialize()`'s result (php roots it explicitly).
 
 A temporary's release adds no root, as php's `zval_ptr_dtor_nogc`. A
-reference adds the value it holds. An empty array is never a root (php's
+reference adds the value it holds; one freed with the release adds it only
+if something else holds that value too (zend_reference_destroy). An empty array is never a root (php's
 `[]` is the immutable zend_empty_array); other literal arrays are, as in
 php without opcache. The check is a tag test and
 `Rc::strong_count > 1` inline, plus a `gc_buffered` flag on closures

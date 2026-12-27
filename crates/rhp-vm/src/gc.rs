@@ -768,6 +768,7 @@ impl Vm {
                     }
                 }
             }
+            gc::forget_freed_arrays();
         }
         drop(g);
         *free_ns += t.elapsed().as_nanos() as u64;

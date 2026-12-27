@@ -1,0 +1,13 @@
+own element: 60 destroyed, freed
+nested: 60 destroyed, freed
+outer array: 0 destroyed, freed
+with an object: 120 destroyed, freed
+reference in a static: 60 destroyed, freed
+reference in a property: 60 destroyed, freed
+reference in a global: 60 destroyed, freed
+WeakMap, the key goes: 60 destroyed, freed
+WeakMap, unset: 60 destroyed, freed
+WeakMap, replaced: 60 destroyed, freed
+WeakMap itself: 60 destroyed, freed
+a closure's object: 60 destroyed, freed
+a closure's static: 60 destroyed, freed

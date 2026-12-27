@@ -1,0 +1,32 @@
+
+Warning: mb_convert_variables(): Cannot handle recursive references in convert_variables_array_in_itself.php on line 6
+bool(false)
+
+Warning: mb_convert_variables(): Cannot handle recursive references in convert_variables_array_in_itself.php on line 7
+bool(false)
+
+Warning: mb_convert_variables(): Cannot handle recursive references in convert_variables_array_in_itself.php on line 10
+bool(false)
+
+Warning: mb_convert_variables(): Argument #3 must be of type string|array|object or only contain entries of type string|array|object, int given in convert_variables_array_in_itself.php on line 6
+
+Warning: mb_convert_variables(): Cannot handle recursive references in convert_variables_array_in_itself.php on line 6
+bool(false)
+
+Warning: mb_convert_variables(): Cannot handle recursive references in convert_variables_array_in_itself.php on line 7
+bool(false)
+
+Warning: mb_convert_variables(): Cannot handle recursive references in convert_variables_array_in_itself.php on line 10
+bool(false)
+
+Warning: mb_convert_variables(): Cannot handle recursive references in convert_variables_array_in_itself.php on line 6
+bool(false)
+
+Warning: mb_convert_variables(): Cannot handle recursive references in convert_variables_array_in_itself.php on line 7
+bool(false)
+
+Warning: mb_convert_variables(): Cannot handle recursive references in convert_variables_array_in_itself.php on line 10
+bool(false)
+string(10) "ISO-8859-1"
+bool(true)
+bool(true)

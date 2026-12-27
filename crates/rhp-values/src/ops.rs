@@ -11,12 +11,17 @@ use crate::Thrown;
 use crate::{PhpArray, PhpStr, Value};
 
 /// Deref a possible `Value::Ref` to the underlying value (clone).
-#[inline]
+#[inline(always)]
 pub fn deref(v: &Value) -> Value {
     match v {
-        Value::Ref(r) => r.borrow().clone(),
+        Value::Ref(r) => deref_cell(r),
         other => other.clone(),
     }
+}
+
+#[inline(never)]
+fn deref_cell(r: &crate::PhpRef) -> Value {
+    r.borrow().clone()
 }
 
 /// The value itself, or the one behind a reference, a copy of which `$copy`

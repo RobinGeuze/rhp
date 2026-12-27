@@ -566,7 +566,7 @@ impl Vm {
             }
         }
         let parent_ifaces: Vec<ClassId> = parent
-            .map(|p| self.classes[p as usize].interfaces.clone())
+            .map(|p| self.classes[p as usize].interfaces.to_vec())
             .unwrap_or_default();
         let ifaces: Vec<ClassId> = proto
             .interfaces

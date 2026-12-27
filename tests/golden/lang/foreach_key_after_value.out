@@ -1,0 +1,50 @@
+string(1) "q"
+[key sees old]0=>c0
+[key sees c0]1=>c1
+a1 bo c3 d4 ~chg 
+a b ~chg string(1) "K"
+string(7) "changed"
+~chg string(1) "q"
+string(7) "changed"
+~old ~oldk body 
+{"x":"x","y":1}{"x":"y","y":[2]}object(stdClass)#1 (2) {
+  ["v"]=>
+  int(2)
+  ["k"]=>
+  int(1)
+}
+123412
+int(1)
+int(2)
+int(2)
+int(1)
+Cannot assign string to reference held by property T::$i of type int
+int(5)
+Cannot assign string to reference held by property T::$st of type int
+1zz
+~c int(1)
+~c int(1)
+12 23 34 int(4)
+1 0 3 6
+113111array(6) {
+  [0]=>
+  int(1)
+  [1]=>
+  &int(1)
+  [2]=>
+  int(3)
+  [3]=>
+  int(1)
+  [4]=>
+  int(1)
+  [5]=>
+  int(1)
+}
+444
+22
+int(1)
+int(2)
+integerarray
+pq~cl q
+~g2 ~g1 
+~h2 br ~h1 

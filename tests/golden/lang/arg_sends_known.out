@@ -1,0 +1,31 @@
+Cannot use a scalar value as an array
+Cannot use a scalar value as an array
+Cannot access offset of type string on string
+Attempt to modify property "p" on int
+array(1) {
+  ["x"]=>
+  &NULL
+}
+2
+array(2) {
+  ["x"]=>
+  NULL
+  ["y"]=>
+  array(1) {
+    [0]=>
+    NULL
+  }
+}
+NULL
+saynull 
+sayk say2 {"k":null}
+int(5)
+[3]
+9
+say3 {"a":null,"b":null,"c":null}
+[1,1,1]
+
+Deprecated: Creation of dynamic property D::$new is deprecated in arg_sends_known.php on line 23
+{"p":[1,1,1],"n":"o","new":{"1":null}}
+[3,2,1]
+~o

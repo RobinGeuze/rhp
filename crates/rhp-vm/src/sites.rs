@@ -353,6 +353,29 @@ pub(crate) enum CallTarget {
     Builtin(&'static BuiltinTarget),
 }
 
+thread_local! {
+    /// The builtins that calls ran on this thread, by the address of the
+    /// builtin and what else [`OnWindow`] depends on ([`Vm::builtin_target`]).
+    /// All of it comes from the process's tables, so it serves every request.
+    static BUILTINS: RefCell<rustc_hash::FxHashMap<(usize, u32), &'static BuiltinTarget>> =
+        RefCell::default();
+}
+
+/// The target [`BUILTINS`] has for `key`, or else what `make` gives.
+fn known_builtin(
+    key: (usize, u32),
+    make: impl FnOnce() -> BuiltinTarget,
+) -> &'static BuiltinTarget {
+    if let Some(t) = BUILTINS.with_borrow(|l| l.get(&key).copied()) {
+        return t;
+    }
+    rhp_values::mem::uncounted(|| {
+        let t: &'static BuiltinTarget = Box::leak(Box::new(make()));
+        BUILTINS.with_borrow_mut(|l| l.insert(key, t));
+        t
+    })
+}
+
 /// The sites of one body.
 type Body = &'static [Cell<Site>];
 
@@ -366,9 +389,6 @@ pub(crate) struct Sites {
     /// By the class a method runs as and the address of the proto, which
     /// the target keeps alive.
     targets: rustc_hash::FxHashMap<(u32, usize), &'static Target>,
-    /// By the address of the builtin and what else [`OnWindow`] depends on
-    /// ([`Vm::builtin_target`]).
-    builtins: rustc_hash::FxHashMap<(usize, u32), &'static BuiltinTarget>,
     /// By class and slot.
     props: rustc_hash::FxHashMap<(ClassId, usize), &'static PropTarget>,
     /// By a closure's number: its body in the class it was last bound to.
@@ -457,14 +477,12 @@ impl Drop for Sites {
                 self.bodies.drain().for_each(|(_, b)| free(b));
                 self.includes.drain(..).for_each(|b| free(b));
                 self.targets.drain().for_each(|(_, t)| free(t));
-                self.builtins.drain().for_each(|(_, t)| free(t));
                 self.props.drain().for_each(|(_, t)| free(t));
                 self.news.drain(..).flatten().for_each(|t| free(t));
             }
             self.bodies = Default::default();
             self.includes = Vec::new();
             self.targets = Default::default();
-            self.builtins = Default::default();
             self.props = Default::default();
             self.closures = Vec::new();
             self.news = Vec::new();
@@ -795,13 +813,10 @@ impl Vm {
             _ => None,
         };
         let key = (std::ptr::from_ref(b) as usize, call.map_or(0, |c| c.1));
-        let known = &mut self.sites.builtins;
-        self.mem.uncounted(|| {
-            *known.entry(key).or_insert_with(|| {
-                let sig = signatures::function(name);
-                let on_window = call.and_then(|(c, _)| OnWindow::of(b, sig, c, internal));
-                Box::leak(Box::new(BuiltinTarget { b, sig, on_window }))
-            })
+        known_builtin(key, || {
+            let sig = signatures::function(name);
+            let on_window = call.and_then(|(c, _)| OnWindow::of(b, sig, c, internal));
+            BuiltinTarget { b, sig, on_window }
         })
     }
 
@@ -825,17 +840,10 @@ impl Vm {
             std::ptr::from_ref(b) as usize,
             (u32::from(argc) + 1) << 8 | bits,
         );
-        let known = &mut self.sites.builtins;
-        if let Some(t) = known.get(&key) {
-            return t;
-        }
-        self.mem.uncounted(|| {
+        known_builtin(key, || {
             let sig = signatures::function(b.name.as_bytes());
             let on_window = OnWindow::of_callback(b, sig, (argc, flags), direct);
-            let t: &'static BuiltinTarget =
-                Box::leak(Box::new(BuiltinTarget { b, sig, on_window }));
-            known.insert(key, t);
-            t
+            BuiltinTarget { b, sig, on_window }
         })
     }
 

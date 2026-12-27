@@ -517,7 +517,11 @@ impl Vm {
             Instr::Mov { dst, src } => {
                 dst as usize == base as usize + idx
                     && src < f.proto.num_cvs
-                    && matches!(f.regs[src as usize], Value::Undef)
+                    && match &f.regs[src as usize] {
+                        // (A global variable's cell.)
+                        Value::Ref(rc) => rc.borrow().is_undef(),
+                        v => v.is_undef(),
+                    }
             }
             _ => false,
         })
@@ -1815,6 +1819,8 @@ impl Vm {
                     }
                 }
             }
+            // (Its variables' destructors are no longer below its `@`.)
+            self.unsilence_frames(top + 1);
             // A method that is C in php leaves through its call's interrupt
             // check.
             if proto.is_internal() && self.called_by_program(top) {

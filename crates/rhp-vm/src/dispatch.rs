@@ -13,7 +13,8 @@ use rhp_bytecode::{
 use rhp_values::ops::{self, cast_to_array, inc_dec_value};
 use rhp_values::text::lossless;
 use rhp_values::{
-    conv, ArrayKey, ClassId, ObjectData, ObjectHandle, PhpArray, PhpStr, Thrown, Value,
+    array::KeyAt, conv, ArrayKey, ClassId, ObjectData, ObjectHandle, PhpArray, PhpStr, Thrown,
+    Value,
 };
 
 use crate::calls::{dyn_method_name, Args};
@@ -31,6 +32,19 @@ use crate::{classes, deref, Frame, StaticKey, UnitBase, Vm};
 /// What the dispatch loop polls while a check other than the interrupt
 /// flag's is due.
 static CHECKS_DUE: AtomicBool = AtomicBool::new(true);
+
+/// What [`Vm::fe_fetch_direct`] did.
+enum FeStep {
+    /// The variables have the next element.
+    Element,
+    /// The value variable has it, and what it replaced has a destructor to
+    /// run before the key is assigned.
+    Value,
+    /// There is none.
+    End,
+    /// Nothing: it is not that simple.
+    Other,
+}
 
 /// What the callee of `f(...)` or `f(?)` resolved to.
 struct FccTarget {
@@ -931,13 +945,11 @@ impl Vm {
     #[inline(never)]
     fn dim_fetch(&mut self, top: usize, dst: Reg, arr: Reg, key: Reg) -> Result<(), Thrown> {
         let n = self.stack[top].proto.num_cvs;
-        if arr >= n {
-            let regs = &self.stack[top].regs;
-            if let Some(Some(v)) = elem_plain(&regs[arr as usize], &regs[key as usize]) {
-                self.free_tmp_slot(top, arr);
-                self.reg_set(top, dst, v);
-                return Ok(());
-            }
+        let regs = &self.stack[top].regs;
+        if let Some(Some(v)) = elem_plain(&regs[arr as usize], &regs[key as usize]) {
+            self.free_tmp(top, n, arr);
+            self.reg_set(top, dst, v);
+            return Ok(());
         }
         let a = self.reg_r(top, arr)?;
         let k = match self.reg_r(top, key) {
@@ -963,10 +975,11 @@ impl Vm {
         (dst, arr, key): (Reg, Reg, Reg),
         k: &Value,
     ) -> Result<(), Thrown> {
+        let n = self.stack[top].proto.num_cvs;
         let regs = &self.stack[top].regs;
-        if arr >= self.stack[top].proto.num_cvs && !holds(&regs[key as usize]) {
+        if !holds(&regs[key as usize]) {
             if let Some(Some(v)) = elem_plain(&regs[arr as usize], k) {
-                self.free_tmp_slot(top, arr);
+                self.free_tmp(top, n, arr);
                 self.reg_set(top, dst, v);
                 return Ok(());
             }
@@ -979,13 +992,11 @@ impl Vm {
     #[inline(never)]
     fn dim_fetch_is(&mut self, top: usize, dst: Reg, arr: Reg, key: Reg) -> Result<(), Thrown> {
         let n = self.stack[top].proto.num_cvs;
-        if arr >= n {
-            let regs = &self.stack[top].regs;
-            if let Some(v) = elem_plain(&regs[arr as usize], &regs[key as usize]) {
-                self.free_tmp_slot(top, arr);
-                self.reg_set(top, dst, v.unwrap_or(Value::Null));
-                return Ok(());
-            }
+        let regs = &self.stack[top].regs;
+        if let Some(v) = elem_plain(&regs[arr as usize], &regs[key as usize]) {
+            self.free_tmp(top, n, arr);
+            self.reg_set(top, dst, v.unwrap_or(Value::Null));
+            return Ok(());
         }
         let a = self.reg_get(top, arr);
         let k = self.reg_r(top, key)?;
@@ -1040,7 +1051,11 @@ impl Vm {
     /// `isset($c[$k])` on what is no array, or with an unusual key.
     #[inline(never)]
     fn isset_dim(&mut self, top: usize, dst: Reg, arr: Reg, key: Reg) -> Result<(), Thrown> {
-        let r = self.isset_dim_value(top, arr, key)?;
+        let regs = &self.stack[top].regs;
+        let r = match elem_plain(&regs[arr as usize], &regs[key as usize]) {
+            Some(v) => !matches!(v, None | Some(Value::Null)),
+            None => self.isset_dim_value(top, arr, key)?,
+        };
         let n = self.stack[top].proto.num_cvs;
         self.free_dim_temps(top, n, key, arr);
         self.reg_set(top, dst, Value::Bool(r));
@@ -1473,6 +1488,8 @@ impl Vm {
         // (Kept in memory: in a register, every instruction would spill it.)
         let poll = std::cell::Cell::new(self.interrupt);
         std::hint::black_box(&poll);
+        // (Also what an instruction before a new turn asked for is worked out
+        // again: the memory limit answers once.)
         macro_rules! load_poll {
             () => {
                 poll.set(if self.mem.tick() | self.dtor_check | self.releases.any {
@@ -1579,17 +1596,28 @@ impl Vm {
                         stay!();
                     }};
                 }
-                // The instruction after this one. (A body ends with a return.)
+                // The instruction after the one at `$ip`, this one if not said.
+                // (A body ends with a return.)
                 macro_rules! next_instr {
-                    () => {{
-                        debug_assert!(unsafe { ip.add(1) } < proto.code.as_ptr_range().end);
-                        unsafe { *ip.add(1) }
+                    () => {
+                        next_instr!(ip)
+                    };
+                    ($ip:expr) => {{
+                        debug_assert!(unsafe { $ip.add(1) } < proto.code.as_ptr_range().end);
+                        unsafe { *$ip.add(1) }
                     }};
                 }
                 // Write the bool `$b` to a temporary and go on: through the
                 // jump on it when that is next.
                 macro_rules! test {
-                    ($r:expr, $b:expr) => {{
+                    ($r:expr, $b:expr) => {
+                        test_at!(ip, $r, $b)
+                    };
+                }
+                // The same for the instruction at `$ip`.
+                macro_rules! test_at {
+                    ($ip:expr, $r:expr, $b:expr) => {{
+                        let ip: *const Instr = $ip;
                         let b: bool = $b;
                         let slot = reg!($r);
                         if !is_scalar(slot) {
@@ -1597,7 +1625,7 @@ impl Vm {
                         }
                         // SAFETY: a scalar needs no drop.
                         unsafe { std::ptr::write(slot, Value::Bool(b)) };
-                        let (on, target) = match next_instr!() {
+                        let (on, target) = match next_instr!(ip) {
                             Instr::JmpFalse { cond, target } if cond == $r => (false, target),
                             Instr::JmpTrue { cond, target } if cond == $r => (true, target),
                             _ => continue 'next,
@@ -1611,21 +1639,47 @@ impl Vm {
                         continue 'next;
                     }};
                 }
+                // `… === literal`, whose literal `$k` this instruction would load
+                // into `$r`: both in one step. The literal's temporary is read
+                // by the comparison alone, and so stays as it is.
+                macro_rules! identical {
+                    ($r:expr, $k:expr) => {
+                        if let Instr::Cmp {
+                            dst,
+                            a,
+                            b,
+                            kind: kind @ (CmpKind::Identical | CmpKind::NotIdentical),
+                            free,
+                        } = next_instr!()
+                        {
+                            if b == $r && a != $r && self.pending_throw.is_none() {
+                                if let Some(same) = identical_plain(free, reg!(a), $k) {
+                                    // SAFETY: a body ends with a return.
+                                    unsafe { (*fp).ip = ip.add(2) };
+                                    let is = matches!(kind, CmpKind::Identical);
+                                    test_at!(unsafe { ip.add(1) }, dst, same == is);
+                                }
+                            }
+                        }
+                    };
+                }
                 // A set declared property without hooks.
                 macro_rules! fetch_prop {
                     ($dst:expr, $obj:expr, $name:expr, $site:expr) => {
                         let site = site!($site);
                         let scope = unsafe { (*fp).defining_class };
-                        let v = match Self::fetch_at_site(reg!($obj), site, scope) {
-                            None => self.prop_fetch_cached(
-                                top,
-                                $obj,
-                                &proto.names[$name as usize],
-                                site,
-                            ),
-                            v => v,
-                        };
-                        if let Some(v) = v {
+                        if let Some(v) = Self::fetch_at_site(reg!($obj), site, scope) {
+                            if $obj < proto.num_cvs {
+                                set_read!($dst, v);
+                            }
+                            let v = v.clone();
+                            // (The object goes before the old value.)
+                            self.free_tmp(top, proto.num_cvs, $obj);
+                            self.reg_set(top, $dst, v);
+                            stay!();
+                        }
+                        let name = &proto.names[$name as usize];
+                        if let Some(v) = self.prop_fetch_cached(top, $obj, name, site) {
                             if $obj < proto.num_cvs {
                                 set!($dst, v);
                             }
@@ -1635,6 +1689,30 @@ impl Vm {
                             stay!();
                         }
                     };
+                }
+                // Write `$v`, read in place, to `$dst`. When it is an array
+                // that the next instructions only read an element of, that
+                // one, and no copy of the array.
+                macro_rules! set_read {
+                    ($dst:expr, $v:expr) => {{
+                        let (v, dst): (&Value, Reg) = ($v, $dst);
+                        if let Value::Array(_) = v {
+                            // SAFETY: the running frame's.
+                            let read = unsafe { dims_in_place(v, dst, ip, regs, proto) };
+                            if let Some((v, dst, at)) = read {
+                                if let Some(set) =
+                                    unsafe { isset_in_place(v, dst, at, regs, proto) }
+                                {
+                                    let test = unsafe { at.add(1) };
+                                    unsafe { (*fp).ip = test.add(1) };
+                                    test_at!(test, set.0, set.1);
+                                }
+                                unsafe { (*fp).ip = at.add(1) };
+                                set!(dst, v.clone());
+                            }
+                        }
+                        set!(dst, v.clone());
+                    }};
                 }
                 // Two ints (behind references too) for which `$f` gives a result.
                 macro_rules! ints {
@@ -1685,9 +1763,19 @@ impl Vm {
                         let v = self.take_temp(top, src);
                         self.reg_set(top, dst, v);
                     }
-                    Instr::LoadConst { dst, k } => set!(dst, proto.consts[k as usize].clone()),
-                    Instr::LoadNull { dst } => set!(dst, Value::Null),
-                    Instr::LoadBool { dst, b } => set!(dst, Value::Bool(b)),
+                    Instr::LoadConst { dst, k } => {
+                        let k = &proto.consts[k as usize];
+                        identical!(dst, k);
+                        set!(dst, k.clone());
+                    }
+                    Instr::LoadNull { dst } => {
+                        identical!(dst, &Value::Null);
+                        set!(dst, Value::Null);
+                    }
+                    Instr::LoadBool { dst, b } => {
+                        identical!(dst, &Value::Bool(b));
+                        set!(dst, Value::Bool(b));
+                    }
                     Instr::LoadInt { dst, n } => set!(dst, Value::Int(n)),
                     Instr::CheckCv { cv } => {
                         if !reg!(cv).is_undef() {
@@ -1715,6 +1803,18 @@ impl Vm {
                                 {
                                     // SAFETY: the value moves.
                                     let v = unsafe { std::ptr::replace(s, Value::Null) };
+                                    let slot = reg!(cv);
+                                    if to - from == 1 && !holds(slot) {
+                                        // (Nothing is left to clear.)
+                                        unsafe { (*fp).ip = ip.add(2) };
+                                        if let Value::Str(_) = slot {
+                                            *slot = v;
+                                        } else {
+                                            // SAFETY: a scalar needs no drop.
+                                            unsafe { std::ptr::write(slot, v) };
+                                        }
+                                        continue 'next;
+                                    }
                                     set!(cv, v);
                                 }
                             }
@@ -1729,6 +1829,11 @@ impl Vm {
                         if self.typed_refs.is_empty()
                             || !matches!(self.stack[top].regs[cv as usize], Value::Ref(_))
                         {
+                            if self.release_pending() {
+                                // (The old value's destructor must find the
+                                // new one held by the variable alone.)
+                                self.clear_moved(top, proto, src);
+                            }
                             self.cv_assign_fast(top, cv, v);
                         } else {
                             self.assign_maybe_typed(top, cv, src, v)?;
@@ -1803,17 +1908,30 @@ impl Vm {
                         // (compare_values raises a waiting pending_throw.)
                         if self.pending_throw.is_none() {
                             let (x, y) = (&*reg!(a), &*reg!(b));
-                            if let (Some(x), Some(y)) = (int_of(x), int_of(y)) {
-                                match cmp_result(kind, x.cmp(&y)) {
-                                    Value::Bool(b) => test!(dst, b),
-                                    v => set!(dst, v),
+                            if let (Value::Int(x), Value::Int(y)) = (x, y) {
+                                if !matches!(kind, CmpKind::Spaceship) {
+                                    // (`holds`, in as few steps as it takes.)
+                                    let ord = match x == y {
+                                        true => 2,
+                                        false if x < y => 1,
+                                        false => 4,
+                                    };
+                                    debug_assert!(kind.holds(x.cmp(y)) == (kind as u8 & ord != 0));
+                                    test!(dst, kind as u8 & ord != 0);
                                 }
                             }
-                            if let Some(r) = cmp_plain(kind, free, x, y) {
-                                if let Value::Bool(b) = r {
-                                    test!(dst, b);
+                            if let (Some(x), Some(y)) = (int_of(x), int_of(y)) {
+                                if let CmpKind::Spaceship = kind {
+                                    set!(dst, Value::Int(x.cmp(&y) as i64));
                                 }
-                                set!(dst, r);
+                                test!(dst, kind.holds(x.cmp(&y)));
+                            }
+                            if let CmpKind::Identical | CmpKind::NotIdentical = kind {
+                                if let Some(same) = identical_plain(free, x, y) {
+                                    test!(dst, same == matches!(kind, CmpKind::Identical));
+                                }
+                            } else if let Some(b) = cmp_plain(kind, x, y) {
+                                test!(dst, b);
                             }
                         }
                         let greater = matches!(kind, CmpKind::Gt | CmpKind::Ge);
@@ -2150,7 +2268,46 @@ impl Vm {
                         let a = rhp_values::PhpArray::with_capacity(cap as usize);
                         self.reg_set(top, dst, Value::Array(a));
                     }
+                    Instr::ArrMake {
+                        dst,
+                        base,
+                        n,
+                        shape,
+                    } => {
+                        debug_assert!((base + n) as usize <= self.stack[top].regs.len());
+                        // SAFETY: registers of the running frame.
+                        let vals = unsafe {
+                            std::slice::from_raw_parts_mut(regs.add(base as usize), n as usize)
+                        };
+                        debug_assert!(!vals
+                            .iter()
+                            .any(|v| matches!(v, Value::Ref(_) | Value::Undef)));
+                        let a = if shape == rhp_bytecode::NO_SHAPE {
+                            rhp_values::PhpArray::list_of_moved(vals)
+                        } else if let Value::Array(keys) = &proto.consts[shape as usize] {
+                            keys.with_moved(vals)
+                        } else {
+                            unreachable!("a shape is an array")
+                        };
+                        let slot = reg!(dst);
+                        if is_scalar(slot) {
+                            // SAFETY: a scalar needs no drop.
+                            unsafe { std::ptr::write(slot, Value::Array(a)) };
+                            // (It may have crossed the memory limit.)
+                            stay!();
+                        }
+                        self.reg_set(top, dst, Value::Array(a));
+                    }
                     Instr::ArrPush { arr, val } => {
+                        if let v @ (Value::Int(_) | Value::Str(_)) = &*reg!(val) {
+                            let v = v.clone();
+                            if let Value::Array(a) = reg!(arr) {
+                                if !a.try_push(v) {
+                                    return Err(crate::lvalue::cannot_add_element());
+                                }
+                            }
+                            continue 'next;
+                        }
                         let v = self.elem_operand(top, proto, val)?;
                         if let Value::Array(a) = &mut self.stack[top].regs[arr as usize] {
                             if !a.try_push(v) {
@@ -2161,6 +2318,29 @@ impl Vm {
                     // ZEND_ADD_ARRAY_ELEMENT reads the value, then the key (an
                     // undefined variable is "" without the null deprecation).
                     Instr::ArrSet { arr, key, val } => {
+                        let k = match &*reg!(key) {
+                            Value::Int(n) => Some(ArrayKey::Int(*n)),
+                            Value::Str(s) => Some(ArrayKey::from_php_str(s)),
+                            _ => None,
+                        };
+                        let v = match reg!(val) {
+                            Value::Undef | Value::Ref(_) => None,
+                            v @ (Value::Object(_) | Value::Array(_) | Value::Closure(_))
+                                if val >= proto.num_cvs =>
+                            {
+                                // (As `elem_operand`.)
+                                k.is_some().then(|| std::mem::replace(v, Value::Null))
+                            }
+                            v => Some(v.clone()),
+                        };
+                        if let (Some(k), Some(v), Value::Array(a)) = (k, v, reg!(arr)) {
+                            // (A key the literal repeats.)
+                            let old = std::mem::replace(a.make_mut().get_or_insert_mut(k), v);
+                            if !is_scalar(&old) {
+                                self.note_drop(&old);
+                            }
+                            stay!();
+                        }
                         let v = self.elem_operand(top, proto, val)?;
                         let key = if self.stack[top].regs[key as usize].is_undef() {
                             self.reg_r(top, key)?;
@@ -2183,7 +2363,7 @@ impl Vm {
                         }
                     }
                     Instr::ArrPushRef { arr, val } => {
-                        let v = self.stack[top].regs[val as usize].clone();
+                        let v = self.ref_operand(top, proto, val);
                         if let Value::Array(a) = &mut self.stack[top].regs[arr as usize] {
                             if !a.try_push(v) {
                                 return Err(crate::lvalue::cannot_add_element());
@@ -2192,7 +2372,7 @@ impl Vm {
                     }
                     Instr::ArrSetRef { arr, key, val } => {
                         let k = self.reg_r(top, key)?;
-                        let v = self.stack[top].regs[val as usize].clone();
+                        let v = self.ref_operand(top, proto, val);
                         let key = self.init_array_key(&k)?;
                         if let Value::Array(a) = &mut self.stack[top].regs[arr as usize] {
                             // (A key the literal repeats.)
@@ -2312,6 +2492,11 @@ impl Vm {
                                     // (Nor did that.)
                                     set!(dst, v);
                                 }
+                                if d.is_key_exists() {
+                                    if let Some(v) = unsafe { self.key_exists_answer(w) } {
+                                        set!(dst, v);
+                                    }
+                                }
                                 if let Some(r) = unsafe { self.call_on_window(top, d, w) } {
                                     self.reg_set(top, dst, r?);
                                     continue 'frame;
@@ -2365,7 +2550,9 @@ impl Vm {
                         let gname = proto.names[name as usize].clone();
                         let cell = self.global_cell(gname.as_bytes());
                         cell_define(&cell);
-                        self.ref_globals.insert(gname.as_bytes().to_vec());
+                        if !self.ref_globals.contains(gname.as_bytes()) {
+                            self.ref_globals.insert(gname.as_bytes().to_vec());
+                        }
                         self.rebind_cv(top, cv, Value::Ref(cell));
                     }
                     Instr::BindGlobalDyn { name } => self.bind_global_dyn(top, name)?,
@@ -2603,8 +2790,8 @@ impl Vm {
                     // -- array element read --
                     Instr::DimFetch { dst, arr, key } => {
                         if arr < proto.num_cvs {
-                            if let Some(Some(v)) = elem_plain(reg!(arr), reg!(key)) {
-                                set!(dst, v);
+                            if let Some(Some(v)) = elem_ref(reg!(arr), reg!(key)) {
+                                set_read!(dst, v);
                             }
                         }
                         self.dim_fetch(top, dst, arr, key)?;
@@ -2612,8 +2799,8 @@ impl Vm {
                     Instr::DimFetchK { dst, arr, key, k } => {
                         let k = &proto.consts[k as usize];
                         if arr < proto.num_cvs && !holds(reg!(key)) {
-                            if let Some(Some(v)) = elem_plain(reg!(arr), k) {
-                                set!(dst, v);
+                            if let Some(Some(v)) = elem_ref(reg!(arr), k) {
+                                set_read!(dst, v);
                             }
                         }
                         self.dim_fetch_const(top, (dst, arr, key), k)?;
@@ -2621,8 +2808,8 @@ impl Vm {
                     Instr::DimFetchIsK { dst, arr, key, k } => {
                         let k = &proto.consts[k as usize];
                         if arr < proto.num_cvs && !holds(reg!(key)) {
-                            if let Some(v) = elem_plain(reg!(arr), k) {
-                                set!(dst, v.unwrap_or(Value::Null));
+                            if let Some(v) = elem_ref(reg!(arr), k) {
+                                set_read!(dst, v.unwrap_or(&Value::Null));
                             }
                         }
                         self.reg_set(top, key, k.clone());
@@ -2678,8 +2865,8 @@ impl Vm {
                     }
                     Instr::DimFetchIs { dst, arr, key } => {
                         if arr < proto.num_cvs {
-                            if let Some(v) = elem_plain(reg!(arr), reg!(key)) {
-                                set!(dst, v.unwrap_or(Value::Null));
+                            if let Some(v) = elem_ref(reg!(arr), reg!(key)) {
+                                set_read!(dst, v.unwrap_or(&Value::Null));
                             }
                         }
                         self.dim_fetch_is(top, dst, arr, key)?;
@@ -2712,6 +2899,12 @@ impl Vm {
                         self.cursor_ref_null = 0;
                     }
                     Instr::LvalCvUnset { cv } => {
+                        // SAFETY: the running frame's.
+                        let n = unsafe { self.unset_direct(top, proto, regs, ip, cv) };
+                        if let Some(n) = n {
+                            unsafe { (*fp).ip = ip.add(n) };
+                            stay!();
+                        }
                         // Unsetting below an undefined variable leaves it so.
                         // (Of a superglobal, without a warning.)
                         let global = proto.superglobals.iter().any(|(r, _)| *r == cv);
@@ -3010,6 +3203,9 @@ impl Vm {
                             });
                         }
                         r?;
+                        if dst == src && self.release_pending() {
+                            self.clear_moved(top, proto, src);
+                        }
                         if late_undef {
                             self.undef_cv(top, src)?;
                         }
@@ -3124,7 +3320,23 @@ impl Vm {
                         key_cv,
                         val_cv,
                         end,
-                    } => self.fe_fetch(top, arr_reg, pos_reg, key_cv, val_cv, end)?,
+                    } => {
+                        let at = [arr_reg, pos_reg, key_cv, val_cv];
+                        // SAFETY: the running frame's.
+                        match unsafe { self.fe_fetch_direct(proto, regs, at) } {
+                            FeStep::Element => stay!(),
+                            FeStep::Value => {
+                                self.fe_late_key(top, arr_reg, pos_reg, key_cv)?;
+                                continue 'frame;
+                            }
+                            FeStep::End => {
+                                jump!(end);
+                                continue 'next;
+                            }
+                            FeStep::Other => {}
+                        }
+                        self.fe_fetch(top, arr_reg, pos_reg, key_cv, val_cv, end)?
+                    }
 
                     Instr::FeResetRef {
                         arr_cv,
@@ -3474,9 +3686,8 @@ impl Vm {
                         self.store_prop(top, proto, obj, name, src, site)?;
                     }
                     Instr::IssetDim { dst, arr, key } => {
-                        if let Some(v) = elem_plain(reg!(arr), reg!(key)) {
-                            let set = !matches!(v, None | Some(Value::Null));
-                            drop(v);
+                        if let Some(v) = elem_ref(reg!(arr), reg!(key)) {
+                            let set = !matches!(v, None | Some(Value::Null | Value::Undef));
                             if arr >= proto.num_cvs {
                                 self.free_tmp(top, proto.num_cvs, arr);
                                 self.reg_set(top, dst, Value::Bool(set));
@@ -3489,9 +3700,8 @@ impl Vm {
                     Instr::IssetDimK { dst, arr, key, k } => {
                         let k = &proto.consts[k as usize];
                         if arr < proto.num_cvs && !holds(reg!(key)) {
-                            if let Some(v) = elem_plain(reg!(arr), k) {
-                                let set = !matches!(v, None | Some(Value::Null));
-                                drop(v);
+                            if let Some(v) = elem_ref(reg!(arr), k) {
+                                let set = !matches!(v, None | Some(Value::Null | Value::Undef));
                                 test!(dst, set);
                             }
                         }
@@ -5172,6 +5382,97 @@ impl Vm {
         self.diag(builtins::E_WARNING, &msg)
     }
 
+    /// `FeFetch` over an array into variables, those that hold a reference no
+    /// typed property is bound to included: ZEND_FE_FETCH_R's straight line,
+    /// and with a key.
+    ///
+    /// # Safety
+    /// `regs` is the register file of the running frame, whose body is
+    /// `proto`, and `at` are its registers for the array, the position, the
+    /// key (or `Reg::MAX`) and the value.
+    #[inline(always)]
+    unsafe fn fe_fetch_direct(
+        &mut self,
+        proto: &FunctionProto,
+        regs: *mut Value,
+        [arr, pos, key, val]: [Reg; 4],
+    ) -> FeStep {
+        let (Value::Array(a), Value::Int(at)) =
+            (&*regs.add(arr as usize), &mut *regs.add(pos as usize))
+        else {
+            return FeStep::Other;
+        };
+        let Some((p, k, v)) = a.data().element_from(*at as usize) else {
+            return FeStep::End;
+        };
+        let checked = |r: Reg| matches!(*regs.add(r as usize), Value::Ref(_));
+        if !self.typed_refs.is_empty() && (checked(val) || (key != Reg::MAX && checked(key))) {
+            return FeStep::Other;
+        }
+        *at = p as i64 + 1;
+        let v = match v {
+            Value::Ref(rc) => rc.borrow().clone(),
+            v => v.clone(),
+        };
+        let k = (key != Reg::MAX).then(|| match k {
+            KeyAt::Int(n) => Value::Int(n),
+            KeyAt::Str(s) => Value::Str(s.clone()),
+        });
+        if self.put_cv(proto, regs.add(val as usize), v) && k.is_some() && self.releases.any {
+            return FeStep::Value;
+        }
+        if let Some(k) = k {
+            self.put_cv(proto, regs.add(key as usize), k);
+        }
+        FeStep::Element
+    }
+
+    /// The key of the element [`Vm::fe_fetch_direct`] gave the value of.
+    #[cold]
+    #[inline(never)]
+    fn fe_late_key(&mut self, top: usize, arr: Reg, pos: Reg, key: Reg) -> Result<(), Thrown> {
+        let regs = &self.stack[top].regs;
+        let (Value::Array(a), Value::Int(next)) = (&regs[arr as usize], &regs[pos as usize]) else {
+            return Ok(());
+        };
+        let Some((_, k, _)) = a.fetch_from(*next as usize - 1) else {
+            return Ok(());
+        };
+        let k = k.to_value();
+        self.fe_assign_key(top, key, k)
+    }
+
+    /// Assign a foreach's key: in php an instruction of its own (ZEND_ASSIGN)
+    /// after the fetch, which has fetched the key, assigned the value and run
+    /// the destructor of what that replaced.
+    #[inline]
+    fn fe_assign_key(&mut self, top: usize, key: Reg, k: Value) -> Result<(), Thrown> {
+        self.collect_yielded()?;
+        self.cv_assign(top, key, k)
+    }
+
+    /// Put `v` in the variable at `slot`, or what it refers to. Whether that
+    /// let go of more than a scalar or a string.
+    ///
+    /// # Safety
+    /// It is a variable of the running frame, whose body is `proto`.
+    #[inline(always)]
+    unsafe fn put_cv(&mut self, proto: &FunctionProto, slot: *mut Value, v: Value) -> bool {
+        let old = match &*slot {
+            Value::Ref(rc) => rc.replace(v),
+            _ => std::ptr::replace(slot, v),
+        };
+        match old {
+            Value::Str(s) => drop(s),
+            old if is_scalar(&old) => std::mem::forget(old),
+            old => {
+                self.release_reg(old, true, proto);
+                return true;
+            }
+        }
+        false
+    }
+
     /// `FeFetch`: bind the next key/value of a by-value foreach, or jump to `end`.
     #[inline]
     fn fe_fetch(
@@ -5194,11 +5495,12 @@ impl Vm {
                     // Bind as a PHP variable: if the loop var is still a
                     // reference (e.g. left over from a prior by-ref loop),
                     // write through it — matching PHP's foreach gotcha.
-                    self.cv_assign(top, val_cv, v)?;
-                    if key_cv != Reg::MAX {
-                        self.cv_assign(top, key_cv, k.to_value())?;
-                    }
+                    let k = (key_cv != Reg::MAX).then(|| k.to_value());
                     self.stack[top].regs[pos_reg as usize] = Value::Int((pos + 1) as i64);
+                    self.cv_assign(top, val_cv, v)?;
+                    if let Some(k) = k {
+                        self.fe_assign_key(top, key_cv, k)?;
+                    }
                 }
                 None => self.stack[top].set_pc(end as usize),
             }
@@ -5236,7 +5538,7 @@ impl Vm {
                     let v = deref(&v);
                     self.cv_assign(top, val_cv, v)?;
                     if key_cv != Reg::MAX {
-                        self.cv_assign(top, key_cv, k)?;
+                        self.fe_assign_key(top, key_cv, k)?;
                     }
                     self.reg_set(top, pos_reg, Value::Int(1));
                 } else {
@@ -5252,7 +5554,7 @@ impl Vm {
                     Some((st, k, v)) => {
                         self.cv_assign(top, val_cv, v)?;
                         if key_cv != Reg::MAX {
-                            self.cv_assign(top, key_cv, k)?;
+                            self.fe_assign_key(top, key_cv, k)?;
                         }
                         self.reg_set(top, pos_reg, st);
                     }
@@ -5285,12 +5587,12 @@ impl Vm {
                     self.reg_set(top, pos_reg, Value::Int(1));
                     // (The variables are set once the key is there too.)
                     let k = match key_cv {
-                        Reg::MAX => Value::Null,
-                        _ => self.call_iter_method(&h, b"key")?,
+                        Reg::MAX => None,
+                        _ => Some(self.call_iter_method(&h, b"key")?),
                     };
                     self.cv_assign(top, val_cv, deref(&v))?;
-                    if key_cv != Reg::MAX {
-                        self.cv_assign(top, key_cv, deref(&k))?;
+                    if let Some(k) = k {
+                        self.fe_assign_key(top, key_cv, deref(&k))?;
                     }
                 }
                 return Ok(());
@@ -5304,7 +5606,7 @@ impl Vm {
                 Some((k, v)) => {
                     self.cv_assign(top, val_cv, v)?;
                     if key_cv != Reg::MAX {
-                        self.cv_assign(top, key_cv, k)?;
+                        self.fe_assign_key(top, key_cv, k)?;
                     }
                 }
                 None => self.stack[top].set_pc(end as usize),
@@ -5491,6 +5793,23 @@ impl Vm {
                     self.stack[top].set_pc(end as usize);
                 } else {
                     h.borrow_mut().prop_iter_set(id, 0);
+                    // The loop holds a reference to a variable, as for an
+                    // array. (Not to `$this`, or to a temporary.)
+                    let f = &mut self.stack[top];
+                    let this = Some(arr_cv) == f.proto.this_cv;
+                    if arr_cv < f.proto.num_cvs && !this {
+                        let slot = &mut f.regs[arr_cv as usize];
+                        let made = !matches!(slot, Value::Ref(_));
+                        if made {
+                            let v = std::mem::replace(slot, Value::Null);
+                            *slot = Value::Ref(Rc::new(RefCell::new(v)));
+                        }
+                        let held = slot.clone();
+                        if made {
+                            self.sync_global_cv(top, arr_cv);
+                        }
+                        self.stack[top].regs[pos_reg as usize + 1] = held;
+                    }
                     self.reg_set(top, pos_reg, Value::Int(id as i64));
                     self.fe_track(top, pos_reg, arr_cv, true, id);
                 }
@@ -5571,12 +5890,12 @@ impl Vm {
             self.fe_keep_current(top, arr_reg, &v);
         }
         let k = match key_cv {
-            Reg::MAX => Value::Null,
-            _ => step(self, it, Step::Key)?,
+            Reg::MAX => None,
+            _ => Some(step(self, it, Step::Key)?),
         };
         self.cv_assign(top, val_cv, deref(&v))?;
-        if key_cv != Reg::MAX {
-            self.cv_assign(top, key_cv, deref(&k))?;
+        if let Some(k) = k {
+            self.fe_assign_key(top, key_cv, deref(&k))?;
         }
         self.reg_set(top, pos_reg, Value::Bool(true));
         Ok(())
@@ -5608,10 +5927,13 @@ impl Vm {
             Value::Ref(rc) => rc,
             other => Rc::new(RefCell::new(other)),
         };
+        let k = match key_cv {
+            Reg::MAX => None,
+            _ => Some(step(self, &it, Step::Key)?),
+        };
         self.bind_ref_cv(top, val_cv, rc);
-        if key_cv != Reg::MAX {
-            let k = step(self, &it, Step::Key)?;
-            self.cv_assign(top, key_cv, k)?;
+        if let Some(k) = k {
+            self.fe_assign_key(top, key_cv, k)?;
         }
         let mut st = PhpArray::new();
         st.push(Value::Object(it));
@@ -5903,7 +6225,7 @@ impl Vm {
                     Some((st, k, Value::Ref(rc))) => {
                         self.bind_ref_cv(top, val_cv, rc);
                         if key_cv != Reg::MAX {
-                            self.cv_assign(top, key_cv, k)?;
+                            self.fe_assign_key(top, key_cv, k)?;
                         }
                         self.reg_set(top, pos_reg, st);
                     }
@@ -5921,7 +6243,7 @@ impl Vm {
                     Some((at, k, elem_rc)) => {
                         self.bind_ref_cv(top, val_cv, elem_rc);
                         if key_cv != Reg::MAX {
-                            self.cv_assign(top, key_cv, k.to_value())?;
+                            self.fe_assign_key(top, key_cv, k.to_value())?;
                         }
                         let mut st = PhpArray::new();
                         st.push(Value::Ref(cell));
@@ -5943,7 +6265,7 @@ impl Vm {
                     Some((k, Value::Ref(rc))) => {
                         self.bind_ref_cv(top, val_cv, rc);
                         if key_cv != Reg::MAX {
-                            self.cv_assign(top, key_cv, k)?;
+                            self.fe_assign_key(top, key_cv, k)?;
                         }
                     }
                     _ => {
@@ -5977,7 +6299,7 @@ impl Vm {
             };
             self.bind_ref_cv(top, val_cv, rc);
             if key_cv != Reg::MAX {
-                self.cv_assign(top, key_cv, k)?;
+                self.fe_assign_key(top, key_cv, k)?;
             }
             let mut st = PhpArray::new();
             st.push(Value::Object(g));
@@ -6002,7 +6324,7 @@ impl Vm {
                     Some((k, elem_rc)) => {
                         self.bind_ref_cv(top, val_cv, elem_rc);
                         if key_cv != Reg::MAX {
-                            self.cv_assign(top, key_cv, k.to_value())?;
+                            self.fe_assign_key(top, key_cv, k.to_value())?;
                         }
                     }
                     None => self.stack[top].set_pc(end as usize),
@@ -6012,15 +6334,20 @@ impl Vm {
         }
         // By-reference foreach over a plain object: alias each
         // accessible property slot so writes through the loop var are
-        // visible on the object (matches PHP).
-        match deref(&self.stack[top].regs[arr_cv as usize]) {
+        // visible on the object (matches PHP). What the reference holds by
+        // now counts, wherever the variable points.
+        let held = match &self.stack[top].regs[pos_reg as usize + 1] {
+            v @ Value::Ref(_) => deref(v),
+            _ => deref(&self.stack[top].regs[arr_cv as usize]),
+        };
+        match held {
             Value::Object(h) => {
                 let h = self.lazy_props_object(&h)?;
                 match self.prop_iter_next(top, &h, id, true)? {
                     Some((k, Value::Ref(rc))) => {
                         self.bind_ref_cv(top, val_cv, rc);
                         if key_cv != Reg::MAX {
-                            self.cv_assign(top, key_cv, k)?;
+                            self.fe_assign_key(top, key_cv, k)?;
                         }
                     }
                     _ => self.stack[top].set_pc(end as usize),
@@ -6049,7 +6376,7 @@ impl Vm {
             Some((k, elem_rc)) => {
                 self.bind_ref_cv(top, val_cv, elem_rc);
                 if key_cv != Reg::MAX {
-                    self.cv_assign(top, key_cv, k.to_value())?;
+                    self.fe_assign_key(top, key_cv, k.to_value())?;
                 }
             }
             None => self.stack[top].set_pc(end as usize),
@@ -6382,17 +6709,122 @@ fn plain_copy(v: &Value) -> Option<Value> {
 /// of the container. `None`: not such an operation.
 #[inline(never)]
 fn elem_plain(arr: &Value, key: &Value) -> Option<Option<Value>> {
+    if let Some(v) = elem_ref(arr, key) {
+        return Some(v.cloned());
+    }
     match arr {
-        Value::Array(a) => elem_of(a, key),
         Value::Str(s) => byte_of(s, key),
         // (A global variable.)
         Value::Ref(rc) => match &*rc.borrow() {
-            Value::Array(a) => elem_of(a, key),
             Value::Str(s) => byte_of(s, key),
             _ => None,
         },
         _ => None,
     }
+}
+
+/// The element that an array, `arr` or the one behind it, has at an int or
+/// string key, itself or what is behind it, in place. `Some(None)`: it has
+/// none. `None`: not such an operation.
+///
+/// Good until the next write to anything: for the instruction that reads it.
+#[inline(never)]
+pub(crate) fn elem_ref<'a>(arr: &'a Value, key: &Value) -> Option<Option<&'a Value>> {
+    let a = match arr {
+        Value::Array(a) => a,
+        // SAFETY (both): the caller writes nothing while it has the element.
+        Value::Ref(rc) => match unsafe { &*rc.as_ptr() } {
+            Value::Array(a) => a,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let v = match key {
+        Value::Int(n) => a.data().get(&ArrayKey::Int(*n)),
+        Value::Str(s) => a.data().get_sym(s),
+        _ => return None,
+    };
+    match v {
+        Some(Value::Ref(rc)) => Some(Some(unsafe { &*rc.as_ptr() })),
+        v => Some(v),
+    }
+}
+
+/// The element that the instructions after `ip` read of the array `v`, which
+/// the one at `ip` would write to the temporary `r`: in place, with the
+/// register it goes to and the last of those instructions. `None`: they do
+/// something else first, or have a diagnostic to give, or `r` has something
+/// to release. (No temporary is read twice, so nothing misses the array.)
+///
+/// # Safety
+/// `ip` is an instruction of `proto`, whose running frame has the registers
+/// `regs`. The element is good until the next write to anything.
+#[inline(never)]
+unsafe fn dims_in_place<'a>(
+    v: &'a Value,
+    r: Reg,
+    ip: *const Instr,
+    regs: *const Value,
+    proto: &FunctionProto,
+) -> Option<(&'a Value, Reg, *const Instr)> {
+    let (mut v, mut r, mut at) = (v, r, ip);
+    while matches!(v, Value::Array(_)) && r >= proto.num_cvs && !holds(&*regs.add(r as usize)) {
+        let next = at.add(1);
+        let (dst, arr, key, quiet) = match &*next {
+            Instr::DimFetch { dst, arr, key } => (dst, arr, &*regs.add(*key as usize), false),
+            Instr::DimFetchIs { dst, arr, key } => (dst, arr, &*regs.add(*key as usize), true),
+            Instr::DimFetchK { dst, arr, key, k } if !holds(&*regs.add(*key as usize)) => {
+                (dst, arr, &proto.consts[*k as usize], false)
+            }
+            Instr::DimFetchIsK { dst, arr, key, k } if !holds(&*regs.add(*key as usize)) => {
+                (dst, arr, &proto.consts[*k as usize], true)
+            }
+            Instr::IssetDim { arr, .. } | Instr::IssetDimK { arr, .. } if *arr == r => {
+                return Some((v, r, at));
+            }
+            _ => break,
+        };
+        if *arr != r {
+            break;
+        }
+        v = match elem_ref(v, key) {
+            Some(Some(v)) => v,
+            Some(None) if quiet => &Value::Null,
+            _ => break,
+        };
+        (r, at) = (*dst, next);
+    }
+    (at != ip).then_some((v, r, at))
+}
+
+/// What the `isset()` after `at` says of an element of the array `v`, which
+/// [`dims_in_place`] found for the register `r`, and the register it writes.
+///
+/// # Safety
+/// The same.
+#[inline(always)]
+unsafe fn isset_in_place(
+    v: &Value,
+    r: Reg,
+    at: *const Instr,
+    regs: *const Value,
+    proto: &FunctionProto,
+) -> Option<(Reg, bool)> {
+    let (dst, key) = match &*at.add(1) {
+        Instr::IssetDim { dst, arr, key } if *arr == r => (*dst, &*regs.add(*key as usize)),
+        Instr::IssetDimK { dst, arr, key, k } if *arr == r && !holds(&*regs.add(*key as usize)) => {
+            (*dst, &proto.consts[*k as usize])
+        }
+        _ => return None,
+    };
+    if r < proto.num_cvs || holds(&*regs.add(r as usize)) {
+        return None;
+    }
+    let found = elem_ref(v, key)?;
+    Some((
+        dst,
+        !matches!(found, None | Some(Value::Null | Value::Undef)),
+    ))
 }
 
 #[inline(always)]
@@ -6402,16 +6834,6 @@ fn byte_of(s: &PhpStr, key: &Value) -> Option<Option<Value>> {
     };
     let b = s.as_bytes().get(usize::try_from(*n).ok()?)?;
     Some(Some(Value::str(&[*b][..])))
-}
-
-#[inline(always)]
-fn elem_of(a: &PhpArray, key: &Value) -> Option<Option<Value>> {
-    let v = match key {
-        Value::Int(n) => a.get(&ArrayKey::Int(*n)),
-        Value::Str(s) => a.get_sym(s),
-        _ => return None,
-    };
-    Some(v.map(deref))
 }
 
 /// Whether a register's old value has to go now, where a literal key would
@@ -6451,62 +6873,52 @@ fn plain_truth(v: &Value) -> Option<bool> {
     }
 }
 
-/// The result of comparison `kind` for operands that compare as `ord`.
-#[inline(always)]
-fn cmp_result(kind: CmpKind, ord: std::cmp::Ordering) -> Value {
+/// The comparisons beside two ints and `===` that need no conversion and
+/// raise nothing: floats, bools and `==` of words. `None`: ask eval_cmp.
+#[inline(never)]
+fn cmp_plain(kind: CmpKind, x: &Value, y: &Value) -> Option<bool> {
+    use Value::*;
     if let CmpKind::Spaceship = kind {
-        return Value::Int(ord as i64);
+        return None;
     }
-    // The orderings that make `kind` true: bit 0 less, 1 equal, 2 greater.
-    let holds: u8 = match kind {
-        CmpKind::Eq | CmpKind::Identical => 0b010,
-        CmpKind::Ne | CmpKind::NotIdentical => 0b101,
-        CmpKind::Lt => 0b001,
-        CmpKind::Le => 0b011,
-        CmpKind::Gt => 0b100,
-        CmpKind::Ge => 0b110,
-        CmpKind::Spaceship => 0,
-    };
-    Value::Bool((holds >> (ord as i8 + 1)) & 1 != 0)
+    match (x, y) {
+        (Float(x), Float(y)) => x.partial_cmp(y).map(|o| kind.holds(o)),
+        (Bool(x), Bool(y)) => Some(kind.holds(x.cmp(y))),
+        (Null, Null) => Some(kind.holds(std::cmp::Ordering::Equal)),
+        // Neither is a number: `==` looks at the bytes.
+        (Str(x), Str(y))
+            if matches!(kind, CmpKind::Eq | CmpKind::Ne)
+                && (ops::plainly_text(x) || ops::plainly_text(y)) =>
+        {
+            Some((x == y) == matches!(kind, CmpKind::Eq))
+        }
+        _ => None,
+    }
 }
 
-/// The comparisons beside two ints that need no conversion and raise
-/// nothing: floats, bools, `==` of words, and `===` of anything but arrays (and, with `free`, of
-/// what a temporary releases). `None`: ask eval_cmp.
-#[inline(never)]
-fn cmp_plain(kind: CmpKind, free: bool, x: &Value, y: &Value) -> Option<Value> {
+/// `x === y` of anything but arrays (and, with `free`, of what a temporary
+/// releases). `None`: ask eval_cmp.
+#[inline(always)]
+fn identical_plain(free: bool, x: &Value, y: &Value) -> Option<bool> {
     use Value::*;
-    if !matches!(kind, CmpKind::Identical | CmpKind::NotIdentical) {
-        return match (x, y) {
-            (Float(x), Float(y)) => x.partial_cmp(y).map(|o| cmp_result(kind, o)),
-            (Bool(x), Bool(y)) => Some(cmp_result(kind, x.cmp(y))),
-            (Null, Null) => Some(cmp_result(kind, std::cmp::Ordering::Equal)),
-            // Neither is a number: `==` looks at the bytes.
-            (Str(x), Str(y))
-                if matches!(kind, CmpKind::Eq | CmpKind::Ne)
-                    && (ops::plainly_text(x) || ops::plainly_text(y)) =>
-            {
-                Some(Bool((x == y) == matches!(kind, CmpKind::Eq)))
-            }
-            _ => None,
-        };
-    }
     if free && (holds_handle(x) || holds_handle(y)) {
         return None;
     }
-    let same = match (x, y) {
-        (Ref(_) | Undef, _) | (_, Ref(_) | Undef) => return None,
-        (Null, Null) => true,
-        (Bool(x), Bool(y)) => x == y,
-        (Float(x), Float(y)) => x == y,
-        (Str(x), Str(y)) => x == y,
-        (Object(x), Object(y)) => Rc::ptr_eq(x, y),
-        (Array(_), Array(_)) | (Closure(_), Closure(_)) | (Resource(_), Resource(_)) => {
-            return None
-        }
-        _ => false,
-    };
-    Some(Bool(same == matches!(kind, CmpKind::Identical)))
+    if matches!(x, Ref(_) | Undef) || matches!(y, Ref(_) | Undef) {
+        return None;
+    }
+    if std::mem::discriminant(x) != std::mem::discriminant(y) {
+        return Some(false);
+    }
+    match (x, y) {
+        (Null, Null) => Some(true),
+        (Bool(x), Bool(y)) => Some(x == y),
+        (Int(x), Int(y)) => Some(x == y),
+        (Float(x), Float(y)) => Some(x == y),
+        (Str(x), Str(y)) => Some(x == y),
+        (Object(x), Object(y)) => Some(Rc::ptr_eq(x, y)),
+        _ => None,
+    }
 }
 
 /// Whether dropping `v` may release an object ([`Vm::free_tmp`] acts).
@@ -7164,6 +7576,31 @@ impl Vm {
 }
 
 impl Vm {
+    /// The value of the temporary `r` has been copied, and the next
+    /// instruction clears it: let go of this handle now, before a destructor
+    /// that this instruction makes due.
+    #[inline(never)]
+    pub(crate) fn clear_moved(&mut self, top: usize, proto: &FunctionProto, r: Reg) {
+        let f = &mut self.stack[top];
+        if let Some(Instr::ClearTemps { from, to }) = proto.code.get(f.pc()) {
+            if (*from..*to).contains(&r) {
+                f.regs[r as usize] = Value::Null;
+            }
+        }
+    }
+
+    /// The reference (or value) in `r` for an array element: a temporary's
+    /// moves, so the element alone holds it.
+    #[inline]
+    fn ref_operand(&mut self, top: usize, proto: &FunctionProto, r: Reg) -> Value {
+        let slot = &mut self.stack[top].regs[r as usize];
+        if r >= proto.num_cvs {
+            std::mem::replace(slot, Value::Null)
+        } else {
+            slot.clone()
+        }
+    }
+
     /// php's FREE_OP of a TMP operand: the consuming instruction releases a
     /// temporary holding an object or array, so its destructor runs before
     /// the next instruction, reported at this one (and caught by the try

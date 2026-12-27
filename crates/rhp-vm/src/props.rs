@@ -120,19 +120,21 @@ fn object_data(h: &ObjectHandle) -> &ObjectData {
 
 impl Vm {
     /// The property `$o->p` of an instruction that knows it: what
-    /// [`Vm::prop_fetch_cached`] gives.
+    /// [`Vm::prop_fetch_cached`] gives, in place. Good until the next write.
     #[inline(always)]
-    pub(crate) fn fetch_at_site(
-        o: &Value,
+    pub(crate) fn fetch_at_site<'a>(
+        o: &'a Value,
         site: &Cell<Site>,
         scope: Option<ClassId>,
-    ) -> Option<Value> {
+    ) -> Option<&'a Value> {
         let od = object_data(object_in(o)?);
         let at = site.get().read_slot(od.class, scope)?;
         // SAFETY: the site knows the class, and its objects have its layout.
         match unsafe { od.props().slot_at(at) } {
             Value::Undef => None,
-            v => Some(deref(v)),
+            // SAFETY: the instruction reads the value and writes nothing yet.
+            Value::Ref(rc) => Some(unsafe { &*rc.as_ptr() }),
+            v => Some(v),
         }
     }
 
@@ -686,6 +688,16 @@ impl Vm {
                             && (self.uninit_typed(h, &k)
                                 || self.lookup_method(cls, b"__get").is_none())
                         {
+                            return Ok(Value::Null);
+                        }
+                        // One that was unset is null from now on.
+                        if pe.hooks.is_none()
+                            && pe.ty.is_none()
+                            && !h.borrow().is_lazy()
+                            && !h.borrow().props().contains_key(&k)
+                            && self.lookup_method(cls, b"__get").is_none()
+                        {
+                            h.borrow_mut().props_mut().insert(k, Value::Null);
                             return Ok(Value::Null);
                         }
                     }

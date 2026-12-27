@@ -52,6 +52,10 @@ pub const E_ALL: i64 = 30719;
 /// Two sharing disciplines, kept strictly separate:
 /// - value types with copy-on-write (`Str`, `Array`): `Rc<T>` + `make_mut`.
 /// - handle/reference types (`Object`, `Ref`): `Rc<RefCell<T>>` (aliasing).
+///
+/// The tag has a word of its own, so that a value is two of them to the
+/// compiler (with a byte it moves the 15 others in overlapping pieces).
+#[repr(u64)]
 pub enum Value {
     /// An undefined variable slot (php's IS_UNDEF): a CV never assigned or
     /// unset, or a symbol-table cell in that state. Only variable slots hold
@@ -79,21 +83,22 @@ pub enum Value {
     Resource(ResourceHandle),
 }
 
+impl Value {
+    /// Which variant it is, counted from `Undef`.
+    #[inline(always)]
+    pub fn tag(&self) -> u64 {
+        // SAFETY: `repr(u64)` puts the discriminant first.
+        unsafe { *std::ptr::from_ref(self).cast::<u64>() }
+    }
+}
+
 impl Clone for Value {
     #[inline(always)]
     fn clone(&self) -> Value {
-        match self {
-            Value::Null | Value::Undef => Value::Null,
-            Value::Bool(b) => Value::Bool(*b),
-            Value::Int(n) => Value::Int(*n),
-            Value::Float(f) => Value::Float(*f),
-            Value::Str(s) => Value::Str(s.clone()),
-            Value::Array(a) => Value::Array(a.clone()),
-            Value::Object(o) => Value::Object(o.clone()),
-            Value::Ref(r) => Value::Ref(r.clone()),
-            Value::Closure(c) => Value::Closure(c.clone()),
-            Value::Resource(r) => Value::Resource(r.clone()),
+        if let Value::Undef = self {
+            return Value::Null;
         }
+        self.copy_slot()
     }
 }
 
@@ -944,12 +949,22 @@ impl Value {
 
     /// A copy of a variable slot that keeps it undefined (`clone` reads an
     /// undefined slot as null).
-    #[inline]
+    #[inline(always)]
     pub fn copy_slot(&self) -> Value {
+        // One more handle, then the bits: every kind but a string counts
+        // the same way, and so the match is two tests.
         match self {
-            Value::Undef => Value::Undef,
-            v => v.clone(),
+            Value::Undef | Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) => {}
+            Value::Str(s) => std::mem::forget(s.clone()),
+            Value::Array(a) => std::mem::forget(a.clone()),
+            Value::Object(o) => std::mem::forget(o.clone()),
+            Value::Ref(r) => std::mem::forget(r.clone()),
+            Value::Closure(c) => std::mem::forget(c.clone()),
+            Value::Resource(r) => std::mem::forget(r.clone()),
         }
+        // SAFETY: a scalar is its bits, and the handle that was counted
+        // above and forgotten is the copy's.
+        unsafe { std::ptr::read(self) }
     }
 
     /// An undefined variable slot (see [`Value::Undef`]), also behind a

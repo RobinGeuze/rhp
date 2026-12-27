@@ -1,0 +1,137 @@
+object(M)#2 (2) {
+  ["p"]=>
+  NULL
+  ["q"]=>
+  int(1)
+}
+[Creation of dynamic property M::$z is deprecated]
+object(M)#3 (3) {
+  ["p"]=>
+  NULL
+  ["q"]=>
+  int(1)
+  ["z"]=>
+  NULL
+}
+[Creation of dynamic property M::$z is deprecated]
+object(M)#2 (3) {
+  ["p"]=>
+  NULL
+  ["q"]=>
+  int(1)
+  ["z"]=>
+  NULL
+}
+[Creation of dynamic property M::$z is deprecated]
+object(M)#3 (3) {
+  ["p"]=>
+  NULL
+  ["q"]=>
+  int(1)
+  ["z"]=>
+  NULL
+}
+[Creation of dynamic property M::$w is deprecated]
+object(M)#3 (4) {
+  ["p"]=>
+  NULL
+  ["q"]=>
+  int(1)
+  ["z"]=>
+  NULL
+  ["w"]=>
+  NULL
+}
+object(T)#2 (1) {
+  ["p"]=>
+  int(1)
+  ["n"]=>
+  uninitialized(?array)
+}
+object(stdClass)#4 (1) {
+  ["a"]=>
+  NULL
+}
+get a
+[Indirect modification of overloaded property G::$a has no effect]
+object(G)#5 (0) {
+}
+object(R)#6 (0) {
+  ["a"]=>
+  uninitialized(array)
+}
+1[foreach() argument must be of type array|object, null given]
+|0
+123|1
+123|2
+1[foreach() argument must be of type array|object, int given]
+|3
+1|4
+1[7]|5
+123|6
+1nullnullnullnullnull|7
+123|8
+123|9
+Attempt to assign property "x" on null
+object(M)#7 (2) {
+  ["p"]=>
+  NULL
+  ["q"]=>
+  int(1)
+}
+object(M)#6 (2) {
+  ["p"]=>
+  NULL
+  ["q"]=>
+  int(1)
+}
+object(M)#7 (2) {
+  ["p"]=>
+  NULL
+  ["q"]=>
+  int(1)
+}
+get p
+[Indirect modification of overloaded property G2::$p has no effect]
+object(G2)#6 (0) {
+}
+1nullnullnullnullnull|0
+1null1|1
+1null1|2
+1[foreach() argument must be of type array|object, int given]
+|3
+1[foreach() argument must be of type array|object, string given]
+|4
+ppq
+p[foreach() argument must be of type array|object, null given]
+
+NULL
+object(M)#5 (2) {
+  ["p"]=>
+  &array(1) {
+    [0]=>
+    string(1) "p"
+  }
+  ["q"]=>
+  int(1)
+}
+pqbool(false)
+array(1) {
+  [0]=>
+  object(M)#8 (2) {
+    ["p"]=>
+    NULL
+    ["q"]=>
+    &int(1)
+  }
+}
+NULLinteger
+object(M)#5 (2) {
+  ["p"]=>
+  int(5)
+  ["q"]=>
+  &int(5)
+}
+p[foreach() argument must be of type array|object, int given]
+
+null1

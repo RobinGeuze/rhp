@@ -1,0 +1,145 @@
+[3,"six"]
+[2,5]
+~b
+popped
+1
+~a
+popped
+0
+[[true,2,3,3,1,0,5,1],[2,3,7,8],["x",[1],3,1,2]]
+[[true,2,3,3,1,0,5,1],[2,3,7,8],["x",[1],3,1,2]]
+TypeError: array_pop(): Argument #1 ($array) must be of type array, null given
+array_pop with null
+TypeError: array_pop(): Argument #1 ($array) must be of type array, null given
+array_pop with null
+TypeError: sort(): Argument #1 ($array) must be of type array, null given
+sort with null
+TypeError: sort(): Argument #1 ($array) must be of type array, null given
+sort with null
+TypeError: end(): Argument #1 ($array) must be of type array, null given
+end with null
+TypeError: end(): Argument #1 ($array) must be of type array, null given
+end with null
+TypeError: array_pop(): Argument #1 ($array) must be of type array, int given
+array_pop with int
+TypeError: array_pop(): Argument #1 ($array) must be of type array, int given
+array_pop with int
+TypeError: sort(): Argument #1 ($array) must be of type array, int given
+sort with int
+TypeError: sort(): Argument #1 ($array) must be of type array, int given
+sort with int
+TypeError: end(): Argument #1 ($array) must be of type array, int given
+end with int
+TypeError: end(): Argument #1 ($array) must be of type array, int given
+end with int
+TypeError: array_pop(): Argument #1 ($array) must be of type array, string given
+array_pop with string
+TypeError: array_pop(): Argument #1 ($array) must be of type array, string given
+array_pop with string
+TypeError: sort(): Argument #1 ($array) must be of type array, string given
+sort with string
+TypeError: sort(): Argument #1 ($array) must be of type array, string given
+sort with string
+TypeError: end(): Argument #1 ($array) must be of type array, string given
+end with string
+TypeError: end(): Argument #1 ($array) must be of type array, string given
+end with string
+TypeError: array_pop(): Argument #1 ($array) must be of type array, ArrayObject given
+array_pop with ArrayObject
+TypeError: array_pop(): Argument #1 ($array) must be of type array, ArrayObject given
+array_pop with ArrayObject
+TypeError: sort(): Argument #1 ($array) must be of type array, ArrayObject given
+sort with ArrayObject
+TypeError: sort(): Argument #1 ($array) must be of type array, ArrayObject given
+sort with ArrayObject
+[8192: end(): Calling end() on an object is deprecated]
+false
+[8192: end(): Calling end() on an object is deprecated]
+false
+TypeError: array_pop(): Argument #1 ($array) must be of type array, D given
+array_pop with D
+TypeError: array_pop(): Argument #1 ($array) must be of type array, D given
+array_pop with D
+TypeError: sort(): Argument #1 ($array) must be of type array, D given
+sort with D
+TypeError: sort(): Argument #1 ($array) must be of type array, D given
+sort with D
+[8192: end(): Calling end() on an object is deprecated]
+"object"
+[8192: end(): Calling end() on an object is deprecated]
+"object"
+~object
+TypeError: end(): Argument #1 ($array) must be of type array, null given
+end with null
+TypeError: end(): Argument #1 ($array) must be of type array, null given
+end with null
+[2: preg_match(): Compilation failed: missing closing parenthesis at offset 1]
+[4,["ab","a","b"],[["a","b","c"]],[["x",0]],false,null]
+[2: preg_match(): Compilation failed: missing closing parenthesis at offset 1]
+[4,["ab","a","b"],[["a","b","c"]],[["x",0]],false,null]
+{"int":1,"list":[1,2,3,0],"str":"s","m":["b"]}
+{"int":1,"list":[0,1,2,3,1],"str":"s","m":["b"]}
+TypeError: Cannot assign array to reference held by property T::$str of type string
+TypeError: Cannot assign array to reference held by property T::$str of type string
+"bbb3"
+"bbb3"
+"bbb"
+"bbb"
+[1,2,3]
+[1,2,3]
+[8: Only variables should be passed by reference]
+3
+[8: Only variables should be passed by reference]
+3
+~elem
+["1,2.5,1,,x,D(sep)","aD(sep)b","xD(elem)","172","","alone"]
+~elem
+["1,2.5,1,,x,D(sep)","aD(sep)b","xD(elem)","172","","alone"]
+[2: Array to string conversion]
+"Array,b"
+[2: Array to string conversion]
+"Array,b"
+TypeError: implode(): Argument #2 ($array) must be of type ?array, string given
+implode with string, string
+TypeError: implode(): Argument #2 ($array) must be of type ?array, string given
+implode with string, string
+TypeError: implode(): If argument #1 ($separator) is of type string, argument #2 ($array) must be of type array, null given
+implode with string, null
+TypeError: implode(): If argument #1 ($separator) is of type string, argument #2 ($array) must be of type array, null given
+implode with string, null
+TypeError: implode(): Argument #1 ($separator) must be of type string, array given
+implode with array, array
+TypeError: implode(): Argument #1 ($separator) must be of type string, array given
+implode with array, array
+Error: Object of class stdClass could not be converted to string
+implode with string, array
+Error: Object of class stdClass could not be converted to string
+implode with string, array
+[8192: implode(): Passing null to parameter #1 ($separator) of type array|string is deprecated]
+"ab"
+[8192: implode(): Passing null to parameter #1 ($separator) of type array|string is deprecated]
+"ab"
+[2: strtr(): Ignoring replacement of empty string]
+["Hippo","Hello D(sep)","22",""]
+[2: strtr(): Ignoring replacement of empty string]
+["Hippo","Hello D(sep)","22",""]
+TypeError: strtr(): Argument #2 ($from) must be of type array, string given
+strtr with string, string
+TypeError: strtr(): Argument #2 ($from) must be of type array, string given
+strtr with string, string
+TypeError: strtr(): Argument #2 ($from) must be of type string, array given
+strtr with string, array, string
+TypeError: strtr(): Argument #2 ($from) must be of type string, array given
+strtr with string, array, string
+[8192: strtr(): Passing null to parameter #2 ($from) of type array|string is deprecated]
+[8192: strtr(): Passing null to parameter #3 ($to) of type ?string is deprecated]
+"abc"
+[8192: strtr(): Passing null to parameter #2 ($from) of type array|string is deprecated]
+[8192: strtr(): Passing null to parameter #3 ($to) of type ?string is deprecated]
+"abc"
+TypeError: strtr(): Argument #1 ($string) must be of type string, array given
+strtr with array, string, string
+TypeError: strtr(): Argument #1 ($string) must be of type string, array given
+strtr with array, string, string
+end
+~sep

@@ -1,0 +1,83 @@
+foreach
+a one
+b two
+3 x
+~one
+~two
+~old
+integer
+object
+array
+integer
+~three
+~four
+after
+string(1) "p"
+string(1) "q"
+0=1 2=9 3=4 
+int(1)
+int(2)
+Cannot assign string to reference held by property T::$n of type int
+[1,[2,{"n":"five","held":null}]]
+6
+~five
+bool(false)
+identical
+100000001111111000
+010000010111110000
+001000011011110000
+000100011101110000
+000000011111110000
+000010011110110100
+000000111111100000
+000001011111010000
+000001011111010000
+000000011111110000
+000000011111110010
+000000011111110001
+000000011111110000
+000000011111110000
+~six
+Undefined variable $undef
+Undefined variable $undef
+bool(true)
+bool(false)
+bool(true)
+bool(true)
+~seven
+else
+~eight
+then
+~nine
+no
+~ten
+default
+orders
+11000101 -1
+01011010 0
+00110101 1
+11000101 -1
+00000101 1
+11000101 -1
+01011001 0
+00110101 1
+01011010 0
+returns
+~third
+~in list
+~first
+~second
+second
+--
+~local
+~arg
+~M
+3
+~unused
+~closure local
+~closure local
+~used
+used
+~last
+~shared
+end

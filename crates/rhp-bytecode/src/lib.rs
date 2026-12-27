@@ -21,6 +21,8 @@ pub type NIdx = u32; // index into FunctionProto.names (interned identifier byte
 /// reach a property or a class (`FunctionProto::number_sites`): where the VM
 /// keeps what it resolved to.
 pub type SiteIdx = u32;
+/// The `shape` of an [`Instr::ArrMake`] that makes a list.
+pub const NO_SHAPE: CIdx = CIdx::MAX;
 /// Sentinel `NIdx` meaning "no name" — used for the optional global-fallback name
 /// on namespaced unqualified function/const references (see `Call`/`FetchConst`).
 pub const NO_NAME: NIdx = u32::MAX;
@@ -33,17 +35,36 @@ pub const NAMED_ARG: u16 = u16::MAX;
 pub const NO_PC: Pc = Pc::MAX;
 
 /// Comparison kind for the single `Cmp` opcode (all route to `ops::`).
+///
+/// The low bits say which orderings make it true: 1 less, 2 equal, 4 greater
+/// (see [`CmpKind::holds`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
 pub enum CmpKind {
-    Eq,
-    Ne,
-    Identical,
-    NotIdentical,
-    Lt,
-    Le,
-    Gt,
-    Ge,
-    Spaceship,
+    Eq = 0b010,
+    Ne = 0b101,
+    Identical = 0b1010,
+    NotIdentical = 0b1101,
+    Lt = 0b001,
+    Le = 0b011,
+    Gt = 0b100,
+    Ge = 0b110,
+    Spaceship = 0b1000,
+}
+
+impl CmpKind {
+    /// Whether the comparison (not `<=>`) holds for operands that compare as
+    /// `ord`.
+    #[inline(always)]
+    pub fn holds(self, ord: std::cmp::Ordering) -> bool {
+        debug_assert!(!matches!(self, CmpKind::Spaceship));
+        let bit = match ord {
+            std::cmp::Ordering::Less => 1,
+            std::cmp::Ordering::Equal => 2,
+            std::cmp::Ordering::Greater => 4,
+        };
+        self as u8 & bit != 0
+    }
 }
 
 /// What a quiet read of a whole variable or static property is for: the
@@ -361,6 +382,15 @@ pub enum Instr {
         dst: Reg,
         cap: u32,
     },
+    /// The array of the `n` values from register `base` up, which move: a
+    /// literal whose keys the compiler knows. The array `consts[shape]` has
+    /// the keys, in order; [`NO_SHAPE`]: a list.
+    ArrMake {
+        dst: Reg,
+        base: Reg,
+        n: u16,
+        shape: CIdx,
+    },
     ArrPush {
         arr: Reg,
         val: Reg,
@@ -399,7 +429,7 @@ pub enum Instr {
         callee: Reg,
     },
     /// `[&$x]` / `[k => &$x]`: push/insert the raw `Value::Ref` in `val` so the
-    /// element aliases the source variable (no deref).
+    /// element aliases the source variable (no deref). A temporary `val` is moved.
     ArrPushRef {
         arr: Reg,
         val: Reg,

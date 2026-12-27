@@ -14,6 +14,9 @@ const BASE: u32 = 0x10_FF00;
 
 /// Where `b` has one of the characters that stand for a byte.
 fn escape_at(b: &[u8]) -> Option<usize> {
+    if b.is_ascii() {
+        return None;
+    }
     b.windows(3)
         .position(|w| w[0] == 0xF4 && w[1] == 0x8F && w[2] >= 0xBE)
 }

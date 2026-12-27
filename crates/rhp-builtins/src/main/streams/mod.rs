@@ -392,19 +392,12 @@ pub struct WrapperReg {
 /// `[A-Za-z][A-Za-z0-9+.-]*` immediately followed by `://`; with none, the
 /// scheme is `b"file"` and `rest` is the whole path.
 pub fn split_scheme(path: &[u8]) -> (&[u8], &[u8]) {
-    // find "://"
-    if let Some(pos) = find(path, b"://") {
-        let scheme = &path[..pos];
-        if scheme.len() > 1
-            && scheme[0].is_ascii_alphabetic()
-            && scheme
-                .iter()
-                .all(|&b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'.' | b'-'))
-        {
-            // php finds the plain-files wrapper whatever the case
-            if scheme.eq_ignore_ascii_case(b"file") {
-                return (b"file", path);
-            }
+    if path.first().is_some_and(u8::is_ascii_alphabetic) {
+        let end = |&b: &u8| !(b.is_ascii_alphanumeric() || matches!(b, b'+' | b'.' | b'-'));
+        let n = path.iter().position(end).unwrap_or(path.len());
+        let scheme = &path[..n];
+        // (php finds the plain-files wrapper whatever the case)
+        if n > 1 && path[n..].starts_with(b"://") && !scheme.eq_ignore_ascii_case(b"file") {
             return (scheme, path);
         }
     }

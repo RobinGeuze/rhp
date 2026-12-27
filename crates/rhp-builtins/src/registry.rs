@@ -579,11 +579,8 @@ pub fn stream_wrappers() -> Vec<WrapperReg> {
 
 /// If `name` is a deliberately-refused high-risk function, return why.
 pub fn is_refused(name: &str) -> Option<&'static str> {
-    let lower = name.to_ascii_lowercase();
-    match lower.as_str() {
-        "create_function" => Some("compiles a string into a function (eval-equivalent)"),
-        _ => None,
-    }
+    name.eq_ignore_ascii_case("create_function")
+        .then_some("compiles a string into a function (eval-equivalent)")
 }
 
 /// Register php functions by name. Their arity is php's, from the stub

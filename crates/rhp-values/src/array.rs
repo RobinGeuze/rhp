@@ -219,6 +219,12 @@ fn index_del(buckets: &[Bucket], index: &mut [u32], idx: usize) {
     index[hole] = EMPTY;
 }
 
+/// An element's key, where it is.
+pub enum KeyAt<'a> {
+    Int(i64),
+    Str(&'a PhpStr),
+}
+
 /// The array buffer: php's HashTable.
 pub struct ArrayData {
     /// The table block (packed or hash layout, see `HASH`), or dangling
@@ -929,6 +935,32 @@ impl ArrayData {
                 let x = b.get(p)?;
                 if !matches!(x.val, Value::Undef) {
                     return Some((p, x.array_key(), &x.val));
+                }
+                p += 1;
+            },
+        }
+    }
+
+    /// [`ArrayData::fetch_from`] without a handle to the key, for a foreach
+    /// that may not want it.
+    #[inline(always)]
+    pub fn element_from(&self, pos: usize) -> Option<(usize, KeyAt<'_>, &Value)> {
+        let mut p = pos;
+        match self.view() {
+            View::Packed(v) => loop {
+                match v.get(p)? {
+                    Value::Undef => p += 1,
+                    x => return Some((p, KeyAt::Int(p as i64), x)),
+                }
+            },
+            View::Hash(b, _) => loop {
+                let x = b.get(p)?;
+                if !matches!(x.val, Value::Undef) {
+                    let k = match &x.key {
+                        Some(s) => KeyAt::Str(s),
+                        None => KeyAt::Int(x.h as i64),
+                    };
+                    return Some((p, k, &x.val));
                 }
                 p += 1;
             },
@@ -1756,6 +1788,43 @@ impl PhpArray {
             unsafe { d.write_bucket(v, p) };
         }
         d.count = N as u32;
+        PhpArray(Rc::new(d))
+    }
+
+    /// [`PhpArray::with_values`], the values moved out of `vals`, which leaves
+    /// null there.
+    pub fn with_moved(&self, vals: &mut [Value]) -> PhpArray {
+        let from = &*self.0;
+        let View::Hash(b, index) = from.view() else {
+            panic!("a list has no keys");
+        };
+        assert!(b.len() == vals.len() && from.count as usize == b.len());
+        let mut d = ArrayData::new();
+        d.size = from.size;
+        d.next_free = from.next_free;
+        d.data = alloc_block(hash_layout(from.size()));
+        d.index_mut().copy_from_slice(index);
+        for (v, p) in vals.iter_mut().zip(b) {
+            // SAFETY: there is room for as many buckets as in `from`; `count`
+            // stays 0 until all are there.
+            unsafe { d.write_bucket(std::mem::replace(v, Value::Null), p) };
+        }
+        d.count = b.len() as u32;
+        PhpArray(Rc::new(d))
+    }
+
+    /// The list of `vals` (at least one), moved out as by
+    /// [`PhpArray::with_moved`].
+    pub fn list_of_moved(vals: &mut [Value]) -> PhpArray {
+        let mut d = ArrayData::new();
+        d.size = check_size(vals.len());
+        assert!(!vals.is_empty() && vals.len() <= d.size() as usize);
+        d.data = alloc_block(packed_layout(d.size()));
+        for v in vals.iter_mut() {
+            d.push_val(std::mem::replace(v, Value::Null));
+        }
+        d.count = d.used;
+        d.next_free = d.used as i64;
         PhpArray(Rc::new(d))
     }
 

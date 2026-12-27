@@ -962,16 +962,22 @@ impl Vm {
         {
             return None;
         }
-        let key = self.persistent_key(given, b"");
+        // (an absolute name is its own key)
+        let key = match given[0] {
+            b'/' => None,
+            _ => self.persistent_key(given, b""),
+        };
         let key = key.as_deref().unwrap_or(given);
-        let real = read_cache(|c| {
-            let real = if c.scripts.contains_key(key) {
-                key.to_vec()
-            } else {
-                c.keys.get(key)?.clone()
+        let (real, timestamp, revalidate) = read_cache(|c| {
+            let (real, s) = match c.scripts.get(key) {
+                Some(s) => (key, s),
+                None => {
+                    let real = c.keys.get(key)?;
+                    (&real[..], c.scripts.get(real)?)
+                }
             };
-            let s = c.scripts.get(&real)?;
-            (!s.corrupted && s.include.is_some()).then_some(real)
+            (!s.corrupted && s.include.is_some())
+                .then(|| (real.to_vec(), s.timestamp, s.revalidate))
         })?;
         let Settings {
             validate_timestamps,
@@ -982,10 +988,6 @@ impl Vm {
             return Some(real);
         }
         let request_time = self.opcache_request().request_time;
-        let (timestamp, revalidate) = read_cache(|c| {
-            let s = &c.scripts[&real];
-            (s.timestamp, s.revalidate)
-        });
         if timestamp == 0 || (freq != 0 && revalidate >= request_time) {
             return Some(real);
         }

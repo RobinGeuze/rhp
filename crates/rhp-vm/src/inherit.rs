@@ -1583,7 +1583,7 @@ impl Vm {
         let r = self.link_pass(ce, trait_abstracts, &mut obligations);
         self.inherit.compiling = prev;
         r?;
-        let ifaces: Vec<ClassId> = self.class(ce).interfaces.clone();
+        let ifaces: Vec<ClassId> = self.class(ce).interfaces.to_vec();
         for i in ifaces {
             if is_pending(self, i)
                 && !matches!(obligations.first(), Some(Obligation::Dependency(d)) if *d == i)
@@ -1756,7 +1756,7 @@ impl Vm {
         }
         // Interfaces new to this class.
         let inherited: Vec<ClassId> = parent
-            .map(|p| self.class(p).interfaces.clone())
+            .map(|p| self.class(p).interfaces.to_vec())
             .unwrap_or_default();
         let is_iface = self.class(ce).kind == ClassKind::Interface;
         let ifaces: Vec<ClassId> = self

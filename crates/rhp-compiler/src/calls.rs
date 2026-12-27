@@ -419,9 +419,17 @@ impl ProtoBuilder<'_> {
             if by_ref {
                 let value = unparen(p.value);
                 let send = self.send_kind(value);
+                let list = fc.argument_list.arguments.nodes;
                 match value {
                     Expression::Variable(Variable::Direct(d)) if send.is_none() => {
-                        slots.push(ArgSlot::Ref(self.cv(strip_dollar(d.name))))
+                        let cv = self.cv(strip_dollar(d.name));
+                        if self.later_arg_sees(list, i, strip_dollar(d.name)) {
+                            let t = self.alloc_temp();
+                            self.emit(Instr::MakeRef { dst: t, cv });
+                            slots.push(ArgSlot::Pass(t));
+                        } else {
+                            slots.push(ArgSlot::Ref(cv))
+                        }
                     }
                     // `sort($a['k'])`, `array_push($this->items, …)`.
                     // An element of a temporary: a compile error for a
@@ -455,7 +463,16 @@ impl ProtoBuilder<'_> {
                     | Expression::Variable(Variable::Indirect(_) | Variable::Nested(_))
                         if send.is_none() =>
                     {
-                        slots.push(ArgSlot::RefLval(value))
+                        // Fetched for writing before a later argument runs
+                        // code or reads the container.
+                        if later_arg_may_write(list, i) {
+                            let t = self.alloc_temp();
+                            self.make_ref_lval(value, t)?;
+                            self.reclaim_temps(t + 1);
+                            slots.push(ArgSlot::Pass(t));
+                        } else {
+                            slots.push(ArgSlot::RefLval(value))
+                        }
                     }
                     // A call result (or `new`, `$a =& $b`) for a by-ref
                     // parameter: php's SEND_VAR_NO_REF passes a reference
@@ -668,12 +685,7 @@ impl ProtoBuilder<'_> {
                 ArgSlot::Value(r) => self.emit(Instr::Mov { dst, src: r }),
                 ArgSlot::Ref(cv) => self.emit(Instr::MakeRef { dst, cv }),
                 ArgSlot::NoRef(src) => self.emit(Instr::SendNoRef { dst, src }),
-                ArgSlot::RefLval(expr) => {
-                    let mut steps = Vec::new();
-                    let root = self.collect_lvalue_steps(expr, &mut steps)?;
-                    self.emit_cursor(root, &steps);
-                    self.emit(Instr::MakeRefLval { dst });
-                }
+                ArgSlot::RefLval(expr) => self.make_ref_lval(expr, dst)?,
                 ArgSlot::VarEx { cv, func, idx } => {
                     self.emit(Instr::SendVarEx { dst, cv, func, idx })
                 }
@@ -712,6 +724,15 @@ impl ProtoBuilder<'_> {
             self.call_lines.pop();
         }
         Ok(dst)
+    }
+
+    /// A reference to the element, property or variable by name `e` in `dst`.
+    fn make_ref_lval(&mut self, e: &Expression, dst: Reg) -> Result<(), Thrown> {
+        let mut steps = Vec::new();
+        let root = self.collect_lvalue_steps(e, &mut steps)?;
+        self.emit_cursor(root, &steps);
+        self.emit(Instr::MakeRefLval { dst });
+        Ok(())
     }
 
     /// zend_compile_func_cufa: the operands of `array_slice($arr, INT, $len)`
@@ -2101,10 +2122,7 @@ impl ProtoBuilder<'_> {
             | Expression::Variable(Variable::Indirect(_) | Variable::Nested(_))
                 if send.is_none() =>
             {
-                let mut steps = Vec::new();
-                let root = self.collect_lvalue_steps(e, &mut steps)?;
-                self.emit_cursor(root, &steps);
-                self.emit(Instr::MakeRefLval { dst });
+                self.make_ref_lval(e, dst)?;
             }
             _ if k.prefer_ref[i] => return Ok(None),
             _ if send == Some(rhp_bytecode::SEND_VAR) => {
@@ -2425,6 +2443,14 @@ impl ProtoBuilder<'_> {
             Some(a) => self.cx.line_of(crate::stmt::ast_offset(a.value())),
             None => self.cur_line,
         }
+    }
+
+    /// Whether an argument after the `i`th can tell that `$name` (without
+    /// its `$`) has been sent by reference: it reads the variable, which that
+    /// defined, or may rebind it.
+    fn later_arg_sees(&self, list: &[Argument], i: usize, name: &[u8]) -> bool {
+        self.later_arg_may_rebind(list, i, name)
+            || later_arg_mentions(list, i, &[b"$", name].concat())
     }
 
     /// Whether an argument after the `i`th may make `$name` (given without
@@ -3478,6 +3504,26 @@ fn later_arg_may_change(list: &[Argument], i: usize, name: &[u8]) -> bool {
             let (mut m, mut w) = (false, false);
             scan(Node::Expression(e), name, &mut m, &mut w);
             m && w
+        })
+}
+
+/// Whether an argument after the `i`th mentions the variable `name` (with its
+/// `$`), when one of them is more than a variable (a list of variables is
+/// sent in turn).
+fn later_arg_mentions(list: &[Argument], i: usize, name: &[u8]) -> bool {
+    use crate::parse::cst::Node;
+    fn scan(node: Node, name: &[u8], found: &mut bool) {
+        match node {
+            _ if *found => {}
+            Node::DirectVariable(d) if d.name == name => *found = true,
+            _ => node.visit_children(|ch| crate::deep_node(ch, || scan(ch, name, found))),
+        }
+    }
+    later_arg_may_write(list, i)
+        && list[i + 1..].iter().any(|a| {
+            let mut found = false;
+            scan(Node::Expression(arg_value(a)), name, &mut found);
+            found
         })
 }
 

@@ -110,6 +110,12 @@ pub(crate) fn reset_state() {
 /// embedder: the document root). A relative `dir` is taken from the
 /// current one. `false`, and nothing changed, when it isn't a directory.
 pub fn set_cwd(dir: &[u8]) -> bool {
+    // As in `chdir`, the opened directory says its own name.
+    let fd = with_at(dir, open_dir).flatten();
+    if let Some((path, fd)) = fd.and_then(|fd| Some((fd_path(&fd)?, fd))) {
+        CWD.with(|c| *c.borrow_mut() = Some(Cwd { path, fd: Some(fd) }));
+        return true;
+    }
     match std::fs::canonicalize(os_path(dir)) {
         Ok(real) if real.is_dir() => {
             let cwd = Cwd::new(real.into_os_string().into_vec());

@@ -212,6 +212,43 @@ impl Vm {
         Some(n + 2)
     }
 
+    /// The `unset($a[$k])` or `unset($o->p[$k])` that the `LvalCvUnset` at
+    /// `ip` opens. As [`Vm::assign_direct`].
+    ///
+    /// # Safety
+    /// As [`Vm::assign_direct`].
+    #[inline(never)]
+    pub(crate) unsafe fn unset_direct(
+        &mut self,
+        top: usize,
+        proto: &FunctionProto,
+        regs: *mut Value,
+        ip: *const Instr,
+        cv: Reg,
+    ) -> Option<usize> {
+        let mut n = 1;
+        let mut name = None;
+        if let Instr::LvalProp { name: p } = *ip.add(n) {
+            name = Some(&proto.names[p as usize]);
+            n += 1;
+        }
+        let (Instr::LvalKey { key }, Instr::UnsetLval) = (*ip.add(n), *ip.add(n + 1)) else {
+            return None;
+        };
+        let key = key_of(&*regs.add(key as usize))?;
+        let old = self.with_array(top, regs, cv, name, |a| match a.data().get(&key) {
+            Some(Value::Ref(_)) => None,
+            _ if a.has_iters() => None,
+            // (php separates a shared array also when it has no such key,
+            // which moves an internal pointer that is past a hole.)
+            _ => Some(a.remove(&key)),
+        })?;
+        if let Some(old) = old.filter(|v| !is_scalar(v)) {
+            self.note_drop(&old);
+        }
+        Some(n + 2)
+    }
+
     /// The write that the `LvalStaticProp` at `ip` opens, of the property
     /// `name` of class `cls` or of an element of it. As
     /// [`Vm::assign_direct`].
@@ -280,6 +317,10 @@ impl Vm {
                 }
                 _ => return None,
             }
+        }
+        if self.release_pending() && dead(*ip.add(n + 1), src) {
+            // (Before the old value's destructor.)
+            *regs.add(src as usize) = Value::Null;
         }
         if !is_scalar(&val) {
             if !matches!(val, Value::Str(_)) {

@@ -2355,8 +2355,15 @@ impl Vm {
                             PropRes::Denied(_) => return Ok(()),
                         };
                     let v = h.borrow().props().get(&key).map(deref);
-                    if v.is_none() && dynamic {
-                        self.check_dynamic_prop(top, cls, name)?;
+                    // (A declared one that was unset, too; a typed one stays
+                    // uninitialized.)
+                    let made = dynamic
+                        || matches!(self.class(cls).props.get(&key),
+                            Some(pe) if pe.ty.is_none() && pe.hooks.is_none());
+                    if v.is_none() && made {
+                        if dynamic {
+                            self.check_dynamic_prop(top, cls, name)?;
+                        }
                         h.borrow_mut().props_mut().insert(key, Value::Null);
                     }
                     v
@@ -4495,6 +4502,8 @@ impl Vm {
         self.cursor_release();
         if let Some(v) = res {
             self.reg_set(top, dst, v);
+        } else if self.release_pending() {
+            self.clear_moved(top, proto, dst);
         }
         if let Some((a, b)) = self.compound_free.take() {
             self.free_tmp(top, proto.num_cvs, a);

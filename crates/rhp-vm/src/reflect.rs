@@ -1142,12 +1142,12 @@ impl Vm {
             },
         );
         let mut ifaces = PhpArray::new();
-        for &i in &e.interfaces {
+        for &i in e.interfaces.iter() {
             ifaces.push(s(self.classes[i as usize].name.as_bytes()));
         }
         put(&mut a, "interfaces", Value::Array(ifaces));
         let mut traits = PhpArray::new();
-        for &t in &e.traits {
+        for &t in e.traits.iter() {
             traits.push(s(self.classes[t as usize].name.as_bytes()));
         }
         put(&mut a, "traits", Value::Array(traits));
@@ -1308,7 +1308,7 @@ impl Vm {
                 out.push((n, cid, st));
             }
         }
-        for &t in &e.traits {
+        for &t in e.traits.iter() {
             for (n, _, st) in self.prop_order(t) {
                 if !out.iter().any(|(x, _, _)| *x == n) {
                     out.push((n, cid, st));
@@ -1328,7 +1328,7 @@ impl Vm {
         }
         // Interface properties come last (do_interface_implementation
         // appends the ones the class does not declare).
-        for &i in &e.interfaces {
+        for &i in e.interfaces.iter() {
             for (n, decl, st) in self.prop_order(i) {
                 if !out.iter().any(|(x, _, _)| *x == n) {
                     out.push((n, decl, st));
@@ -1720,7 +1720,7 @@ impl Vm {
         if let Some(sp) = p.static_props.iter().find(|sp| sp.name.as_bytes() == name) {
             return Some((sp.meta.clone(), false, sp.has_default, cid));
         }
-        for &t in &self.classes[cid as usize].traits {
+        for &t in self.classes[cid as usize].traits.iter() {
             if let Some(r) = self.find_prop_meta(t, name) {
                 return Some(r);
             }
@@ -1737,7 +1737,7 @@ impl Vm {
         if let Some(c) = p.enum_cases.iter().find(|c| c.name.as_bytes() == name) {
             return Some((c.meta.clone(), false, cid));
         }
-        for &t in &self.classes[cid as usize].traits {
+        for &t in self.classes[cid as usize].traits.iter() {
             if let Some(r) = self.find_const_meta(t, name) {
                 return Some(r);
             }

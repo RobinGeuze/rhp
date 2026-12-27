@@ -605,7 +605,7 @@ impl Vm {
 
     /// A frame lets go of `v`, among other values.
     #[inline(always)]
-    fn note_held(&mut self, v: &Value) {
+    pub(crate) fn note_held(&mut self, v: &Value) {
         if self.drop_matters(v) || (self.releases.any && matches!(v, Value::Object(_))) {
             self.note_drops(std::iter::once(v));
         }
@@ -667,6 +667,11 @@ impl Vm {
         }
         self.dtor_check = true;
         self.collect_due()
+    }
+
+    /// A frame lets go of the arguments its variadic parameter collected.
+    pub(crate) fn note_variadic(&mut self, a: &rhp_values::PhpArray) {
+        self.walk_drops(|w| w.variadic(a));
     }
 
     fn walk_drops(&mut self, f: impl FnOnce(&mut Walk<'_>)) {

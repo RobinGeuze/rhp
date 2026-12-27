@@ -518,6 +518,9 @@ pub enum Instr {
     // -- foreach (by value): iterate a COW snapshot --
     // `pos_reg + 1` (by value and by reference) holds the object handle of
     // the iterator a loop over a Traversable or hooked object creates.
+    // `arr_reg - 1` (by value) is the loop's too: the value a user iterator
+    // holds until it moves on (zend_user_iterator::value). It is freed before
+    // the object, also when the frame's temporaries go in their order.
     FeReset {
         arr_reg: Reg,
         pos_reg: Reg,

@@ -532,6 +532,7 @@ impl ProtoBuilder<'_> {
             return Ok(());
         }
 
+        self.alloc_temp(); // (for arr_reg - 1, see FeReset)
         let from = self.next_temp;
         let saved_hw = std::mem::replace(&mut self.high_water, from);
         let src = self.compile_expr(fe.expression)?;
@@ -549,7 +550,7 @@ impl ProtoBuilder<'_> {
         }
         // FE_RESET_R moves a temporary into the loop variable: the loop
         // holds the only copy, freed by FE_FREE.
-        let arr_reg = if src >= self.num_cvs {
+        let arr_reg = if src >= from.max(self.num_cvs) {
             src
         } else {
             self.alloc_temp()

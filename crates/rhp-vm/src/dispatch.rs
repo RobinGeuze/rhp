@@ -5245,7 +5245,6 @@ impl Vm {
                 return Ok(());
             }
             // A hooked plain object (see FeReset).
-            // (Not what a user iterator holds, behind a reference.)
             let st = &self.stack[top].regs[pos_reg as usize];
             if let Value::Array(_) = st {
                 let st = st.clone();
@@ -5263,14 +5262,15 @@ impl Vm {
             }
             // A get_iterator iterator (see FeReset).
             if let Value::Bool(fetched) = self.reg_get(top, pos_reg) {
-                return self.fe_fetch_internal(top, pos_reg, key_cv, val_cv, end, &h, fetched);
+                let regs = (arr_reg, pos_reg);
+                return self.fe_fetch_internal(top, regs, key_cv, val_cv, end, &h, fetched);
             }
             // User Iterator object: rewind()/valid()/current()/key()/next().
             if self.class_implements(h.borrow().class, b"Iterator") {
                 let first = matches!(self.stack[top].regs[pos_reg as usize], Value::Int(0));
                 // (The first valid() is FeReset's.)
                 let valid = first || {
-                    self.fe_free_current(top, pos_reg)?;
+                    self.fe_free_current(top, arr_reg)?;
                     self.call_iter_method(&h, b"next")?;
                     conv::to_bool(&self.call_iter_method(&h, b"valid")?)
                 };
@@ -5279,15 +5279,18 @@ impl Vm {
                 } else {
                     let v = self.call_iter_method(&h, b"current")?;
                     // (php_sxe_iterator's data is that object's own hold.)
-                    if builtins::is_sxe_object(&Value::Object(h.clone())) {
-                        self.fe_keep_current(top, pos_reg, &Value::Null);
-                    } else {
-                        self.fe_keep_current(top, pos_reg, &v);
+                    if !builtins::is_sxe_object(&Value::Object(h.clone())) {
+                        self.fe_keep_current(top, arr_reg, &v);
                     }
-                    self.cv_assign(top, val_cv, v)?;
+                    self.reg_set(top, pos_reg, Value::Int(1));
+                    // (The variables are set once the key is there too.)
+                    let k = match key_cv {
+                        Reg::MAX => Value::Null,
+                        _ => self.call_iter_method(&h, b"key")?,
+                    };
+                    self.cv_assign(top, val_cv, deref(&v))?;
                     if key_cv != Reg::MAX {
-                        let k = self.call_iter_method(&h, b"key")?;
-                        self.cv_assign(top, key_cv, k)?;
+                        self.cv_assign(top, key_cv, deref(&k))?;
                     }
                 }
                 return Ok(());
@@ -5313,33 +5316,35 @@ impl Vm {
     }
 
     /// zend_user_it_get_current_data: the iterator keeps what `current()`
-    /// gave until it moves. `pos_reg` holds that, behind a reference of its
-    /// own, or 1 when nothing could tell.
-    fn fe_keep_current(&mut self, top: usize, pos_reg: Reg, v: &Value) {
+    /// gave until it moves, in the register before `arr_reg` (see
+    /// `FeReset`).
+    #[inline]
+    fn fe_keep_current(&mut self, top: usize, arr_reg: Reg, v: &Value) {
         let kept = match v {
-            Value::Object(_) | Value::Array(_) | Value::Closure(_) => v.clone(),
+            Value::Object(_) | Value::Array(_) | Value::Closure(_) | Value::Ref(_) => v.clone(),
             _ => Value::Null,
         };
-        match &mut self.stack[top].regs[pos_reg as usize] {
-            Value::Ref(rc) => *rc.borrow_mut() = kept,
-            slot if matches!(kept, Value::Null) => *slot = Value::Int(1),
-            slot => *slot = Value::Ref(Rc::new(RefCell::new(kept))),
-        }
+        self.stack[top].regs[arr_reg as usize - 1] = kept;
     }
 
     /// zend_user_it_invalidate_current.
-    fn fe_free_current(&mut self, top: usize, pos_reg: Reg) -> Result<(), Thrown> {
-        let Value::Ref(rc) = &self.stack[top].regs[pos_reg as usize] else {
-            return Ok(());
-        };
-        let old = rc.replace(Value::Null);
-        self.note_drop(&old);
-        rhp_values::gc::possible_root(&old);
-        drop(old);
+    fn fe_free_current(&mut self, top: usize, arr_reg: Reg) -> Result<(), Thrown> {
+        self.fe_drop_current(top, arr_reg);
         if self.dtor_check | self.releases.any {
             self.collect_due()?;
         }
         Ok(())
+    }
+
+    #[inline]
+    fn fe_drop_current(&mut self, top: usize, arr_reg: Reg) {
+        let slot = &mut self.stack[top].regs[arr_reg as usize - 1];
+        if is_scalar(slot) {
+            return;
+        }
+        let old = std::mem::replace(slot, Value::Null);
+        self.note_drop(&old);
+        rhp_values::gc::possible_root(&old);
     }
 
     /// `FeResetRef`: start a by-reference foreach over CV `arr_cv`.
@@ -5523,7 +5528,7 @@ impl Vm {
     fn fe_fetch_internal(
         &mut self,
         top: usize,
-        pos_reg: Reg,
+        (arr_reg, pos_reg): (Reg, Reg),
         key_cv: Reg,
         val_cv: Reg,
         end: Pc,
@@ -5531,8 +5536,6 @@ impl Vm {
         fetched: bool,
     ) -> Result<(), Thrown> {
         use builtins::zend::internal_iterator::{current, fetch_plain, holds_current, step, Step};
-        // (Where the handle of a user iterator would be.)
-        let held = pos_reg + 1;
         let holds = holds_current(it);
         // (A destructor of the variables' values may move the iterator.)
         if !self.release_pending() {
@@ -5542,7 +5545,7 @@ impl Vm {
                     return Ok(());
                 };
                 if holds {
-                    self.stack[top].regs[held as usize] = v.clone();
+                    self.fe_keep_current(top, arr_reg, &v);
                 }
                 self.cv_assign(top, val_cv, v)?;
                 if key_cv != Reg::MAX {
@@ -5553,10 +5556,7 @@ impl Vm {
             }
         }
         if fetched && holds {
-            self.reg_set(top, held, Value::Null);
-            if self.dtor_check | self.releases.any {
-                self.collect_due()?;
-            }
+            self.fe_free_current(top, arr_reg)?;
             step(self, it, Step::Next)?;
         } else if fetched {
             step(self, it, Step::Next)?;
@@ -5568,12 +5568,15 @@ impl Vm {
         }
         let v = current(self, it)?;
         if holds {
-            self.reg_set(top, held, v.clone());
+            self.fe_keep_current(top, arr_reg, &v);
         }
-        self.cv_assign(top, val_cv, v)?;
+        let k = match key_cv {
+            Reg::MAX => Value::Null,
+            _ => step(self, it, Step::Key)?,
+        };
+        self.cv_assign(top, val_cv, deref(&v))?;
         if key_cv != Reg::MAX {
-            let k = step(self, it, Step::Key)?;
-            self.cv_assign(top, key_cv, k)?;
+            self.cv_assign(top, key_cv, deref(&k))?;
         }
         self.reg_set(top, pos_reg, Value::Bool(true));
         Ok(())
@@ -5801,19 +5804,12 @@ impl Vm {
         if let Some(r) = self.stack[top].rare.get_mut() {
             r.fe_live.retain(|l| l.0 != pos_reg);
         }
-        let regs = &mut self.stack[top].regs;
-        // (zend_user_it_dtor: the current value first, `fe_keep_current`.)
-        let current = std::mem::replace(&mut regs[pos_reg as usize], Value::Null);
-        if let (false, Value::Ref(_)) = (by_ref, &current) {
-            self.note_drop(&current);
-            rhp_values::gc::possible_root(&current);
+        if iter && !by_ref {
+            // (zend_user_it_dtor: the current value first.)
+            self.fe_drop_current(top, arr);
         }
-        if let Value::Bool(_) = current {
-            // (`fe_fetch_internal`'s.)
-            self.reg_set(top, pos_reg + 1, Value::Null);
-        }
-        drop(current);
         let regs = &mut self.stack[top].regs;
+        regs[pos_reg as usize] = Value::Null;
         // The iterated object goes before the iterator's own handle
         // (zend_user_it_dtor runs inside the iterator's free_obj).
         let handle = std::mem::replace(&mut regs[pos_reg as usize + 1], Value::Null);

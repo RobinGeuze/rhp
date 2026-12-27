@@ -1,0 +1,47 @@
+
+Deprecated: Return type of DI::key(): mixed should either be compatible with ArrayIterator::key(): string|int|null, or the #[\ReturnTypeWillChange] attribute should be used to temporarily suppress the notice in /Users/robing/gits/rhp/.claude/worktrees/rest/w10-engine/tests/golden/ext/spl/multiple_iterator_detach.php on line 13
+current 0 self: a.valid a.current c.valid c.current {"a":"a1","c":"c1"} 2
+current 0 first: a.valid a.current c.valid c.current {"a":"a1","c":"c1"} 2
+current 0 unset: a.valid a.current c.valid c.current {"a":"a1","c":"c1"} 2
+current 1 self: a.valid a.current b.valid b.current c.valid c.current {"a":"a1","b":"b1","c":"c1"} 2
+current 1 first: a.valid a.current b.valid b.current c.valid c.current {"a":"a1","b":"b1","c":"c1"} 2
+current 1 unset: a.valid a.current b.valid b.current {"a":"a1","b":"b1"} 2
+current 2 self: a.valid a.current b.valid b.current c.valid c.current b.valid b.current {"a":"a1","b":"b1","c":"c1"} 2
+current 2 first: a.valid a.current b.valid b.current c.valid c.current c.valid c.current {"a":"a1","b":"b1","c":"c1"} 2
+current 2 unset: a.valid a.current b.valid b.current c.valid c.current {"a":"a1","b":"b1","c":"c1"} 2
+key 0 self: a.valid a.key c.valid c.key {"a":0,"c":0} 2
+key 0 first: a.valid a.key c.valid c.key {"a":0,"c":0} 2
+key 0 unset: a.valid a.key c.valid c.key {"a":0,"c":0} 2
+key 1 self: a.valid a.key b.valid b.key c.valid c.key {"a":0,"b":0,"c":0} 2
+key 1 first: a.valid a.key b.valid b.key c.valid c.key {"a":0,"b":0,"c":0} 2
+key 1 unset: a.valid a.key b.valid b.key {"a":0,"b":0} 2
+key 2 self: a.valid a.key b.valid b.key c.valid c.key b.valid b.key {"a":0,"b":0,"c":0} 2
+key 2 first: a.valid a.key b.valid b.key c.valid c.key c.valid c.key {"a":0,"b":0,"c":0} 2
+key 2 unset: a.valid a.key b.valid b.key c.valid c.key {"a":0,"b":0,"c":0} 2
+valid 0 self: a.valid true 2
+valid 0 first: a.valid true 2
+valid 0 unset: a.valid true 2
+valid 1 self: a.valid true 3
+valid 1 first: a.valid true 3
+valid 1 unset: a.valid true 3
+valid 2 self: a.valid true 3
+valid 2 first: a.valid true 3
+valid 2 unset: a.valid true 3
+next 0 self: a.next c.next 2
+next 0 first: a.next c.next 2
+next 0 unset: a.next c.next 2
+next 1 self: a.next b.next c.next 2
+next 1 first: a.next b.next c.next 2
+next 1 unset: a.next b.next 2
+next 2 self: a.next b.next c.next b.next 2
+next 2 first: a.next b.next c.next c.next 2
+next 2 unset: a.next b.next c.next 2
+rewind 0 self: a.rewind c.rewind 2
+rewind 0 first: a.rewind c.rewind 2
+rewind 0 unset: a.rewind c.rewind 2
+rewind 1 self: a.rewind b.rewind c.rewind 2
+rewind 1 first: a.rewind b.rewind c.rewind 2
+rewind 1 unset: a.rewind b.rewind 2
+rewind 2 self: a.rewind b.rewind c.rewind b.rewind 2
+rewind 2 first: a.rewind b.rewind c.rewind c.rewind 2
+rewind 2 unset: a.rewind b.rewind c.rewind 2

@@ -1847,6 +1847,10 @@ fn iso_string(host: &mut dyn Host, v: Value) -> Result<Value, Thrown> {
             )?;
             Value::str("")
         }
+        Value::Object(_) => match crate::zend::object_handlers::to_string(host, &v)? {
+            Some(s) => Value::str(s),
+            None => v,
+        },
         v => v,
     })
 }

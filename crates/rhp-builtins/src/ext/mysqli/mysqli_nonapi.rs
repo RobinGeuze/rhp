@@ -405,6 +405,18 @@ pub(super) fn mysqli_fetch_object(cx: &mut Cx, args: &[Value], method: bool) -> 
     }
     let result = fetch_result(cx, &arg(args, 0))?;
     let std_class = class == b"stdClass";
+    let refused = match &class[..] {
+        b"Closure" => "Instantiation of class Closure is not allowed",
+        // php makes one without a body, and crashes once it is used.
+        b"Generator" => {
+            "The \"Generator\" class is reserved for internal use and cannot be manually \
+             instantiated"
+        }
+        _ => "",
+    };
+    if !refused.is_empty() {
+        return Err(Thrown::error("Error", refused));
+    }
     let obj = if std_class || my_g(|g| g.fetch_class_is_plain.get()) {
         // `properties = prop_table`: no class has a say in them.
         let row = result.fetch_props(cx);

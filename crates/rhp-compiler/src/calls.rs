@@ -3348,8 +3348,9 @@ fn later_arg_may_change(list: &[Argument], i: usize, name: &[u8]) -> bool {
         })
 }
 
-/// Whether an argument after the `i`th that is more than a variable mentions
-/// the variable `name` (with its `$`).
+/// Whether an argument after the `i`th mentions the variable `name` (with its
+/// `$`), when one of them is more than a variable (a list of variables is
+/// sent in turn).
 fn later_arg_mentions(list: &[Argument], i: usize, name: &[u8]) -> bool {
     use crate::parse::cst::Node;
     fn scan(node: Node, name: &[u8], found: &mut bool) {
@@ -3359,10 +3360,8 @@ fn later_arg_mentions(list: &[Argument], i: usize, name: &[u8]) -> bool {
             _ => node.visit_children(|ch| crate::deep_node(ch, || scan(ch, name, found))),
         }
     }
-    list.iter()
-        .skip(i + 1)
-        .filter(|a| arg_may_write(a))
-        .any(|a| {
+    later_arg_may_write(list, i)
+        && list[i + 1..].iter().any(|a| {
             let mut found = false;
             scan(Node::Expression(arg_value(a)), name, &mut found);
             found

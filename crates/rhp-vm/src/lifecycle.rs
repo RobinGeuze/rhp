@@ -335,10 +335,7 @@ impl Vm {
                 .iter()
                 .position(|n| n.as_bytes() == name)
             {
-                old.push(std::mem::replace(
-                    &mut f.regs[i],
-                    Value::Ref(cell.clone()),
-                ));
+                old.push(std::mem::replace(&mut f.regs[i], Value::Ref(cell.clone())));
             }
         }
         if self.release_pending() {

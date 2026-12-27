@@ -292,6 +292,10 @@ impl Vm {
                 _ => return None,
             }
         }
+        if self.release_pending() && dead(*ip.add(n + 1), src) {
+            // (Before the old value's destructor.)
+            *regs.add(src as usize) = Value::Null;
+        }
         if !is_scalar(&val) {
             if !matches!(val, Value::Str(_)) {
                 self.note_drop(&val);

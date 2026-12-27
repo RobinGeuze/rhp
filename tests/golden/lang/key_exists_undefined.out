@@ -1,0 +1,40 @@
+
+Warning: Undefined variable $u in key_exists_undefined.php on line 3
+
+Warning: Undefined variable $u in key_exists_undefined.php on line 3
+
+Warning: Undefined variable $u in key_exists_undefined.php on line 3
+
+Deprecated: Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead in key_exists_undefined.php on line 3
+
+Deprecated: Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead in key_exists_undefined.php on line 3
+
+Warning: Undefined variable $a2 in key_exists_undefined.php on line 3
+
+Warning: Trying to access array offset on null in key_exists_undefined.php on line 3
+
+Deprecated: Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead in key_exists_undefined.php on line 3
+
+Warning: Undefined variable $u in key_exists_undefined.php on line 3
+
+Warning: Undefined variable $v in key_exists_undefined.php on line 3
+array_key_exists(): Argument #2 ($array) must be of type array, null given
+Warning: Undefined variable $v in key_exists_undefined.php on line 3
+array_key_exists(): Argument #2 ($array) must be of type array, null given
+Warning: Undefined variable $v in key_exists_undefined.php on line 3
+array_key_exists(): Argument #2 ($array) must be of type array, null given
+Warning: Undefined variable $zz in key_exists_undefined.php on line 4
+
+Warning: Undefined variable $zz in key_exists_undefined.php on line 4
+
+Deprecated: Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead in key_exists_undefined.php on line 4
+
+Warning: Undefined variable $zz in key_exists_undefined.php on line 4
+
+Deprecated: Using null as an array offset is deprecated, use an empty string instead in key_exists_undefined.php on line 4
+
+Warning: Undefined variable $zz in key_exists_undefined.php on line 4
+
+Deprecated: Using null as an array offset is deprecated, use an empty string instead in key_exists_undefined.php on line 4
+
+Warning: Undefined array key "" in key_exists_undefined.php on line 4

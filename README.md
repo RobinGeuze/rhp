@@ -39,8 +39,9 @@ The crates are in `crates/`, the test tooling in `tools/`.
 php-src's own tests (every `.phpt` file at the php-8.6.1 tag, less the opcode
 dumps in `tests/phpt/ignored.txt`) that rhp passes, meaning its output equals
 php's. CI checks every listed test against php 8.6 on each change
-(`tests/phpt/known-passing.txt`, and `known-passing-mysql.txt` for the tests that
-need a MySQL server; see [tests/phpt/README.md](tests/phpt/README.md)).
+(`tests/phpt/known-passing.txt`, and `known-passing-mysql.txt` and
+`known-passing-pgsql.txt` for the tests that need a MySQL or PostgreSQL server;
+see [tests/phpt/README.md](tests/phpt/README.md)).
 A test that php skips, or that the harness does not run, counts as not
 passing, so the percentages are of all php-src tests.
 
@@ -82,9 +83,9 @@ except the 46 whose own `--SKIPIF--` skips them there.
 | ext/pcre | 174 | 178 | 97.8% | PCRE2, linked statically |
 | ext/pdo | 135 | 135 | 100.0% | PDO core; the driver tests run against pdo_sqlite and pdo_mysql through their `--REDIRECTTEST--` |
 | ext/pdo_mysql | 163 | 171 | 95.3% | `Pdo\Mysql` on the same mysqlnd; php skips the others |
-| ext/pdo_pgsql | 90 | 94 | 95.7% | |
+| ext/pdo_pgsql | 90 | 94 | 95.7% | `Pdo\Pgsql` on libpq, checked against PostgreSQL 18 |
 | ext/pdo_sqlite | 94 | 101 | 93.1% | `Pdo\Sqlite` on libsqlite3, linked statically |
-| ext/pgsql | 103 | 109 | 94.5% | |
+| ext/pgsql | 103 | 109 | 94.5% | on libpq, opened on first use |
 | ext/phar | 593 | 612 | 96.9% | reads, writes and runs native, tar and zip archives |
 | ext/posix | 63 | 63 | 100.0% | |
 | ext/random | 70 | 71 | 98.6% | the functions, `Random\Randomizer` and the engines |
@@ -101,7 +102,7 @@ except the 46 whose own `--SKIPIF--` skips them there.
 | ext/sysvmsg | 9 | 10 | 90.0% | |
 | ext/sysvsem | 2 | 3 | 66.7% | |
 | ext/sysvshm | 14 | 17 | 82.4% | |
-| ext/tidy | 52 | 53 | 98.1% | |
+| ext/tidy | 52 | 53 | 98.1% | on libtidy, linked statically |
 | ext/tokenizer | 51 | 54 | 94.4% | a port of the Zend scanner |
 | ext/uri | 605 | 611 | 99.0% | `Uri\Rfc3986` on uriparser, `Uri\WhatWg` on lexbor |
 | ext/xml | 63 | 73 | 86.3% | on libxml2 |

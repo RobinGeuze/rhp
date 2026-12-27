@@ -94,13 +94,15 @@ struct Doc {
     doc: sys::TidyDoc,
     /// (where it is must not change: the document writes to it)
     errbuf: Box<std::cell::UnsafeCell<Buf>>,
+    /// What libtidy needs of the stack for a document this deep.
+    room: Cell<usize>,
     parse_generation: Cell<u32>,
     initialized: Cell<bool>,
 }
 
 impl Drop for Doc {
     fn drop(&mut self) {
-        unsafe { sys::tidyRelease(self.doc) };
+        self.deep(|doc| unsafe { sys::tidyRelease(doc) });
     }
 }
 
@@ -135,6 +137,7 @@ impl Doc {
         let doc = Doc {
             doc,
             errbuf,
+            room: Cell::new(0),
             parse_generation: Cell::new(0),
             initialized: Cell::new(false),
         };
@@ -142,6 +145,13 @@ impl Doc {
         let path = host.ini_get(b"tidy.default_config").unwrap_or_default();
         let diag = (!path.is_empty()).then(|| doc.load_config(&path)).flatten();
         (doc, diag)
+    }
+
+    /// `f` with the document. libtidy recurses as deep as the elements are
+    /// nested, which on a small stack (a server's threads) would end the
+    /// process.
+    fn deep<T>(&self, f: impl FnOnce(sys::TidyDoc) -> T) -> T {
+        rhp_values::stack::with_room(self.room.get(), || f(self.doc))
     }
 
     /// The error buffer.
@@ -298,19 +308,27 @@ impl Doc {
     }
 
     fn parse_quietly(&self, text: &[u8]) -> bool {
+        // At most 43 bytes of stack for a byte of nested tags were seen, on
+        // arm64.
+        let room = text.len().saturating_mul(128).min(1 << 30);
+        self.room.set(self.room.get().max(room));
         // (It ends with the call and is only read.)
         let mut buf = std::mem::ManuallyDrop::new(Buf::new());
         unsafe {
             sys::tidyBufAttach(&mut buf.0, text.as_ptr().cast_mut(), text.len() as c_uint);
-            sys::tidyParseBuffer(self.doc, &mut buf.0) >= 0
+            self.deep(|doc| sys::tidyParseBuffer(doc, &mut buf.0)) >= 0
         }
     }
 
     /// `tidySaveBuffer` to a new buffer.
     fn save(&self) -> Buf {
         let mut out = Buf::new();
-        unsafe { sys::tidySaveBuffer(self.doc, &mut out.0) };
+        self.deep(|doc| unsafe { sys::tidySaveBuffer(doc, &mut out.0) });
         out
+    }
+
+    fn clean_and_repair(&self) -> bool {
+        self.deep(|doc| unsafe { sys::tidyCleanAndRepair(doc) }) >= 0
     }
 
     /// `php_tidy_parse_string`
@@ -466,7 +484,7 @@ fn node_object(cx: &mut Cx, doc: &Rc<Doc>, node: sys::TidyNode) -> Value {
 /// The text of a node.
 fn node_text(doc: &Doc, node: sys::TidyNode) -> Buf {
     let mut buf = Buf::new();
-    unsafe { sys::tidyNodeGetText(doc.doc, node, &mut buf.0) };
+    doc.deep(|doc| unsafe { sys::tidyNodeGetText(doc, node, &mut buf.0) });
     buf
 }
 
@@ -741,7 +759,7 @@ fn quick_repair(cx: &mut Cx, args: &[Value], is_file: bool) -> R {
             doc.set_encoding(cx, &enc);
         }
     }
-    if !doc.parse_buffer(cx, &text) || unsafe { sys::tidyCleanAndRepair(doc.doc) } < 0 {
+    if !doc.parse_buffer(cx, &text) || !doc.clean_and_repair() {
         return Ok(FALSE);
     }
     Ok(Value::str(doc.save().text()))
@@ -772,7 +790,7 @@ fn tidy_get_output(cx: &mut Cx, args: &[Value]) -> R {
 
 fn tidy_clean_repair(cx: &mut Cx, args: &[Value]) -> R {
     let doc = doc_arg(cx, args);
-    if unsafe { sys::tidyCleanAndRepair(doc.doc) } < 0 {
+    if !doc.clean_and_repair() {
         return Ok(FALSE);
     }
     doc.update_properties(cx, &args[0]);
@@ -781,7 +799,8 @@ fn tidy_clean_repair(cx: &mut Cx, args: &[Value]) -> R {
 
 fn tidy_diagnose(cx: &mut Cx, args: &[Value]) -> R {
     let doc = doc_arg(cx, args);
-    if !doc.initialized.get() || unsafe { sys::tidyRunDiagnostics(doc.doc) } < 0 {
+    let run = || doc.deep(|doc| unsafe { sys::tidyRunDiagnostics(doc) }) >= 0;
+    if !doc.initialized.get() || !run() {
         return Ok(FALSE);
     }
     doc.update_properties(cx, &args[0]);

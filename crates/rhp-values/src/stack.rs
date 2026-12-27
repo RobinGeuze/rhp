@@ -142,6 +142,19 @@ pub fn at_limit() -> bool {
     b.limit != 0 && position() < b.limit.saturating_add(margin)
 }
 
+/// Run `f`, which calls into a C library that recurses as deep as its input
+/// is nested and runs no PHP code, with at least `room` bytes of stack.
+pub fn with_room<R>(room: usize, f: impl FnOnce() -> R) -> R {
+    let low = bounds().low;
+    if low != 0 && position().saturating_sub(low) >= room {
+        return f();
+    }
+    match corosensei::stack::DefaultStack::new(room.saturating_add(RED_ZONE)) {
+        Ok(mut stack) => corosensei::on_stack(&mut stack, f),
+        Err(_) => f(),
+    }
+}
+
 #[cold]
 #[inline(never)]
 fn on_fresh<R>(f: impl FnOnce() -> R) -> R {

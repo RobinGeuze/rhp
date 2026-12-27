@@ -5,7 +5,7 @@ use std::cell::Cell;
 
 use rhp_values::{conv, Value};
 
-use super::{sys, Doc};
+use super::Doc;
 use crate::module::{OutputHandlerAlias, OutputHandlerCtx};
 use crate::{Host, ObCall, Thrown};
 
@@ -57,7 +57,7 @@ fn output_handler(host: &mut dyn Host, cx: &mut OutputHandlerCtx) -> bool {
     }
     let (doc, diag) = Doc::create(host);
     cx.diags.extend(diag);
-    if !doc.parse_quietly(cx.input) || unsafe { sys::tidyCleanAndRepair(doc.doc) } < 0 {
+    if !doc.parse_quietly(cx.input) || !doc.clean_and_repair() {
         return false;
     }
     cx.out = doc.save().text().to_vec();

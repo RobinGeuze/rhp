@@ -9,6 +9,7 @@ use rhp_builtins as builtins;
 use rhp_bytecode::{FunctionProto, Program, Reg};
 use rhp_values::text::lossless;
 use rhp_values::{ObjectHandle, Thrown, Value, Visibility};
+use smallvec::SmallVec;
 
 use crate::lvalue::CursorRoot;
 use crate::streams::{StreamState, StreamTable};
@@ -322,9 +323,11 @@ impl Vm {
 
     /// Point global `name` at `cell` (after the variable was unset or
     /// re-pointed with `=&`): the symbol-table entry is replaced, and every
-    /// live global-scope frame ({main}, top-level includes) follows.
+    /// live global-scope frame ({main}, top-level includes) follows. What
+    /// they held is let go at once.
     pub(crate) fn rebind_global(&mut self, name: &[u8], cell: Rc<RefCell<Value>>) {
-        self.globals.insert(name.to_vec(), cell.clone());
+        let old = self.globals.insert(name.to_vec(), cell.clone());
+        let mut old: SmallVec<[Value; 2]> = old.map(Value::Ref).into_iter().collect();
         for f in self.stack.iter_mut().filter(|f| f.global_scope) {
             if let Some(i) = f
                 .proto
@@ -332,8 +335,14 @@ impl Vm {
                 .iter()
                 .position(|n| n.as_bytes() == name)
             {
-                f.regs[i] = Value::Ref(cell.clone());
+                old.push(std::mem::replace(
+                    &mut f.regs[i],
+                    Value::Ref(cell.clone()),
+                ));
             }
+        }
+        if self.release_pending() {
+            self.note_drops(old.iter());
         }
     }
 
@@ -351,7 +360,6 @@ impl Vm {
         if self.globals.contains_key(name) {
             self.rebind_global(name, Rc::new(RefCell::new(Value::Undef)));
             self.ref_globals.remove(name);
-            self.dtor_check = true;
         }
     }
 

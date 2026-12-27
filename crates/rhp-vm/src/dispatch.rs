@@ -37,6 +37,9 @@ static CHECKS_DUE: AtomicBool = AtomicBool::new(true);
 enum FeStep {
     /// The variables have the next element.
     Element,
+    /// The value variable has it, and what it replaced has a destructor to
+    /// run before the key is assigned.
+    Value,
     /// There is none.
     End,
     /// Nothing: it is not that simple.
@@ -1826,6 +1829,11 @@ impl Vm {
                         if self.typed_refs.is_empty()
                             || !matches!(self.stack[top].regs[cv as usize], Value::Ref(_))
                         {
+                            if self.release_pending() {
+                                // (The old value's destructor must find the
+                                // new one held by the variable alone.)
+                                self.clear_moved(top, proto, src);
+                            }
                             self.cv_assign_fast(top, cv, v);
                         } else {
                             self.assign_maybe_typed(top, cv, src, v)?;
@@ -2325,7 +2333,7 @@ impl Vm {
                         }
                     }
                     Instr::ArrPushRef { arr, val } => {
-                        let v = self.stack[top].regs[val as usize].clone();
+                        let v = self.ref_operand(top, proto, val);
                         if let Value::Array(a) = &mut self.stack[top].regs[arr as usize] {
                             if !a.try_push(v) {
                                 return Err(crate::lvalue::cannot_add_element());
@@ -2334,7 +2342,7 @@ impl Vm {
                     }
                     Instr::ArrSetRef { arr, key, val } => {
                         let k = self.reg_r(top, key)?;
-                        let v = self.stack[top].regs[val as usize].clone();
+                        let v = self.ref_operand(top, proto, val);
                         let key = self.init_array_key(&k)?;
                         if let Value::Array(a) = &mut self.stack[top].regs[arr as usize] {
                             // (A key the literal repeats.)
@@ -3152,6 +3160,9 @@ impl Vm {
                             });
                         }
                         r?;
+                        if dst == src && self.release_pending() {
+                            self.clear_moved(top, proto, src);
+                        }
                         if late_undef {
                             self.undef_cv(top, src)?;
                         }
@@ -3271,6 +3282,10 @@ impl Vm {
                         // SAFETY: the running frame's.
                         match unsafe { self.fe_fetch_direct(proto, regs, at) } {
                             FeStep::Element => stay!(),
+                            FeStep::Value => {
+                                self.fe_late_key(top, arr_reg, pos_reg, key_cv)?;
+                                continue 'frame;
+                            }
                             FeStep::End => {
                                 jump!(end);
                                 continue 'next;
@@ -5344,9 +5359,36 @@ impl Vm {
         });
         self.put_cv(proto, regs.add(val as usize), v);
         if let Some(k) = k {
+            if self.releases.any {
+                return FeStep::Value;
+            }
             self.put_cv(proto, regs.add(key as usize), k);
         }
         FeStep::Element
+    }
+
+    /// The key of the element [`Vm::fe_fetch_direct`] gave the value of.
+    #[cold]
+    #[inline(never)]
+    fn fe_late_key(&mut self, top: usize, arr: Reg, pos: Reg, key: Reg) -> Result<(), Thrown> {
+        let regs = &self.stack[top].regs;
+        let (Value::Array(a), Value::Int(next)) = (&regs[arr as usize], &regs[pos as usize]) else {
+            return Ok(());
+        };
+        let Some((_, k, _)) = a.fetch_from(*next as usize - 1) else {
+            return Ok(());
+        };
+        let k = k.to_value();
+        self.fe_assign_key(top, key, k)
+    }
+
+    /// Assign a foreach's key: in php an instruction of its own (ZEND_ASSIGN)
+    /// after the fetch, which has fetched the key, assigned the value and run
+    /// the destructor of what that replaced.
+    #[inline]
+    fn fe_assign_key(&mut self, top: usize, key: Reg, k: Value) -> Result<(), Thrown> {
+        self.collect_yielded()?;
+        self.cv_assign(top, key, k)
     }
 
     /// Put `v` in the variable at `slot`, or what it refers to.
@@ -5388,11 +5430,12 @@ impl Vm {
                     // Bind as a PHP variable: if the loop var is still a
                     // reference (e.g. left over from a prior by-ref loop),
                     // write through it — matching PHP's foreach gotcha.
-                    self.cv_assign(top, val_cv, v)?;
-                    if key_cv != Reg::MAX {
-                        self.cv_assign(top, key_cv, k.to_value())?;
-                    }
+                    let k = (key_cv != Reg::MAX).then(|| k.to_value());
                     self.stack[top].regs[pos_reg as usize] = Value::Int((pos + 1) as i64);
+                    self.cv_assign(top, val_cv, v)?;
+                    if let Some(k) = k {
+                        self.fe_assign_key(top, key_cv, k)?;
+                    }
                 }
                 None => self.stack[top].set_pc(end as usize),
             }
@@ -5427,7 +5470,7 @@ impl Vm {
                     let v = deref(&v);
                     self.cv_assign(top, val_cv, v)?;
                     if key_cv != Reg::MAX {
-                        self.cv_assign(top, key_cv, k)?;
+                        self.fe_assign_key(top, key_cv, k)?;
                     }
                     self.reg_set(top, pos_reg, Value::Int(1));
                 } else {
@@ -5441,7 +5484,7 @@ impl Vm {
                     Some((st, k, v)) => {
                         self.cv_assign(top, val_cv, v)?;
                         if key_cv != Reg::MAX {
-                            self.cv_assign(top, key_cv, k)?;
+                            self.fe_assign_key(top, key_cv, k)?;
                         }
                         self.reg_set(top, pos_reg, st);
                     }
@@ -5465,10 +5508,13 @@ impl Vm {
                     self.stack[top].set_pc(end as usize);
                 } else {
                     let v = self.call_iter_method(&h, b"current")?;
+                    let k = match key_cv {
+                        Reg::MAX => None,
+                        _ => Some(self.call_iter_method(&h, b"key")?),
+                    };
                     self.cv_assign(top, val_cv, v)?;
-                    if key_cv != Reg::MAX {
-                        let k = self.call_iter_method(&h, b"key")?;
-                        self.cv_assign(top, key_cv, k)?;
+                    if let Some(k) = k {
+                        self.fe_assign_key(top, key_cv, k)?;
                     }
                     self.reg_set(top, pos_reg, Value::Int(1));
                 }
@@ -5483,7 +5529,7 @@ impl Vm {
                 Some((k, v)) => {
                     self.cv_assign(top, val_cv, v)?;
                     if key_cv != Reg::MAX {
-                        self.cv_assign(top, key_cv, k)?;
+                        self.fe_assign_key(top, key_cv, k)?;
                     }
                 }
                 None => self.stack[top].set_pc(end as usize),
@@ -5707,10 +5753,13 @@ impl Vm {
             return Ok(());
         }
         let v = current(self, it)?;
+        let k = match key_cv {
+            Reg::MAX => None,
+            _ => Some(step(self, it, Step::Key)?),
+        };
         self.cv_assign(top, val_cv, v)?;
-        if key_cv != Reg::MAX {
-            let k = step(self, it, Step::Key)?;
-            self.cv_assign(top, key_cv, k)?;
+        if let Some(k) = k {
+            self.fe_assign_key(top, key_cv, k)?;
         }
         self.reg_set(top, pos_reg, Value::Bool(true));
         Ok(())
@@ -5742,10 +5791,13 @@ impl Vm {
             Value::Ref(rc) => rc,
             other => Rc::new(RefCell::new(other)),
         };
+        let k = match key_cv {
+            Reg::MAX => None,
+            _ => Some(step(self, &it, Step::Key)?),
+        };
         self.bind_ref_cv(top, val_cv, rc);
-        if key_cv != Reg::MAX {
-            let k = step(self, &it, Step::Key)?;
-            self.cv_assign(top, key_cv, k)?;
+        if let Some(k) = k {
+            self.fe_assign_key(top, key_cv, k)?;
         }
         let mut st = PhpArray::new();
         st.push(Value::Object(it));
@@ -6033,7 +6085,7 @@ impl Vm {
                     Some((st, k, Value::Ref(rc))) => {
                         self.bind_ref_cv(top, val_cv, rc);
                         if key_cv != Reg::MAX {
-                            self.cv_assign(top, key_cv, k)?;
+                            self.fe_assign_key(top, key_cv, k)?;
                         }
                         self.reg_set(top, pos_reg, st);
                     }
@@ -6051,7 +6103,7 @@ impl Vm {
                     Some((at, k, elem_rc)) => {
                         self.bind_ref_cv(top, val_cv, elem_rc);
                         if key_cv != Reg::MAX {
-                            self.cv_assign(top, key_cv, k.to_value())?;
+                            self.fe_assign_key(top, key_cv, k.to_value())?;
                         }
                         let mut st = PhpArray::new();
                         st.push(Value::Ref(cell));
@@ -6073,7 +6125,7 @@ impl Vm {
                     Some((k, Value::Ref(rc))) => {
                         self.bind_ref_cv(top, val_cv, rc);
                         if key_cv != Reg::MAX {
-                            self.cv_assign(top, key_cv, k)?;
+                            self.fe_assign_key(top, key_cv, k)?;
                         }
                     }
                     _ => {
@@ -6107,7 +6159,7 @@ impl Vm {
             };
             self.bind_ref_cv(top, val_cv, rc);
             if key_cv != Reg::MAX {
-                self.cv_assign(top, key_cv, k)?;
+                self.fe_assign_key(top, key_cv, k)?;
             }
             let mut st = PhpArray::new();
             st.push(Value::Object(g));
@@ -6132,7 +6184,7 @@ impl Vm {
                     Some((k, elem_rc)) => {
                         self.bind_ref_cv(top, val_cv, elem_rc);
                         if key_cv != Reg::MAX {
-                            self.cv_assign(top, key_cv, k.to_value())?;
+                            self.fe_assign_key(top, key_cv, k.to_value())?;
                         }
                     }
                     None => self.stack[top].set_pc(end as usize),
@@ -6150,7 +6202,7 @@ impl Vm {
                     Some((k, Value::Ref(rc))) => {
                         self.bind_ref_cv(top, val_cv, rc);
                         if key_cv != Reg::MAX {
-                            self.cv_assign(top, key_cv, k)?;
+                            self.fe_assign_key(top, key_cv, k)?;
                         }
                     }
                     _ => self.stack[top].set_pc(end as usize),
@@ -6179,7 +6231,7 @@ impl Vm {
             Some((k, elem_rc)) => {
                 self.bind_ref_cv(top, val_cv, elem_rc);
                 if key_cv != Reg::MAX {
-                    self.cv_assign(top, key_cv, k.to_value())?;
+                    self.fe_assign_key(top, key_cv, k.to_value())?;
                 }
             }
             None => self.stack[top].set_pc(end as usize),
@@ -7374,6 +7426,31 @@ impl Vm {
 }
 
 impl Vm {
+    /// The value of the temporary `r` has been copied, and the next
+    /// instruction clears it: let go of this handle now, before a destructor
+    /// that this instruction makes due.
+    #[inline(never)]
+    pub(crate) fn clear_moved(&mut self, top: usize, proto: &FunctionProto, r: Reg) {
+        let f = &mut self.stack[top];
+        if let Some(Instr::ClearTemps { from, to }) = proto.code.get(f.pc()) {
+            if (*from..*to).contains(&r) {
+                f.regs[r as usize] = Value::Null;
+            }
+        }
+    }
+
+    /// The reference (or value) in `r` for an array element: a temporary's
+    /// moves, so the element alone holds it.
+    #[inline]
+    fn ref_operand(&mut self, top: usize, proto: &FunctionProto, r: Reg) -> Value {
+        let slot = &mut self.stack[top].regs[r as usize];
+        if r >= proto.num_cvs {
+            std::mem::replace(slot, Value::Null)
+        } else {
+            slot.clone()
+        }
+    }
+
     /// php's FREE_OP of a TMP operand: the consuming instruction releases a
     /// temporary holding an object or array, so its destructor runs before
     /// the next instruction, reported at this one (and caught by the try

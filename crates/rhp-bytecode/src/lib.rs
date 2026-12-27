@@ -418,7 +418,7 @@ pub enum Instr {
         callee: Reg,
     },
     /// `[&$x]` / `[k => &$x]`: push/insert the raw `Value::Ref` in `val` so the
-    /// element aliases the source variable (no deref).
+    /// element aliases the source variable (no deref). A temporary `val` is moved.
     ArrPushRef {
         arr: Reg,
         val: Reg,

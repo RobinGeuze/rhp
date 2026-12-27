@@ -3284,54 +3284,44 @@ fn object_ptr(
     })
 }
 
-fn elem_at(d: &rhp_values::ArrayData) -> Value {
-    d.current()
-        .map(|(_, v)| deref(v).clone())
-        .unwrap_or(Value::Bool(false))
+/// The element at the internal pointer after `op` has moved it. A reference
+/// is followed only when the array is no longer borrowed, for it may be the
+/// array's own.
+fn move_ptr(arg: &Value, op: fn(&mut rhp_values::ArrayData)) -> Value {
+    with_array_data(arg, |d| {
+        op(d);
+        d.current().map(|(_, v)| v.clone())
+    })
+    .flatten()
+    .map_or(Value::Bool(false), |v| deref(&v))
 }
 
 fn fn_reset(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if let Some(h) = ptr_arg(host, "reset", &args[0])? {
         return object_ptr(host, &h, PtrOp::Reset);
     }
-    Ok(with_array_data(&args[0], |d| {
-        d.ptr_reset();
-        elem_at(d)
-    })
-    .unwrap_or(Value::Bool(false)))
+    Ok(move_ptr(&args[0], |d| d.ptr_reset()))
 }
 
 fn fn_end(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if let Some(h) = ptr_arg(host, "end", &args[0])? {
         return object_ptr(host, &h, PtrOp::End);
     }
-    Ok(with_array_data(&args[0], |d| {
-        d.ptr_end();
-        elem_at(d)
-    })
-    .unwrap_or(Value::Bool(false)))
+    Ok(move_ptr(&args[0], |d| d.ptr_end()))
 }
 
 fn fn_next(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if let Some(h) = ptr_arg(host, "next", &args[0])? {
         return object_ptr(host, &h, PtrOp::Next);
     }
-    Ok(with_array_data(&args[0], |d| {
-        d.ptr_next();
-        elem_at(d)
-    })
-    .unwrap_or(Value::Bool(false)))
+    Ok(move_ptr(&args[0], |d| d.ptr_next()))
 }
 
 fn fn_prev(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     if let Some(h) = ptr_arg(host, "prev", &args[0])? {
         return object_ptr(host, &h, PtrOp::Prev);
     }
-    Ok(with_array_data(&args[0], |d| {
-        d.ptr_prev();
-        elem_at(d)
-    })
-    .unwrap_or(Value::Bool(false)))
+    Ok(move_ptr(&args[0], |d| d.ptr_prev()))
 }
 
 fn fn_current(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {

@@ -4471,6 +4471,8 @@ impl Vm {
         self.cursor_release();
         if let Some(v) = res {
             self.reg_set(top, dst, v);
+        } else if self.release_pending() {
+            self.clear_moved(top, proto, dst);
         }
         if let Some((a, b)) = self.compound_free.take() {
             self.free_tmp(top, proto.num_cvs, a);

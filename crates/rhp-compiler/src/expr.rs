@@ -1080,7 +1080,6 @@ impl ProtoBuilder<'_> {
                         self.check_ref_element(inner)?;
                         let val = self.compile_ref_source(inner)?;
                         self.emit(Instr::ArrSetRef { arr: dst, key, val });
-                        self.this_ref_moved(inner, val);
                     } else {
                         let val = self.compile_expr(kv.value)?;
                         self.emit(Instr::ArrSet { arr: dst, key, val });
@@ -1091,7 +1090,6 @@ impl ProtoBuilder<'_> {
                         self.check_ref_element(inner)?;
                         let val = self.compile_ref_source(inner)?;
                         self.emit(Instr::ArrPushRef { arr: dst, val });
-                        self.this_ref_moved(inner, val);
                     } else {
                         let val = self.compile_expr(v.value)?;
                         self.emit(Instr::ArrPush { arr: dst, val });
@@ -1108,13 +1106,6 @@ impl ProtoBuilder<'_> {
             }
         }
         Ok(dst)
-    }
-
-    /// The reference made for `[&$this]` has the element alone as its holder.
-    fn this_ref_moved(&mut self, source: &Expression, val: Reg) {
-        if is_this_var(source) {
-            self.emit(Instr::LoadNull { dst: val });
-        }
     }
 
     /// zend_ast_add_unpacked_element: a constant expression unpacks
@@ -1794,12 +1785,6 @@ fn expr_kind(e: &Expression) -> &'static str {
         Expression::Throw(_) => "throw",
         _ => "this",
     }
-}
-
-/// `$this`: php's `&$this` (ZEND_FETCH_THIS) yields a plain value, so an
-/// array element `&$this` is not a reference.
-fn is_this_var(e: &Expression) -> bool {
-    matches!(e, Expression::Variable(Variable::Direct(d)) if d.name == b"$this")
 }
 
 /// The truth value of a literal (`0`, `'x'`, `true`, `null`, ...), which

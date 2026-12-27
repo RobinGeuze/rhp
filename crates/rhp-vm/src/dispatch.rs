@@ -2274,7 +2274,7 @@ impl Vm {
                         n,
                         shape,
                     } => {
-                        debug_assert!((base + n) as usize <= unsafe { (&(*fp).regs).len() });
+                        debug_assert!((base + n) as usize <= self.stack[top].regs.len());
                         // SAFETY: registers of the running frame.
                         let vals = unsafe {
                             std::slice::from_raw_parts_mut(regs.add(base as usize), n as usize)

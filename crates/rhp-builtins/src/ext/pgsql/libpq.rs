@@ -231,11 +231,16 @@ impl Conn {
         (!res.is_null()).then_some(Res(res))
     }
 
-    /// Reads the results until there is none; whether there was one.
+    /// Reads the results until there is none; whether there was one. In a
+    /// COPY, PQgetResult says so again and again (php does not get out of
+    /// this loop then).
     pub(crate) fn drain(&self) -> bool {
         let mut any = false;
-        while self.get_result().is_some() {
+        while let Some(res) = self.get_result() {
             any = true;
+            if Res::is_copy(res.status()) {
+                break;
+            }
         }
         any
     }
@@ -405,14 +410,20 @@ impl Params {
 pub(crate) struct Res(*mut PGresult);
 
 impl Res {
-    pub(crate) const NULL: Res = Res(ptr::null_mut());
-
     pub(crate) fn is_null(&self) -> bool {
         self.0.is_null()
     }
 
     pub(crate) fn from_ptr(ptr: *mut PGresult) -> Res {
         Res(ptr)
+    }
+
+    /// The status of a connection that is in a COPY.
+    pub(crate) fn is_copy(status: c_int) -> bool {
+        matches!(
+            status,
+            sys::PGRES_COPY_OUT | sys::PGRES_COPY_IN | sys::PGRES_COPY_BOTH
+        )
     }
 
     pub(crate) fn status(&self) -> c_int {

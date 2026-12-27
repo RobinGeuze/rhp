@@ -170,7 +170,6 @@ libpq! {
     pub fn PQtransactionStatus(conn: Conn) -> c_int;
     pub fn PQparameterStatus(conn: Conn, name: Str) -> Str;
     pub fn PQprotocolVersion(conn: Conn) -> c_int;
-    pub fn PQserverVersion(conn: Conn) -> c_int;
     pub fn PQlibVersion() -> c_int;
     pub fn PQerrorMessage(conn: Conn) -> Str;
     pub fn PQsocket(conn: Conn) -> c_int;

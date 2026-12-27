@@ -657,19 +657,25 @@ fn print_module(o: &mut Info, e: &str) {
         o.row(&["SQLite Library", &crate::ext::pdo_sqlite::sys::libversion()]);
         o.table_end();
         print_ini(o, "sqlite3");
-    } else if e == "mysqlnd" || e == "mysqli" || e == "pdo_mysql" || e == "pdo_pgsql" {
+    } else if e == "mysqlnd"
+        || e == "mysqli"
+        || e == "pdo_mysql"
+        || e == "pdo_pgsql"
+        || e == "pgsql"
+    {
         let rows = match e {
             "mysqlnd" => crate::ext::mysqlnd::info_rows(),
             "mysqli" => crate::ext::mysqli::info_rows(),
             "pdo_pgsql" => crate::ext::pdo_pgsql::info_rows(),
+            "pgsql" => crate::ext::pgsql::info_rows(),
             _ => crate::ext::pdo_mysql::info_rows(),
         };
         for (k, v) in rows {
             o.row(&[k, &v]);
         }
-        if e == "mysqli" {
+        if e == "mysqli" || e == "pgsql" {
             o.table_end();
-            print_ini(o, "mysqli");
+            print_ini(o, e);
         } else if e == "pdo_mysql" {
             o.table_end();
             print_ini(o, "pdo_mysql");
@@ -862,6 +868,10 @@ const BOOLEAN_INI: &[&str] = &[
     "mysqlnd.collect_memory_statistics",
     "mysqlnd.collect_statistics",
     "pcre.jit",
+    "pgsql.allow_persistent",
+    "pgsql.auto_reset_persistent",
+    "pgsql.ignore_notice",
+    "pgsql.log_notice",
     "phar.readonly",
     "phar.require_hash",
     "register_argc_argv",
@@ -939,7 +949,14 @@ fn print_ini(o: &mut Info, module: &str) {
             }
             // display_link_numbers
             Some(v)
-                if v == b"-1" && matches!(name, "mysqli.max_links" | "mysqli.max_persistent") =>
+                if v == b"-1"
+                    && matches!(
+                        name,
+                        "mysqli.max_links"
+                            | "mysqli.max_persistent"
+                            | "pgsql.max_links"
+                            | "pgsql.max_persistent"
+                    ) =>
             {
                 "Unlimited".to_string()
             }

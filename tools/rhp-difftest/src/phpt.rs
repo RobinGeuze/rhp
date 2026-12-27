@@ -380,6 +380,12 @@ const RHP_INI: &[&str] = &[
     "pcre.jit",
     "pcre.recursion_limit",
     // (rhp has no such cache, which only the phars' speed would show)
+    "pgsql.allow_persistent",
+    "pgsql.auto_reset_persistent",
+    "pgsql.ignore_notice",
+    "pgsql.log_notice",
+    "pgsql.max_links",
+    "pgsql.max_persistent",
     "phar.cache_list",
     "phar.readonly",
     "phar.require_hash",

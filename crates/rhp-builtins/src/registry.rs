@@ -90,8 +90,11 @@ pub(crate) fn module_always_loaded(name: &str) -> bool {
 /// The E_DEPRECATED message for reading a `#[\Deprecated]` extension
 /// constant, if `name` is one.
 pub fn constant_deprecation(name: &[u8]) -> Option<String> {
-    // Asked for every constant fetch: none has another first letter
+    // Asked for every constant fetch: only one other has another first letter
     // (`PHP_*`, `E_*`, `JSON_*`, most user constants).
+    if name.first() == Some(&b'P') {
+        return ext::pgsql::constant_deprecation(name);
+    }
     if !matches!(
         name.first(),
         Some(b'A' | b'C' | b'D' | b'F' | b'M' | b'S' | b'U')
@@ -161,6 +164,7 @@ fn module_constant_deprecation(name: &[u8]) -> Option<String> {
     }
     ext::curl::constant_deprecation(name)
         .or_else(|| ext::mysqli::constant_deprecation(name))
+        .or_else(|| ext::pgsql::constant_deprecation(name))
         .or_else(|| ext::date::constant_deprecation(name))
         .or_else(|| ext::dom::constant_deprecation(name))
         .or_else(|| ext::filter::constant_deprecation(name))

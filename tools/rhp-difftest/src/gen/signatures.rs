@@ -55,6 +55,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("ext/mbstring", "mbstring"),
     ("ext/opcache", "Zend OPcache"),
     ("ext/mysqli", "mysqli"),
+    ("ext/pgsql", "pgsql"),
     ("ext/openssl", "openssl"),
     ("ext/pcntl", "pcntl"),
     ("ext/pcre", "pcre"),

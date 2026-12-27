@@ -545,6 +545,7 @@ const ZPP_KIND: &[(&str, &str, Zpp)] = &[
     ("get_class_vars", "class", Zpp::Class),
     ("mysqli_fetch_object", "class", Zpp::Class),
     ("number_format", "num", Zpp::Number),
+    ("pg_fetch_object", "class", Zpp::Class),
     ("simplexml_import_dom", "class_name", Zpp::Class),
     ("simplexml_load_file", "class_name", Zpp::Class),
     ("simplexml_load_string", "class_name", Zpp::Class),

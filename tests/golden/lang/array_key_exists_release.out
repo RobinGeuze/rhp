@@ -1,0 +1,10 @@
+d2
+d1
+Cannot access offset of type D on array
+-
+d4
+bool(false)
+array_key_exists(): Argument #1 ($key) must be a valid array offset type
+d5
+d6
+d3

@@ -96,7 +96,12 @@ impl Vm {
 
     /// Whether a write of the set property stored as `key` needs nothing
     /// but its slot.
-    fn may_write_slot(&self, cls: ClassId, key: &PhpStr, scope: Option<ClassId>) -> bool {
+    pub(crate) fn may_write_slot(
+        &self,
+        cls: ClassId,
+        key: &PhpStr,
+        scope: Option<ClassId>,
+    ) -> bool {
         self.class(cls).props.get(key).is_none_or(|pe| !pe.readonly)
             && classes::set_access_ok(&self.classes, cls, scope, key).is_ok()
     }
@@ -203,7 +208,7 @@ impl Vm {
 
 /// The key of property `name` of `h`, seen from `scope`, when reading and
 /// writing it is up to neither a hook, a handler nor a lazy initializer.
-fn append_key(
+pub(crate) fn append_key(
     classes: &[ClassEntry],
     h: &ObjectHandle,
     name: &PhpStr,

@@ -1,0 +1,10 @@
+
+Deprecated: The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead in http_response_header_constant_names.inc on line 4
+
+Deprecated: The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead in http_response_header_constant_names.inc on line 5
+
+Deprecated: The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead in http_response_header_constant_names.inc on line 9
+string(2) "OK"
+OK
+3
+none

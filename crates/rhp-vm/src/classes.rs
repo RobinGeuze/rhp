@@ -235,6 +235,7 @@ pub struct StaticProp {
     pub ty: Option<Rc<TypeHint>>,
     /// Asymmetric write visibility (`private(set)` / `protected(set)`).
     pub set_visibility: Option<Visibility>,
+    pub is_final: bool,
 }
 
 #[derive(Clone)]
@@ -567,36 +568,16 @@ fn inherit_prop(
     }
     // The set visibility may not narrow (a get-only virtual parent has
     // none).
-    let set_flag = |p: &PropEntry| p.set_visibility;
-    let rank = |v: Visibility| match v {
-        Visibility::Public => 0,
-        Visibility::Protected => 1,
-        Visibility::Private => 2,
-    };
     let get_only_virtual = inh.virt
         && inh
             .hooks
             .as_ref()
             .is_some_and(|h| h[rhp_bytecode::HookKind::Set as usize].is_none());
-    if let (Some(child_set), false) = (set_flag(pe), get_only_virtual) {
-        let parent_set = set_flag(inh);
-        if rank(child_set) > rank(parent_set.unwrap_or(inh.visibility)) {
-            let shown = match parent_set {
-                Some(Visibility::Private) => "private(set)",
-                Some(Visibility::Protected) => "protected(set)",
-                _ => "omitted",
-            };
-            return Err(format!(
-                "Set access level of {}::${} must be {shown} (as in class {}){}",
-                lossless(class_name.as_bytes()),
-                lossless(pe.name.as_bytes()),
-                cname(classes, inh.declaring_class),
-                if parent_set.is_some() {
-                    " or weaker"
-                } else {
-                    ""
-                }
-            ));
+    if let (Some(child_set), false) = (pe.set_visibility, get_only_virtual) {
+        let parent = cname(classes, inh.declaring_class);
+        let to = (inh.visibility, inh.set_visibility, &*parent);
+        if let Some(e) = set_level_error(cn, &pname, child_set, to) {
+            return Err(e);
         }
     }
     if rank(pe.visibility) > rank(inh.visibility) {
@@ -664,19 +645,51 @@ fn access_level_error(class: &str, prop: &str, parent_vis: Visibility, parent: &
     format!("Access level to {class}::${prop} must be {word} (as in class {parent}){tail}")
 }
 
-/// do_inherit_property's static rules for `proto`'s properties against
-/// the parent's: static and non-static may not redeclare each other, and a
-/// static may not narrow its access level.
-fn static_prop_errors(
-    classes: &[ClassEntry],
-    proto: &ClassProto,
-    parent: &ClassEntry,
-) -> Option<String> {
-    let cn = lossless(proto.name.as_bytes()).into_owned();
-    let rank = |v: Visibility| match v {
+fn rank(v: Visibility) -> u8 {
+    match v {
         Visibility::Public => 0,
         Visibility::Protected => 1,
         Visibility::Private => 2,
+    }
+}
+
+/// do_inherit_property: the set visibility `child_set` of a redeclared
+/// property may not be stricter than that of the parent's (its visibility,
+/// set visibility and class).
+fn set_level_error(
+    class: &str,
+    prop: &str,
+    child_set: Visibility,
+    (vis, set, parent): (Visibility, Option<Visibility>, &str),
+) -> Option<String> {
+    if rank(child_set) <= rank(set.unwrap_or(vis)) {
+        return None;
+    }
+    let shown = match set {
+        Some(Visibility::Private) => "private(set)",
+        Some(Visibility::Protected) => "protected(set)",
+        _ => "omitted",
+    };
+    let tail = if set.is_some() { " or weaker" } else { "" };
+    Some(format!(
+        "Set access level of {class}::${prop} must be {shown} (as in class {parent}){tail}"
+    ))
+}
+
+/// do_inherit_property's rules for the static properties of `proto` and its
+/// `traits`, against the parent's: a final one is not redeclared, static and
+/// non-static may not redeclare each other, and a static may not narrow its
+/// access level.
+fn static_prop_errors(
+    classes: &[ClassEntry],
+    proto: &ClassProto,
+    traits: &[Option<ClassId>],
+    parent: &ClassEntry,
+) -> Option<String> {
+    let cn = lossless(proto.name.as_bytes()).into_owned();
+    let final_error = |of: ClassId, name: &[u8]| {
+        let of = cname(classes, of);
+        format!("Cannot override final property {of}::${}", lossless(name))
     };
     let redeclare = |pstatic: bool, pcls: ClassId, name: &[u8]| {
         let word = |s: bool| if s { "static " } else { "non static " };
@@ -688,36 +701,56 @@ fn static_prop_errors(
             word(!pstatic)
         )
     };
-    for pp in &proto.props {
+    let of_traits = || traits.iter().flatten().map(|&t| &classes[t as usize]);
+    let props = proto.props.iter().map(|p| p.name.as_bytes());
+    let props = props.chain(of_traits().flat_map(|t| t.props.values().map(|p| p.name.as_bytes())));
+    for name in props {
         if let Some(ps) = parent
             .static_props
-            .get(pp.name.as_bytes())
+            .get(name)
             .filter(|ps| ps.visibility != Visibility::Private)
         {
-            return Some(redeclare(true, ps.declaring_class, pp.name.as_bytes()));
+            return Some(match ps.is_final {
+                true => final_error(ps.declaring_class, name),
+                false => redeclare(true, ps.declaring_class, name),
+            });
         }
     }
-    for sp in &proto.static_props {
+    let own =
+        |sp: &rhp_bytecode::StaticPropProto| (sp.name.clone(), sp.visibility, sp.set_visibility);
+    let used = |(k, sp): (&Vec<u8>, &StaticProp)| {
+        (PhpStr::from_bytes(k), sp.visibility, sp.set_visibility)
+    };
+    let statics = proto.static_props.iter().map(own);
+    let statics = statics.chain(of_traits().flat_map(|t| t.static_props.iter().map(used)));
+    for (key, visibility, set_visibility) in statics {
         let inst = parent
             .prop_visible
-            .get(&sp.name)
+            .get(&key)
             .and_then(|k| parent.props.get(k))
             .filter(|p| p.visibility != Visibility::Private);
         if let Some(p) = inst {
-            return Some(redeclare(false, p.declaring_class, sp.name.as_bytes()));
+            return Some(match p.is_final {
+                true => final_error(p.declaring_class, key.as_bytes()),
+                false => redeclare(false, p.declaring_class, key.as_bytes()),
+            });
         }
         if let Some(ps) = parent
             .static_props
-            .get(sp.name.as_bytes())
+            .get(key.as_bytes())
             .filter(|ps| ps.visibility != Visibility::Private)
         {
-            if rank(sp.visibility) > rank(ps.visibility) {
-                return Some(access_level_error(
-                    &cn,
-                    &lossless(sp.name.as_bytes()),
-                    ps.visibility,
-                    &cname(classes, ps.declaring_class),
-                ));
+            if ps.is_final {
+                return Some(final_error(ps.declaring_class, key.as_bytes()));
+            }
+            let (name, of) = (lossless(key.as_bytes()), cname(classes, ps.declaring_class));
+            let to = (ps.visibility, ps.set_visibility, &*of);
+            let set = set_visibility.filter(|v| *v != Visibility::Public);
+            if let Some(e) = set.and_then(|v| set_level_error(&cn, &name, v, to)) {
+                return Some(e);
+            }
+            if rank(visibility) > rank(ps.visibility) {
+                return Some(access_level_error(&cn, &name, ps.visibility, &of));
             }
         }
     }
@@ -731,7 +764,7 @@ fn verify_hooked_props(
     class_name: &PhpStr,
     id: ClassId,
     props: &mut IndexMap<PhpStr, PropEntry, FxBuildHasher>,
-) -> Result<(), String> {
+) -> Result<(), (String, u32)> {
     let _ = classes;
     let cn = lossless(class_name.as_bytes()).into_owned();
     for pe in props.values_mut() {
@@ -741,9 +774,13 @@ fn verify_hooked_props(
         let Some(hooks) = pe.hooks.clone() else {
             continue;
         };
+        // Of a class without a parent, checked once the hooks are compiled.
+        let ends = hooks.iter().flatten().map(|h| h.proto.meta.end_line);
+        let line = ends.max().unwrap_or(0);
+        let fail = |msg: String| Err((msg, line));
         let pn = lossless(pe.name.as_bytes()).into_owned();
         if pe.virt && (!pe.no_default || pe.init.is_some()) {
-            return Err(format!(
+            return fail(format!(
                 "Cannot specify default value for virtual hooked property {cn}::${pn}"
             ));
         }
@@ -755,7 +792,7 @@ fn verify_hooked_props(
         for (kind, h) in hooks.iter().enumerate() {
             let Some(h) = h else { continue };
             if kind == 0 && h.proto.returns_ref && !pe.virt && hooks[1].is_some() {
-                return Err(format!(
+                return fail(format!(
                     "Get hook of backed property {cn}::{pn} with set hook may not return by reference"
                 ));
             }
@@ -764,7 +801,7 @@ fn verify_hooked_props(
             }
         }
         if abstract_error {
-            return Err(format!(
+            return fail(format!(
                 "Abstract property {cn}::${pn} must specify at least one abstract hook"
             ));
         }
@@ -774,7 +811,7 @@ fn verify_hooked_props(
             } else {
                 "get-only"
             };
-            return Err(format!(
+            return fail(format!(
                 "{prefix} virtual property {cn}::${pn} must not specify asymmetric visibility"
             ));
         }
@@ -1287,6 +1324,21 @@ impl Vm {
         }
     }
 
+    /// The position of each class from `from` on in php's class table: a
+    /// file's classes have the slots of that file, in the order they end.
+    pub(crate) fn compiled_at(&self, from: usize) -> Vec<usize> {
+        let mut at: Vec<usize> = Vec::with_capacity(self.decl_classes.len());
+        for file in self.decl_classes.chunk_by(|a, b| a.unit == b.unit) {
+            let mut ends: Vec<_> = file.iter().map(|s| s.proto.decl_end).collect();
+            ends.sort_unstable();
+            let start = at.len();
+            let slot = |s: &DeclSlot| start + ends.partition_point(|e| *e < s.proto.decl_end);
+            at.extend(file.iter().map(slot));
+        }
+        let order = self.class_order[from..].iter();
+        order.map(|&s| at.get(s).copied().unwrap_or(s)).collect()
+    }
+
     /// Hoist (early-bind) the top-level classes in `range`, in declaration
     /// order, as php's compiler does (zend_compile_class_decl): only a class
     /// with no interfaces (an implicit `Stringable` from `__toString`
@@ -1711,8 +1763,10 @@ impl Vm {
             props.insert(key, pe);
             Ok(())
         };
-        let mut link_err: Option<String> = parent
-            .and_then(|p| static_prop_errors(&self.classes, proto, &self.classes[p as usize]));
+        let mut link_err: Option<String> = parent.and_then(|p| {
+            let of = &self.classes[p as usize];
+            static_prop_errors(&self.classes, proto, &used_traits, of)
+        });
         // zend_enum_register_props: `name` (and a backed enum's `value`) are
         // public readonly properties.
         if proto.kind == ClassKind::Enum {
@@ -1884,7 +1938,13 @@ impl Vm {
             }
         }
         if link_err.is_none() {
-            link_err = verify_hooked_props(&self.classes, &proto.name, id, &mut props).err();
+            if let Err((msg, line)) =
+                verify_hooked_props(&self.classes, &proto.name, id, &mut props)
+            {
+                let own = parent.is_none() && line != 0;
+                let line = if own { line } else { proto.decl_line };
+                return Err(self.link_fatal_at(proto, line, 64, &msg));
+            }
         }
         if let Some(msg) = link_err {
             return Err(self.link_fatal(proto, 64, &msg));
@@ -1928,6 +1988,7 @@ impl Vm {
                         prototype,
                         ty: sp.ty.clone(),
                         set_visibility: sp.set_visibility,
+                        is_final: sp.is_final,
                     },
                 );
             }
@@ -1961,6 +2022,8 @@ impl Vm {
                         Some(Visibility::Public) => None,
                         sv => sv,
                     },
+                    // private(set) is final.
+                    is_final: sp.is_final || sp.set_visibility == Some(Visibility::Private),
                 },
             );
         }
@@ -2297,12 +2360,23 @@ impl Vm {
     /// An E_COMPILE_ERROR (64) / E_ERROR (1) raised while linking `proto`,
     /// reported at its declaration.
     pub(crate) fn link_fatal(&mut self, proto: &ClassProto, level: i64, msg: &str) -> Thrown {
+        self.link_fatal_at(proto, proto.decl_line, level, msg)
+    }
+
+    /// [`Vm::link_fatal`] at a line of its own.
+    pub(crate) fn link_fatal_at(
+        &mut self,
+        proto: &ClassProto,
+        line: u32,
+        level: i64,
+        msg: &str,
+    ) -> Thrown {
         if rhp_builtins::soap::throw_fatal(self, level, &rhp_values::text::bytes(msg)) {
             return Thrown::Exit(255);
         }
         let trace = self.fatal_trace();
         let file = proto.decl_file.as_bytes().to_vec();
-        let line = proto.decl_line as i64;
+        let line = i64::from(line);
         self.last_error = Some((
             level,
             rhp_values::text::bytes(msg).into_owned(),

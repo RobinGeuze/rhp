@@ -1,0 +1,5 @@
+
+Fatal error: Set access level of B::$x must be protected(set) (as in class A) or weaker in {DIR}/static_set_level.php on line 3
+Stack trace:
+#0 {main}
+Errors parsing {DIR}/static_set_level.php

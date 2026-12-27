@@ -1548,7 +1548,15 @@ impl Frame {
             // zend_unfinished_execution_gc_ex: of an internal function's
             // call only the object it releases.
             let this = self.proto.this_cv.filter(|_| !self.internal_caller);
-            out.extend(this.map(|cv| self.regs[cv as usize].copy_slot()));
+            let Some(cv) = this else { return };
+            let this = &self.regs[cv as usize];
+            out.push(this.copy_slot());
+            // The copies the prelude's code makes of it for its builtins.
+            if let Value::Object(o) = this {
+                let copies = self.regs[self.proto.num_cvs as usize..].iter();
+                let of = |r: &&Value| matches!(r, Value::Object(c) if Rc::ptr_eq(c, o));
+                out.extend(copies.filter(of).map(Value::copy_slot));
+            }
             return;
         }
         let regs = self.regs.iter().filter(|r| !in_window(*r));

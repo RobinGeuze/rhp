@@ -1,0 +1,12 @@
+5
+hello
+w a
+flush
+close
+--
+w b
+flush
+close
+--
+end
+close

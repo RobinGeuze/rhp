@@ -489,12 +489,14 @@ impl ProtoBuilder<'_> {
             .clone()
             .find(|e| !matches!(e, ArrayElement::Missing(_)))
             .is_some_and(|e| matches!(e, ArrayElement::KeyValue(_)));
-        let mixed = || {
+        let mixed = |before: u32| {
             compile_error(
                 "Cannot mix keyed and unkeyed array entries in assignments",
-                line,
+                before,
             )
         };
+        // What was compiled last: the element before.
+        let mut before = line;
         // The source is read once (each element is fetched quietly).
         if src < self.num_cvs {
             self.emit(Instr::CheckCv { cv: src });
@@ -518,14 +520,15 @@ impl ProtoBuilder<'_> {
                         line,
                     ))
                 }
-                ArrayElement::Value(_) if is_keyed => return Err(mixed()),
-                ArrayElement::KeyValue(_) if !is_keyed => return Err(mixed()),
+                ArrayElement::Value(_) if is_keyed => return Err(mixed(before)),
+                ArrayElement::KeyValue(_) if !is_keyed => return Err(mixed(before)),
                 ArrayElement::Value(v) => {
                     has_elems = true;
                     let key = self.alloc_temp();
                     self.emit(Instr::LoadInt { dst: key, n: idx });
                     verify_list_target(v.value, list_style, line)?;
                     self.destructure_element(el, v.value, src, key)?;
+                    before = self.cx.line_of(crate::stmt::ast_offset(v.value));
                     idx += 1;
                 }
                 ArrayElement::KeyValue(kv) => {
@@ -533,6 +536,7 @@ impl ProtoBuilder<'_> {
                     let key = self.compile_expr(kv.key)?;
                     verify_list_target(kv.value, list_style, line)?;
                     self.destructure_element(el, kv.value, src, key)?;
+                    before = self.cx.line_of(crate::stmt::ast_offset(kv.value));
                 }
             }
         }
@@ -706,7 +710,13 @@ impl ProtoBuilder<'_> {
     ) -> Result<LvalRoot, Thrown> {
         match target {
             Expression::Variable(Variable::Direct(d)) => {
-                Ok(LvalRoot::Cv(self.cv(strip_dollar(d.name))))
+                let name = strip_dollar(d.name);
+                // ($this is no variable here: ZEND_FETCH_THIS.)
+                let is_this = name == b"this" && !self.cx.is_prelude;
+                Ok(LvalRoot::Cv(match is_this {
+                    true => self.this_reg(),
+                    false => self.cv(name),
+                }))
             }
             Expression::ArrayAccess(aa) if is_globals_var(aa.array) => {
                 let name = self.compile_expr(aa.index)?;
@@ -1191,7 +1201,16 @@ impl ProtoBuilder<'_> {
             let mut steps = Vec::new();
             let root = self.collect_lvalue_steps(a.lhs, &mut steps)?;
             let at = self.cur_line;
-            let rhs = self.compile_expr(a.rhs)?;
+            let mut rhs = self.compile_expr(a.rhs)?;
+            // The value of an assignment is a copy: what it assigned to may
+            // refer to the array written here (`own_store`).
+            if rhs < self.num_cvs
+                && matches!(crate::util::unparen(a.rhs), Expression::Assignment(_))
+            {
+                let t = self.alloc_temp();
+                self.emit(Instr::Mov { dst: t, src: rhs });
+                rhs = t;
+            }
             let after = std::mem::replace(&mut self.cur_line, at);
             let r = match &a.operator {
                 AssignmentOperator::Assign(_) => {

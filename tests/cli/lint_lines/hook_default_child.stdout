@@ -1,0 +1,5 @@
+
+Fatal error: Cannot specify default value for virtual hooked property B::$prop in {DIR}/hook_default_child.php on line 7
+Stack trace:
+#0 {main}
+Errors parsing {DIR}/hook_default_child.php

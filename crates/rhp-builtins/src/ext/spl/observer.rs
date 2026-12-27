@@ -275,6 +275,10 @@ fn unset_dimension(host: &mut dyn Host, h: &ObjectHandle, offset: &Value) -> Res
 struct StorageIter(ObjectHandle);
 
 impl IteratorFuncs for StorageIter {
+    fn holds_current(&self) -> bool {
+        true
+    }
+
     fn object(&self) -> Option<&ObjectHandle> {
         Some(&self.0)
     }

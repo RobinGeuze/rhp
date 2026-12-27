@@ -1,17 +1,45 @@
 //! Statement lowering.
 
-use crate::parse::cst::{Expression, Statement, Variable};
+use crate::parse::cst::{Access, ClassLikeConstantSelector, Expression, Statement, Variable};
 use rhp_bytecode::{ClassProto, Instr, Reg};
 use rhp_values::{Thrown, Value};
 
 use crate::builder::ProtoBuilder;
 use crate::decl::{compile_class, compile_enum, compile_interface, compile_trait};
-use crate::fold::fold_const;
+use crate::fold::{fold_const, fold_const_with};
 use crate::functions::compile_function;
-use crate::names::join_ns;
+use crate::names::{identifier_raw, join_ns};
 use crate::util::{compile_error, strip_dollar};
 
 impl ProtoBuilder<'_> {
+    /// zend_eval_const_expr of a static variable's initializer: `None` when
+    /// it needs the run time.
+    fn static_init(&self, e: &Expression) -> Option<Value> {
+        let leaf = |e: &Expression| match e {
+            Expression::ConstantAccess(ca) => self.ct_constant(&ca.name),
+            Expression::Access(a @ Access::ClassConstant(c)) => {
+                let class = crate::util::unparen(c.class);
+                let is_self = match class {
+                    Expression::Self_(_) => true,
+                    Expression::Identifier(id) => identifier_raw(id).eq_ignore_ascii_case(b"self"),
+                    _ => false,
+                };
+                if is_self && !self.scope_known() {
+                    return None;
+                }
+                let named = |id: &str| matches!(&c.constant, ClassLikeConstantSelector::Identifier(i) if i.value.eq_ignore_ascii_case(id.as_bytes()));
+                if is_self && named("class") {
+                    let scope = self.cx.class_scope.borrow();
+                    return scope.as_ref().map(|s| Value::str(&s.name[..]));
+                }
+                crate::fold::class_name_const(self.cx, a)
+                    .or_else(|| crate::decl::own_class_const(self.cx, e))
+            }
+            _ => None,
+        };
+        fold_const_with(self.cx, e, &leaf).ok()
+    }
+
     /// Record a nested class declaration and emit its `DeclareClass`.
     fn emit_cond_class(&mut self, proto: ClassProto) {
         self.cur_line = proto.decl_line;
@@ -280,10 +308,7 @@ impl ProtoBuilder<'_> {
                         StaticItem::Abstract(a) => (&a.variable, u32::MAX),
                         // zend_eval_const_expr: a builtin constant folds too.
                         StaticItem::Concrete(c) => {
-                            match fold_const(self.cx, c.value).ok().or_else(|| match c.value {
-                                Expression::ConstantAccess(ca) => self.ct_constant(&ca.name),
-                                _ => None,
-                            }) {
+                            match self.static_init(c.value) {
                                 Some(v) => (&c.variable, self.intern_const(v)),
                                 None => {
                                     // php 8.3+: an arbitrary initializer, evaluated

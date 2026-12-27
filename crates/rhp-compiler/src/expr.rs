@@ -1635,6 +1635,7 @@ impl ProtoBuilder<'_> {
     fn compile_yield_from(&mut self, iterable: &Expression) -> Result<Reg, Thrown> {
         let src = self.compile_expr(iterable)?;
         let dst = self.alloc_temp();
+        self.alloc_temp(); // arr_reg - 1: the current value (see FeReset)
         let arr_reg = self.alloc_temp();
         let pos_reg = self.alloc_temp();
         self.alloc_temp(); // pos_reg + 1: the iterator handle (see FeReset)
@@ -1671,7 +1672,11 @@ impl ProtoBuilder<'_> {
             val_cv,
             end,
         };
-        // The delegation is over: the iterator's handle goes.
+        // The delegation is over: what the iterator holds and its handle go.
+        self.emit(Instr::ClearTemps {
+            from: arr_reg - 1,
+            to: arr_reg,
+        });
         self.emit(Instr::ClearTemps {
             from: pos_reg + 1,
             to: pos_reg + 2,

@@ -118,10 +118,17 @@ pub fn notify(id: u32) {
                     // The value goes after the map borrow ends: freeing it
                     // may reach this map again.
                     let e = m.inner.borrow_mut().remove(id);
-                    drop(e);
+                    release(e);
                 }
             }
         }
+    }
+}
+
+/// The map's ZVAL_PTR_DTOR on an entry's value.
+fn release(e: Option<Entry>) {
+    if let Some(e) = e {
+        rhp_values::gc::possible_root(&e.value);
     }
 }
 
@@ -365,7 +372,9 @@ impl Drop for MapState {
         for e in inner.entries.values() {
             unregister(e.id, p);
         }
-        drop(inner);
+        for e in inner.entries.into_values() {
+            release(Some(e));
+        }
     }
 }
 
@@ -465,6 +474,7 @@ fn weakmap_write(
         let old = std::mem::replace(&mut e.value, value);
         e.fetch_ref = false;
         drop(inner);
+        rhp_values::gc::possible_root(&old);
         drop(old);
         return Ok(());
     }
@@ -508,7 +518,7 @@ fn weakmap_unset(_: &mut dyn Host, h: &ObjectHandle, offset: &Value) -> Result<(
     if e.is_some() {
         unregister(id, st.ptr());
     }
-    drop(e);
+    release(e);
     Ok(())
 }
 

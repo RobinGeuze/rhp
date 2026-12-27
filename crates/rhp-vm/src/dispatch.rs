@@ -2508,13 +2508,20 @@ impl Vm {
                         let c = self.reg_get(top, callee);
                         self.init_user_call(&c, &proto.names[name as usize])?;
                     }
+                    Instr::FreeCallee { callee } => {
+                        if self.release_pending() {
+                            self.free_callee(top, callee);
+                            continue 'frame;
+                        }
+                    }
                     Instr::SliceArgs {
+                        callee,
                         dst,
                         arr,
                         len,
                         skip,
                     } => {
-                        self.slice_args(top, dst, (arr, len), skip)?;
+                        self.slice_args(top, dst, (arr, len), skip, callee)?;
                     }
                     Instr::PartialDefault { dst, idx } => {
                         let v = self.partial_default(top, idx)?;
@@ -2896,6 +2903,12 @@ impl Vm {
                             self.cursor_steps.clear();
                             self.cursor_release();
                             self.reg_set(top, dst, Value::Null);
+                            continue 'frame;
+                        }
+                        if src < proto.num_cvs
+                            && operands.is_none()
+                            && self.assign_itself(top, proto, src, dst)
+                        {
                             continue 'frame;
                         }
                         let mut steps = std::mem::take(&mut self.cursor_steps);
@@ -3779,6 +3792,15 @@ impl Vm {
                         self.reg_set(top, dst, Value::Bool(r));
                     }
                     Instr::ArgName { .. } => {}
+                    Instr::CheckSends { at, site } => {
+                        // SAFETY: the running frame's.
+                        if site != rhp_bytecode::NO_SITE
+                            && Self::sends_values(site!(site), unsafe { &*fp }, at)
+                        {
+                            stay!();
+                        }
+                        self.check_sent(top, at)?;
+                    }
                     Instr::ClassOfTemp { reg } => {
                         if let Value::Object(h) = self.reg_get(top, reg) {
                             let name = self.class(h.borrow().class).name.clone();
@@ -5025,11 +5047,20 @@ impl Vm {
                     let _ = delegate;
                     self.gen_check_open(oid)?;
                     self.fe_iter_handle(top, pos_reg, ocls);
+                    // (Held by the register alone, as in fe_fetch_slow.)
+                    self.reg_set(top, arr_reg, Value::Object(obj));
                     if let Err(t) = self.gen_rewind(oid) {
-                        self.fe_reset_failed(top, pos_reg, obj);
+                        let slot = &mut self.stack[top].regs[arr_reg as usize];
+                        // (`src` keeps its own.)
+                        let held = match src == arr_reg {
+                            true => slot.clone(),
+                            false => std::mem::replace(slot, Value::Null),
+                        };
+                        if let Value::Object(obj) = held {
+                            self.fe_reset_failed(top, pos_reg, obj);
+                        }
                         return Err(t);
                     }
-                    self.reg_set(top, arr_reg, Value::Object(obj));
                     self.reg_set(top, pos_reg, Value::Int(0));
                 } else if internal {
                     // ce->get_iterator's iterator, which no PHP code can
@@ -5194,6 +5225,9 @@ impl Vm {
         if let Value::Object(h) = self.reg_get(top, arr_reg) {
             let id = h.borrow().id;
             if self.generators.contains_key(&id) {
+                // (The loop's register holds it: the collector sees that one
+                // when a fiber suspends in the generator.)
+                drop(h);
                 let first = matches!(self.reg_get(top, pos_reg), Value::Int(0));
                 if !first {
                     self.advance_gen(id)?;
@@ -5211,7 +5245,9 @@ impl Vm {
                 return Ok(());
             }
             // A hooked plain object (see FeReset).
-            if let st @ Value::Array(_) = self.reg_get(top, pos_reg) {
+            let st = &self.stack[top].regs[pos_reg as usize];
+            if let Value::Array(_) = st {
+                let st = st.clone();
                 match self.hooked_iter_next(&h, &st, false)? {
                     Some((st, k, v)) => {
                         self.cv_assign(top, val_cv, v)?;
@@ -5226,13 +5262,15 @@ impl Vm {
             }
             // A get_iterator iterator (see FeReset).
             if let Value::Bool(fetched) = self.reg_get(top, pos_reg) {
-                return self.fe_fetch_internal(top, pos_reg, key_cv, val_cv, end, &h, fetched);
+                let regs = (arr_reg, pos_reg);
+                return self.fe_fetch_internal(top, regs, key_cv, val_cv, end, &h, fetched);
             }
             // User Iterator object: rewind()/valid()/current()/key()/next().
             if self.class_implements(h.borrow().class, b"Iterator") {
-                let first = matches!(self.reg_get(top, pos_reg), Value::Int(0));
+                let first = matches!(self.stack[top].regs[pos_reg as usize], Value::Int(0));
                 // (The first valid() is FeReset's.)
                 let valid = first || {
+                    self.fe_free_current(top, arr_reg)?;
                     self.call_iter_method(&h, b"next")?;
                     conv::to_bool(&self.call_iter_method(&h, b"valid")?)
                 };
@@ -5240,12 +5278,20 @@ impl Vm {
                     self.stack[top].set_pc(end as usize);
                 } else {
                     let v = self.call_iter_method(&h, b"current")?;
-                    self.cv_assign(top, val_cv, v)?;
-                    if key_cv != Reg::MAX {
-                        let k = self.call_iter_method(&h, b"key")?;
-                        self.cv_assign(top, key_cv, k)?;
+                    // (php_sxe_iterator's data is that object's own hold.)
+                    if !builtins::is_sxe_object(&Value::Object(h.clone())) {
+                        self.fe_keep_current(top, arr_reg, &v);
                     }
                     self.reg_set(top, pos_reg, Value::Int(1));
+                    // (The variables are set once the key is there too.)
+                    let k = match key_cv {
+                        Reg::MAX => Value::Null,
+                        _ => self.call_iter_method(&h, b"key")?,
+                    };
+                    self.cv_assign(top, val_cv, deref(&v))?;
+                    if key_cv != Reg::MAX {
+                        self.cv_assign(top, key_cv, deref(&k))?;
+                    }
                 }
                 return Ok(());
             }
@@ -5267,6 +5313,38 @@ impl Vm {
         }
         self.stack[top].set_pc(end as usize);
         Ok(())
+    }
+
+    /// zend_user_it_get_current_data: the iterator keeps what `current()`
+    /// gave until it moves, in the register before `arr_reg` (see
+    /// `FeReset`).
+    #[inline]
+    fn fe_keep_current(&mut self, top: usize, arr_reg: Reg, v: &Value) {
+        let kept = match v {
+            Value::Object(_) | Value::Array(_) | Value::Closure(_) | Value::Ref(_) => v.clone(),
+            _ => Value::Null,
+        };
+        self.stack[top].regs[arr_reg as usize - 1] = kept;
+    }
+
+    /// zend_user_it_invalidate_current.
+    fn fe_free_current(&mut self, top: usize, arr_reg: Reg) -> Result<(), Thrown> {
+        self.fe_drop_current(top, arr_reg);
+        if self.dtor_check | self.releases.any {
+            self.collect_due()?;
+        }
+        Ok(())
+    }
+
+    #[inline]
+    fn fe_drop_current(&mut self, top: usize, arr_reg: Reg) {
+        let slot = &mut self.stack[top].regs[arr_reg as usize - 1];
+        if is_scalar(slot) {
+            return;
+        }
+        let old = std::mem::replace(slot, Value::Null);
+        self.note_drop(&old);
+        rhp_values::gc::possible_root(&old);
     }
 
     /// `FeResetRef`: start a by-reference foreach over CV `arr_cv`.
@@ -5450,14 +5528,15 @@ impl Vm {
     fn fe_fetch_internal(
         &mut self,
         top: usize,
-        pos_reg: Reg,
+        (arr_reg, pos_reg): (Reg, Reg),
         key_cv: Reg,
         val_cv: Reg,
         end: Pc,
         it: &ObjectHandle,
         fetched: bool,
     ) -> Result<(), Thrown> {
-        use builtins::zend::internal_iterator::{current, fetch_plain, step, Step};
+        use builtins::zend::internal_iterator::{current, fetch_plain, holds_current, step, Step};
+        let holds = holds_current(it);
         // (A destructor of the variables' values may move the iterator.)
         if !self.release_pending() {
             if let Some(next) = fetch_plain(it, fetched) {
@@ -5465,6 +5544,9 @@ impl Vm {
                     self.stack[top].set_pc(end as usize);
                     return Ok(());
                 };
+                if holds {
+                    self.fe_keep_current(top, arr_reg, &v);
+                }
                 self.cv_assign(top, val_cv, v)?;
                 if key_cv != Reg::MAX {
                     self.cv_assign(top, key_cv, k.to_value())?;
@@ -5473,7 +5555,10 @@ impl Vm {
                 return Ok(());
             }
         }
-        if fetched {
+        if fetched && holds {
+            self.fe_free_current(top, arr_reg)?;
+            step(self, it, Step::Next)?;
+        } else if fetched {
             step(self, it, Step::Next)?;
             self.collect_stepped()?;
         }
@@ -5482,10 +5567,16 @@ impl Vm {
             return Ok(());
         }
         let v = current(self, it)?;
-        self.cv_assign(top, val_cv, v)?;
+        if holds {
+            self.fe_keep_current(top, arr_reg, &v);
+        }
+        let k = match key_cv {
+            Reg::MAX => Value::Null,
+            _ => step(self, it, Step::Key)?,
+        };
+        self.cv_assign(top, val_cv, deref(&v))?;
         if key_cv != Reg::MAX {
-            let k = step(self, it, Step::Key)?;
-            self.cv_assign(top, key_cv, k)?;
+            self.cv_assign(top, key_cv, deref(&k))?;
         }
         self.reg_set(top, pos_reg, Value::Bool(true));
         Ok(())
@@ -5712,6 +5803,10 @@ impl Vm {
         }
         if let Some(r) = self.stack[top].rare.get_mut() {
             r.fe_live.retain(|l| l.0 != pos_reg);
+        }
+        if iter && !by_ref {
+            // (zend_user_it_dtor: the current value first.)
+            self.fe_drop_current(top, arr);
         }
         let regs = &mut self.stack[top].regs;
         regs[pos_reg as usize] = Value::Null;
@@ -6921,6 +7016,11 @@ impl Vm {
         }
         if !self.stack[top].proto.send_kinds.is_empty() {
             self.check_dyn_sends(top, &c, base, argc)?;
+        }
+        if matches!(c, Value::Array(_) | Value::Closure(_))
+            && self.enter_pair(top, callee, &c, CallRegs { dst, base, argc })
+        {
+            return Ok(());
         }
         // A Generator's method: a direct call, which holds nothing the
         // cycle collector does not see when a fiber suspends in it.

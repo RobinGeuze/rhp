@@ -205,6 +205,103 @@ impl Vm {
         }
     }
 
+    /// `FreeCallee`.
+    #[inline(never)]
+    pub(crate) fn free_callee(&mut self, top: usize, callee: rhp_bytecode::Reg) {
+        let pair = match &self.stack[top].regs[callee as usize] {
+            Value::Array(a) if a.len() == 2 && a.ref_count() == 1 => a.clone(),
+            _ => return,
+        };
+        let (Some(Value::Object(h)), Some(Value::Str(name))) =
+            (pair.get(&ArrayKey::Int(0)), pair.get(&ArrayKey::Int(1)))
+        else {
+            return;
+        };
+        let (cls, scope) = (h.borrow().class, self.stack[top].defining_class);
+        if !matches!(self.callable_method(cls, name, scope), Some((_, true))) {
+            return;
+        }
+        // The class's name does, unless it would mean the caller's `$this`.
+        let class = self.class(cls).name.clone();
+        let seen = scope.filter(|_| self.current_this(top).is_some());
+        if self.callable_class(class.as_bytes(), seen) != Some(cls) {
+            return;
+        }
+        let of_class = [
+            (ArrayKey::Int(0), Value::Str(class)),
+            (ArrayKey::Int(1), Value::Str(name.clone())),
+        ];
+        self.stack[top].regs[callee as usize] = Value::Array(of_class.into_iter().collect());
+        self.note_drop(&Value::Array(pair));
+    }
+
+    /// `$f(...)` of frame `top`, `$f` being `[$object, 'method']` or the
+    /// first-class callable of a method, read from register `callee`: the
+    /// method's frame is pushed. False, with nothing done but references
+    /// read: the general path has to make the call.
+    pub(crate) fn enter_pair(
+        &mut self,
+        top: usize,
+        callee: rhp_bytecode::Reg,
+        f: &Value,
+        CallRegs { dst, base, argc }: CallRegs,
+    ) -> bool {
+        if self.fcc_scope.get().is_some() {
+            return false;
+        }
+        let entry = match f {
+            // (Resolved in the scope it was made in.)
+            Value::Closure(cd) => match cd.wrapped.as_deref() {
+                Some(Value::Array(a)) if a.len() == 2 => {
+                    match (a.get(&ArrayKey::Int(0)), a.get(&ArrayKey::Int(1))) {
+                        (Some(Value::Object(h)), Some(Value::Str(name))) => {
+                            let cls = h.borrow().class;
+                            match self.callable_method(cls, name, cd.bound_class) {
+                                Some((t, false)) => Some((t, h.clone(), Some(cls))),
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    }
+                }
+                _ => None,
+            },
+            pair => match self.plain_callback(top, pair) {
+                Some(Callback::User(t, Some(this), called)) => Some((t, this, called)),
+                _ => None,
+            },
+        };
+        let Some((t, this, called)) = entry else {
+            return false;
+        };
+        if t.by_ref {
+            return false;
+        }
+        let frame = &self.stack[top];
+        let temp = callee >= frame.proto.num_cvs;
+        // SAFETY: the compiler numbers `argc` registers from `base`, and
+        // registers do not move while their frame is on the stack.
+        let entered = unsafe {
+            let w = frame.regs.base().add(base as usize);
+            for i in 0..argc as usize {
+                // (No parameter wants the variable itself.)
+                let v = &mut *w.add(i);
+                if let Value::Ref(r) = v {
+                    let plain = r.borrow().clone();
+                    *v = plain;
+                }
+            }
+            self.enter_callback(top, t, Some(&this), called, None, (w, argc), dst)
+        };
+        if entered && temp && matches!(f, Value::Array(_)) {
+            // ZEND_INIT_DYNAMIC_CALL frees its operand.
+            let slot = &mut self.stack[top].regs[callee as usize];
+            let v = std::mem::replace(slot, Value::Null);
+            self.note_drop(&v);
+        }
+        entered
+    }
+
     /// `[$object, 'method']` or `['Class', 'method']`.
     fn pair_callback(&mut self, top: usize, of: &Value, name: &Value) -> Option<Callback> {
         let Value::Str(name) = name else {
@@ -215,10 +312,6 @@ impl Vm {
             Value::Object(h) => {
                 let cls = h.borrow().class;
                 let (t, is_static) = self.callable_method(cls, name, scope)?;
-                if is_static && self.release_pending() {
-                    // (Nothing holds the object while the method runs.)
-                    return None;
-                }
                 let this = (!is_static).then(|| h.clone());
                 Some(Callback::User(t, this, Some(cls)))
             }
@@ -289,9 +382,19 @@ impl Vm {
             });
         }
         let b = name.as_bytes();
+        // (A frame without `$this` has none to give, but one with it asks
+        // under the same key.)
+        let mut keep = true;
         let what = match b.iter().rposition(|&c| c == b':') {
             Some(i) if i > 1 && b[i - 1] == b':' => {
-                let cls = self.callable_class(&b[..i - 1], scope)?;
+                let cls = match self.callable_class(&b[..i - 1], scope) {
+                    Some(cls) => cls,
+                    None => {
+                        keep = false;
+                        let seen = scope.filter(|_| self.current_this(top).is_some());
+                        self.callable_class(&b[..i - 1], seen)?
+                    }
+                };
                 let m = PhpStr::from_bytes(&b[i + 1..]);
                 match self.callable_method(cls, &m, scope)? {
                     (t, true) => NameTarget::User(t, Some(cls)),
@@ -316,7 +419,9 @@ impl Vm {
                 }
             },
         };
-        self.know_name(KnownName::new(name.clone(), scope, what));
+        if keep {
+            self.know_name(KnownName::new(name.clone(), scope, what));
+        }
         Some(match what {
             NameTarget::User(t, called) => Callback::User(t, None, called),
             NameTarget::Builtin(b) => Callback::Builtin(b),

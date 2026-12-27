@@ -1,0 +1,534 @@
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  *RECURSION*
+}
+Array
+(
+    [0] => 1
+    [1] => Array
+ *RECURSION*
+)
+2
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  *RECURSION*
+}
+array(1) {
+  ["k"]=>
+  array(1) {
+    ["l"]=>
+    *RECURSION*
+  }
+}
+array(1) {
+  [0]=>
+  &array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    *RECURSION*
+  }
+}
+array(1) {
+  [0]=>
+  *RECURSION*
+}
+array(1) {
+  [0]=>
+  array(1) {
+    [0]=>
+    int(1)
+  }
+}
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  array(1) {
+    [0]=>
+    int(1)
+  }
+  [2]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    array(1) {
+      [0]=>
+      int(1)
+    }
+  }
+}
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  array(1) {
+    [0]=>
+    int(1)
+  }
+}
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  array(1) {
+    [0]=>
+    int(1)
+  }
+  ["q"]=>
+  *RECURSION*
+}
+array(1) {
+  [0]=>
+  array(0) {
+  }
+}
+P Object
+(
+    [t] => Array
+        (
+            [0] => 1
+            [a] => Array
+                (
+                    [0] => 1
+                    [a] => Array
+ *RECURSION*
+                )
+
+            [b] => Array
+                (
+                    [c] => Array
+ *RECURSION*
+                )
+
+        )
+
+    [u] => Array
+        (
+            [0] => 1
+        )
+
+    [n] => 
+    [pp:P:private] => Array
+        (
+            [0] => 1
+        )
+
+)
+P Object
+(
+    [t] => Array
+        (
+            [0] => 1
+            [a] => Array
+                (
+                    [0] => 1
+                    [a] => Array
+ *RECURSION*
+                )
+
+            [b] => Array
+                (
+                    [c] => Array
+ *RECURSION*
+                )
+
+        )
+
+    [u] => Array
+        (
+            [0] => 1
+            [a] => Array
+                (
+                    [0] => 1
+                    [a] => Array
+ *RECURSION*
+                )
+
+            [b] => Array
+                (
+                    [0] => 1
+                    [a] => Array
+ *RECURSION*
+                )
+
+        )
+
+    [n] => 
+    [pp:P:private] => Array
+        (
+            [0] => 1
+        )
+
+)
+P Object
+(
+    [t] => Array
+        (
+            [0] => 1
+        )
+
+    [u] => Array
+        (
+            [0] => 1
+        )
+
+    [n] => 
+    [pp:P:private] => Array
+        (
+            [0] => 1
+            [x] => Array
+                (
+                    [y] => Array
+                        (
+                            [0] => 1
+                            [x] => Array
+ *RECURSION*
+                        )
+
+                )
+
+            [q] => Array
+                (
+                    [0] => Array
+                        (
+                            [0] => 1
+                            [x] => Array
+                                (
+                                    [y] => Array
+ *RECURSION*
+                                )
+
+                        )
+
+                )
+
+        )
+
+)
+Array
+(
+    [0] => 1
+    [a] => Array
+        (
+            [0] => 1
+            [a] => Array
+ *RECURSION*
+        )
+
+    [b] => Array
+        (
+            [c] => Array
+ *RECURSION*
+        )
+
+)
+array(1) {
+  ["o"]=>
+  object(P)#3 (4) {
+    ["t"]=>
+    array(1) {
+      [0]=>
+      int(1)
+    }
+    ["u"]=>
+    array(2) {
+      [0]=>
+      int(1)
+      [1]=>
+      *RECURSION*
+    }
+    ["n"]=>
+    NULL
+    ["pp":"P":private]=>
+    array(1) {
+      [0]=>
+      int(1)
+    }
+  }
+}
+array(1) {
+  ["o"]=>
+  object(P)#4 (4) {
+    ["t"]=>
+    array(1) {
+      [0]=>
+      int(1)
+    }
+    ["u"]=>
+    *RECURSION*
+    ["n"]=>
+    NULL
+    ["pp":"P":private]=>
+    array(1) {
+      [0]=>
+      int(1)
+    }
+  }
+}
+
+Deprecated: Creation of dynamic property P::$dyn is deprecated in array_in_itself.php on line 20
+Array
+(
+    [o] => P Object
+        (
+            [t] => Array
+ *RECURSION*
+            [u] => Array
+                (
+                    [0] => 1
+                )
+
+            [n] => 
+            [pp:P:private] => Array
+                (
+                    [0] => 1
+                )
+
+            [dyn] => 1
+        )
+
+)
+array(2) {
+  [0]=>
+  int(1)
+  ["r"]=>
+  *RECURSION*
+}
+array(2) {
+  [0]=>
+  int(1)
+  ["r"]=>
+  *RECURSION*
+}
+Array
+(
+    [0] => 1
+    [r] => Array
+        (
+            [0] => 1
+            [r] => Array
+ *RECURSION*
+        )
+
+    [1] => Array
+ *RECURSION*
+)
+Array
+(
+    [0] => Array
+ *RECURSION*
+    [r] => Array
+        (
+            [0] => 1
+            [r] => Array
+ *RECURSION*
+        )
+
+    [1] => Array
+        (
+            [0] => 1
+            [r] => Array
+                (
+                    [0] => 1
+                    [r] => Array
+ *RECURSION*
+                )
+
+            [1] => Array
+ *RECURSION*
+        )
+
+)
+
+Deprecated: Using null as an array offset is deprecated, use an empty string instead in array_in_itself.php on line 22
+Array
+(
+    [0] => 1
+    [] => Array
+ *RECURSION*
+)
+Array
+(
+    [0] => 1
+    [1] => Array
+        (
+            [0] => 1
+            [1] => Array
+ *RECURSION*
+        )
+
+    [7] => Array
+ *RECURSION*
+)
+
+Warning: Undefined variable $undef in array_in_itself.php on line 23
+
+Deprecated: Using null as an array offset is deprecated, use an empty string instead in array_in_itself.php on line 23
+Array
+(
+    [0] => 1
+    [] => Array
+ *RECURSION*
+)
+Array
+(
+    [0] => 1
+    [1] => Array
+ *RECURSION*
+)
+Array
+(
+    [0] => 1
+    [1] => Array
+        (
+            [0] => 1
+        )
+
+)
+Array
+(
+    [0] => 1
+    [1] => Array
+        (
+            [0] => 2
+            [1] => Array
+                (
+                    [0] => 2
+                    [1] => Array
+ *RECURSION*
+                )
+
+            [x] => Array
+                (
+                    [y] => Array
+                        (
+                            [0] => Array
+ *RECURSION*
+                        )
+
+                )
+
+        )
+
+)
+Array
+(
+    [0] => Array
+        (
+            [0] => Array
+ *RECURSION*
+        )
+
+)
+Array
+(
+    [0] => Array
+        (
+            [0] => Array
+ *RECURSION*
+        )
+
+)
+Cannot access offset of type string on string
+
+Warning: Array to string conversion in array_in_itself.php on line 26
+
+Warning: Only the first byte will be assigned to the string offset in array_in_itself.php on line 26
+Cannot add element to the array as the next element is already occupied
+Array
+(
+    [9223372036854775807] => 1
+)
+ArrayObject Object
+(
+    [storage:ArrayObject:private] => Array
+        (
+            [0] => 1
+            [1] => ArrayObject Object
+ *RECURSION*
+        )
+
+)
+
+Warning: Undefined variable $k in array_in_itself.php on line 28
+Array
+(
+    [0] => 1
+    [x] => Array
+ *RECURSION*
+)
+Array
+(
+    [0] => 1
+    [1] => Array
+ *RECURSION*
+)
+Array
+(
+    [0] => 1
+    [1] => Array
+        (
+            [0] => 1
+            [1] => Array
+ *RECURSION*
+        )
+
+    [2] => Array
+ *RECURSION*
+)
+Array
+(
+    [0] => 1
+    [z] => Array
+        (
+            [0] => 1
+            [z] => Array
+ *RECURSION*
+        )
+
+    [w] => Array
+ *RECURSION*
+)
+array(1) {
+  [0]=>
+  *RECURSION*
+}
+array(1) {
+  ["a"]=>
+  array(1) {
+    ["b"]=>
+    *RECURSION*
+  }
+}
+array(4) {
+  [0]=>
+  int(1)
+  [1]=>
+  array(1) {
+    [0]=>
+    int(1)
+  }
+  ["q"]=>
+  array(3) {
+    [0]=>
+    int(1)
+    [1]=>
+    array(1) {
+      [0]=>
+      int(1)
+    }
+    ["q"]=>
+    *RECURSION*
+  }
+  ["k"]=>
+  array(1) {
+    [0]=>
+    NULL
+  }
+}

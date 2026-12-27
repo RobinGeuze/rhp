@@ -94,10 +94,73 @@ fn has_allow_dynamic(
     })
 }
 
+/// The line php gives a declaration whose attributes end at `end`: that of
+/// its first token but the modifiers.
+fn declared_line(cx: &FileCtx, end: u32) -> u32 {
+    const MODIFIERS: [&[u8]; 9] = [
+        b"abstract",
+        b"final",
+        b"readonly",
+        b"public",
+        b"protected",
+        b"private",
+        b"static",
+        b"var",
+        b"const",
+    ];
+    let src = cx.src;
+    let mut at = (end as usize).min(src.len());
+    loop {
+        let rest = &src[at..];
+        let until = |stop: &[u8]| {
+            let n = rest.windows(stop.len()).position(|w| w == stop);
+            n.map_or(rest.len(), |n| n + stop.len())
+        };
+        at += match rest {
+            [c, ..] if c.is_ascii_whitespace() => 1,
+            [b'/', b'*', ..] => until(b"*/"),
+            [b'#', ..] | [b'/', b'/', ..] => until(b"\n"),
+            _ => {
+                let word = rest.iter().take_while(|c| c.is_ascii_alphabetic()).count();
+                if !MODIFIERS
+                    .iter()
+                    .any(|m| m.eq_ignore_ascii_case(&rest[..word]))
+                {
+                    return cx.line_of(at as u32);
+                }
+                let set = rest[word..].get(..5);
+                word + if set.is_some_and(|s| s.eq_ignore_ascii_case(b"(set)")) {
+                    5
+                } else {
+                    0
+                }
+            }
+        };
+    }
+}
+
 /// Compile `#[...]` attribute groups: each attribute's resolved class name
 /// and its argument list as an array (folded when constant, else a thunk run
 /// in `class_name`'s scope when Reflection asks for the arguments).
 pub(crate) fn compile_attributes(
+    cx: &FileCtx,
+    lists: &crate::parse::cst::Sequence<crate::parse::cst::AttributeList>,
+    class_name: Option<&PhpStr>,
+    target: &crate::attrs::AttrTarget,
+) -> Result<Vec<rhp_bytecode::AttributeProto>, Thrown> {
+    let protos = compile_attribute_lists(cx, lists, class_name, target);
+    if let (Some(first), Some(last)) = (lists.iter().next(), lists.iter().last()) {
+        let span = first.span().start.offset..last.span().end.offset;
+        if protos.is_err() || cx.fails_in(&span) {
+            let line = declared_line(cx, span.end);
+            crate::set_compile_error_line(line);
+            cx.fatal_moves(span, line);
+        }
+    }
+    protos
+}
+
+fn compile_attribute_lists(
     cx: &FileCtx,
     lists: &crate::parse::cst::Sequence<crate::parse::cst::AttributeList>,
     class_name: Option<&PhpStr>,
@@ -125,17 +188,8 @@ pub(crate) fn compile_attributes(
                                 | PA::NamedPlaceholder(_)
                         )
                     }) {
-                        use mago_span::HasSpan;
-                        // Reported at the declaration's line: the first
-                        // token after the attribute list.
-                        let end = list.span().end.offset as usize;
-                        let src = cx.src;
-                        let skip = src[end.min(src.len())..]
-                            .iter()
-                            .take_while(|b| b.is_ascii_whitespace())
-                            .count();
                         cx.fatal(
-                            (end + skip) as u32,
+                            list.span().start.offset,
                             "Cannot create Closure as attribute argument".into(),
                         );
                     }
@@ -283,7 +337,7 @@ impl AttrNames<'_, '_> {
 /// zend_try_ct_eval_class_const: the value of a constant the active class
 /// declared earlier, named `self::X` (outside a trait) or by the class's
 /// name.
-fn own_class_const(cx: &FileCtx, e: &Expression) -> Option<Value> {
+pub(crate) fn own_class_const(cx: &FileCtx, e: &Expression) -> Option<Value> {
     use crate::parse::cst::ClassLikeConstantSelector as Sel;
     let Expression::Access(Access::ClassConstant(c)) = crate::util::unparen(e) else {
         return None;
@@ -706,6 +760,7 @@ pub(crate) fn compile_class(cx: &FileCtx, class: &Class) -> Result<ClassProto, T
         meta,
         decl_file: cx.file.clone(),
         decl_line: cx.line_of(class.class.span.start.offset),
+        decl_end: class.right_brace.end.offset,
     })
 }
 
@@ -914,6 +969,7 @@ pub(crate) fn compile_anon_class(
     Ok(ClassProto {
         decl_file: cx.file.clone(),
         decl_line: cx.line_of(ac.class.span.start.offset),
+        decl_end: ac.right_brace.end.offset,
         name,
         kind: ClassKind::Class,
         flags,
@@ -1026,6 +1082,7 @@ pub(crate) fn compile_enum(
         enum_backing: backing,
         decl_file: cx.file.clone(),
         decl_line: cx.line_of(en.r#enum.span.start.offset),
+        decl_end: en.right_brace.end.offset,
     })
 }
 
@@ -1292,6 +1349,7 @@ fn compile_member(
                 Some(class_name),
                 &AttrTarget::new(crate::attrs::TARGET_CLASS_CONST, first),
             )?;
+            let deprecated = crate::attrs::has(&attributes, b"deprecated");
             for (i, item) in c.items.iter().enumerate() {
                 if let Some(h) = c.hint.as_ref().filter(|_| i > 0) {
                     // As for a property: once per constant.
@@ -1307,6 +1365,8 @@ fn compile_member(
                             .ok()
                     }
                 };
+                // (zend_verify_ct_const_access: a deprecated one is not folded.)
+                let known = known.filter(|_| !deprecated);
                 if let (Some(v), Some(scope)) = (known, cx.class_scope.borrow().as_ref()) {
                     scope
                         .consts
@@ -1633,6 +1693,7 @@ fn compile_property_items(
                 meta,
                 has_default,
                 set_visibility,
+                is_final,
             });
         } else {
             out.props.push(PropProto {
@@ -1705,6 +1766,7 @@ pub(crate) fn compile_trait(
         meta,
         decl_file: cx.file.clone(),
         decl_line: cx.line_of(t.r#trait.span.start.offset),
+        decl_end: t.right_brace.end.offset,
         name,
         kind: ClassKind::Trait,
         flags: ClassFlags::default(),
@@ -1807,6 +1869,7 @@ pub(crate) fn compile_interface(
         meta,
         decl_file: cx.file.clone(),
         decl_line: cx.line_of(iface.interface.span.start.offset),
+        decl_end: iface.right_brace.end.offset,
     })
 }
 

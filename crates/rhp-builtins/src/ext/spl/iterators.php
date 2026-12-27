@@ -1025,7 +1025,7 @@ class RecursiveTreeIterator extends RecursiveIteratorIterator {
 
 class MultipleIterator implements Iterator {
     const MIT_NEED_ANY = 0; const MIT_NEED_ALL = 1; const MIT_KEYS_NUMERIC = 0; const MIT_KEYS_ASSOC = 2;
-    private $__its = []; private $__infos = []; private $__flags;
+    private $__its = []; private $__infos = []; private $__flags; private $__pos = 0;
     public function __construct(int $flags = MultipleIterator::MIT_NEED_ALL | MultipleIterator::MIT_KEYS_NUMERIC) { $this->__flags = $flags; }
     public function getFlags(): int { return $this->__flags; }
     public function setFlags(int $flags): void { $this->__flags = $flags; }
@@ -1048,31 +1048,50 @@ class MultipleIterator implements Iterator {
         if (!($o instanceof Iterator)) { throw new TypeError('Can only attach objects that implement the Iterator interface'); }
         $h = spl_object_id($o); $this->__its[$h] = $o; $this->__infos[$h] = $info;
     }
-    public function __detach($o): void { $h = spl_object_id($o); unset($this->__its[$h], $this->__infos[$h]); }
-    public function detachIterator(Iterator $iterator): void { __spl_storage_mutating(); $h = spl_object_id($iterator); unset($this->__its[$h], $this->__infos[$h]); }
+    public function __detach($o): void {
+        $h = spl_object_id($o);
+        $at = array_search($h, array_keys($this->__its), true);
+        if ($at !== false && $at < $this->__pos) { $this->__pos--; }
+        unset($this->__its[$h], $this->__infos[$h]);
+    }
+    public function detachIterator(Iterator $iterator): void {
+        __spl_storage_mutating();
+        $h = spl_object_id($iterator);
+        unset($this->__its[$h], $this->__infos[$h]);
+        $this->__pos = 0;
+    }
     public function containsIterator(Iterator $iterator): bool { return isset($this->__its[spl_object_id($iterator)]); }
     public function countIterators(): int { return count($this->__its); }
-    public function rewind(): void { foreach ($this->__its as $it) { $it->rewind(); } }
+    // The handle at the storage's position, which an iterator's own methods may
+    // change: detachIterator() rewinds it.
+    private function __here(): ?int { return array_keys($this->__its)[$this->__pos] ?? null; }
+    public function rewind(): void {
+        for ($this->__pos = 0; ($h = $this->__here()) !== null; $this->__pos++) { $this->__its[$h]->rewind(); }
+    }
     public function valid(): bool {
         if (!$this->__its) { return false; }
         $all = (bool) ($this->__flags & self::MIT_NEED_ALL);
-        foreach ($this->__its as $it) {
-            if (($it->valid() === true) !== $all) { return !$all; }
+        for ($this->__pos = 0; ($h = $this->__here()) !== null; $this->__pos++) {
+            if (($this->__its[$h]->valid() === true) !== $all) { return !$all; }
         }
         return $all;
     }
-    public function next(): void { foreach ($this->__its as $it) { $it->next(); } }
+    public function next(): void {
+        for ($this->__pos = 0; ($h = $this->__here()) !== null; $this->__pos++) { $this->__its[$h]->next(); }
+    }
     // spl_multiple_iterator_get_all
     private function __collect(bool $cur): array {
         if (!$this->__its) { throw new RuntimeException('Called ' . ($cur ? 'current' : 'key') . '() on an invalid iterator'); }
         $out = [];
-        foreach ($this->__its as $h => $it) {
+        for ($this->__pos = 0; ($h = $this->__here()) !== null; $this->__pos++) {
+            // (the iterator's methods may detach it)
+            $it = $this->__its[$h];
+            $info = $this->__infos[$h];
             if ($it->valid() === true) { $v = $cur ? $it->current() : $it->key(); }
             elseif ($this->__flags & self::MIT_NEED_ALL) {
                 throw new RuntimeException('Called ' . ($cur ? 'current' : 'key') . '() with non valid sub iterator');
             } else { $v = null; }
             if ($this->__flags & self::MIT_KEYS_ASSOC) {
-                $info = $this->__infos[$h];
                 if ($info === null) { throw new InvalidArgumentException('Sub-Iterator is associated with NULL'); }
                 $out[$info] = $v;
             } else { $out[] = $v; }

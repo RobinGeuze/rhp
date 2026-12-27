@@ -1,0 +1,25 @@
+A::p1A
+p!1
+A::q
+A::p1B
+B::p2
+Bq
+~A
+~B
+~B
+121
+--
+xy3
+~A
+60000
+1,2
+#0 first_class_method_calls.php(14): A->t(1, 2)
+#1 {main}
+2
+Anope!2
+A::p1A
+452
+Too few arguments to function A::d(), 0 passed in first_class_method_calls.php on line 16 and at least 1 expected
+A::p3A
+end
+~A

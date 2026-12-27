@@ -1,0 +1,5 @@
+
+Fatal error: Constant expression contains invalid operations in {DIR}/attribute_const.php on line 5
+Stack trace:
+#0 {main}
+Errors parsing {DIR}/attribute_const.php

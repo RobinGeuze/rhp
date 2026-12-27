@@ -21,8 +21,8 @@ use std::rc::Rc;
 
 use crate::parse::cst::{
     Access, Argument, ArgumentList, ArrayElement, AssignmentOperator, BinaryOperator,
-    ClassLikeMemberSelector, Expression, ForeachTarget, IndirectVariable, Literal, Node, Statement,
-    UnaryPrefixOperator, Variable, Yield,
+    ClassLikeMemberSelector, Expression, ForeachTarget, IndirectVariable, Literal, MagicConstant,
+    Node, Statement, UnaryPrefixOperator, Variable, Yield,
 };
 use mago_span::HasSpan;
 use rhp_bytecode::signatures::Signature;
@@ -43,6 +43,8 @@ enum Mode {
 
 /// One op_array being compiled.
 struct Scope {
+    /// Named http_response_header: its `__FUNCTION__` is the variable's.
+    named: bool,
     assigned: bool,
     /// ZEND_ACC_RETURN_REFERENCE: `return`/`yield` of a variable is a write.
     returns_ref: bool,
@@ -105,6 +107,7 @@ pub(crate) fn scan(
 ) -> Vec<u32> {
     let mut s = Scan {
         scopes: vec![Scope {
+            named: false,
             assigned: false,
             returns_ref: false,
         }],
@@ -220,6 +223,30 @@ impl Scan<'_> {
         self.scopes.last_mut().expect("scope")
     }
 
+    /// Whether `${expr}`, no compiled variable, has a constant name that is
+    /// the target's.
+    fn names_target(&self, iv: &IndirectVariable) -> bool {
+        fn name(e: &Expression, function: bool, out: &mut Vec<u8>) -> bool {
+            match e {
+                Expression::Literal(Literal::String(s)) => {
+                    s.value.map(|v| out.extend_from_slice(v)).is_some()
+                }
+                Expression::MagicConstant(MagicConstant::Function(_)) if function => {
+                    out.extend_from_slice(&NAME[1..]);
+                    true
+                }
+                Expression::Parenthesized(p) => name(p.expression, function, out),
+                Expression::Binary(b) if matches!(b.operator, BinaryOperator::StringConcat(_)) => {
+                    name(b.lhs, function, out) && name(b.rhs, function, out)
+                }
+                _ => false,
+            }
+        }
+        let mut n = Vec::new();
+        let named = self.scopes.last().is_some_and(|s| s.named);
+        name(iv.expression, named, &mut n) && n == NAME[1..]
+    }
+
     /// The target variable at byte `offset`, compiled with `mode`.
     fn var_at(&mut self, offset: u32, mode: Mode) {
         match mode {
@@ -242,8 +269,10 @@ impl Scan<'_> {
         params: Option<&crate::parse::cst::FunctionLikeParameterList>,
         returns_ref: bool,
         body: Node,
+        name: &[u8],
     ) {
         self.scopes.push(Scope {
+            named: name == &NAME[1..],
             assigned: false,
             returns_ref,
         });
@@ -272,6 +301,16 @@ impl Scan<'_> {
         if is_target(e) {
             self.var(e, mode);
             return;
+        }
+        if let Expression::Variable(Variable::Indirect(iv)) = e {
+            if self.names_target(iv) {
+                // zend_compile_simple_var_no_cv: every read warns.
+                if mode == Mode::Read {
+                    let line = (self.line_of)(e.span().start.offset);
+                    self.lines.push(line);
+                }
+                return;
+            }
         }
         match e {
             Expression::Parenthesized(p) => self.expr(p.expression, mode),
@@ -449,20 +488,24 @@ impl Scan<'_> {
                 Some(&f.parameter_list),
                 f.ampersand.is_some(),
                 Node::Block(&f.body),
+                f.name.value,
             ),
             Node::Method(m) => self.function(
                 Some(&m.parameter_list),
                 m.ampersand.is_some(),
                 Node::MethodBody(&m.body),
+                m.name.value,
             ),
             Node::Closure(c) => self.function(
                 Some(&c.parameter_list),
                 c.ampersand.is_some(),
                 Node::Block(&c.body),
+                b"",
             ),
             Node::ArrowFunction(a) => {
                 // the body is a `return`
                 self.scopes.push(Scope {
+                    named: false,
                     assigned: false,
                     returns_ref: a.ampersand.is_some(),
                 });
@@ -483,8 +526,14 @@ impl Scan<'_> {
                 h.parameter_list.as_ref(),
                 h.ampersand.is_some(),
                 Node::PropertyHookBody(&h.body),
+                b"",
             ),
             Node::Expression(e) if is_target(e) => self.var(e, Mode::Read),
+            Node::Expression(e @ Expression::Variable(Variable::Indirect(iv)))
+                if self.names_target(iv) =>
+            {
+                self.expr(e, Mode::Read)
+            }
             Node::DirectVariable(d) => {
                 if d.name == NAME {
                     self.var_at(d.span.start.offset, Mode::Read);

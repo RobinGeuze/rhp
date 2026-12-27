@@ -1,0 +1,12 @@
+
+Warning: byref(): Argument #1 ($x) must be passed by reference, value given in user_call_sliced_by_ref.php on line 7
+d1
+d3
+in
+d2
+-
+
+Warning: byref(): Argument #1 ($x) must be passed by reference, value given in user_call_sliced_by_ref.php on line 8
+in
+d9
+-

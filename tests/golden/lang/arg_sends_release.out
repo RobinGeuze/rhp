@@ -1,0 +1,6 @@
+d2 d1 M::s(): Argument #2 ($b) could not be passed by reference
+d4 d3 M::m(): Argument #2 ($b) could not be passed by reference
+d6 d5 u(): Argument #2 ($b) could not be passed by reference
+d8 d7 u(): Argument #2 ($b) could not be passed by reference
+d10 d9 M::m(): Argument #2 ($b) could not be passed by reference
+d12 d11 class@anonymous::__construct(): Argument #2 ($b) could not be passed by reference

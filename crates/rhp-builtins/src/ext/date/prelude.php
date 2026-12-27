@@ -147,7 +147,16 @@ class DatePeriod implements IteratorAggregate {
     const EXCLUDE_START_DATE = 1;
     const INCLUDE_END_DATE = 2;
     public static function createFromISO8601String(string $specification, int $options = 0): static { return __date('dp_from_iso', static::class, $specification, $options); }
-    public function __construct($start = null, $interval = null, $end = null, $options = null) { __date('dp_construct', $this, func_get_args()); }
+    public function __construct($start = null, $interval = null, $end = null, $options = null) {
+        // (zpp converts the string in place, where a trace shows it.)
+        if (in_array(func_num_args(), [1, 2], true)) {
+            $made = false;
+            try { $start = __date('dp_isostr', $start); $made = true; }
+            // (The TypeError, with what stopped the conversion before it.)
+            finally { if (!$made) { __date('dp_construct', $this, func_get_args()); } }
+        }
+        __date('dp_construct', $this, func_get_args());
+    }
     public function getStartDate() { return __date('dp_start', $this); }
     public function getEndDate() { return __date('dp_end', $this); }
     public function getDateInterval() { return __date('dp_interval', $this); }

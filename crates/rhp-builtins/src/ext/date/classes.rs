@@ -1832,6 +1832,29 @@ enum PeriodArgs {
     },
 }
 
+/// The first argument of a DatePeriod made from a string, as the parameter
+/// takes it.
+fn iso_string(host: &mut dyn Host, v: Value) -> Result<Value, Thrown> {
+    if host.caller_strict_types() {
+        return Ok(v);
+    }
+    Ok(match v {
+        Value::Int(_) | Value::Float(_) | Value::Bool(_) => Value::str(conv::to_string_bytes(&v)),
+        Value::Null => {
+            host.emit_diagnostic(
+                crate::E_DEPRECATED,
+                b"DatePeriod::__construct(): Passing null to parameter #1 ($start) of type string is deprecated",
+            )?;
+            Value::str("")
+        }
+        Value::Object(_) => match crate::zend::object_handlers::to_string(host, &v)? {
+            Some(s) => Value::str(s),
+            None => v,
+        },
+        v => v,
+    })
+}
+
 fn period_args(host: &mut dyn Host, a: &[Value]) -> Result<Option<PeriodArgs>, Thrown> {
     let n = a.len();
     let opt_long = |host: &mut dyn Host, i: usize, p: &str| -> Result<Option<i64>, Thrown> {
@@ -1876,17 +1899,7 @@ fn period_args(host: &mut dyn Host, a: &[Value]) -> Result<Option<PeriodArgs>, T
     if (1..=2).contains(&n) {
         let isostr = match deref(&a[0]) {
             Value::Str(st) => Some(st.as_bytes().to_vec()),
-            _ if host.caller_strict_types() => None,
-            v @ (Value::Int(_) | Value::Float(_) | Value::Bool(_)) => {
-                Some(conv::to_string_bytes(&v))
-            }
-            Value::Null => {
-                host.emit_diagnostic(
-                    crate::E_DEPRECATED,
-                    b"DatePeriod::__construct(): Passing null to parameter #1 ($start) of type string is deprecated",
-                )?;
-                Some(Vec::new())
-            }
+            // (`iso_string` made the others one.)
             _ => None,
         };
         if let Some(isostr) = isostr {
@@ -1900,6 +1913,7 @@ fn period_args(host: &mut dyn Host, a: &[Value]) -> Result<Option<PeriodArgs>, T
 
 fn period_op(host: &mut dyn Host, op: &[u8], args: &[Value]) -> Result<Option<Value>, Thrown> {
     Ok(Some(match op {
+        b"dp_isostr" => iso_string(host, deref(&arg(args, 0)))?,
         b"dp_construct" => {
             let h = obj(args, 0)?;
             let a: Vec<Value> = match arg(args, 1) {

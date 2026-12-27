@@ -911,14 +911,16 @@ fn fn_dom(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             ),
         ));
     };
-    let this = arg(args, 1);
+    // (The call's own copy, no other: see docs/design/gc.md on fibers.)
+    let null = Value::Null;
+    let this = args.get(1).unwrap_or(&null);
     let mut cx = Cx {
         host,
         fname: String::from_utf8_lossy(&name).into_owned(),
         quiet: false,
         lazy_fname: false,
     };
-    m(&mut cx, &this, &args[2.min(args.len())..])
+    m(&mut cx, this, &args[2.min(args.len())..])
 }
 
 /// `__dom_prop($op, $this, $name [, $value])`: php's read_property (0),

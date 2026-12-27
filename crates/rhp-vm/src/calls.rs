@@ -58,7 +58,7 @@ enum StaticTarget {
 
 /// What a call that is still sending its arguments will run, as far as the
 /// sends need it (see `Vm::send_undef_var`).
-enum SendTo {
+pub(crate) enum SendTo {
     /// A user function or method, with its scope.
     Proto(Rc<FunctionProto>, Option<ClassId>),
     /// A callable value (`$f()`, `Closure::__invoke`).
@@ -68,7 +68,7 @@ enum SendTo {
 }
 
 impl SendTo {
-    fn method(m: classes::ResolvedMethod) -> SendTo {
+    pub(crate) fn method(m: classes::ResolvedMethod) -> SendTo {
         SendTo::Proto(m.proto.clone(), Some(m.defining_class))
     }
 }
@@ -277,9 +277,7 @@ impl Vm {
         if pos.is_some_and(|i| sent.get(&ArrayKey::Int(i as i64)).is_some())
             || sent.get(&ArrayKey::Str(name.clone())).is_some()
         {
-            let name = lossless(name.as_bytes());
-            let msg = format!("Named parameter ${name} overwrites previous argument");
-            return Err(Thrown::error("Error", msg));
+            return Err(overwrites_param(name));
         }
         Ok(())
     }
@@ -1157,6 +1155,8 @@ impl Vm {
                 *slot = Value::Ref(Rc::new(std::cell::RefCell::new(v)));
                 continue;
             }
+            // (Its operand goes first, FREE_OP1.)
+            self.reg_set(top, base + idx, Value::Null);
             return Err(Thrown::error(
                 "Error",
                 format!(
@@ -1308,7 +1308,7 @@ impl Vm {
     }
 
     /// [`Vm::sent_to`] for `$o->m()`, `$o` in register `obj`.
-    fn method_sent_to(&self, top: usize, obj: Reg, name: &[u8]) -> Option<SendTo> {
+    pub(crate) fn method_sent_to(&self, top: usize, obj: Reg, name: &[u8]) -> Option<SendTo> {
         match self.reg_get(top, obj) {
             Value::Object(h) => {
                 let scope = self.stack[top].defining_class;
@@ -1340,7 +1340,18 @@ impl Vm {
         name: &[u8],
         ctor: bool,
     ) -> Result<Option<SendTo>, Thrown> {
-        let cls = self.at_call(top, call, |vm| vm.resolve_class_autoload(top, class))?;
+        self.at_call(top, call, |vm| vm.static_sent_now(top, class, name, ctor))
+    }
+
+    /// [`Vm::sent_to`] for a `C::m()`, asked by the running instruction.
+    pub(crate) fn static_sent_now(
+        &mut self,
+        top: usize,
+        class: ClassRef,
+        name: &[u8],
+        ctor: bool,
+    ) -> Result<Option<SendTo>, Thrown> {
+        let cls = self.resolve_class_autoload(top, class)?;
         Ok(match self.static_call_target(top, class, cls, name, ctor) {
             Ok(StaticTarget::Method(m, ..)) => Some(SendTo::method(m)),
             Ok(_) => Some(SendTo::Values),
@@ -1440,6 +1451,11 @@ impl Vm {
                             .iter()
                             .any(|c| cname.eq_ignore_ascii_case(c.as_bytes()))
                 {
+                    return None;
+                }
+                // reflection_method_invoke refuses an abstract method before
+                // zpp; the bodies count.
+                if cname == b"ReflectionMethod" && (is("invoke") || is("invokeArgs")) {
                     return None;
                 }
                 let name = self.public_method_name(cls, proto.name.as_bytes());
@@ -2734,6 +2750,7 @@ impl Vm {
         if !proto.params.iter().any(|p| p.by_ref) {
             return Ok(args);
         }
+        let name = &*must_be_ref_name(name);
         for i in 0..args.len() {
             if matches!(args[i], Value::Ref(_)) || !param_is_ref(proto, i as u16) {
                 continue;
@@ -2991,8 +3008,32 @@ impl Vm {
         dst: Reg,
         (arr, len): (Reg, Reg),
         skip: u32,
+        callee: Reg,
     ) -> Result<(), Thrown> {
-        let r = self.sliced_args(top, arr, len, skip as usize);
+        let mut r = self.sliced_args(top, arr, len, skip as usize);
+        if callee != rhp_bytecode::NO_ARGS {
+            if let Ok(a) = &mut r {
+                // (Warned about while the array is whole.)
+                let args = a.iter().map(|(_, v)| v.clone()).collect();
+                let c = self.reg_get(top, callee);
+                let args = match self.callable_proto(&c) {
+                    Some((p, scope)) if p.params.iter().any(|q| q.by_ref) => {
+                        let name = self.func_display_name(&p, scope);
+                        self.wrap_by_ref_args(&p, &name, args)?
+                    }
+                    Some(_) => args,
+                    None => match self.callable_builtin(&c) {
+                        Some((b, sig)) => self.wrap_builtin_ref_args(sig, b.name, args)?,
+                        None => args,
+                    },
+                };
+                *a = args
+                    .into_iter()
+                    .zip(0..)
+                    .map(|(v, i)| (rhp_values::ArrayKey::Int(i), v))
+                    .collect();
+            }
+        }
         // FREE_OP2, FREE_OP1: temporaries go before the call.
         self.free_operand(top, len);
         self.free_operand(top, arr);
@@ -3742,7 +3783,12 @@ impl Vm {
         // A moved-in object or array dies when the call returns: check for
         // released destructible objects then, as a register overwrite would.
         if self.release_pending() {
-            self.note_builtin_args(top, &args);
+            if frameless && builtin.name == "array_key_exists" {
+                // (ZEND_ARRAY_KEY_EXISTS frees its second operand first.)
+                self.note_drops(args.iter().rev());
+            } else {
+                self.note_builtin_args(top, &args);
+            }
         }
         let strict = self.stack[top].proto.strict_types;
         self.call_direct = true;
@@ -4825,9 +4871,26 @@ fn required_params(proto: &FunctionProto) -> usize {
 
 /// zend_handle_named_arg: a callee without such a parameter.
 #[cold]
-fn unknown_named_param(name: &PhpStr) -> Thrown {
+/// The function `name` as zend_param_must_be_ref prints it: `%s` ends the name
+/// of an anonymous class at its NUL.
+pub(crate) fn must_be_ref_name(name: &str) -> std::borrow::Cow<'_, str> {
+    match (name.find('\0'), name.rfind("::")) {
+        (Some(nul), Some(method)) if nul < method => {
+            format!("{}{}", &name[..nul], &name[method..]).into()
+        }
+        _ => name.into(),
+    }
+}
+
+pub(crate) fn unknown_named_param(name: &PhpStr) -> Thrown {
     let name = lossless(name.as_bytes());
     Thrown::error("Error", format!("Unknown named parameter ${name}"))
+}
+
+pub(crate) fn overwrites_param(name: &PhpStr) -> Thrown {
+    let name = lossless(name.as_bytes());
+    let msg = format!("Named parameter ${name} overwrites previous argument");
+    Thrown::error("Error", msg)
 }
 
 /// Whether argument `idx` binds to a by-reference parameter of `p` (a

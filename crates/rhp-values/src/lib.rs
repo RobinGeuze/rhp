@@ -272,8 +272,15 @@ impl Drop for ClosureData {
             gc::possible_root(v);
         }
         self.captures.clear();
-        self.statics.vars.get_mut().clear();
-        self.bound_this = None;
+        let vars = self.statics.vars.get_mut();
+        if !vars.is_empty() {
+            for (_, r) in std::mem::take(vars) {
+                gc::possible_root(&Value::Ref(r));
+            }
+        }
+        if let Some(this) = self.bound_this.take() {
+            gc::possible_root(&Value::Object(this));
+        }
         self.wrapped = None;
         gc::object_freed(self.id);
         release_object_id(self.id);

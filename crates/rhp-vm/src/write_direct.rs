@@ -68,6 +68,16 @@ fn swap_elem(a: &mut PhpArray, key: Option<ArrayKey>, val: &mut Value) -> Option
     Some(())
 }
 
+/// The table of `v`, read through a reference: the array it is written to
+/// may be this one and become its own element (`own_store`).
+#[inline(always)]
+fn table_of(v: &Value) -> usize {
+    match v {
+        Value::Array(a) => a.data_ptr(),
+        _ => 0,
+    }
+}
+
 /// `s .= tail`; false, with nothing done: the general path has to.
 #[inline(always)]
 fn append_to(s: &mut PhpStr, tail: &[u8]) -> bool {
@@ -158,6 +168,7 @@ impl Vm {
         let source = regs.add(src as usize);
         // (The end of a statement: the temporary moves.)
         let moves = dead(after, src) && !matches!(*source, Value::Ref(_) | Value::Undef);
+        let mut own = 0;
         let mut val = if moves {
             std::ptr::replace(source, Value::Null)
         } else {
@@ -165,14 +176,22 @@ impl Vm {
                 Value::Undef => return None,
                 Value::Ref(rc) => match &*rc.try_borrow().ok()? {
                     Value::Undef => return None,
-                    v => v.clone(),
+                    v => {
+                        own = table_of(v);
+                        v.clone()
+                    }
                 },
                 v => v.clone(),
             }
         };
         let res = (dst != src && !dead(after, dst)).then(|| val.clone());
         if self
-            .with_array(top, regs, cv, name, |a| swap_elem(a, key, &mut val))
+            .with_array(top, regs, cv, name, |a| {
+                if own == a.data_ptr() {
+                    return None;
+                }
+                swap_elem(a, key, &mut val)
+            })
             .is_none()
         {
             if moves {
@@ -226,11 +245,15 @@ impl Vm {
                 sp.ty.as_ref().map(|t| (t.clone(), sp.declaring_class)),
             )
         };
+        let mut own = 0;
         let mut val = match &*regs.add(src as usize) {
             Value::Undef => return None,
             Value::Ref(rc) => match &*rc.try_borrow().ok()? {
                 Value::Undef => return None,
-                v => v.clone(),
+                v => {
+                    own = table_of(v);
+                    v.clone()
+                }
             },
             v => v.clone(),
         };
@@ -250,6 +273,9 @@ impl Vm {
                         Last::Key(r) => Some(key_of(&*regs.add(r as usize))?),
                         Last::Append => None,
                     };
+                    if own == a.data_ptr() {
+                        return None;
+                    }
                     swap_elem(a, key, &mut val)?;
                 }
                 _ => return None,

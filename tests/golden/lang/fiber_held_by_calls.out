@@ -1,0 +1,21 @@
+user true 1 true
+filter true 0 false
+foreach filter true 0 false
+iterator_to_array true 0 false
+storage true 0 false
+heap true 0 false
+heap2 true 0 false
+uasort true 1 true
+call_user_func true 1 true
+array call true 1 true
+first class true 1 true
+array_map true 0 false
+array_map closure true 0 false
+usort true 0 false
+reflection true 0 false
+gen true 1 true
+gen m true 1 true
+ob true 0 false
+foreach first true 1 true
+delegate true 1 true
+xpath true 1 true

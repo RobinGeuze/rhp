@@ -622,13 +622,15 @@ impl Vm {
         let ocls = h.borrow().class;
         // reflection_property_get_effective_prop: a non-private property
         // as the object's class redeclares it.
-        let key = self.decl_prop_key(rcls, &name);
+        let own = self.decl_prop_key(rcls, &name);
+        // (a dynamic property of the reflected object: as this one's class
+        // declares it)
+        let key = own.or_else(|| self.decl_prop_key(ocls, &name));
         let pe = key.as_ref().and_then(|k| {
-            let own = self.class(rcls).props.get(k)?;
-            if own.visibility == rhp_values::Visibility::Private {
-                Some(own.clone())
-            } else {
-                self.class(ocls).props.get(k).or(Some(own)).cloned()
+            let own = self.class(rcls).props.get(k);
+            match own {
+                Some(p) if p.visibility == rhp_values::Visibility::Private => own.cloned(),
+                _ => self.class(ocls).props.get(k).or(own).cloned(),
             }
         });
         let is_static =

@@ -1928,7 +1928,7 @@ fn check_depth(depth: usize) -> Result<(), Stopped> {
     Ok(())
 }
 
-/// The identity of a reference cell or object, which the walks track
+/// The identity of a reference cell, object or array, which the walks track
 /// along the current path. Like php's protect/unprotect flags this only
 /// rejects true cycles: a value reached twice along different paths is
 /// walked (and converted) twice.
@@ -1936,6 +1936,7 @@ fn walk_id(v: &Value) -> Option<*const ()> {
     match v {
         Value::Ref(r) => Some(Rc::as_ptr(r) as *const ()),
         Value::Object(h) => Some(Rc::as_ptr(h) as *const ()),
+        Value::Array(a) => Some(std::ptr::from_ref(a.data()).cast()),
         _ => None,
     }
 }
@@ -1951,9 +1952,8 @@ fn find_strings(host: &dyn Host, v: &Value, out: &mut Vec<PhpStr>) -> Result<(),
             check_depth(stack.len())?;
             match v {
                 Value::Str(s) => out.push(s),
-                Value::Array(_) => stack.push((v, 0)),
-                Value::Ref(_) | Value::Object(_) => {
-                    if !path.insert(walk_id(&v).expect("a reference or object")) {
+                Value::Ref(_) | Value::Object(_) | Value::Array(_) => {
+                    if !path.insert(walk_id(&v).expect("a container")) {
                         return Err(Stopped::Recursive);
                     }
                     stack.push((v, 0));
@@ -1996,7 +1996,8 @@ fn find_strings(host: &dyn Host, v: &Value, out: &mut Vec<PhpStr>) -> Result<(),
 /// out one at a time and put back converted: array elements, object
 /// properties, or the value of a reference cell (taken out of the cell).
 enum Frame {
-    Array(PhpArray, usize),
+    /// (With the identity it had when the walk came to it.)
+    Array(PhpArray, usize, *const ()),
     Object(rhp_values::ObjectHandle, usize),
     Cell(rhp_values::PhpRef, Value, bool),
 }
@@ -2006,7 +2007,7 @@ impl Frame {
     fn next_child(&mut self, host: &dyn Host) -> Option<Value> {
         let take = |v: &mut Value| std::mem::replace(v, Value::Null);
         match self {
-            Frame::Array(a, pos) => {
+            Frame::Array(a, pos, _) => {
                 let (p, _, _) = a.fetch_from(*pos)?;
                 *pos = p + 1;
                 a.make_mut().at_mut(p).map(|(_, v)| take(v))
@@ -2034,7 +2035,7 @@ impl Frame {
     /// Puts the child last taken out back, converted.
     fn put_back(&mut self, v: Value) {
         match self {
-            Frame::Array(a, pos) => {
+            Frame::Array(a, pos, _) => {
                 if let Some((_, slot)) = a.make_mut().at_mut(*pos - 1) {
                     *slot = v;
                 }
@@ -2052,7 +2053,10 @@ impl Frame {
     /// back, and the value for the parent's slot is returned.
     fn finish(self, path: &mut HashSet<*const ()>) -> Value {
         let v = match self {
-            Frame::Array(a, _) => return Value::Array(a),
+            Frame::Array(a, _, id) => {
+                path.remove(&id);
+                return Value::Array(a);
+            }
             Frame::Object(h, _) => Value::Object(h),
             Frame::Cell(r, inner, _) => {
                 *r.borrow_mut() = inner;
@@ -2128,8 +2132,13 @@ fn convert_variable(
                     }
                 }
                 Value::Array(a) => {
-                    stack.push(Frame::Array(a, 0));
-                    continue;
+                    let id = std::ptr::from_ref(a.data()).cast();
+                    if !path.insert(id) {
+                        (Value::Array(a), Some(Stopped::Recursive))
+                    } else {
+                        stack.push(Frame::Array(a, 0, id));
+                        continue;
+                    }
                 }
                 Value::Object(h) => {
                     if let Err(t) = deprecated(host, f, &object) {

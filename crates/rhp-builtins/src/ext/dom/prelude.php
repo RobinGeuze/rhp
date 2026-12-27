@@ -296,8 +296,8 @@ class DOMXPath {
     public private(set) DOMDocument $document { get => __dom_prop(0, $this, 'document'); set(mixed $value) { __dom_prop(1, $this, 'document', $value); } }
     public bool $registerNodeNamespaces { get => __dom_prop(0, $this, 'registerNodeNamespaces'); set(mixed $value) { __dom_prop(1, $this, 'registerNodeNamespaces', $value); } }
     public function __construct(DOMDocument $document, bool $registerNodeNS = true) { __dom('DOMXPath::__construct', $this, $document, $registerNodeNS); }
-    public function evaluate(string $expression, ?DOMNode $contextNode = null, bool $registerNodeNS = true) { return __dom('DOMXPath::evaluate', $this, ...func_get_args()); }
-    public function query(string $expression, ?DOMNode $contextNode = null, bool $registerNodeNS = true) { return __dom('DOMXPath::query', $this, ...func_get_args()); }
+    public function evaluate(string $expression, ?DOMNode $contextNode = null, bool $registerNodeNS = true) { return func_num_args() < 3 ? __dom('DOMXPath::evaluate', $this, $expression, $contextNode) : __dom('DOMXPath::evaluate', $this, $expression, $contextNode, $registerNodeNS); }
+    public function query(string $expression, ?DOMNode $contextNode = null, bool $registerNodeNS = true) { return func_num_args() < 3 ? __dom('DOMXPath::query', $this, $expression, $contextNode) : __dom('DOMXPath::query', $this, $expression, $contextNode, $registerNodeNS); }
     public function registerNamespace(string $prefix, string $namespace) { return __dom('DOMXPath::registerNamespace', $this, $prefix, $namespace); }
     public function registerPhpFunctions(array|string|null $restrict = null) { __dom('DOMXPath::registerPhpFunctions', $this, $restrict); }
     public function registerPhpFunctionNS(string $namespaceURI, string $name, $callable) { __dom('DOMXPath::registerPhpFunctionNS', $this, $namespaceURI, $name, $callable); }

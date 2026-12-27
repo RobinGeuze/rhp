@@ -1,0 +1,5 @@
+
+Fatal error: Abstract property T::$p must specify at least one abstract hook in {DIR}/hook_abstract.php on line 8
+Stack trace:
+#0 {main}
+Errors parsing {DIR}/hook_abstract.php

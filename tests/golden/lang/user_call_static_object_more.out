@@ -1,0 +1,93 @@
+#0
+d1
+g1
+D s
+dr
+#1
+d2
+E s
+dr
+#2
+d3
+g3
+D s
+dr
+#3
+g4
+i
+d4
+#4
+d5
+g5
+D s
+dr
+#5
+g6
+i
+d6
+#6
+d7
+g7
+D s
+dr
+#7
+d8
+g8
+D s
+dr
+#8
+dine
+E s
+dr
+dinf
+E s
+dr
+d9
+#9
+dpq
+p
+d10
+#10
+Exception dt
+  T__destruct
+  {closure:user_call_static_object_more.php:12}
+#11
+Exception dt
+  T__destruct
+  {closure:user_call_static_object_more.php:12}
+#12
+d13
+g13
+D s
+dr
+#13
+d14
+da
+D s
+db
+dr
+#14
+d15
+TypeError call_user_func(): Argument #1 ($callback) must be a valid callback, class D does not have a method "nope"
+  {closure:user_call_static_object_more.php:13}
+#15
+d16
+D s
+dr
+#16
+D s
+dr
+d17
+#17
+d18
+TypeError call_user_func(): Argument #1 ($callback) must be a valid callback, cannot access "parent" when current class scope has no parent
+  {closure:user_call_static_object_more.php:13}
+#18
+
+Warning: sort(): Argument #1 ($array) must be passed by reference, value given in user_call_static_object_more.php on line 14
+d20
+d19
+#19
+#20
+TypeError call_user_func_array(): Argument #1 ($callback) must be a valid callback, function "nofn" not found or invalid function name
+  {closure:user_call_static_object_more.php:14}

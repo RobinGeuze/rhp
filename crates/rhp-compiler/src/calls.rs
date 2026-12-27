@@ -387,9 +387,15 @@ impl ProtoBuilder<'_> {
             .args_start(fc.argument_list.arguments.iter())
             .filter(|_| !(frameless || key_exists));
         let mut starts = Vec::new();
+        let mut unchecked: Vec<rhp_bytecode::SentTemp> = Vec::new();
         for (i, arg) in fc.argument_list.arguments.iter().enumerate() {
             if i > 0 {
                 lines.push(self.cur_line);
+            }
+            if !unchecked.is_empty() && arg_may_write(arg) {
+                let func = self.resolve_callee(&mut callee, &name_bytes, &fallback);
+                let t = ArgRefTarget::Func(func);
+                self.emit_send_check(t, rhp_bytecode::NO_ARGS, &mut unchecked);
             }
             if from.is_some() {
                 starts.push((self.here(), self.next_temp));
@@ -510,7 +516,12 @@ impl ProtoBuilder<'_> {
                 let arr = self.compile_expr(arr)?;
                 let len = self.compile_expr(len)?;
                 let dst = self.alloc_temp();
+                let callee = match slots.first() {
+                    Some(ArgSlot::Value(r)) => *r,
+                    _ => rhp_bytecode::NO_ARGS,
+                };
                 self.emit(Instr::SliceArgs {
+                    callee,
                     dst,
                     arr,
                     len,
@@ -569,6 +580,12 @@ impl ProtoBuilder<'_> {
                 if send_var_ex_name(p.value).is_some() {
                     self.cur_line = var_line.unwrap_or(self.cur_line);
                 }
+                unchecked.extend(kind.map(|kind| rhp_bytecode::SentTemp {
+                    idx: i as u16,
+                    name: rhp_bytecode::NO_NAME,
+                    kind,
+                    reg: r,
+                }));
                 if kind == Some(rhp_bytecode::SEND_VAR) {
                     slots.push(ArgSlot::Pass(r));
                     continue;
@@ -589,8 +606,17 @@ impl ProtoBuilder<'_> {
                     });
                     let name = self.intern_name(&name_lc);
                     self.emit(Instr::InitUserCall { callee, name });
+                    self.free_callee(p.value, callee);
                     slots.push(ArgSlot::Value(callee));
                     continue;
+                }
+                if i == 0
+                    && fallback.is_none()
+                    && builtin.is_some()
+                    && matches!(&name_lc[..], b"call_user_func" | b"call_user_func_array")
+                    && compiled_inline(&name_lc, argc)
+                {
+                    self.free_callee(p.value, r);
                 }
                 let r = if frameless || key_exists {
                     r
@@ -721,6 +747,28 @@ impl ProtoBuilder<'_> {
             .ok()
             .filter(|n| *n <= i32::MAX as u32)?;
         Some((arr, skip, len))
+    }
+
+    /// [`Instr::FreeCallee`] for the callable `e` in `callee`, when nothing
+    /// else may hold its object.
+    fn free_callee(&mut self, e: &Expression, callee: Reg) {
+        use crate::parse::cst::ArrayElement;
+        let fresh = |e: &Expression| {
+            matches!(
+                unparen(e),
+                Expression::Call(_) | Expression::Instantiation(_) | Expression::Clone(_)
+            )
+        };
+        let of =
+            |e: Option<&ArrayElement>| matches!(e, Some(ArrayElement::Value(v)) if fresh(v.value));
+        let last = match unparen(e) {
+            Expression::Array(a) => of(a.elements.nodes.first()),
+            Expression::LegacyArray(a) => of(a.elements.nodes.first()),
+            e => fresh(e),
+        };
+        if last && callee as usize >= self.cv_map.len() {
+            self.emit(Instr::FreeCallee { callee });
+        }
     }
 
     /// The check of an unknown callee, where the arguments can show that it
@@ -1277,6 +1325,7 @@ impl ProtoBuilder<'_> {
         if args_run_code(fc.argument_list.arguments.iter()) {
             self.emit(Instr::InitDynCall { callee });
         }
+        self.free_callee(fc.function, callee);
 
         if has_spread(&fc.argument_list) || has_named(&fc.argument_list) {
             let args =
@@ -1761,8 +1810,40 @@ impl ProtoBuilder<'_> {
             let mut names: Vec<&[u8]> = Vec::new();
             let (mut pos, mut unpacked) = (0usize, false);
             let mark = self.next_temp;
+            // (Arguments sent by value that the callee may take by
+            // reference; after an unpack php no longer knows it.)
+            let asked = target.filter(|_| known.is_none());
+            let mut unchecked = Vec::new();
             for (ai, arg) in list.iter().enumerate() {
                 self.reclaim_temps(mark);
+                if let Some(t) = asked.filter(|_| arg_may_write(arg)) {
+                    self.emit_send_check(t, dst, &mut unchecked);
+                }
+                if asked.is_some() {
+                    let (idx, name, e) = match arg {
+                        Argument::Named(n) if !names.contains(&n.name.value) => (
+                            rhp_bytecode::NAMED_ARG,
+                            self.intern_name(n.name.value),
+                            n.value,
+                        ),
+                        Argument::Positional(p)
+                            if p.ellipsis.is_none() && !unpacked && pos <= MAX_ARG_POS as usize =>
+                        {
+                            (pos as u16, rhp_bytecode::NO_NAME, p.value)
+                        }
+                        _ => (0, rhp_bytecode::NO_NAME, arg_value(arg)),
+                    };
+                    let sent = name != rhp_bytecode::NO_NAME
+                        || matches!(arg, Argument::Positional(p) if p.ellipsis.is_none());
+                    if let Some(kind) = self.send_kind(e).filter(|_| sent) {
+                        unchecked.push(rhp_bytecode::SentTemp {
+                            idx,
+                            name,
+                            kind,
+                            reg: rhp_bytecode::NO_ARGS,
+                        });
+                    }
+                }
                 // A later argument may change a variable sent now: an
                 // unknown callee is asked at once whether it takes it by
                 // reference (SEND_VAR_EX sends before that argument runs).
@@ -1789,6 +1870,21 @@ impl ProtoBuilder<'_> {
                             if self.push_func_arg(dst, p.value, t, pos - 1, late)? {
                                 continue;
                             }
+                        }
+                        if asked.is_some()
+                            && self.send_kind(p.value) == Some(rhp_bytecode::SEND_VAR)
+                        {
+                            // a reference the call returned goes on as one
+                            let val = self.compile_expr(p.value)?;
+                            self.emit(Instr::ArrPushRef { arr: dst, val });
+                            if val >= self.num_cvs {
+                                // (The array has it now.)
+                                self.emit(Instr::ClearTemps {
+                                    from: val,
+                                    to: val + 1,
+                                });
+                            }
+                            continue;
                         }
                         match self.compile_known_ref_arg(p.value, known, idx, late)? {
                             Some(r) => self.emit(Instr::ArrPushRef { arr: dst, val: r }),
@@ -1895,6 +1991,12 @@ impl ProtoBuilder<'_> {
                                 );
                                 Some(self.compile_func_arg(n.value, t, at)?)
                             }
+                            (None, Some(_))
+                                if asked.is_some()
+                                    && self.send_kind(n.value) == Some(rhp_bytecode::SEND_VAR) =>
+                            {
+                                Some(self.compile_expr(n.value)?)
+                            }
                             _ => self.compile_known_ref_arg(n.value, known, idx, late)?,
                         };
                         let r = match by_ref {
@@ -1946,6 +2048,9 @@ impl ProtoBuilder<'_> {
                         }
                     }
                 }
+            }
+            if let Some(t) = asked {
+                self.emit_send_check(t, dst, &mut unchecked);
             }
         }
         self.args_end(from, self.here(), dst + 1, target);
@@ -2169,7 +2274,15 @@ impl ProtoBuilder<'_> {
         let list_line = self.arg_list_line(list.first());
         let known = std::mem::take(&mut self.known_callee);
         let (mut kinds, mut vars) = (Vec::new(), Vec::new());
+        let mut unchecked = Vec::new();
+        let asked = match (self.new_object.take(), target) {
+            (Some(r), Some(ArgRefTarget::Static(_, ctor))) => Some(ArgRefTarget::Method(r, ctor)),
+            _ => target,
+        };
         for (i, arg) in list.iter().enumerate() {
+            if let Some(t) = asked.filter(|_| arg_may_write(arg)) {
+                self.emit_send_check(t, rhp_bytecode::NO_ARGS, &mut unchecked);
+            }
             let e = match arg {
                 Argument::Positional(p) if p.ellipsis.is_none() => p.value,
                 Argument::Positional(_) => {
@@ -2211,6 +2324,12 @@ impl ProtoBuilder<'_> {
             }
             let kind = self.send_kind(e);
             kinds.extend(kind.map(|k| (idx, k)));
+            unchecked.extend(kind.map(|kind| rhp_bytecode::SentTemp {
+                idx,
+                name: rhp_bytecode::NO_NAME,
+                kind,
+                reg: dst,
+            }));
             let src = self.compile_expr(e)?;
             self.emit(if kind == Some(rhp_bytecode::SEND_VAR) {
                 // a reference the call returned goes on as one
@@ -2228,6 +2347,39 @@ impl ProtoBuilder<'_> {
         }
         self.args_end(from, self.here(), base.wrapping_add(argc), target);
         Ok((base, argc))
+    }
+
+    /// The check of the arguments `sent` that no check has seen yet, those
+    /// of a callee known only at run time (`target`).
+    fn emit_send_check(
+        &mut self,
+        target: ArgRefTarget,
+        args: Reg,
+        sent: &mut Vec<rhp_bytecode::SentTemp>,
+    ) {
+        use rhp_bytecode::SendTarget;
+        let Ok(at) = u16::try_from(self.send_checks.len()) else {
+            return;
+        };
+        if sent.is_empty() || self.cx.is_prelude {
+            return;
+        }
+        self.send_checks.push(rhp_bytecode::SendCheck {
+            target: match target {
+                ArgRefTarget::Method(o, n) => SendTarget::Method(o, n),
+                ArgRefTarget::MethodDyn(o, n) => SendTarget::MethodDyn(o, n),
+                ArgRefTarget::Static(c, n) => SendTarget::Static(c, n),
+                ArgRefTarget::StaticDyn(c, n) => SendTarget::StaticDyn(c, n),
+                ArgRefTarget::Func(f) => SendTarget::Func(f),
+                ArgRefTarget::Value(c) => SendTarget::Value(c),
+            },
+            args,
+            sent: std::mem::take(sent),
+        });
+        self.emit(Instr::CheckSends {
+            at,
+            site: rhp_bytecode::NO_SITE,
+        });
     }
 
     /// The arguments of a call begin here; `None` when none runs code.
@@ -2492,6 +2644,13 @@ impl ProtoBuilder<'_> {
         let named_var =
             |a: &Argument| matches!(a, Argument::Named(n) if send_var_ex_name(n.value).is_some());
         if v.iter().any(named_var) {
+            return true;
+        }
+        let temp = |a: &Argument| {
+            !matches!(a, Argument::Positional(p) if p.ellipsis.is_some())
+                && self.send_kind(arg_value(a)).is_some()
+        };
+        if v.iter().any(temp) {
             return true;
         }
         v.iter()

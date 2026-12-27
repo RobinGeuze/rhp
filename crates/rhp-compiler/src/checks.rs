@@ -273,6 +273,12 @@ fn check_members(cx: &FileCtx, d: &Decl, cname: &str, backed: bool) {
                         }
                     }
                 }
+                // (Its line is that of the first name.)
+                if let Some(t) = tu.trait_names.iter().next() {
+                    let sp = tu.span();
+                    let line = cx.line_of(t.span().start.offset);
+                    cx.fatal_moves(sp.start.offset..sp.end.offset, line);
+                }
             }
             ClassLikeMember::Constant(c) => {
                 let vis = modifiers_visibility(&c.modifiers);
@@ -390,7 +396,19 @@ fn check_property(cx: &FileCtx, d: &Decl, cname: &str, p: &Property, props: &mut
         Property::Hooked(h) => (&h.modifiers, h.hint.as_ref(), vec![&h.item], true),
     };
     if d.kind == DeclKind::Interface && !hooked {
-        cx.fatal(at, "Interfaces may only include hooked properties".into());
+        // (Of these modifiers `compile_property` tells.)
+        let refused = |m: &Modifier| {
+            matches!(
+                m,
+                Modifier::Final(_)
+                    | Modifier::Private(_)
+                    | Modifier::Protected(_)
+                    | Modifier::Abstract(_)
+            )
+        };
+        if !has_modifier(mods, refused) {
+            cx.fatal(at, "Interfaces may only include hooked properties".into());
+        }
         return;
     }
     let is_static = has_modifier(mods, |m| matches!(m, Modifier::Static(_)));

@@ -24,12 +24,14 @@ dropped:
   (`PhpArray::insert` / `remove`, the cursor writes in lvalue.rs);
 - the values an object, array or closure holds when it is freed
   (`ObjectData::drop`, `ArrayData::drop`, `ClosureData::drop`);
+  a WeakMap entry's value does so too;
   a prelude function's foreach array is dropped with `gc::drop_quietly`
   (php runs that code in C, where the array does not exist);
 - `unserialize()`'s result (php roots it explicitly).
 
 A temporary's release adds no root, as php's `zval_ptr_dtor_nogc`. A
-reference adds the value it holds. An empty array is never a root (php's
+reference adds the value it holds; one freed with the release adds it only
+if something else holds that value too (zend_reference_destroy). An empty array is never a root (php's
 `[]` is the immutable zend_empty_array); other literal arrays are, as in
 php without opcache. The check is a tag test and
 `Rc::strong_count > 1` inline, plus a `gc_buffered` flag on closures
@@ -103,7 +105,8 @@ arguments is counted; the arguments of a builtin call in progress are not
 traversed, as in php (zend_unfinished_execution_gc stops at internal
 frames), so a fiber suspended inside `Fiber::suspend($v)` keeps `$v`. Of a
 suspended frame of the prelude, which php has as an internal function, the
-walk sees only its object.
+walk sees only its object, and the copies of it that the prelude passes to
+its builtins (which must not clone their `$this`).
 
 An edge the walk cannot see counts as an outside reference: the value is
 kept, never freed early. Native payloads that hold values must list them
@@ -161,9 +164,11 @@ that the memory stays level.
   end of the request). Where a collected generator's function is a closure,
   or its current key or value is part of the cycle, `gc_collect_cycles()`
   returns less than php's (1 for php's 2 or 3).
-- A fiber suspended inside a callable that Rust code called
-  (`call_user_func`, `[$obj, 'method']()`, a `foreach` over a generator that
-  suspends, or the fiber's own function given by name or as `f(...)`) is held
-  by that call's handles, which the walk does not see: such a cycle is kept
-  until the end. A generator's own methods, however they are called, are seen.
+- A fiber suspended inside a callable that Rust code called through its
+  handles (a static or by-reference one's first-class callable, the fiber's
+  own function given by name or as `f(...)`) is held by that call, which the
+  walk does not see: such a cycle is kept until the end. Calls that push the
+  callee's frame (`$o->m()`, `[$o, 'm']()`, `$o->m(...)()`,
+  `call_user_func()`), a generator in a `foreach` and a generator's own
+  methods are seen.
 - "GC buffer overflow (GC disabled)" at a billion roots.

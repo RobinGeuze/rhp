@@ -1631,15 +1631,39 @@ impl Vm {
         match thrown {
             Thrown::Exit(c) => Ok(Some(c)),
             t if t.is_catchable() => match self.handle_uncaught(t) {
-                None => Ok(None),
+                None => self.reported_throwable_gone(None),
                 Some(Thrown::Exit(c)) => Ok(Some(c)),
                 Some(t) if t.is_catchable() => {
                     self.report_uncaught(t);
-                    Ok(Some(255))
+                    self.reported_throwable_gone(Some(255))
                 }
                 Some(t) => Err(t),
             },
             t => Err(t),
+        }
+    }
+
+    /// The throwable that was handled or reported is let go of, with no
+    /// frame running: what its destructor throws is a fatal error of its
+    /// own (zend_throw_exception_internal), which bails out before the
+    /// exception handler is put back. `status` is the result without one.
+    fn reported_throwable_gone(&mut self, mut status: Option<i32>) -> Result<Option<i32>, Thrown> {
+        loop {
+            self.enter_shutdown_scope();
+            let Err(t) = self.collect_released_now() else {
+                return Ok(status);
+            };
+            self.enter_shutdown_scope();
+            self.unclean_shutdown = true;
+            self.exception_handlers.push(Value::Null);
+            match t {
+                Thrown::Exit(c) => status = Some(c),
+                t if t.is_catchable() => {
+                    self.report_uncaught(t);
+                    status = Some(255);
+                }
+                t => return Err(t),
+            }
         }
     }
 

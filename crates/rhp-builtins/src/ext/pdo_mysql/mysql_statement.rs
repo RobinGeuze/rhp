@@ -280,7 +280,7 @@ impl StmtDriver for PdoMysqlStmt {
     }
 
     /// `pdo_mysql_stmt_fetch`
-    fn fetch(&self, cx: &mut Cx, stmt: &Stmt) -> bool {
+    fn fetch(&self, cx: &mut Cx, stmt: &Stmt, _ori: i64, _offset: i64) -> bool {
         let result = self.result.borrow().clone();
         let Some(result) = result else {
             return false;
@@ -325,7 +325,7 @@ impl StmtDriver for PdoMysqlStmt {
     }
 
     /// `pdo_mysql_stmt_get_col`
-    fn get_col(&self, _cx: &mut Cx, _stmt: &Stmt, colno: i32) -> Value {
+    fn get_col(&self, _cx: &mut Cx, _stmt: &Stmt, colno: i32, _ty: Option<i64>) -> Value {
         if self.result.borrow().is_none() {
             return Value::Null;
         }

@@ -80,7 +80,7 @@ class PDO
     public const int FETCH_ORI_REL = 5;
     public const int CURSOR_FWDONLY = 0;
     public const int CURSOR_SCROLL = 1;
-    // What pdo_mysql and pdo_sqlite declare, in the order they start.
+    // What pdo_mysql, pdo_pgsql and pdo_sqlite declare, in the order they start.
     public const MYSQL_ATTR_USE_BUFFERED_QUERY = 1000;
     public const MYSQL_ATTR_LOCAL_INFILE = 1001;
     public const MYSQL_ATTR_INIT_COMMAND = 1002;
@@ -97,6 +97,12 @@ class PDO
     public const MYSQL_ATTR_MULTI_STATEMENTS = 1012;
     public const MYSQL_ATTR_SSL_VERIFY_SERVER_CERT = 1013;
     public const MYSQL_ATTR_LOCAL_INFILE_DIRECTORY = 1014;
+    public const PGSQL_ATTR_DISABLE_PREPARES = 1000;
+    public const PGSQL_TRANSACTION_IDLE = 0;
+    public const PGSQL_TRANSACTION_ACTIVE = 1;
+    public const PGSQL_TRANSACTION_INTRANS = 2;
+    public const PGSQL_TRANSACTION_INERROR = 3;
+    public const PGSQL_TRANSACTION_UNKNOWN = 4;
     public const SQLITE_DETERMINISTIC = 2048;
     public const SQLITE_ATTR_OPEN_FLAGS = 1000;
     public const SQLITE_OPEN_READONLY = 1;
@@ -124,6 +130,16 @@ class PDO
     public function __sqliteCreateFunction(...$args) { return __pdo_sqlite('sqliteCreateFunction', $this, ...$args); }
     public function __sqliteCreateAggregate(...$args) { return __pdo_sqlite('sqliteCreateAggregate', $this, ...$args); }
     public function __sqliteCreateCollation(...$args) { return __pdo_sqlite('sqliteCreateCollation', $this, ...$args); }
+    // And pdo_pgsql's.
+    public function __pgsqlCopyFromArray(...$args) { return __pdo_pgsql('pgsqlCopyFromArray', $this, ...$args); }
+    public function __pgsqlCopyFromFile(...$args) { return __pdo_pgsql('pgsqlCopyFromFile', $this, ...$args); }
+    public function __pgsqlCopyToArray(...$args) { return __pdo_pgsql('pgsqlCopyToArray', $this, ...$args); }
+    public function __pgsqlCopyToFile(...$args) { return __pdo_pgsql('pgsqlCopyToFile', $this, ...$args); }
+    public function __pgsqlLOBCreate(...$args) { return __pdo_pgsql('pgsqlLOBCreate', $this, ...$args); }
+    public function __pgsqlLOBOpen(...$args) { return __pdo_pgsql('pgsqlLOBOpen', $this, ...$args); }
+    public function __pgsqlLOBUnlink(...$args) { return __pdo_pgsql('pgsqlLOBUnlink', $this, ...$args); }
+    public function __pgsqlGetNotify(...$args) { return __pdo_pgsql('pgsqlGetNotify', $this, ...$args); }
+    public function __pgsqlGetPid(...$args) { return __pdo_pgsql('pgsqlGetPid', $this, ...$args); }
 }
 
 class PDOStatement implements IteratorAggregate

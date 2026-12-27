@@ -156,7 +156,7 @@ impl StmtDriver for SqliteStmt {
     }
 
     /// pdo_sqlite_stmt_fetch
-    fn fetch(&self, cx: &mut Cx, stmt: &Stmt) -> bool {
+    fn fetch(&self, cx: &mut Cx, stmt: &Stmt, _ori: i64, _offset: i64) -> bool {
         let s = self.s();
         if s.is_null() {
             return false;
@@ -201,7 +201,7 @@ impl StmtDriver for SqliteStmt {
     }
 
     /// pdo_sqlite_stmt_get_col
-    fn get_col(&self, _cx: &mut Cx, stmt: &Stmt, col: i32) -> Value {
+    fn get_col(&self, _cx: &mut Cx, stmt: &Stmt, col: i32, _ty: Option<i64>) -> Value {
         let s = self.s();
         if s.is_null() {
             return Value::Null;

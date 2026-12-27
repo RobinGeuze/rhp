@@ -3,8 +3,8 @@
 //! declared in PHP ([`PRELUDE_PHP`]); their methods call `__pdo` /
 //! `__pdo_stmt` with `$this`, and an object's state (php's `pdo_dbh_t` /
 //! `pdo_stmt_t`) is its payload, created on first use. Drivers implement
-//! [`driver::DbhDriver`] and [`driver::StmtDriver`]: pdo_mysql and
-//! pdo_sqlite.
+//! [`driver::DbhDriver`] and [`driver::StmtDriver`]: pdo_mysql, pdo_pgsql
+//! and pdo_sqlite.
 
 pub(crate) mod dbh;
 pub(crate) mod driver;
@@ -60,12 +60,21 @@ pub(crate) static DBH_HANDLERS: ObjectHandlers = ObjectHandlers {
     ..ObjectHandlers::OPAQUE
 };
 
-/// dbh_method_get's driver methods (pdo_sqlite's get_driver_methods, the
-/// one driver): each runs its hidden prelude method.
+/// dbh_method_get's driver methods (pdo_sqlite's and pdo_pgsql's
+/// get_driver_methods): each runs its hidden prelude method.
 const DRIVER_METHODS: &[(&str, &str)] = &[
     ("sqliteCreateFunction", "__sqliteCreateFunction"),
     ("sqliteCreateAggregate", "__sqliteCreateAggregate"),
     ("sqliteCreateCollation", "__sqliteCreateCollation"),
+    ("pgsqlCopyFromArray", "__pgsqlCopyFromArray"),
+    ("pgsqlCopyFromFile", "__pgsqlCopyFromFile"),
+    ("pgsqlCopyToArray", "__pgsqlCopyToArray"),
+    ("pgsqlCopyToFile", "__pgsqlCopyToFile"),
+    ("pgsqlLOBCreate", "__pgsqlLOBCreate"),
+    ("pgsqlLOBOpen", "__pgsqlLOBOpen"),
+    ("pgsqlLOBUnlink", "__pgsqlLOBUnlink"),
+    ("pgsqlGetNotify", "__pgsqlGetNotify"),
+    ("pgsqlGetPid", "__pgsqlGetPid"),
 ];
 
 /// dbh_get_gc
@@ -97,11 +106,16 @@ pub(crate) struct DriverEntry {
 
 /// pdo_driver_hash, in registration order.
 pub(crate) fn drivers() -> &'static [DriverEntry] {
-    static DRIVERS: [DriverEntry; 2] = [
+    static DRIVERS: [DriverEntry; 3] = [
         DriverEntry {
             name: "mysql",
             factory: crate::ext::pdo_mysql::mysql_driver::handle_factory,
             class: "Pdo\\Mysql",
+        },
+        DriverEntry {
+            name: "pgsql",
+            factory: crate::ext::pdo_pgsql::pgsql_driver::handle_factory,
+            class: "Pdo\\Pgsql",
         },
         DriverEntry {
             name: "sqlite",
@@ -641,17 +655,26 @@ pub fn register(m: &mut crate::Registry) {
     );
 }
 
-/// The E_DEPRECATED of the `PDO::MYSQL_*` and `PDO::SQLITE_*` constants the drivers declare
-/// on PDO (REGISTER_PDO_CLASS_CONST_LONG_DEPRECATED_ALIAS_85).
+/// The E_DEPRECATED of the `PDO::MYSQL_*`, `PDO::PGSQL_*` and
+/// `PDO::SQLITE_*` constants the drivers declare on PDO
+/// (REGISTER_PDO_CLASS_CONST_LONG_DEPRECATED_ALIAS_85, and without the alias
+/// REGISTER_PDO_CLASS_CONST_LONG_DEPRECATED_85).
 pub(crate) fn class_constant_deprecation(class: &[u8], name: &[u8]) -> Option<String> {
     if !class.eq_ignore_ascii_case(b"PDO") {
         return None;
     }
-    let (prefix, class, base) = match name.strip_prefix(b"SQLITE_") {
-        Some(base) => ("SQLITE", "Sqlite", base),
-        None => ("MYSQL", "Mysql", name.strip_prefix(b"MYSQL_")?),
-    };
+    let (prefix, class, base) = [("SQLITE", "Sqlite"), ("MYSQL", "Mysql"), ("PGSQL", "Pgsql")]
+        .iter()
+        .find_map(|&(prefix, class)| {
+            let base = name.strip_prefix(prefix.as_bytes())?.strip_prefix(b"_")?;
+            Some((prefix, class, base))
+        })?;
     let base = String::from_utf8_lossy(base);
+    if prefix == "PGSQL" && base.starts_with("TRANSACTION_") {
+        return Some(format!(
+            "Constant PDO::{prefix}_{base} is deprecated since 8.5"
+        ));
+    }
     Some(format!(
         "Constant PDO::{prefix}_{base} is deprecated since 8.5, use Pdo\\{class}::{base} instead"
     ))

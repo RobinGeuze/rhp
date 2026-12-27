@@ -33,7 +33,9 @@ pub mod pcntl;
 pub mod pcre;
 pub mod pdo;
 pub(crate) mod pdo_mysql;
+pub(crate) mod pdo_pgsql;
 pub mod pdo_sqlite;
+pub(crate) mod pgsql;
 pub mod phar;
 pub mod posix;
 pub mod random;
@@ -605,6 +607,16 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             functions: opcache::register,
             constants: no_constants,
             prelude_php: "",
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "pdo_pgsql",
+            cli_only: false,
+            functions: pdo_pgsql::register,
+            constants: no_constants,
+            prelude_php: pdo_pgsql::PRELUDE_PHP,
             wrappers: no_wrappers,
             reset: no_state,
             object_freed: None,

@@ -322,6 +322,28 @@ pub const LIBS: &[Lib] = &[
         linux: Mode::Libc,
         install: "macOS: brew install gettext; Linux: part of glibc",
     },
+    // ext/pgsql and ext/pdo_pgsql: php links Homebrew's libpq on macOS and
+    // the distro's libpq5 on Linux. PostgreSQL licence.
+    Lib {
+        name: "LIBPQ",
+        pkg: "libpq",
+        brew: Some("libpq"),
+        macos_sdk: false,
+        link: "pq",
+        incdir: "",
+        header: "pg_config.h",
+        macros: &["PG_VERSION_NUM"],
+        version: &["PG_VERSION"],
+        macos: Mode::Loaded(
+            "MIT Kerberos, which it needs, has no static archives, and its OpenSSL is a \
+             library of its own; opened on first use",
+        ),
+        linux: Mode::Loaded(
+            "MIT Kerberos and OpenLDAP, which it needs, have no static archives, and \
+             libpq-dev lacks libpgcommon.a; opened on first use",
+        ),
+        install: "macOS: brew install libpq; Debian/Ubuntu: apt install pkg-config libpq-dev",
+    },
     // LGPL-3.0+/GPL-2.0+: a dynamic system library only, never static.
     Lib {
         name: "GMP",
@@ -483,6 +505,8 @@ fn link(lib: &Lib) -> Result<(PathBuf, PathBuf), String> {
         .map(|m| get(m))
         .collect::<Result<Vec<_>, _>>()?
         .join(".");
+    // PG_VERSION also names the distribution's package: "18.7 (Ubuntu …)".
+    let version = version.split(' ').next().unwrap_or_default();
     if let Some(pc) = &found.pc_version {
         if *pc != version {
             return Err(format!(

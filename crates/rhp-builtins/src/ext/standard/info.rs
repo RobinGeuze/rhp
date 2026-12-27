@@ -657,10 +657,11 @@ fn print_module(o: &mut Info, e: &str) {
         o.row(&["SQLite Library", &crate::ext::pdo_sqlite::sys::libversion()]);
         o.table_end();
         print_ini(o, "sqlite3");
-    } else if e == "mysqlnd" || e == "mysqli" || e == "pdo_mysql" {
+    } else if e == "mysqlnd" || e == "mysqli" || e == "pdo_mysql" || e == "pdo_pgsql" {
         let rows = match e {
             "mysqlnd" => crate::ext::mysqlnd::info_rows(),
             "mysqli" => crate::ext::mysqli::info_rows(),
+            "pdo_pgsql" => crate::ext::pdo_pgsql::info_rows(),
             _ => crate::ext::pdo_mysql::info_rows(),
         };
         for (k, v) in rows {

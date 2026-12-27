@@ -755,6 +755,7 @@ pub(crate) const LOADED_EXTS: &[&str] = &[
     "pcntl",
     "PDO",
     "pdo_mysql",
+    "pdo_pgsql",
     "pdo_sqlite",
     "Phar",
     "posix",

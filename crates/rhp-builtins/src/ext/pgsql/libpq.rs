@@ -134,7 +134,7 @@ impl Conn {
                 self.ptr(),
                 c_string(query).as_ptr(),
                 p.len(),
-                p.types.as_ptr(),
+                p.types_ptr(),
                 values.as_ptr(),
                 p.lengths.as_ptr(),
                 p.formats.as_ptr(),
@@ -143,14 +143,14 @@ impl Conn {
         })
     }
 
-    pub(crate) fn prepare(&self, name: &[u8], query: &[u8], types: &[Oid]) -> Res {
+    pub(crate) fn prepare(&self, name: &[u8], query: &[u8], p: &Params) -> Res {
         Res(unsafe {
             sys::PQprepare(
                 self.ptr(),
                 c_string(name).as_ptr(),
                 c_string(query).as_ptr(),
-                types.len() as c_int,
-                types.as_ptr(),
+                p.len(),
+                p.types_ptr(),
             )
         })
     }
@@ -189,7 +189,7 @@ impl Conn {
                 self.ptr(),
                 c_string(query).as_ptr(),
                 p.len(),
-                p.types.as_ptr(),
+                p.types_ptr(),
                 values.as_ptr(),
                 p.lengths.as_ptr(),
                 p.formats.as_ptr(),
@@ -359,9 +359,23 @@ pub(crate) struct Params {
     lengths: Vec<c_int>,
     formats: Vec<c_int>,
     types: Vec<Oid>,
+    /// The server finds the types: they are not sent at all.
+    untyped: bool,
 }
 
 impl Params {
+    pub(crate) fn untyped(mut self) -> Params {
+        self.untyped = true;
+        self
+    }
+
+    fn types_ptr(&self) -> *const Oid {
+        if self.untyped {
+            return ptr::null();
+        }
+        self.types.as_ptr()
+    }
+
     pub(crate) fn push(&mut self, value: Option<&[u8]>, format: c_int, ty: Oid) {
         // (A length libpq cannot take sends an empty value: its int is
         // negative in php.)
@@ -374,10 +388,6 @@ impl Params {
         self.text.push(value.map(|v| [v, b"\0"].concat()));
         self.formats.push(format);
         self.types.push(ty);
-    }
-
-    pub(crate) fn types(&self) -> &[Oid] {
-        &self.types
     }
 
     fn len(&self) -> c_int {

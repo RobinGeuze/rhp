@@ -203,6 +203,10 @@ impl PdoPgsqlStmt {
                 None => out.push(None, 0, 0),
             }
         }
+        // (none for a query without placeholders)
+        if params.is_empty() {
+            return out.untyped();
+        }
         out
     }
 
@@ -240,7 +244,7 @@ impl PdoPgsqlStmt {
         let mut retried = false;
         loop {
             let types = self.params(nparams);
-            let res = server.prepare(name.as_bytes(), &self.query.borrow(), types.types());
+            let res = server.prepare(name.as_bytes(), &self.query.borrow(), &types);
             self.h.notices(cx);
             let status = res.status();
             if matches!(status, sys::PGRES_COMMAND_OK | sys::PGRES_TUPLES_OK) {

@@ -1,0 +1,73 @@
+<?php
+// A body with more constants and names than a compiler looks through one by
+// one: equal ones are one, others stay apart.
+$v = [
+    'k0' => __LINE__ . 'v0',
+    'k1' => __LINE__ . 'v1',
+    'k2' => __LINE__ . 'v2',
+    'k3' => __LINE__ . 'v3',
+    'k4' => __LINE__ . 'v4',
+    'k5' => __LINE__ . 'v5',
+    'k6' => __LINE__ . 'v6',
+    'k7' => __LINE__ . 'v7',
+    'k8' => __LINE__ . 'v8',
+    'k9' => __LINE__ . 'v9',
+    'k10' => __LINE__ . 'v10',
+    'k11' => __LINE__ . 'v11',
+    'k12' => __LINE__ . 'v12',
+    'k13' => __LINE__ . 'v13',
+    'k14' => __LINE__ . 'v14',
+    'k15' => __LINE__ . 'v15',
+    'k16' => __LINE__ . 'v16',
+    'k17' => __LINE__ . 'v17',
+    'k18' => __LINE__ . 'v18',
+    'k19' => __LINE__ . 'v19',
+    'k20' => __LINE__ . 'v20',
+    'k21' => __LINE__ . 'v21',
+    'k22' => __LINE__ . 'v22',
+    'k23' => __LINE__ . 'v23',
+    'k24' => __LINE__ . 'v24',
+    'k25' => __LINE__ . 'v25',
+    'k26' => __LINE__ . 'v26',
+    'k27' => __LINE__ . 'v27',
+    'k28' => __LINE__ . 'v28',
+    'k29' => __LINE__ . 'v29',
+    'k30' => __LINE__ . 'v30',
+    'k31' => __LINE__ . 'v31',
+    'k32' => __LINE__ . 'v32',
+    'k33' => __LINE__ . 'v33',
+    'k34' => __LINE__ . 'v34',
+    'k35' => __LINE__ . 'v35',
+    'k36' => __LINE__ . 'v36',
+    'k37' => __LINE__ . 'v37',
+    'k38' => __LINE__ . 'v38',
+    'k39' => __LINE__ . 'v39',
+    'k40' => __LINE__ . 'v40',
+    'k41' => __LINE__ . 'v41',
+    'k42' => __LINE__ . 'v42',
+    'k43' => __LINE__ . 'v43',
+    'k44' => __LINE__ . 'v44',
+    'k45' => __LINE__ . 'v45',
+    'k46' => __LINE__ . 'v46',
+    'k47' => __LINE__ . 'v47',
+    'k48' => __LINE__ . 'v48',
+    'k49' => __LINE__ . 'v49',
+    'k50' => __LINE__ . 'v0',
+    'k51' => __LINE__ . 'v1',
+    'k52' => __LINE__ . 'v2',
+    'k53' => __LINE__ . 'v3',
+    'k54' => __LINE__ . 'v4',
+    'k55' => __LINE__ . 'v5',
+    'k56' => __LINE__ . 'v6',
+    'k57' => __LINE__ . 'v7',
+    'k58' => __LINE__ . 'v8',
+    'k59' => __LINE__ . 'v9',
+];
+echo count($v), " ", md5(implode(",", $v)), "\n";
+$o = new stdClass;
+$o->p0 = 0;$o->p1 = 1;$o->p2 = 2;$o->p3 = 3;$o->p4 = 4;$o->p5 = 5;$o->p6 = 6;$o->p7 = 7;$o->p8 = 8;$o->p9 = 9;$o->p10 = 10;$o->p11 = 11;$o->p12 = 12;$o->p13 = 13;$o->p14 = 14;$o->p15 = 15;$o->p16 = 16;$o->p17 = 17;$o->p18 = 18;$o->p19 = 19;$o->p20 = 20;$o->p21 = 21;$o->p22 = 22;$o->p23 = 23;$o->p24 = 24;$o->p25 = 25;$o->p26 = 26;$o->p27 = 27;$o->p28 = 28;$o->p29 = 29;$o->p30 = 30;$o->p31 = 31;$o->p32 = 32;$o->p33 = 33;$o->p34 = 34;$o->p35 = 35;$o->p36 = 36;$o->p37 = 37;$o->p38 = 38;$o->p39 = 39;$o->p40 = 40;$o->p41 = 41;$o->p42 = 42;$o->p43 = 43;$o->p44 = 44;
+var_dump(1, '1', 1.0, true, null, '', 0.0, -0.0, 0, '0', false, 45, '45', 45.0, 'k3', 'v3', 'K3');
+var_dump(NAN, 1.0, 1, '1', -0.0, 0.0, null, true, false);
+echo $o->p0, $o->p44, ' ', array_sum((array) $o), ' ', isset($o->P0) ? 'set' : 'not set', "\n";
+$o->P0 = 'upper';
+echo $o->p0, $o->P0, ' ', count((array) $o), "\n";

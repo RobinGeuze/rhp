@@ -1,0 +1,426 @@
+== gz read
+-- a.gz
+["one\n","two\n"]
+one
+two
+int(8)
+string(4) "one
+"
+string(4) "two
+"
+bool(true)
+bool(true)
+string(3) "one"
+int(3)
+bool(true)
+-- plain
+["p1\n","p2"]
+p1
+p2int(5)
+string(3) "p1
+"
+string(2) "p2"
+bool(true)
+bool(true)
+string(3) "p1
+"
+int(3)
+bool(true)
+-- my://a.gz
+  open my://a.gz rb
+  cast
+  close
+["one\n","two\n"]
+  open my://a.gz rb
+  cast
+one
+two
+  close
+int(8)
+  open my://a.gz r
+  cast
+  close
+string(4) "one
+"
+string(4) "two
+"
+bool(true)
+bool(true)
+string(3) "one"
+int(3)
+bool(true)
+-- data:application/x;base64,H4sI
+["q\n","r"]
+q
+rint(3)
+string(2) "q
+"
+string(1) "r"
+bool(true)
+bool(true)
+string(3) "q
+r"
+int(3)
+bool(true)
+-- compress.zlib://data:applicati
+["q\n","r"]
+q
+rint(3)
+string(2) "q
+"
+string(1) "r"
+bool(true)
+bool(true)
+string(3) "q
+r"
+int(3)
+bool(true)
+-- zlib:a.gz
+["one\n","two\n"]
+one
+two
+int(8)
+string(4) "one
+"
+string(4) "two
+"
+bool(true)
+bool(true)
+string(3) "one"
+int(3)
+bool(true)
+-- COMPRESS.ZLIB://a.gz
+["one\n","two\n"]
+one
+two
+int(8)
+string(4) "one
+"
+string(4) "two
+"
+bool(true)
+bool(true)
+string(3) "one"
+int(3)
+bool(true)
+-- compress.bzip2://a.bz2
+["one\n","two\n"]
+one
+two
+int(8)
+string(4) "one
+"
+string(4) "two
+"
+bool(true)
+bool(true)
+string(3) "one"
+int(3)
+bool(true)
+-- missing
+  [2] gzfile(): Failed to open stream: No such file or directory
+false
+  [2] readgzfile(): Failed to open stream: No such file or directory
+bool(false)
+  [2] gzopen(): Failed to open stream: No such file or directory
+-- my://missing
+  open my://missing rb
+  [2] fopen(): Failed to open stream: No such file or directory
+  [2] gzfile(): Failed to open stream: "FileWrapper::stream_open" call failed
+false
+  open my://missing rb
+  [2] fopen(): Failed to open stream: No such file or directory
+  [2] readgzfile(): Failed to open stream: "FileWrapper::stream_open" call failed
+bool(false)
+  open my://missing r
+  [2] fopen(): Failed to open stream: No such file or directory
+  [2] gzopen(): Failed to open stream: "FileWrapper::stream_open" call failed
+-- php://memory
+  [2] gzfile(): Cannot represent a stream of type MEMORY as a File Descriptor
+false
+  [2] readgzfile(): Cannot represent a stream of type MEMORY as a File Descriptor
+bool(false)
+  [2] gzopen(): Cannot represent a stream of type MEMORY as a File Descriptor
+-- nosuch://x
+  [2] gzfile(): Unable to find the wrapper "nosuch" - did you forget to enable it when you configured PHP?
+  [2] gzfile(): Failed to open stream: No such file or directory
+false
+  [2] readgzfile(): Unable to find the wrapper "nosuch" - did you forget to enable it when you configured PHP?
+  [2] readgzfile(): Failed to open stream: No such file or directory
+bool(false)
+  [2] gzopen(): Unable to find the wrapper "nosuch" - did you forget to enable it when you configured PHP?
+  [2] gzopen(): Failed to open stream: No such file or directory
+-- glob://x
+  [2] gzfile(): Failed to open stream: wrapper does not support stream open
+false
+  [2] readgzfile(): Failed to open stream: wrapper does not support stream open
+bool(false)
+  [2] gzopen(): Failed to open stream: wrapper does not support stream open
+-- phar://x.phar/y
+  [2] gzfile(): Failed to open stream: phar error: invalid url or non-existent phar "phar://x.phar/y"
+false
+  [2] readgzfile(): Failed to open stream: phar error: invalid url or non-existent phar "phar://x.phar/y"
+bool(false)
+  [2] gzopen(): Failed to open stream: phar error: invalid url or non-existent phar "phar://x.phar/y"
+-- .
+  [8] gzfile(): Read of 8192 bytes failed with errno=21 Is a directory
+[]
+  [8] readgzfile(): Read of 8192 bytes failed with errno=21 Is a directory
+int(-1)
+== gz write
+-- w
+int(5)
+bool(true)
+int(5)
+bool(true)
+  open my://o3 w
+  cast
+  close
+int(5)
+bool(true)
+int(5)
+bool(true)
+o1 ["data\n"] 31
+o2 ["data\n"] 31
+o3 ["data\n"] 31
+o4 ["data\n"] 31
+-- wb9
+int(5)
+bool(true)
+int(5)
+bool(true)
+  open my://o3 wb9
+  cast
+  close
+int(5)
+bool(true)
+int(5)
+bool(true)
+o1 ["data\n"] 31
+o2 ["data\n"] 31
+o3 ["data\n"] 31
+o4 ["data\n"] 31
+-- a
+int(5)
+bool(true)
+int(5)
+bool(true)
+  open my://o3 a
+  cast
+  close
+int(5)
+bool(true)
+int(5)
+bool(true)
+o1 ["data\n","data\n"] 62
+o2 ["data\n","data\n"] 62
+o3 ["data\n","data\n"] 62
+o4 ["data\n","data\n"] 62
+-- x
+  [2] gzopen(): Failed to open stream: File exists
+  [2] gzopen(): Failed to open stream: File exists
+  open my://o3 x
+  [2] fopen(): Failed to open stream: File exists
+  [2] gzopen(): Failed to open stream: "FileWrapper::stream_open" call failed
+  [2] fopen(): Failed to open stream: operation failed
+o1 ["data\n","data\n"] 62
+o2 ["data\n","data\n"] 62
+o3 ["data\n","data\n"] 62
+o4 ["data\n","data\n"] 62
+-- c
+  [2] gzopen(): gzopen failed
+  [2] gzopen(): gzopen failed
+  open my://o3 c
+  cast
+  [2] gzopen(): gzopen failed
+  close
+  [2] fopen(): Failed to open stream: gzopen failed
+o1 ["data\n","data\n"] 62
+o2 ["data\n","data\n"] 62
+o3 ["data\n","data\n"] 62
+o4 ["data\n","data\n"] 62
+-- x+
+  [2] gzopen(): Cannot open a zlib stream for reading and writing at the same time!
+  [2] gzopen(): Cannot open a zlib stream for reading and writing at the same time!
+  [2] gzopen(): Cannot open a zlib stream for reading and writing at the same time!
+  [2] fopen(): Cannot open a zlib stream for reading and writing at the same time!
+  [2] fopen(): Failed to open stream: operation failed
+o1 ["data\n","data\n"] 62
+o2 ["data\n","data\n"] 62
+o3 ["data\n","data\n"] 62
+o4 ["data\n","data\n"] 62
+-- w+
+  [2] gzopen(): Cannot open a zlib stream for reading and writing at the same time!
+  [2] gzopen(): Cannot open a zlib stream for reading and writing at the same time!
+  [2] gzopen(): Cannot open a zlib stream for reading and writing at the same time!
+  [2] fopen(): Cannot open a zlib stream for reading and writing at the same time!
+  [2] fopen(): Failed to open stream: operation failed
+o1 ["data\n","data\n"] 62
+o2 ["data\n","data\n"] 62
+o3 ["data\n","data\n"] 62
+o4 ["data\n","data\n"] 62
+-- r+
+  [2] gzopen(): Cannot open a zlib stream for reading and writing at the same time!
+  [2] gzopen(): Cannot open a zlib stream for reading and writing at the same time!
+  [2] gzopen(): Cannot open a zlib stream for reading and writing at the same time!
+  [2] fopen(): Cannot open a zlib stream for reading and writing at the same time!
+  [2] fopen(): Failed to open stream: operation failed
+o1 ["data\n","data\n"] 62
+o2 ["data\n","data\n"] 62
+o3 ["data\n","data\n"] 62
+o4 ["data\n","data\n"] 62
+-- z
+  [2] gzopen(): Failed to open stream: `z' is not a valid mode for fopen
+  [2] gzopen(): Failed to open stream: `z' is not a valid mode for fopen
+  open my://o3 z
+  [2] fopen(): Failed to open stream: `z' is not a valid mode for fopen
+  [2] gzopen(): Failed to open stream: "FileWrapper::stream_open" call failed
+  [2] fopen(): Failed to open stream: operation failed
+o1 ["data\n","data\n"] 62
+o2 ["data\n","data\n"] 62
+o3 ["data\n","data\n"] 62
+o4 ["data\n","data\n"] 62
+-- w1h
+int(5)
+bool(true)
+int(5)
+bool(true)
+  open my://o3 w1h
+  cast
+  close
+int(5)
+bool(true)
+int(5)
+bool(true)
+o1 ["data\n"] 31
+o2 ["data\n"] 31
+o3 ["data\n"] 31
+o4 ["data\n"] 31
+  [2] fopen(): Cannot open a zlib stream for reading and writing at the same time!
+  [2] fopen(): Failed to open stream: operation failed
+bool(false)
+bool(false)
+  [2] gzopen(): could not make seekable - php://output
+bool(false)
+== the zlib level
+int(3032)
+int(85)
+int(3032)
+int(3032)
+int(74)
+int(3032)
+int(3032)
+int(74)
+int(3032)
+  [2] file_put_contents(): zlib "level" context option must be of type int, string given
+int(3032)
+int(74)
+int(3032)
+  [2] file_put_contents(): zlib "level" context option must be of type int, array given
+int(3032)
+int(74)
+int(3032)
+== bz read
+-- a.bz2
+string(8) "one
+two
+"
+string(2) "OK"
+bool(true)
+bool(false)
+-- my://a.bz2
+  open my://a.bz2 r
+  cast
+  close
+string(8) "one
+two
+"
+string(2) "OK"
+bool(true)
+bool(false)
+-- data:application/x;base64,Qlpo
+string(3) "q
+r"
+string(2) "OK"
+bool(true)
+bool(false)
+-- compress.bzip2://data:applicat
+string(3) "q
+r"
+string(2) "OK"
+bool(true)
+bool(false)
+-- missing
+  [2] bzopen(): Failed to open stream: No such file or directory
+-- my://missing
+  open my://missing r
+  [2] fopen(): Failed to open stream: No such file or directory
+  [2] bzopen(): Failed to open stream: "FileWrapper::stream_open" call failed
+-- nosuch://x
+  [2] bzopen(): Unable to find the wrapper "nosuch" - did you forget to enable it when you configured PHP?
+  [2] bzopen(): Failed to open stream: No such file or directory
+-- plain
+bool(false)
+string(16) "DATA_ERROR_MAGIC"
+bool(true)
+bool(false)
+bool(false)
+string(8) "one
+two
+"
+== bz write
+int(5)
+string(2) "OK"
+bool(false)
+int(5)
+string(2) "OK"
+bool(false)
+  open my://b3 w
+  cast
+  close
+int(5)
+string(2) "OK"
+bool(false)
+  [2] bzopen(): Failed to open stream: No such file or directory
+int(5)
+int(5)
+bool(false)
+string(14) "SEQUENCE_ERROR"
+bool(false)
+int(0)
+b1 47de9d2f68c6d6411500a4ea20da8206
+b2 47de9d2f68c6d6411500a4ea20da8206
+b3 47de9d2f68c6d6411500a4ea20da8206
+b4 47de9d2f68c6d6411500a4ea20da8206
+== bz on a stream
+-- w w
+int(2)
+bool(false)
+-- r r
+string(2) "zz"
+bool(false)
+-- r w
+  [2] bzopen(): cannot write to a stream opened in read only mode
+bool(true)
+-- w r
+  [2] bzopen(): Cannot read from a stream opened in write only mode
+bool(true)
+-- w+ w
+  [2] bzopen(): Cannot use stream opened in mode 'w+'
+bool(true)
+-- ab w
+int(2)
+bool(false)
+-- rb r
+string(2) "zz"
+bool(false)
+  open my://a.gz rb
+  cast
+  [2] gzfile(): Cannot represent a stream of type user-space as a File Descriptor
+  close
+  open my://a.bz2 r
+  cast
+  [2] bzopen(): Cannot represent a stream of type user-space as a File Descriptor
+  close
+bool(false)
+bool(false)

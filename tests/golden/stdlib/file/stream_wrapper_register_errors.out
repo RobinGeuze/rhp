@@ -1,0 +1,202 @@
+TypeError: stream_wrapper_register(): Argument #2 ($class) must be a valid class name, "NoSuch" given
+TypeError: stream_wrapper_register(): Argument #2 ($class) must be a valid class name, "No" given
+ValueError: stream_wrapper_register(): Argument #2 ($class) must be a concrete class
+bool(true)
+
+Warning: stream_wrapper_register(): Protocol bare:// is already defined. in stream_wrapper_register_errors.php on line 49
+bool(false)
+
+Warning: stream_wrapper_register(): Invalid protocol scheme specified. Unable to register wrapper class Bare to b d:// in stream_wrapper_register_errors.php on line 50
+bool(false)
+bool(true)
+ValueError: stream_wrapper_register(): Argument #2 ($class) must be a concrete class
+ValueError: stream_wrapper_register(): Argument #2 ($class) must be a concrete class
+
+Warning: stream_wrapper_unregister(): Unable to unregister protocol nosuch:// in stream_wrapper_register_errors.php on line 54
+bool(false)
+
+Warning: stream_wrapper_restore(): nosuch:// never existed, nothing to restore in stream_wrapper_register_errors.php on line 55
+bool(false)
+
+Warning: stream_wrapper_restore(): bare:// never existed, nothing to restore in stream_wrapper_register_errors.php on line 56
+bool(false)
+
+Notice: stream_wrapper_restore(): file:// was never changed, nothing to restore in stream_wrapper_register_errors.php on line 57
+bool(true)
+== bare
+-- none
+bool(false)
+
+Warning: fwrite(): Bare::stream_write is not implemented! in stream_wrapper_register_errors.php on line 70
+bool(false)
+
+Warning: fseek(): Stream does not support seeking in stream_wrapper_register_errors.php on line 72
+int(-1)
+
+Warning: feof(): Bare::stream_eof is not implemented! Assuming EOF in stream_wrapper_register_errors.php on line 74
+bool(true)
+
+Warning: ftruncate(): Can't truncate this stream! in stream_wrapper_register_errors.php on line 76
+bool(false)
+
+Warning: flock(): Bare::stream_lock is not implemented! in stream_wrapper_register_errors.php on line 78
+bool(false)
+
+Warning: fstat(): Bare::stream_stat is not implemented! in stream_wrapper_register_errors.php on line 80
+bool(false)
+
+Warning: stream_set_blocking(): Bare::stream_set_option is not implemented! in stream_wrapper_register_errors.php on line 82
+bool(false)
+bool(false)
+
+Warning: unlink(): Bare::unlink is not implemented! in stream_wrapper_register_errors.php on line 86
+bool(false)
+
+Warning: rename(): Bare::rename is not implemented! in stream_wrapper_register_errors.php on line 88
+bool(false)
+
+Warning: mkdir(): Bare::mkdir is not implemented! in stream_wrapper_register_errors.php on line 90
+bool(false)
+
+Warning: rmdir(): Bare::rmdir is not implemented! in stream_wrapper_register_errors.php on line 92
+bool(false)
+
+Warning: opendir(): Failed to open directory: "Bare::dir_opendir" is not implemented in stream_wrapper_register_errors.php on line 94
+bool(false)
+
+Warning: touch(): Bare::stream_metadata is not implemented! in stream_wrapper_register_errors.php on line 96
+bool(false)
+
+Warning: filesize(): Bare::url_stat is not implemented! in stream_wrapper_register_errors.php on line 98
+
+Warning: filesize(): stat failed for bare://x in stream_wrapper_register_errors.php on line 98
+bool(false)
+
+Warning: is_file(): Bare::url_stat is not implemented! in stream_wrapper_register_errors.php on line 100
+bool(false)
+-- silent
+bool(false)
+bool(false)
+  NotImplemented [user-space] 2 true Bare::stream_write is not implemented!
+int(-1)
+  SeekNotSupported [user-space] 2 true Stream does not support seeking
+bool(true)
+  NotImplemented [user-space] 2 true Bare::stream_eof is not implemented! Assuming EOF
+
+Warning: ftruncate(): Can't truncate this stream! in stream_wrapper_register_errors.php on line 76
+bool(false)
+bool(false)
+  NotImplemented [user-space] 2 true Bare::stream_lock is not implemented!
+bool(false)
+  NotImplemented [user-space] 2 true Bare::stream_stat is not implemented!
+bool(false)
+  NotImplemented [user-space] 2 true Bare::stream_set_option is not implemented!
+bool(false)
+bool(false)
+  NotImplemented [user-space] 2 true Bare::unlink is not implemented!
+bool(false)
+  NotImplemented [user-space] 2 true Bare::rename is not implemented!
+bool(false)
+  NotImplemented [user-space] 2 true Bare::mkdir is not implemented!
+bool(false)
+  NotImplemented [user-space] 2 true Bare::rmdir is not implemented!
+bool(false)
+  OpenFailed [user-space] 2 true Failed to open directory: "Bare::dir_opendir" is not implemented
+
+Warning: touch(): Bare::stream_metadata is not implemented! in stream_wrapper_register_errors.php on line 96
+bool(false)
+
+Warning: filesize(): Bare::url_stat is not implemented! in stream_wrapper_register_errors.php on line 98
+
+Warning: filesize(): stat failed for bare://x in stream_wrapper_register_errors.php on line 98
+bool(false)
+
+Warning: is_file(): Bare::url_stat is not implemented! in stream_wrapper_register_errors.php on line 100
+bool(false)
+== bad
+-- none
+
+Warning: fread(): Bad::stream_eof is not implemented! Assuming EOF in stream_wrapper_register_errors.php on line 68
+bool(false)
+
+Warning: fwrite(): Bad::stream_write wrote 4 bytes more data than requested (7 written, 3 max) in stream_wrapper_register_errors.php on line 70
+int(3)
+int(-1)
+bool(true)
+
+Warning: ftruncate(): Can't truncate this stream! in stream_wrapper_register_errors.php on line 76
+bool(false)
+
+Warning: flock(): Bad::stream_lock is not implemented! in stream_wrapper_register_errors.php on line 78
+bool(false)
+
+Warning: fstat(): Bad::stream_stat is not implemented! in stream_wrapper_register_errors.php on line 80
+bool(false)
+
+Warning: stream_set_blocking(): Bad::stream_set_option is not implemented! in stream_wrapper_register_errors.php on line 82
+bool(false)
+bool(false)
+
+Warning: unlink(): Bad::unlink is not implemented! in stream_wrapper_register_errors.php on line 86
+bool(false)
+
+Warning: rename(): Bad::rename is not implemented! in stream_wrapper_register_errors.php on line 88
+bool(false)
+
+Warning: mkdir(): Bad::mkdir is not implemented! in stream_wrapper_register_errors.php on line 90
+bool(false)
+
+Warning: rmdir(): Bad::rmdir is not implemented! in stream_wrapper_register_errors.php on line 92
+bool(false)
+
+Warning: opendir(): Failed to open directory: "Bad::dir_opendir" call failed in stream_wrapper_register_errors.php on line 94
+bool(false)
+
+Warning: touch(): Bad::stream_metadata is not implemented! in stream_wrapper_register_errors.php on line 96
+bool(false)
+
+Warning: filesize(): Bad::url_stat is not implemented! in stream_wrapper_register_errors.php on line 98
+
+Warning: filesize(): stat failed for bad://x in stream_wrapper_register_errors.php on line 98
+bool(false)
+
+Warning: is_file(): Bad::url_stat is not implemented! in stream_wrapper_register_errors.php on line 100
+bool(false)
+-- silent
+bool(false)
+  NotImplemented [user-space] 2 true Bad::stream_eof is not implemented! Assuming EOF
+int(3)
+  UserspaceInvalidReturn [user-space] 2 false Bad::stream_write wrote 4 bytes more data than requested (7 written, 3 max)
+int(-1)
+bool(true)
+
+Warning: ftruncate(): Can't truncate this stream! in stream_wrapper_register_errors.php on line 76
+bool(false)
+bool(false)
+  NotImplemented [user-space] 2 true Bad::stream_lock is not implemented!
+bool(false)
+  NotImplemented [user-space] 2 true Bad::stream_stat is not implemented!
+bool(false)
+  NotImplemented [user-space] 2 true Bad::stream_set_option is not implemented!
+bool(false)
+bool(false)
+  NotImplemented [user-space] 2 true Bad::unlink is not implemented!
+bool(false)
+  NotImplemented [user-space] 2 true Bad::rename is not implemented!
+bool(false)
+  NotImplemented [user-space] 2 true Bad::mkdir is not implemented!
+bool(false)
+  NotImplemented [user-space] 2 true Bad::rmdir is not implemented!
+bool(false)
+  OpenFailed [user-space] 2 true Failed to open directory: "Bad::dir_opendir" call failed
+
+Warning: touch(): Bad::stream_metadata is not implemented! in stream_wrapper_register_errors.php on line 96
+bool(false)
+
+Warning: filesize(): Bad::url_stat is not implemented! in stream_wrapper_register_errors.php on line 98
+
+Warning: filesize(): stat failed for bad://x in stream_wrapper_register_errors.php on line 98
+bool(false)
+
+Warning: is_file(): Bad::url_stat is not implemented! in stream_wrapper_register_errors.php on line 100
+bool(false)

@@ -1,0 +1,43 @@
+
+Deprecated: Creation of dynamic property K::$me is deprecated in file_object_destructor.php on line 7
+
+Deprecated: Creation of dynamic property L::$me is deprecated in file_object_destructor.php on line 8
+F::__destruct
+Object not initialized
+object(F)#6 (5) {
+  ["pathName":"SplFileInfo":private]=>
+  string(12) "php://memory"
+  ["fileName":"SplFileInfo":private]=>
+  string(6) "memory"
+  ["openMode":"SplFileObject":private]=>
+  string(2) "w+"
+  ["delimiter":"SplFileObject":private]=>
+  string(1) ","
+  ["enclosure":"SplFileObject":private]=>
+  string(1) """
+}
+int(1)
+object(SplFileObject)#9 (5) refcount(1){
+  ["pathName":"SplFileInfo":private]=>
+  string(12) "php://memory" interned
+  ["fileName":"SplFileInfo":private]=>
+  string(6) "memory" refcount(1)
+  ["openMode":"SplFileObject":private]=>
+  string(2) "w+" interned
+  ["delimiter":"SplFileObject":private]=>
+  string(1) "," interned
+  ["enclosure":"SplFileObject":private]=>
+  string(1) """ interned
+}
+
+Fatal error: Uncaught TypeError: stream_wrapper_register(): Argument #2 ($class) must be a valid class name, "W2" given in file_object_destructor.php:13
+Stack trace:
+#0 file_object_destructor.php(13): stream_wrapper_register('w2', 'W2')
+#1 {main}
+  thrown in file_object_destructor.php on line 13
+K::__destruct
+int(3)
+L::__destruct
+int(3)
+php://temp
+bool(false)

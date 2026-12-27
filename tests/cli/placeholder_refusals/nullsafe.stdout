@@ -1,0 +1,5 @@
+
+Fatal error: Cannot combine nullsafe operator with Closure creation in nullsafe.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing nullsafe.inc

@@ -24,6 +24,8 @@ struct Frame {
     pending: Option<Thrown>,
     panic: Option<Box<dyn Any + Send>>,
     stop: Option<Box<dyn Fn()>>,
+    /// See [`end_calls`].
+    ended: bool,
 }
 
 thread_local! {
@@ -58,6 +60,7 @@ pub fn with_host_keep<R>(
             pending: None,
             panic: None,
             stop: None,
+            ended: false,
         })
     });
     struct Pop;
@@ -105,7 +108,48 @@ pub fn fname() -> String {
 /// php's `EG(exception) != NULL` inside a callback: something PHP threw is
 /// waiting to be rethrown.
 pub fn aborted() -> bool {
-    FRAMES.with(|s| s.borrow().last().is_some_and(|f| f.pending.is_some()))
+    let Some((host, stashed)) =
+        FRAMES.with(|s| s.borrow().last().map(|f| (f.host, f.pending.is_some())))
+    else {
+        return false;
+    };
+    // SAFETY: as in `call_host`. (A user stream wrapper leaves what it
+    // threw with the host.)
+    stashed || unsafe { &*host }.has_pending_throw()
+}
+
+/// The C operation ends in php once what was thrown is noticed, so later
+/// callbacks do nothing at all.
+pub fn end_calls() {
+    FRAMES.with(|s| {
+        if let Some(f) = s.borrow_mut().last_mut() {
+            f.ended = true;
+        }
+    });
+}
+
+/// Whether [`aborted`] for an exception, not for an `exit`, a fatal error or
+/// a panic: C code that throws again then chains the exceptions.
+pub fn exception_pending() -> bool {
+    FRAMES.with(|s| {
+        s.borrow().last().is_some_and(|f| {
+            !f.ended && f.panic.is_none() && f.pending.as_ref().is_some_and(|t| t.is_catchable())
+        })
+    })
+}
+
+/// zend_throw_exception with one pending: `t` with that as its previous.
+pub fn chain(t: Thrown) {
+    let Some(host) = FRAMES.with(|s| s.borrow().last().map(|f| f.host)) else {
+        return;
+    };
+    let old = FRAMES.with(|s| s.borrow_mut().last_mut().and_then(|f| f.pending.take()));
+    let t = match old {
+        // SAFETY: as in `call_host`.
+        Some(old) if t.is_catchable() => unsafe { &mut *host }.chain_thrown(t, old),
+        _ => t,
+    };
+    stash(t);
 }
 
 /// Run `f` on the innermost host. What it throws is stashed for

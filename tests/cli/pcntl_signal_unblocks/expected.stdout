@@ -1,0 +1,8 @@
+USR1 USR2 HUP
+USR1 HUP
+got USR2
+USR1
+int(-1)
+bool(true)
+int(-1)
+bool(true)

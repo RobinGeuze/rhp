@@ -23,7 +23,7 @@ runs:
       env:
         PHP_BIN: ${{ inputs.php }}
       run: |
-        # PCRE2 (libpcre2-8.a), libxml2 (libxml2.a), ICU (libicu*.a),
+        # PCRE2 (libpcre2-8.a), ICU (libicu*.a),
         # OpenSSL (libcrypto.a, libssl.a) and libcurl (libcurl.a), linked
         # statically. Ubuntu's libcrypto.a also needs its Libs.private, which
         # libssl-dev does not pull in: -l:libjitterentropy.a -lz -lzstd.
@@ -34,11 +34,16 @@ runs:
         # libzip and libgmp (LGPL) are linked dynamically: libzip-dev ships no
         # static archive. libgd too: its codecs have no complete static set.
         # libedit (readline) is linked dynamically, as php does.
+        # libpq is opened on first use (its Kerberos has no static archive);
+        # libtidy is linked statically.
+        # libxslt1-dev ships no static archives; its libxslt.so loads
+        # libxml2.so, so libxml2 is linked dynamically as well.
         sudo apt-get update -q
         sudo apt-get install -y --no-install-recommends \
           pkg-config \
           libpcre2-dev \
           libxml2-dev \
+          libxslt1-dev \
           libicu-dev \
           libssl-dev \
           libjitterentropy3-dev \
@@ -53,7 +58,9 @@ runs:
           libsqlite3-dev \
           libsodium-dev \
           libonig-dev \
-          libedit-dev
+          libedit-dev \
+          libpq-dev \
+          libtidy-dev
         php="${PHP_BIN:-$(command -v php || true)}"
         build=""
         # compare <name> <pkg-config module> <php code printing the version php loads>
@@ -67,8 +74,6 @@ runs:
         }
         # shellcheck disable=SC2016 # PHP code, not shell
         compare pcre2 libpcre2-8 'echo strtok(PCRE_VERSION, " ");'
-        # shellcheck disable=SC2016
-        compare libxml2 libxml-2.0 '$v = (int) LIBXML_LOADED_VERSION; echo intdiv($v, 10000), ".", intdiv($v, 100) % 100, ".", $v % 100;'
         # ICU has no source build here: its release must be the distro's.
         if [ -n "$php" ]; then
           have="$(pkg-config --modversion icu-uc)"
@@ -109,11 +114,29 @@ runs:
           fi
           # oniguruma has no source build here either.
           # shellcheck disable=SC2016
-          onig_want="$("$php" -n -r 'echo defined("MB_ONIGURUMA_VERSION") ? MB_ONIGURUMA_VERSION : "";')"
+          onig_want="$("$php" -n -r 'error_reporting(0); echo defined("MB_ONIGURUMA_VERSION") ? MB_ONIGURUMA_VERSION : "";')"
           onig_have="$(pkg-config --modversion oniguruma)"
           echo "oniguruma: the distro has $onig_have; $php links ${onig_want:-no mbregex}"
           if [ -n "$onig_want" ] && [ "$onig_want" != "$onig_have" ]; then
             echo "::error::$php links oniguruma $onig_want, but the distro's libonig-dev is $onig_have; rhp links the distro's"
+            exit 1
+          fi
+          # libxml2 and libxslt have no source build here either: libxslt.so
+          # loads the distro's libxml2.so.
+          # shellcheck disable=SC2016
+          xml_want="$("$php" -n -r '$v = (int) LIBXML_LOADED_VERSION; echo intdiv($v, 10000), ".", intdiv($v, 100) % 100, ".", $v % 100;')"
+          xml_have="$(pkg-config --modversion libxml-2.0)"
+          echo "libxml2: the distro has $xml_have; $php links $xml_want"
+          if [ "$xml_want" != "$xml_have" ]; then
+            echo "::error::$php links libxml2 $xml_want, but the distro's libxml2-dev is $xml_have; rhp links the distro's"
+            exit 1
+          fi
+          # shellcheck disable=SC2016
+          xslt_want="$("$php" -n -r 'echo defined("LIBXSLT_DOTTED_VERSION") ? LIBXSLT_DOTTED_VERSION : "";')"
+          xslt_have="$(pkg-config --modversion libxslt)"
+          echo "libxslt: the distro has $xslt_have; $php links ${xslt_want:-no xsl}"
+          if [ -n "$xslt_want" ] && [ "$xslt_want" != "$xslt_have" ]; then
+            echo "::error::$php links libxslt $xslt_want, but the distro's libxslt1-dev is $xslt_have; rhp links the distro's"
             exit 1
           fi
           # libzip has no source build here either.
@@ -133,6 +156,24 @@ runs:
           echo "libgd: the distro has $gd_have; $php links ${gd_want:-no gd}"
           if [ -n "$gd_want" ] && [ "$gd_want" != "$gd_have" ]; then
             echo "::error::$php links libgd $gd_want, but the distro's libgd-dev is $gd_have; rhp links the distro's"
+            exit 1
+          fi
+          # libpq has no source build here either: php must load the distro's.
+          # shellcheck disable=SC2016
+          pq_want="$("$php" -n -r 'echo defined("PGSQL_LIBPQ_VERSION") ? PGSQL_LIBPQ_VERSION : "";')"
+          pq_have="$(pkg-config --modversion libpq)"
+          echo "libpq: the distro has $pq_have; $php loads ${pq_want:-no pgsql}"
+          if [ -n "$pq_want" ] && [ "${pq_want%% *}" != "$pq_have" ]; then
+            echo "::error::$php loads libpq $pq_want, but the distro's libpq-dev is $pq_have; rhp opens the distro's"
+            exit 1
+          fi
+          # Nor has libtidy.
+          # shellcheck disable=SC2016
+          tidy_want="$("$php" -n -r 'ob_start(); phpinfo(INFO_MODULES); preg_match("/^libTidy Version => (\S+)/m", ob_get_clean(), $m); echo $m[1] ?? "";')"
+          tidy_have="$(pkg-config --modversion tidy)"
+          echo "libtidy: the distro has $tidy_have; $php links ${tidy_want:-no tidy}"
+          if [ -n "$tidy_want" ] && [ "$tidy_want" != "$tidy_have" ]; then
+            echo "::error::$php links libtidy $tidy_want, but the distro's libtidy-dev is $tidy_have; rhp links the distro's"
             exit 1
           fi
           # This php's image formats and palette quantisation, where its build

@@ -1,0 +1,269 @@
+Exception: E2
+#0 [internal function]: thr(3, 1)
+#1 [internal function]: uasort(Array, 'thr')
+#2 callback_traces_spl.php(11): ArrayObject->uasort('thr')
+#3 callback_traces_spl.php(6): {closure:callback_traces_spl.php:11}()
+#4 callback_traces_spl.php(11): t(Object(Closure))
+#5 {main}
+Exception: E0
+#0 callback_traces_spl.php(12): thr()
+#1 [internal function]: {closure:{closure:callback_traces_spl.php:12}:12}(3, 1)
+#2 [internal function]: uasort(Array, Object(Closure))
+#3 callback_traces_spl.php(12): ArrayObject->uasort(Object(Closure))
+#4 callback_traces_spl.php(6): {closure:callback_traces_spl.php:12}()
+#5 callback_traces_spl.php(12): t(Object(Closure))
+#6 {main}
+TypeError: uasort(): Argument #2 ($callback) must be a valid callback, function "nope" not found or invalid function name
+#0 [internal function]: uasort(Array, 'nope')
+#1 callback_traces_spl.php(13): ArrayObject->uasort('nope')
+#2 callback_traces_spl.php(6): {closure:callback_traces_spl.php:13}()
+#3 callback_traces_spl.php(13): t(Object(Closure))
+#4 {main}
+TypeError: uasort(): Argument #2 ($callback) must be a valid callback, no array or string given
+#0 [internal function]: uasort(Array, NULL)
+#1 callback_traces_spl.php(14): ArrayObject->uasort(NULL)
+#2 callback_traces_spl.php(6): {closure:callback_traces_spl.php:14}()
+#3 callback_traces_spl.php(14): t(Object(Closure))
+#4 {main}
+bool(true)
+Exception: S
+#0 [internal function]: S->__toString()
+#1 [internal function]: asort(Array, 0)
+#2 callback_traces_spl.php(17): ArrayObject->asort()
+#3 callback_traces_spl.php(6): {closure:callback_traces_spl.php:17}()
+#4 callback_traces_spl.php(17): t(Object(Closure))
+#5 {main}
+Exception: S
+#0 [internal function]: S->__toString()
+#1 [internal function]: asort(Array, 99)
+#2 callback_traces_spl.php(18): ArrayObject->asort(99)
+#3 callback_traces_spl.php(6): {closure:callback_traces_spl.php:18}()
+#4 callback_traces_spl.php(18): t(Object(Closure))
+#5 {main}
+Exception: S
+#0 [internal function]: S->__toString()
+#1 [internal function]: natsort(Array)
+#2 callback_traces_spl.php(19): ArrayObject->natsort()
+#3 callback_traces_spl.php(6): {closure:callback_traces_spl.php:19}()
+#4 callback_traces_spl.php(19): t(Object(Closure))
+#5 {main}
+Exception: S
+#0 [internal function]: S->__toString()
+#1 [internal function]: natcasesort(Array)
+#2 callback_traces_spl.php(20): ArrayObject->natcasesort()
+#3 callback_traces_spl.php(6): {closure:callback_traces_spl.php:20}()
+#4 callback_traces_spl.php(20): t(Object(Closure))
+#5 {main}
+Exception: E2
+#0 [internal function]: thr(2, 1)
+#1 [internal function]: uasort(Array, 'thr')
+#2 callback_traces_spl.php(21) : eval()'d code(1): ArrayObject->uasort('thr')
+#3 callback_traces_spl.php(22): SubArrayObject->uasort('thr')
+#4 callback_traces_spl.php(6): {closure:callback_traces_spl.php:22}()
+#5 callback_traces_spl.php(22): t(Object(Closure))
+#6 {main}
+bool(true)
+object(SubArrayObject)#6 (1) {
+  ["storage":"ArrayObject":private]=>
+  array(2) {
+    [1]=>
+    int(1)
+    [0]=>
+    int(2)
+  }
+}
+Exception: E2
+#0 [internal function]: thr(3, 1)
+#1 [internal function]: uasort(Array, 'thr')
+#2 callback_traces_spl.php(11): ArrayIterator->uasort('thr')
+#3 callback_traces_spl.php(6): {closure:callback_traces_spl.php:11}()
+#4 callback_traces_spl.php(11): t(Object(Closure))
+#5 {main}
+Exception: E0
+#0 callback_traces_spl.php(12): thr()
+#1 [internal function]: {closure:{closure:callback_traces_spl.php:12}:12}(3, 1)
+#2 [internal function]: uasort(Array, Object(Closure))
+#3 callback_traces_spl.php(12): ArrayIterator->uasort(Object(Closure))
+#4 callback_traces_spl.php(6): {closure:callback_traces_spl.php:12}()
+#5 callback_traces_spl.php(12): t(Object(Closure))
+#6 {main}
+TypeError: uasort(): Argument #2 ($callback) must be a valid callback, function "nope" not found or invalid function name
+#0 [internal function]: uasort(Array, 'nope')
+#1 callback_traces_spl.php(13): ArrayIterator->uasort('nope')
+#2 callback_traces_spl.php(6): {closure:callback_traces_spl.php:13}()
+#3 callback_traces_spl.php(13): t(Object(Closure))
+#4 {main}
+TypeError: uasort(): Argument #2 ($callback) must be a valid callback, no array or string given
+#0 [internal function]: uasort(Array, NULL)
+#1 callback_traces_spl.php(14): ArrayIterator->uasort(NULL)
+#2 callback_traces_spl.php(6): {closure:callback_traces_spl.php:14}()
+#3 callback_traces_spl.php(14): t(Object(Closure))
+#4 {main}
+bool(true)
+Exception: S
+#0 [internal function]: S->__toString()
+#1 [internal function]: asort(Array, 0)
+#2 callback_traces_spl.php(17): ArrayIterator->asort()
+#3 callback_traces_spl.php(6): {closure:callback_traces_spl.php:17}()
+#4 callback_traces_spl.php(17): t(Object(Closure))
+#5 {main}
+Exception: S
+#0 [internal function]: S->__toString()
+#1 [internal function]: asort(Array, 99)
+#2 callback_traces_spl.php(18): ArrayIterator->asort(99)
+#3 callback_traces_spl.php(6): {closure:callback_traces_spl.php:18}()
+#4 callback_traces_spl.php(18): t(Object(Closure))
+#5 {main}
+Exception: S
+#0 [internal function]: S->__toString()
+#1 [internal function]: natsort(Array)
+#2 callback_traces_spl.php(19): ArrayIterator->natsort()
+#3 callback_traces_spl.php(6): {closure:callback_traces_spl.php:19}()
+#4 callback_traces_spl.php(19): t(Object(Closure))
+#5 {main}
+Exception: S
+#0 [internal function]: S->__toString()
+#1 [internal function]: natcasesort(Array)
+#2 callback_traces_spl.php(20): ArrayIterator->natcasesort()
+#3 callback_traces_spl.php(6): {closure:callback_traces_spl.php:20}()
+#4 callback_traces_spl.php(20): t(Object(Closure))
+#5 {main}
+Exception: E2
+#0 [internal function]: thr(2, 1)
+#1 [internal function]: uasort(Array, 'thr')
+#2 callback_traces_spl.php(21) : eval()'d code(1): ArrayIterator->uasort('thr')
+#3 callback_traces_spl.php(22): SubArrayIterator->uasort('thr')
+#4 callback_traces_spl.php(6): {closure:callback_traces_spl.php:22}()
+#5 callback_traces_spl.php(22): t(Object(Closure))
+#6 {main}
+bool(true)
+object(SubArrayIterator)#6 (1) {
+  ["storage":"ArrayIterator":private]=>
+  array(2) {
+    [1]=>
+    int(1)
+    [0]=>
+    int(2)
+  }
+}
+Exception: E1
+#0 [internal function]: thr(1)
+#1 callback_traces_spl.php(25): iterator_apply(Object(ArrayIterator), 'thr', Array)
+#2 callback_traces_spl.php(6): {closure:callback_traces_spl.php:25}()
+#3 callback_traces_spl.php(25): t(Object(Closure))
+#4 {main}
+Exception: E1
+#0 [internal function]: thr(1)
+#1 [internal function]: array_map('thr', Array)
+#2 callback_traces_spl.php(26): iterator_apply(Object(ArrayIterator), 'array_map', Array)
+#3 callback_traces_spl.php(6): {closure:callback_traces_spl.php:26}()
+#4 callback_traces_spl.php(26): t(Object(Closure))
+#5 {main}
+TypeError: iterator_apply(): Argument #2 ($callback) must be a valid callback, class ArrayIterator does not have a method "x"
+#0 callback_traces_spl.php(27): iterator_apply(Object(ArrayIterator), Array, Array)
+#1 callback_traces_spl.php(6): {closure:callback_traces_spl.php:27}()
+#2 callback_traces_spl.php(27): t(Object(Closure))
+#3 {main}
+Exception: E1
+#0 [internal function]: thr(1)
+#1 callback_traces_spl.php(28): array_map('thr', Array)
+#2 [internal function]: H->compare(1, 2)
+#3 callback_traces_spl.php(29): SplHeap->insert(2)
+#4 callback_traces_spl.php(6): {closure:callback_traces_spl.php:29}()
+#5 callback_traces_spl.php(29): t(Object(Closure))
+#6 {main}
+ArgumentCountError: intdiv() expects exactly 2 arguments, 1 given
+#0 [internal function]: intdiv(Array)
+#1 callback_traces_spl.php(30): preg_replace_callback('/a/', 'intdiv', 'a')
+#2 callback_traces_spl.php(6): {closure:callback_traces_spl.php:30}()
+#3 callback_traces_spl.php(30): t(Object(Closure))
+#4 {main}
+TypeError: intdiv(): Argument #1 ($num1) must be of type int, string given
+#0 [internal function]: intdiv('x', 1)
+#1 callback_traces_spl.php(31): array_map('intdiv', Array, Array)
+#2 [internal function]: {closure:callback_traces_spl.php:31}('x')
+#3 callback_traces_spl.php(32): SQLite3->querySingle('select am('x')')
+#4 callback_traces_spl.php(6): {closure:callback_traces_spl.php:32}()
+#5 callback_traces_spl.php(32): t(Object(Closure))
+#6 {main}
+TypeError: array_map(): Argument #2 ($array) must be of type array, string given
+#0 [internal function]: array_map('thr', 'x')
+#1 callback_traces_spl.php(34): SQLite3->querySingle('select am2('thr...')
+#2 callback_traces_spl.php(6): {closure:callback_traces_spl.php:34}()
+#3 callback_traces_spl.php(34): t(Object(Closure))
+#4 {main}
+int(0)
+ArgumentCountError: strncmp() expects exactly 3 arguments, 2 given
+#0 [internal function]: strncmp('a', 'b')
+#1 callback_traces_spl.php(38): SQLite3->querySingle('select 'a' = 'b...')
+#2 callback_traces_spl.php(6): {closure:callback_traces_spl.php:38}()
+#3 callback_traces_spl.php(38): t(Object(Closure))
+#4 {main}
+int(1)
+
+Warning: SQLite3::querySingle(): An error occurred while invoking the authorizer callback in callback_traces_spl.php on line 42
+
+Warning: SQLite3::querySingle(): Unable to prepare statement: not authorized in callback_traces_spl.php on line 42
+ArgumentCountError: strlen() expects exactly 1 argument, 5 given
+#0 [internal function]: strlen(21, NULL, NULL, NULL, NULL)
+#1 callback_traces_spl.php(42): SQLite3->querySingle('select 1')
+#2 callback_traces_spl.php(6): {closure:callback_traces_spl.php:42}()
+#3 callback_traces_spl.php(42): t(Object(Closure))
+#4 {main}
+Exception: E3
+#0 [internal function]: thr(1, 0, Object(Generator))
+#1 [internal function]: CallbackFilterIterator->accept()
+#2 [internal function]: FilterIterator->rewind()
+#3 callback_traces_spl.php(44): iterator_to_array(Object(CallbackFilterIterator))
+#4 callback_traces_spl.php(6): {closure:callback_traces_spl.php:44}()
+#5 callback_traces_spl.php(44): t(Object(Closure))
+#6 {main}
+ArgumentCountError: ArrayObject::count() expects exactly 0 arguments, 1 given
+#0 [internal function]: ArrayObject->count(2)
+#1 callback_traces_spl.php(45): ReflectionMethod->invoke(Object(ArrayObject), 2)
+#2 callback_traces_spl.php(6): {closure:callback_traces_spl.php:45}()
+#3 callback_traces_spl.php(45): t(Object(Closure))
+#4 {main}
+ReflectionException: Method Closure::__invoke() does not exist
+#0 callback_traces_spl.php(46): ReflectionMethod->__construct('Closure', '__invoke')
+#1 callback_traces_spl.php(6): {closure:callback_traces_spl.php:46}()
+#2 callback_traces_spl.php(46): t(Object(Closure))
+#3 {main}
+Exception: E1
+#0 [internal function]: thr(1)
+#1 [internal function]: array_map('thr', Array)
+#2 callback_traces_spl.php(47): ReflectionFunction->invoke('thr', Array)
+#3 callback_traces_spl.php(6): {closure:callback_traces_spl.php:47}()
+#4 callback_traces_spl.php(47): t(Object(Closure))
+#5 {main}
+#0 callback_traces_spl.php(48): ReflectionFunction->invoke()
+#1 callback_traces_spl.php(6): {closure:callback_traces_spl.php:48}()
+#2 callback_traces_spl.php(48): t(Object(Closure))
+NULL
+#0 callback_traces_spl.php(49): iterator_apply(Object(ArrayIterator), 'debug_print_bac...')
+#1 callback_traces_spl.php(6): {closure:callback_traces_spl.php:49}()
+#2 callback_traces_spl.php(49): t(Object(Closure))
+int(1)
+Error: Cannot call func_get_args() dynamically
+#0 [internal function]: func_get_args()
+#1 callback_traces_spl.php(50): iterator_apply(Object(ArrayIterator), 'func_get_args')
+#2 callback_traces_spl.php(6): {closure:callback_traces_spl.php:50}()
+#3 callback_traces_spl.php(50): t(Object(Closure))
+#4 {main}
+
+Warning: hey in callback_traces_spl.php on line 51
+int(1)
+int(1)
+int(1)
+int(2)
+ArgumentCountError: ArrayObject::count() expects exactly 0 arguments, 1 given
+#0 [internal function]: ArrayObject->count(2)
+#1 callback_traces_spl.php(55): array_map(Array, Array)
+#2 callback_traces_spl.php(6): {closure:callback_traces_spl.php:55}()
+#3 callback_traces_spl.php(55): t(Object(Closure))
+#4 {main}
+ArgumentCountError: ArrayObject::offsetGet() expects exactly 1 argument, 0 given
+#0 callback_traces_spl.php(56): ArrayObject->offsetGet()
+#1 callback_traces_spl.php(6): {closure:callback_traces_spl.php:56}()
+#2 callback_traces_spl.php(56): t(Object(Closure))
+#3 {main}

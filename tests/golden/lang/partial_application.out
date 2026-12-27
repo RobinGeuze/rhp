@@ -1,0 +1,189 @@
+Closure [ <user> static function {closure:pfa:partial_application.php:18} ] {
+  @@ partial_application.php 18 - 18
+
+  - Parameters [1] {
+    Parameter #0 [ <required> int $a ]
+  }
+  - Return [ array ]
+}
+Closure [ <user> static function {closure:pfa:partial_application.php:19} ] {
+  @@ partial_application.php 19 - 19
+
+  - Bound Variables [1] {
+      Variable #0 [ $a ]
+  }
+
+  - Parameters [1] {
+    Parameter #0 [ <required> ?string $b ]
+  }
+  - Return [ array ]
+}
+Closure [ <user> static function {closure:pfa:partial_application.php:20} ] {
+  @@ partial_application.php 20 - 20
+
+  - Bound Variables [2] {
+      Variable #0 [ $b ]
+      Variable #1 [ $rest2 ]
+  }
+
+  - Parameters [3] {
+    Parameter #0 [ <required> int $a ]
+    Parameter #1 [ <required> float $rest0 ]
+    Parameter #2 [ <optional> float ...$rest ]
+  }
+  - Return [ array ]
+}
+Closure [ <user> static function {closure:pfa:partial_application.php:21} ] {
+  @@ partial_application.php 21 - 21
+
+  - Bound Variables [1] {
+      Variable #0 [ $b ]
+  }
+
+  - Parameters [1] {
+    Parameter #0 [ <required> int $a ]
+  }
+  - Return [ array ]
+}
+Closure [ <user> function f ] {
+  @@ partial_application.php 11 - 11
+
+  - Parameters [3] {
+    Parameter #0 [ <required> int $a ]
+    Parameter #1 [ <optional> ?string $b = NULL ]
+    Parameter #2 [ <optional> float ...$rest ]
+  }
+  - Return [ array ]
+}
+Closure [ <user> static function &{closure:pfa:partial_application.php:23} ] {
+  @@ partial_application.php 23 - 23
+
+  - Bound Variables [1] {
+      Variable #0 [ $k ]
+  }
+
+  - Parameters [1] {
+    Parameter #0 [ <required> array &$x ]
+  }
+}
+Closure [ <user> static function &{closure:pfa:partial_application.php:24} ] {
+  @@ partial_application.php 24 - 24
+
+  - Parameters [2] {
+    Parameter #0 [ <required> array &$x ]
+    Parameter #1 [ <optional> $k = PHP_INT_SIZE ]
+  }
+}
+Closure [ <user> static function {closure:pfa:partial_application.php:25} ] {
+  @@ partial_application.php 25 - 25
+
+  - Parameters [1] {
+    Parameter #0 [ <required> string $string ]
+  }
+  - Return [ int ]
+}
+Closure [ <user> static function {closure:pfa:partial_application.php:26} ] {
+  @@ partial_application.php 26 - 26
+
+  - Bound Variables [1] {
+      Variable #0 [ $search ]
+  }
+
+  - Parameters [2] {
+    Parameter #0 [ <required> array|string $replace ]
+    Parameter #1 [ <required> array|string $subject ]
+  }
+  - Return [ array|string ]
+}
+Closure [ <user> static function {closure:pfa:partial_application.php:27} ] {
+  @@ partial_application.php 27 - 27
+
+  - Parameters [2] {
+    Parameter #0 [ <required> $array ]
+    Parameter #1 [ <optional> ...$rest ]
+  }
+  - Return [ true ]
+}
+array(6) {
+  [0]=>
+  int(1)
+  [1]=>
+  string(1) "x"
+  [2]=>
+  float(2)
+  [3]=>
+  float(1.5)
+  [4]=>
+  float(3)
+  [5]=>
+  float(4)
+}
+array(2) {
+  [0]=>
+  int(5)
+  [1]=>
+  string(1) "q"
+}
+3
+Closure [ <user> public method {closure:pfa:partial_application.php:50} ] {
+  @@ partial_application.php 50 - 50
+
+  - Bound Variables [1] {
+      Variable #0 [ $b ]
+  }
+
+  - Parameters [1] {
+    Parameter #0 [ <required> $a ]
+  }
+}
+Closure [ <user> static public method {closure:pfa:partial_application.php:51} ] {
+  @@ partial_application.php 51 - 51
+
+  - Bound Variables [1] {
+      Variable #0 [ $a ]
+  }
+
+  - Parameters [1] {
+    Parameter #0 [ <required> $b ]
+  }
+}
+[[7,1,2,"B"],["B",1,2],42,["nope",[1,2]],["nope",{"0":1,"x":2},"B"],4,["B",1,2]]
+5 10
+2
+0 ArgumentCountError: Too few arguments to function {closure:pfa:{closure:partial_application.php:57}:57}(), 0 passed in partial_application.php on line 57 and exactly 1 expected
+1 TypeError: {closure:pfa:{closure:partial_application.php:58}:58}(): Argument #1 ($a) must be of type int, string given, called in partial_application.php on line 58
+2 TypeError: f(): Argument #1 ($a) must be of type int, string given
+3 TypeError: {closure:pfa:{closure:partial_application.php:60}:60}(): Argument #1 ($string) must be of type string, array given, called in partial_application.php on line 60
+4 ArgumentCountError: Partial application of strlen() expects at most 1 arguments, 2 given
+5 ArgumentCountError: Too few arguments to function f(), 0 passed in partial_application.php on line 62 and at least 1 expected
+6 Error: Cannot use named placeholder for unknown or variadic parameter $c
+7 Error: Unknown named parameter $foo
+8 Error: Call to undefined function undefined_function()
+9 ["priv",[1]]
+10 Exception: s
+11 TypeError: A::__invoke(): Argument #2 ($y) must be of type int, string given
+12 Error: Cannot call compact() dynamically
+13 Error: Cannot call extract() dynamically
+14 ReflectionException: Internal error: Failed to retrieve the default value
+15 Exception: Serialization of 'Closure' is not allowed
+16 Closure
+16384: Function dep() is deprecated, old
+ab
+512: The return value of function {closure:pfa:partial_application.php:78}() should either be used or intentionally ignored by casting it as (void)
+1
+2
+bool(false)
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  string(1) "x"
+}
+array(1) {
+  ["b"]=>
+  string(1) "x"
+}
+bool(true)
+bool(true)
+[4,"const"]
+DFLT

@@ -1,8 +1,22 @@
+
+Deprecated: Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead in objectstorage_removeall_gethash.php on line 5
+
+Deprecated: Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead in objectstorage_removeall_gethash.php on line 5
+
+Deprecated: Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead in objectstorage_removeall_gethash.php on line 5
+
+Deprecated: Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead in objectstorage_removeall_gethash.php on line 5
 int(1)
 int(2)
+
+Deprecated: Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead in objectstorage_removeall_gethash.php on line 5
 int(0)
 int(1)
+
+Deprecated: Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead in objectstorage_removeall_gethash.php on line 5
 int(1)
 int(1)
+
+Deprecated: Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead in objectstorage_removeall_gethash.php on line 5
 int(0)
 int(1)

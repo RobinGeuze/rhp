@@ -8,9 +8,9 @@ NULL
 bool(false)
 1 grapheme_extract(): start not contained in string: U_ILLEGAL_ARGUMENT_ERROR
 NULL
-16 numfmt_create(): number formatter creation failed: U_UNSUPPORTED_ERROR
+1 numfmt_create(): number formatter creation failed: U_ILLEGAL_ARGUMENT_ERROR
 NULL
-16 NumberFormatter::create(): number formatter creation failed: U_UNSUPPORTED_ERROR
+1 NumberFormatter::create(): number formatter creation failed: U_ILLEGAL_ARGUMENT_ERROR
 NULL
 1 collator_create(): Locale string too long, should be no longer than 156 characters: U_ILLEGAL_ARGUMENT_ERROR
 NULL
@@ -29,9 +29,9 @@ IntlException: normalizer_get_raw_decomposition(): Input string must be exactly 
 IntlException: grapheme_extract(): start not contained in string (0)
 1 grapheme_extract(): start not contained in string: U_ILLEGAL_ARGUMENT_ERROR
 IntlException: numfmt_create(): number formatter creation failed (0)
-16 numfmt_create(): number formatter creation failed: U_UNSUPPORTED_ERROR
+1 numfmt_create(): number formatter creation failed: U_ILLEGAL_ARGUMENT_ERROR
 IntlException: NumberFormatter::create(): number formatter creation failed (0)
-16 NumberFormatter::create(): number formatter creation failed: U_UNSUPPORTED_ERROR
+1 NumberFormatter::create(): number formatter creation failed: U_ILLEGAL_ARGUMENT_ERROR
 IntlException: collator_create(): Locale string too long, should be no longer than 156 characters (0)
 1 collator_create(): Locale string too long, should be no longer than 156 characters: U_ILLEGAL_ARGUMENT_ERROR
 IntlException: Locale::getRegion(): Locale string too long, should be no longer than 156 characters (0)
@@ -62,11 +62,11 @@ bool(false)
 
 Warning: numfmt_create(): number formatter creation failed in F on line 10
 NULL
-16 numfmt_create(): number formatter creation failed: U_UNSUPPORTED_ERROR
+1 numfmt_create(): number formatter creation failed: U_ILLEGAL_ARGUMENT_ERROR
 
 Warning: NumberFormatter::create(): number formatter creation failed in F on line 11
 NULL
-16 NumberFormatter::create(): number formatter creation failed: U_UNSUPPORTED_ERROR
+1 NumberFormatter::create(): number formatter creation failed: U_ILLEGAL_ARGUMENT_ERROR
 
 Warning: collator_create(): Locale string too long, should be no longer than 156 characters in F on line 12
 NULL
@@ -105,11 +105,11 @@ IntlException: grapheme_extract(): start not contained in string (0)
 
 Warning: numfmt_create(): number formatter creation failed in F on line 10
 IntlException: numfmt_create(): number formatter creation failed (0)
-16 numfmt_create(): number formatter creation failed: U_UNSUPPORTED_ERROR
+1 numfmt_create(): number formatter creation failed: U_ILLEGAL_ARGUMENT_ERROR
 
 Warning: NumberFormatter::create(): number formatter creation failed in F on line 11
 IntlException: NumberFormatter::create(): number formatter creation failed (0)
-16 NumberFormatter::create(): number formatter creation failed: U_UNSUPPORTED_ERROR
+1 NumberFormatter::create(): number formatter creation failed: U_ILLEGAL_ARGUMENT_ERROR
 
 Warning: collator_create(): Locale string too long, should be no longer than 156 characters in F on line 12
 IntlException: collator_create(): Locale string too long, should be no longer than 156 characters (0)
@@ -127,7 +127,7 @@ Warning: NumberFormatter::getSymbol(): invalid symbol value in F on line 15
 IntlException: NumberFormatter::getSymbol(): invalid symbol value (0)
 1 NumberFormatter::getSymbol(): invalid symbol value: U_ILLEGAL_ARGUMENT_ERROR
 IntlException: NumberFormatter::__construct(): number formatter creation failed
-NumberFormatter::__construct(): number formatter creation failed: U_UNSUPPORTED_ERROR
+NumberFormatter::__construct(): number formatter creation failed: U_ILLEGAL_ARGUMENT_ERROR
 IntlException: Collator::__construct(): Locale string too long, should be no longer than 156 characters
 Collator::__construct(): Locale string too long, should be no longer than 156 characters: U_ILLEGAL_ARGUMENT_ERROR
 string(9) "Exception"

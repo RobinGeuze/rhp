@@ -1,0 +1,8 @@
+load Early
+end
+shutdown function
+destruct held by the autoloader
+close ww://shutdown load Missing
+no class
+close ww://autoload no class
+close ww://global no class

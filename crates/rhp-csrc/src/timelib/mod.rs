@@ -1,4 +1,4 @@
-//! timelib 2022.17, php-src's date library (`ext/date/lib`), with php's
+//! timelib 2026.03, php-src's date library (`ext/date/lib`), with php's
 //! embedded tz database. [`sys`] declares the C; the types here own what
 //! timelib allocates and free it as php_date.c does. Strings go in as php
 //! passes a `zend_string`: with their length and a NUL after it (the format
@@ -554,6 +554,94 @@ pub fn strtointerval(s: &[u8]) -> Interval {
             recurrences,
             errors: Errors::from_raw(errors),
         }
+    }
+}
+
+/// A `timelib_duration`. A failed operation gives timelib's error code.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Duration(sys::timelib_duration);
+
+impl Duration {
+    /// Runs a `timelib_duration_*_static` function on a new duration.
+    fn make(f: impl FnOnce(*mut sys::timelib_duration) -> c_int) -> Result<Duration, c_int> {
+        let mut d = Duration::default();
+        match f(&mut d.0) {
+            sys::TIMELIB_ERROR_NO_ERROR => Ok(d),
+            e => Err(e),
+        }
+    }
+
+    /// `timelib_duration_ctor_static`.
+    pub fn new(seconds: u64, nanoseconds: u32, negative: bool) -> Result<Duration, c_int> {
+        // SAFETY: a valid output.
+        Duration::make(|d| unsafe {
+            sys::timelib_duration_ctor_static(d, seconds, nanoseconds, negative)
+        })
+    }
+
+    /// `timelib_duration_create_from_iso8601string` (up to the first NUL).
+    pub fn from_iso8601(s: &[u8]) -> Result<Duration, c_int> {
+        let s = c_string(s);
+        let mut error = sys::TIMELIB_ERROR_NO_ERROR;
+        // SAFETY: a NUL-terminated string; the result is NULL or ours to
+        // copy and free.
+        unsafe {
+            let p = sys::timelib_duration_create_from_iso8601string(s.as_ptr(), &mut error);
+            if p.is_null() {
+                return Err(error);
+            }
+            let d = Duration(*p);
+            sys::timelib_duration_dtor(p);
+            Ok(d)
+        }
+    }
+
+    pub fn seconds(&self) -> u64 {
+        self.0.seconds
+    }
+
+    pub fn nanoseconds(&self) -> u32 {
+        self.0.nanoseconds
+    }
+
+    pub fn negative(&self) -> bool {
+        self.0.negative
+    }
+
+    /// `timelib_duration_add_static`.
+    pub fn add(&self, additional: &Duration) -> Result<Duration, c_int> {
+        // SAFETY: valid, distinct structs.
+        Duration::make(|d| unsafe { sys::timelib_duration_add_static(d, &self.0, &additional.0) })
+    }
+
+    /// `timelib_duration_sub_static`.
+    pub fn sub(&self, minus: &Duration) -> Result<Duration, c_int> {
+        // SAFETY: valid, distinct structs.
+        Duration::make(|d| unsafe { sys::timelib_duration_sub_static(d, &self.0, &minus.0) })
+    }
+
+    /// `timelib_duration_mul_static`.
+    pub fn mul(&self, factor: u64) -> Result<Duration, c_int> {
+        // SAFETY: valid, distinct structs.
+        Duration::make(|d| unsafe { sys::timelib_duration_mul_static(d, &self.0, factor) })
+    }
+
+    /// `timelib_duration_div_static`.
+    pub fn div(&self, divisor: u64) -> Result<Duration, c_int> {
+        // SAFETY: valid, distinct structs.
+        Duration::make(|d| unsafe { sys::timelib_duration_div_static(d, &self.0, divisor) })
+    }
+
+    /// `timelib_duration_negate_static`.
+    pub fn negate(&self) -> Result<Duration, c_int> {
+        // SAFETY: valid, distinct structs.
+        Duration::make(|d| unsafe { sys::timelib_duration_negate_static(d, &self.0) })
+    }
+
+    /// `timelib_duration_compare`.
+    pub fn compare(&self, other: &Duration) -> i32 {
+        // SAFETY: valid structs.
+        unsafe { sys::timelib_duration_compare(&self.0, &other.0) }
     }
 }
 

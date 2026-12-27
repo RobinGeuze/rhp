@@ -17,25 +17,67 @@ pub mod signatures;
 pub type Reg = u16; // register-file index: CVs in [0,num_cvs), temporaries above
 pub type CIdx = u32; // index into FunctionProto.consts
 pub type NIdx = u32; // index into FunctionProto.names (interned identifier bytes)
+/// An instruction's number among those of its body that call something or
+/// reach a property or a class (`FunctionProto::number_sites`): where the VM
+/// keeps what it resolved to.
+pub type SiteIdx = u32;
+/// The `shape` of an [`Instr::ArrMake`] that makes a list.
+pub const NO_SHAPE: CIdx = CIdx::MAX;
 /// Sentinel `NIdx` meaning "no name" — used for the optional global-fallback name
 /// on namespaced unqualified function/const references (see `Call`/`FetchConst`).
 pub const NO_NAME: NIdx = u32::MAX;
 pub type Pc = u32; // instruction index into FunctionProto.code (NOT a byte offset)
+/// See [`Instr::ArgName`].
+pub const NO_ARGS: Reg = Reg::MAX;
+/// The `idx` of an `*ArgIsRef` that asks by name (see [`Instr::ArgName`]).
+pub const NAMED_ARG: u16 = u16::MAX;
 /// No instruction (see [`Instr::FeFree`]).
 pub const NO_PC: Pc = Pc::MAX;
 
 /// Comparison kind for the single `Cmp` opcode (all route to `ops::`).
+///
+/// The low bits say which orderings make it true: 1 less, 2 equal, 4 greater
+/// (see [`CmpKind::holds`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
 pub enum CmpKind {
-    Eq,
-    Ne,
-    Identical,
-    NotIdentical,
-    Lt,
-    Le,
-    Gt,
-    Ge,
-    Spaceship,
+    Eq = 0b010,
+    Ne = 0b101,
+    Identical = 0b1010,
+    NotIdentical = 0b1101,
+    Lt = 0b001,
+    Le = 0b011,
+    Gt = 0b100,
+    Ge = 0b110,
+    Spaceship = 0b1000,
+}
+
+impl CmpKind {
+    /// Whether the comparison (not `<=>`) holds for operands that compare as
+    /// `ord`.
+    #[inline(always)]
+    pub fn holds(self, ord: std::cmp::Ordering) -> bool {
+        debug_assert!(!matches!(self, CmpKind::Spaceship));
+        let bit = match ord {
+            std::cmp::Ordering::Less => 1,
+            std::cmp::Ordering::Equal => 2,
+            std::cmp::Ordering::Greater => 4,
+        };
+        self as u8 & bit != 0
+    }
+}
+
+/// What a quiet read of a whole variable or static property is for: the
+/// container of a longer `isset()`, `empty()` or `??`, or the operand itself,
+/// whose value php does not keep (ZEND_ISSET_ISEMPTY_*).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Quiet {
+    /// The value, null when there is none.
+    Value,
+    /// The answer of `isset()`.
+    Isset,
+    /// The answer of `empty()`.
+    Empty,
 }
 
 /// What php's compiler decides about a call by name (`Call`) that reaches a
@@ -63,9 +105,15 @@ impl CallFlags {
     /// (zend_try_compile_ct_bound_init_user_func), so the callee's call is
     /// not dynamic.
     pub const CT_BOUND: CallFlags = CallFlags(16);
+    /// A `USER_CALL` whose callback [`Instr::InitUserCall`] checked.
+    pub const CHECKED: CallFlags = CallFlags(32);
 
     pub const fn contains(self, other: CallFlags) -> bool {
         self.0 & other.0 == other.0
+    }
+
+    pub const fn bits(self) -> u8 {
+        self.0
     }
 
     pub fn insert(&mut self, other: CallFlags) {
@@ -129,6 +177,12 @@ pub enum Instr {
 
     // -- variable store (ref-aware) --
     Assign {
+        cv: Reg,
+        src: Reg,
+    },
+    /// The store of a compound assignment `$cv <op>= …`, right after its
+    /// operator: an `Assign` that is not `$cv = $cv <op> …`.
+    AssignOp {
         cv: Reg,
         src: Reg,
     },
@@ -254,6 +308,9 @@ pub enum Instr {
         a: Reg,
         b: Reg,
         kind: CmpKind,
+        /// Free the operands that are temporaries (not a `switch` or
+        /// `match` subject, which the next case compares again).
+        free: bool,
     },
 
     // -- output --
@@ -325,6 +382,15 @@ pub enum Instr {
         dst: Reg,
         cap: u32,
     },
+    /// The array of the `n` values from register `base` up, which move: a
+    /// literal whose keys the compiler knows. The array `consts[shape]` has
+    /// the keys, in order; [`NO_SHAPE`]: a list.
+    ArrMake {
+        dst: Reg,
+        base: Reg,
+        n: u16,
+        shape: CIdx,
+    },
     ArrPush {
         arr: Reg,
         val: Reg,
@@ -363,7 +429,7 @@ pub enum Instr {
         callee: Reg,
     },
     /// `[&$x]` / `[k => &$x]`: push/insert the raw `Value::Ref` in `val` so the
-    /// element aliases the source variable (no deref).
+    /// element aliases the source variable (no deref). A temporary `val` is moved.
     ArrPushRef {
         arr: Reg,
         val: Reg,
@@ -381,8 +447,8 @@ pub enum Instr {
         key: Reg,
     },
     /// `DimFetch` as the object of a property write (`$a[k]->p = v`): an
-    /// ArrayAccess element is fetched for writing (`BP_VAR_W`), anything
-    /// else is read.
+    /// ArrayAccess element is fetched for writing (`BP_VAR_W`), and a
+    /// missing element of a variable's array is made, null.
     DimFetchW {
         dst: Reg,
         arr: Reg,
@@ -410,6 +476,27 @@ pub enum Instr {
         dst: Reg,
         arr: Reg,
         key: Reg,
+    },
+    /// `DimFetch`, `DimFetchIs` and `IssetDim` of a literal key, constant `k`.
+    /// `key` is the register the key goes to where the element is not simply
+    /// there.
+    DimFetchK {
+        dst: Reg,
+        arr: Reg,
+        key: Reg,
+        k: CIdx,
+    },
+    DimFetchIsK {
+        dst: Reg,
+        arr: Reg,
+        key: Reg,
+        k: CIdx,
+    },
+    IssetDimK {
+        dst: Reg,
+        arr: Reg,
+        key: Reg,
+        k: CIdx,
     },
     /// `DimFetch` for a `list()`/`[...] =` destructuring element
     /// (`ZEND_FETCH_LIST_R`).
@@ -461,6 +548,9 @@ pub enum Instr {
     // -- foreach (by value): iterate a COW snapshot --
     // `pos_reg + 1` (by value and by reference) holds the object handle of
     // the iterator a loop over a Traversable or hooked object creates.
+    // `arr_reg - 1` (by value) is the loop's too: the value a user iterator
+    // holds until it moves on (zend_user_iterator::value). It is freed before
+    // the object, also when the frame's temporaries go in their order.
     FeReset {
         arr_reg: Reg,
         pos_reg: Reg,
@@ -522,6 +612,7 @@ pub enum Instr {
         argc: u16,
         fallback: NIdx,
         flags: CallFlags,
+        site: SiteIdx,
     },
     /// Variadic call: `args` holds a `PhpArray` of the evaluated arguments
     /// (used when a call site contains argument spread `...$x` or a named
@@ -532,6 +623,7 @@ pub enum Instr {
         name: NIdx,
         args: Reg,
         fallback: NIdx,
+        site: SiteIdx,
     },
     /// Dynamic call `$f(args)`: `callee` holds a closure / string name / callable
     /// array / `__invoke` object; call it with `regs[base..base+argc]`.
@@ -551,6 +643,38 @@ pub enum Instr {
     /// Error a call of `callee` would (undefined function, not callable).
     InitDynCall {
         callee: Reg,
+    },
+    /// INIT_FCALL_BY_NAME before arguments that run code, for a function the
+    /// compiler does not know: throw if neither `name` nor `fallback`
+    /// exists. Its site remembers that one does.
+    InitCall {
+        name: NIdx,
+        fallback: NIdx,
+        site: SiteIdx,
+    },
+    /// INIT_METHOD_CALL before arguments that run code: throw the Error a
+    /// call of the method `name` of `obj` would. The site is the call's.
+    InitMethod {
+        obj: Reg,
+        name: NIdx,
+        site: SiteIdx,
+    },
+    /// [`Instr::InitMethod`] for `$obj->$name()`.
+    InitMethodDyn {
+        obj: Reg,
+        name: Reg,
+    },
+    /// INIT_STATIC_METHOD_CALL before arguments that run code: load the
+    /// class, and throw the Error a call of its method `name` would.
+    InitStatic {
+        class: ClassRef,
+        name: NIdx,
+        site: SiteIdx,
+    },
+    /// [`Instr::InitStatic`] for `C::$name()`.
+    InitStaticDyn {
+        class: ClassRef,
+        name: Reg,
     },
     /// Build a closure value: read `ncaptures` capture values from
     /// `regs[base..base+ncaptures]` and pair them with closure proto `fnidx`.
@@ -574,6 +698,74 @@ pub enum Instr {
         /// `static` mean the scope's classes and `$this` is kept
         /// (ZEND_INIT_STATIC_METHOD_CALL), unlike an array callable.
         static_call: bool,
+        /// The function is named in the source (ZEND_INIT_FCALL and its
+        /// by-name forms, not a dynamic call): its one Closure is cached.
+        by_name: bool,
+    },
+    /// The INIT_*_CALL of a partial application (`f(?, 1)`): resolves the
+    /// callee as `MakeFcc` does, before the arguments run. `dst` gets the
+    /// Closure called, or a Closure without a handle that stands for the
+    /// function and only `MakePartial` sees.
+    InitPartial {
+        dst: Reg,
+        callee: Reg,
+        ns_name: NIdx,
+        const_expr: bool,
+        static_call: bool,
+    },
+    /// ZEND_CALLABLE_CONVERT_PARTIAL: the partial application of `func`
+    /// (from `InitPartial`) to the bound arguments in the array `args`, in
+    /// source order. `consts[desc]` is `[name, uses "...", [PARTIAL_* per
+    /// argument], [name or null per argument]]`, placeholders included.
+    MakePartial {
+        dst: Reg,
+        func: Reg,
+        args: Reg,
+        desc: CIdx,
+    },
+    /// SEND_* of argument `idx` of the partial application `desc` describes,
+    /// the last one in `args` so far: raised here when a later argument runs
+    /// code ([`Instr::MakePartial`] raises the rest).
+    SendPartial {
+        func: Reg,
+        args: Reg,
+        desc: CIdx,
+        idx: u16,
+    },
+    /// ZEND_INIT_METHOD_CALL's checks for a first-class callable or partial
+    /// application `$obj->$name(...)`.
+    InitMethodPair {
+        obj: Reg,
+        name: Reg,
+    },
+    /// ZEND_INIT_USER_CALL: the callback of `name` (call_user_func or
+    /// call_user_func_array) is checked before the arguments run.
+    InitUserCall {
+        callee: Reg,
+        name: NIdx,
+    },
+    /// The callable in the temporary `callee`, checked: php keeps nothing of
+    /// a static method's `[$object, 'method']`, whose object may go before
+    /// the arguments and the call.
+    FreeCallee {
+        callee: Reg,
+    },
+    /// ZEND_SEND_ARRAY of `call_user_func_array($f, array_slice($arr, SKIP,
+    /// $len))`: `dst` = the arguments, references among them kept (a call of
+    /// array_slice() gives up those only the array holds).
+    SliceArgs {
+        dst: Reg,
+        arr: Reg,
+        len: Reg,
+        skip: u32,
+        /// The callback, or [`NO_ARGS`].
+        callee: Reg,
+    },
+    /// Not from the compiler: default value `idx` of a function that is
+    /// partially applied (the VM's table), in the body `MakePartial` makes.
+    PartialDefault {
+        dst: Reg,
+        idx: u32,
     },
     Ret {
         src: Reg,
@@ -586,6 +778,10 @@ pub enum Instr {
         kind: u8,
     },
     RetNull,
+    /// The parameters of a generator are done (ZEND_GENERATOR_CREATE): the
+    /// call returns the generator, whose body goes on from here. Only where
+    /// they need code ([`ProtoFlags::CREATES_GENERATOR`]).
+    CreateGenerator,
     /// `yield` / `yield $v` / `yield $k => $v` (only inside a generator). Suspends
     /// the frame, handing `(key, value)` to the driver; `dst` receives the value
     /// passed to `->send()` when the generator resumes. `key == Reg::MAX` means
@@ -682,6 +878,7 @@ pub enum Instr {
         class: ClassRef,
         base: Reg,
         argc: u16,
+        site: SiteIdx,
     },
     /// ZEND_NEW for a `new` with arguments: create the object in `dst`;
     /// the arguments are evaluated next, then `NewCall` / `NewCallV`
@@ -689,6 +886,7 @@ pub enum Instr {
     NewObj {
         dst: Reg,
         class: ClassRef,
+        site: SiteIdx,
     },
     /// Run the constructor of the object `NewObj` put in `dst`.
     NewCall {
@@ -740,6 +938,7 @@ pub enum Instr {
         dst: Reg,
         obj: Reg,
         name: NIdx,
+        site: SiteIdx,
     },
     /// `$o->$p` / `$o->{expr}`: the property name is a runtime string in `name`.
     FetchPropDyn {
@@ -781,6 +980,7 @@ pub enum Instr {
         dst: Reg,
         obj: Reg,
         name: NIdx,
+        site: SiteIdx,
     },
     /// `FetchPropIs` with the property name in a register.
     FetchPropDynIs {
@@ -794,6 +994,7 @@ pub enum Instr {
         dst: Reg,
         class: ClassRef,
         name: NIdx,
+        want: Quiet,
     },
     /// `$o->$p = src`: dynamic-name property write.
     StorePropDyn {
@@ -809,11 +1010,15 @@ pub enum Instr {
         base: Reg,
         argc: u16,
     },
-    /// `C::$p` (value context).
+    /// `C::$p` (value context). `write`: as the object of a property write
+    /// or unset (ZEND_FETCH_STATIC_PROP_W), where an uninitialized typed
+    /// property is null instead of an error.
     FetchStaticProp {
         dst: Reg,
         class: ClassRef,
         name: NIdx,
+        write: bool,
+        site: SiteIdx,
     },
     /// `self::class` / `parent::class` / `static::class` / `$obj::class`
     /// (ZEND_FETCH_CLASS_NAME; with `const_expr`, zend_ast_evaluate's
@@ -828,6 +1033,7 @@ pub enum Instr {
         dst: Reg,
         class: ClassRef,
         name: NIdx,
+        site: SiteIdx,
     },
     /// `C::{expr}`: `FetchClassConst` with a runtime name, which must be a
     /// string.
@@ -855,11 +1061,13 @@ pub enum Instr {
     /// The user function a call the compiler could not resolve runs
     /// (another file's, or declared later), looked up once before its
     /// arguments as php's INIT_FCALL_BY_NAME: `name`, then `fallback`, both
-    /// lowercase. `dst` gets its index, or -1 (none, or a builtin).
+    /// lowercase. `dst` gets its index, or -1 for a builtin; with neither,
+    /// the Error names `shown`.
     ResolveFunc {
         dst: Reg,
         name: NIdx,
         fallback: NIdx,
+        shown: NIdx,
     },
     /// The same question for the function [`Instr::ResolveFunc`] put in
     /// `func`.
@@ -892,6 +1100,36 @@ pub enum Instr {
         name: NIdx,
         idx: u16,
     },
+    /// [`Instr::StaticArgIsRef`] for a method named at run time
+    /// (`C::$m(...)`).
+    StaticDynArgIsRef {
+        dst: Reg,
+        class: ClassRef,
+        name: Reg,
+        idx: u16,
+    },
+    /// An object in the temporary `reg` gives way to its class's name: the
+    /// class operand of a static call or of `instanceof`, which php frees
+    /// before the arguments run or the value is tested.
+    ClassOfTemp {
+        reg: Reg,
+    },
+    /// php's SEND_VAL_EX / SEND_VAR_NO_REF_EX of the arguments that
+    /// `send_checks[at]` lists, before a later one runs code. `site`: that of
+    /// the call, or [`NO_SITE`].
+    CheckSends {
+        at: u16,
+        site: SiteIdx,
+    },
+    /// The parameter's name for the `*ArgIsRef` before it, whose `idx` is
+    /// [`NAMED_ARG`] (php's op2 of ZEND_CHECK_FUNC_ARG). Does nothing itself.
+    /// For a variable (ZEND_SEND_VAR_EX), `args` holds the arguments sent so
+    /// far, and a name that the callee does not take, or has already, throws;
+    /// else it is [`NO_ARGS`].
+    ArgName {
+        name: NIdx,
+        args: Reg,
+    },
     /// `$o->m(args)`.
     CallMethod {
         dst: Reg,
@@ -899,6 +1137,7 @@ pub enum Instr {
         name: NIdx,
         base: Reg,
         argc: u16,
+        site: SiteIdx,
     },
     /// `C::m(args)` / `self::` / `static::` / `parent::`.
     CallStatic {
@@ -907,6 +1146,7 @@ pub enum Instr {
         name: NIdx,
         base: Reg,
         argc: u16,
+        site: SiteIdx,
     },
     /// `parent::$prop::get()` / `parent::$prop::set($v)` inside a hook of
     /// `$prop` (php's INIT_PARENT_PROPERTY_HOOK_CALL): the parent class's
@@ -936,6 +1176,7 @@ pub enum Instr {
         obj: Reg,
         name: NIdx,
         src: Reg,
+        site: SiteIdx,
     },
     /// Promote the current lvalue cursor target (a property or array element) to
     /// a shared cell and put a `Ref` to it in `dst` — for passing `$o->p` /
@@ -1044,6 +1285,7 @@ pub enum Instr {
         dst: Reg,
         val: Reg,
         class: ClassRef,
+        site: SiteIdx,
     },
     /// `clone $src`: shallow copy + new id + `__clone`.
     CloneObj {
@@ -1059,21 +1301,26 @@ pub enum Instr {
     LvalPropDyn {
         name: Reg,
     },
-    /// Cursor root: a static-property cell `C::$name`.
+    /// Cursor root: a static-property cell `C::$name`. `rw`: for a
+    /// read-modify-write (ZEND_FETCH_STATIC_PROP_RW), which an uninitialized
+    /// typed property refuses.
     LvalStaticProp {
         class: ClassRef,
         name: NIdx,
+        rw: bool,
     },
     /// Cursor root: `C::${expr}` / `C::$$x` (static-property name in a register).
     LvalStaticPropDyn {
         class: ClassRef,
         name: Reg,
+        rw: bool,
     },
     /// `C::${expr}` (value context): `FetchStaticProp` with a runtime name.
     FetchStaticPropDyn {
         dst: Reg,
         class: ClassRef,
         name: Reg,
+        write: bool,
     },
     /// `unset(C::$p)`: resolve the class (autoloading it), then throw
     /// "Attempt to unset static property".
@@ -1086,17 +1333,14 @@ pub enum Instr {
         dst: Reg,
         class: ClassRef,
         name: Reg,
+        want: Quiet,
     },
-    /// `$$name` / `${expr}` read: the current scope's variable of that name
-    /// ("Undefined variable" warning and null when it does not exist).
+    /// The value of `$$name` / `${expr}`: the current scope's variable of
+    /// that name.
     FetchVarVar {
         dst: Reg,
         name: Reg,
-    },
-    /// [`Instr::FetchVarVar`] for isset/empty/`??`: no warning.
-    FetchVarVarIs {
-        dst: Reg,
-        name: Reg,
+        mode: VarFetch,
     },
     /// Cursor root: the current scope's variable named by register `name`
     /// (created on write), for `$$name = v`, `${expr}[] = v`, ….
@@ -1129,11 +1373,29 @@ pub enum Instr {
     LvalGlobalRw {
         name: Reg,
     },
+    /// [`Instr::LvalVarVar`] and [`Instr::LvalGlobal`] below which something
+    /// is unset (BP_VAR_UNSET): a variable that is not there stays so.
+    LvalVarVarUnset {
+        name: Reg,
+    },
+    LvalGlobalUnset {
+        name: Reg,
+    },
     /// `$GLOBALS[$name]` read: the global variable's value ("Undefined global
     /// variable" warning when absent).
     FetchGlobal {
         dst: Reg,
         name: Reg,
+        /// The base of a property write (BP_VAR_W): created as null, no
+        /// warning.
+        write: bool,
+    },
+    /// `isset($GLOBALS[$name])` and `??`: the global variable's value, null
+    /// when there is none.
+    FetchGlobalIs {
+        dst: Reg,
+        name: Reg,
+        want: Quiet,
     },
     /// Bare `$GLOBALS` read: a by-value copy of the global symbol table.
     FetchGlobals {
@@ -1195,11 +1457,12 @@ pub enum Instr {
         dst: Reg,
         cv: Reg,
     },
-    /// [`Instr::MakeRef`] for an argument whose by-reference-ness the callee
-    /// decides when it binds it (a method's window): an undefined variable
-    /// stays undefined until then (php's SEND_VAR_EX): a by-reference
-    /// parameter creates it, a by-value one warns.
-    MakeArgRef {
+    /// php's SEND_VAR_EX to a callee known only at run time: a copy of
+    /// variable `cv` into the argument window, listed in the proto's
+    /// `sent_vars`. The call makes the variable a reference if the
+    /// parameter turns out to be one. Only an undefined variable asks the
+    /// callee here: by reference it becomes null, by value it warns.
+    SendVar {
         dst: Reg,
         cv: Reg,
     },
@@ -1219,12 +1482,14 @@ pub enum Instr {
         dst: Reg,
         name: NIdx,
         fallback: NIdx,
+        site: SiteIdx,
     },
     /// `__halt_compiler()`: stop this proto as a top-level return.
     Halt,
     /// End of an expression statement: the temporaries `[from, to)` it used are
     /// dead — release them (so an object only they still held is freed, and
-    /// its destructor runs, at the statement boundary as in php).
+    /// its destructor runs, at the statement boundary as in php). Also after a
+    /// call, for the temporary that was its receiver or its callee.
     ClearTemps {
         from: Reg,
         to: Reg,
@@ -1288,6 +1553,7 @@ pub struct ParamInfo {
     pub line: u32,
     /// `#[...]` attributes on the parameter (Reflection metadata only).
     pub attributes: Vec<AttributeProto>,
+    pub doc_comment: Option<PhpStr>,
     /// A constructor-promoted parameter (`public function __construct(private $x)`).
     pub promoted: bool,
     /// A non-constant default compiled as a standalone thunk, for
@@ -1406,6 +1672,23 @@ pub enum ParamDefault {
     Init,
 }
 
+/// Where the arguments of a call are evaluated: an exception thrown there
+/// frees them before what else the frame holds, the innermost call's first
+/// (zend_cleanup_unfinished_calls).
+#[derive(Clone, Copy, Debug)]
+pub struct ArgRange {
+    pub start: Pc,
+    /// The call itself, or before it.
+    pub end: Pc,
+    /// The temporaries `from..to` hold the arguments sent so far (what is
+    /// computed for the next one is above).
+    pub from: Reg,
+    pub to: Reg,
+    /// The temporary of the object or closure called, freed after them;
+    /// `Reg::MAX` if there is none.
+    pub callee: Reg,
+}
+
 /// A protected region in the exception table. Protects the
 /// half-open instruction range `[start, end)`.
 #[derive(Clone)]
@@ -1434,6 +1717,21 @@ pub struct CatchArm {
 pub struct DebugInfo {
     pub file: PhpStr,
     pub lines: Vec<(Pc, u32)>,
+    /// The code of the parameters' default values, in order.
+    pub param_defaults: Vec<ParamDefaultCode>,
+}
+
+/// The code `start..end` that evaluates a parameter's default value: to php
+/// it is one ZEND_RECV_INIT, on the parameter's `line`, and `DebugInfo::lines`
+/// has the lines that zend_ast_evaluate_ex reports at.
+#[derive(Clone, Copy, Debug)]
+pub struct ParamDefaultCode {
+    pub start: Pc,
+    pub end: Pc,
+    pub line: u32,
+    /// Just a global constant name, which php looks up without
+    /// zend_ast_evaluate_ex.
+    pub plain: bool,
 }
 
 /// What the compiler knows about a function that the VM checks while
@@ -1487,6 +1785,16 @@ impl ProtoFlags {
     /// pass the callable to, so their parameter check is silent, like php's
     /// debug-build arginfo check. Set from `Builtins::prelude_flags`.
     pub const ZPP_CALLABLE: ProtoFlags = ProtoFlags(1024);
+    /// Not set by the compiler: the body of a partial application
+    /// (ZEND_PARTIAL). It binds like the function it calls.
+    pub const PARTIAL: ProtoFlags = ProtoFlags(2048);
+    /// A [`ProtoFlags::PARTIAL`] of a Closure, its first bound variable
+    /// (ZEND_PARTIAL_OF_CLOSURE).
+    pub const PARTIAL_OF_CLOSURE: ProtoFlags = ProtoFlags(4096);
+    /// A generator whose parameters need code (a default that is no
+    /// constant, a promoted property): the call runs it up to
+    /// [`Instr::CreateGenerator`].
+    pub const CREATES_GENERATOR: ProtoFlags = ProtoFlags(8192);
 
     pub const fn contains(self, other: ProtoFlags) -> bool {
         self.0 & other.0 == other.0
@@ -1502,6 +1810,14 @@ impl ProtoFlags {
 
     pub fn insert(&mut self, other: ProtoFlags) {
         self.0 |= other.0;
+    }
+}
+
+impl FunctionProto {
+    /// Whether a call of it is a generator at once, with nothing run.
+    #[inline(always)]
+    pub fn starts_as_generator(&self) -> bool {
+        self.is_generator && !self.flags.contains(ProtoFlags::CREATES_GENERATOR)
     }
 }
 
@@ -1535,6 +1851,9 @@ pub struct FunctionProto {
     /// (the body runs lazily, driven by the generator protocol) instead of
     /// running immediately.
     pub is_generator: bool,
+    /// The line of a generator's last parameter, where it stands before it
+    /// starts; 0 without parameters.
+    pub params_line: u32,
     /// CVs that name a superglobal (`$_SERVER`, `$GLOBALS`, …), paired with the
     /// name; the VM binds each to the shared global cell at frame entry so they
     /// are visible in every scope without an explicit `global`.
@@ -1565,12 +1884,100 @@ pub struct FunctionProto {
     /// exception thrown in between releases the object without its
     /// destructor (php's live range of a NEW result).
     pub new_ranges: Vec<(Pc, Pc, Reg)>,
+    /// The calls whose arguments run code, a call among them before the
+    /// one it is an argument of.
+    pub arg_ranges: Vec<ArgRange>,
     /// Arguments that are no variable, sent to a callee only known at run
     /// time, as `(call pc, argument index, SEND_*)`, ascending by pc: php's
     /// SEND_VAL_EX / SEND_VAR_NO_REF_EX checks, made when such an argument
     /// meets a by-reference parameter.
     pub send_kinds: Vec<(Pc, u16, u8)>,
+    /// What each [`Instr::CheckSends`] checks.
+    pub send_checks: Vec<SendCheck>,
+    /// The arguments sent by [`Instr::SendVar`], ascending by call and index.
+    pub sent_vars: Vec<SentVar>,
+    /// Names this body's run-time cache in a VM.
+    pub cache_id: CacheId,
+    /// How many sites the code has: its [`SiteIdx`] operands are the
+    /// numbers below this.
+    pub num_sites: SiteIdx,
 }
+
+/// A body's name in the VMs' tables of run-time caches (php's
+/// `ZEND_MAP_PTR` offset): the bytecode is shared and never written, so what
+/// its call sites found lives in the VM. No two bodies of a process have the
+/// same one, a cloned one included: a copy is another function.
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub struct CacheId(u64);
+
+impl CacheId {
+    fn next() -> CacheId {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        CacheId(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+
+    pub fn get(&self) -> u64 {
+        self.0
+    }
+}
+
+impl Clone for CacheId {
+    fn clone(&self) -> CacheId {
+        CacheId::next()
+    }
+}
+
+/// A variable sent as a copy ([`Instr::SendVar`]).
+#[derive(Clone, Copy, Debug)]
+pub struct SentVar {
+    /// The call that takes the argument window.
+    pub call: Pc,
+    /// The `SendVar`.
+    pub send: Pc,
+    /// The argument's position.
+    pub idx: u16,
+    pub cv: Reg,
+}
+
+/// The callee a call resolved at run time will run.
+#[derive(Clone, Copy, Debug)]
+pub enum SendTarget {
+    /// Method `.1` of the object in register `.0`.
+    Method(Reg, NIdx),
+    /// The method register `.1` names.
+    MethodDyn(Reg, Reg),
+    Static(ClassRef, NIdx),
+    StaticDyn(ClassRef, Reg),
+    /// The function [`Instr::ResolveFunc`] put in the register.
+    Func(Reg),
+    /// A callable value.
+    Value(Reg),
+}
+
+/// An argument that is no variable, sent already.
+#[derive(Clone, Copy, Debug)]
+pub struct SentTemp {
+    /// Its position, or [`NAMED_ARG`].
+    pub idx: u16,
+    /// Its name, if it has one.
+    pub name: NIdx,
+    /// [`SEND_VAL`] or [`SEND_VAR`].
+    pub kind: u8,
+    /// Where it is, unless in the array of arguments.
+    pub reg: Reg,
+}
+
+/// The arguments an [`Instr::CheckSends`] checks.
+#[derive(Clone, Debug)]
+pub struct SendCheck {
+    pub target: SendTarget,
+    /// The array the arguments travel in, or [`NO_ARGS`].
+    pub args: Reg,
+    pub sent: Vec<SentTemp>,
+}
+
+/// No site.
+pub const NO_SITE: SiteIdx = SiteIdx::MAX;
 
 /// `FunctionProto::send_kinds`: a temporary value; a by-reference parameter
 /// throws "could not be passed by reference".
@@ -1579,10 +1986,31 @@ pub const SEND_VAL: u8 = 0;
 /// reference notices "Only variables should be passed by reference".
 pub const SEND_VAR: u8 = 1;
 
+/// `Instr::MakePartial`'s argument kinds: a placeholder.
+pub const PARTIAL_PLACEHOLDER: i64 = 0;
+/// A variable: a reference when the parameter is by reference.
+pub const PARTIAL_VAR: i64 = 1;
+/// A temporary ([`SEND_VAL`]).
+pub const PARTIAL_VAL: i64 = 2;
+/// A call's result ([`SEND_VAR`]).
+pub const PARTIAL_CALL: i64 = 3;
+/// A temporary whose value is known when compiling, for a function known
+/// then too.
+pub const PARTIAL_CONST: i64 = 4;
+/// The same after php's optimizer inlined a call.
+pub const PARTIAL_INLINED: i64 = 5;
+
 impl FunctionProto {
     /// Built-in (prelude) code: see [`ProtoFlags::INTERNAL`].
     pub fn is_internal(&self) -> bool {
         self.flags.contains(ProtoFlags::INTERNAL)
+    }
+
+    /// The variables sent as copies to the call at `call`.
+    pub fn sent_to(&self, call: Pc) -> &[SentVar] {
+        let from = self.sent_vars.partition_point(|s| s.call < call);
+        let n = self.sent_vars[from..].partition_point(|s| s.call == call);
+        &self.sent_vars[from..from + n]
     }
 
     /// For a property hook (`$prop::get`), the property's name.
@@ -1602,7 +2030,7 @@ impl FunctionProto {
             params: Vec::new(),
             num_cvs: 0,
             num_registers: 0,
-            code: Vec::new(),
+            code: vec![Instr::RetNull],
             consts: Vec::new(),
             names: Vec::new(),
             exception_table: Vec::new(),
@@ -1611,6 +2039,7 @@ impl FunctionProto {
             is_static: false,
             num_captures: 0,
             is_generator: false,
+            params_line: 0,
             superglobals: Vec::new(),
             return_type: None,
             strict_types: false,
@@ -1621,8 +2050,101 @@ impl FunctionProto {
             const_attrs: Vec::new(),
             discard_calls: Vec::new(),
             new_ranges: Vec::new(),
+            arg_ranges: Vec::new(),
             send_kinds: Vec::new(),
+            send_checks: Vec::new(),
+            sent_vars: Vec::new(),
+            cache_id: CacheId::next(),
+            num_sites: 0,
         }
+    }
+
+    /// Number the instructions that remember what they call or reach.
+    pub fn number_sites(&mut self) {
+        let mut n = 0;
+        // An `InitMethod` or `InitStatic` asks the site of its call.
+        let mut methods: Vec<(Reg, NIdx, SiteIdx)> = Vec::new();
+        let mut statics: Vec<(ClassRef, NIdx, SiteIdx)> = Vec::new();
+        for i in &mut self.code {
+            match i {
+                // (Without an `Init*`, it is the first to ask.)
+                Instr::CheckSends { at, site } => match self.send_checks[*at as usize].target {
+                    // (A constructor is its class's: `Vm::check_sent`.)
+                    SendTarget::Method(_, name)
+                        if self.names[name as usize].as_bytes() == b"__construct" => {}
+                    SendTarget::Method(obj, name) => {
+                        if methods.last().is_none_or(|m| (m.0, m.1) != (obj, name)) {
+                            methods.push((obj, name, n));
+                            n += 1;
+                        }
+                        *site = methods[methods.len() - 1].2;
+                    }
+                    SendTarget::Static(class, name) => {
+                        if statics.last().is_none_or(|m| (m.0, m.1) != (class, name)) {
+                            statics.push((class, name, n));
+                            n += 1;
+                        }
+                        *site = statics[statics.len() - 1].2;
+                    }
+                    _ => {}
+                },
+                Instr::InitMethod { obj, name, site } => {
+                    *site = n;
+                    methods.push((*obj, *name, n));
+                    n += 1;
+                    continue;
+                }
+                Instr::InitStatic { class, name, site } => {
+                    *site = n;
+                    statics.push((*class, *name, n));
+                    n += 1;
+                    continue;
+                }
+                Instr::CallMethod {
+                    obj, name, site, ..
+                } => {
+                    if let Some(m) = methods.pop_if(|m| (m.0, m.1) == (*obj, *name)) {
+                        *site = m.2;
+                        continue;
+                    }
+                }
+                Instr::CallStatic {
+                    class, name, site, ..
+                } => {
+                    if let Some(m) = statics.pop_if(|m| (m.0, m.1) == (*class, *name)) {
+                        *site = m.2;
+                        continue;
+                    }
+                }
+                // (These have none.)
+                Instr::CallMethodV { obj, name, .. } => {
+                    methods.pop_if(|m| (m.0, m.1) == (*obj, *name));
+                }
+                Instr::CallStaticV { class, name, .. } => {
+                    statics.pop_if(|m| (m.0, m.1) == (*class, *name));
+                }
+                _ => {}
+            }
+            if let Instr::Call { site, .. }
+            | Instr::CallV { site, .. }
+            | Instr::InitCall { site, .. }
+            | Instr::CallMethod { site, .. }
+            | Instr::CallStatic { site, .. }
+            | Instr::FetchProp { site, .. }
+            | Instr::FetchPropIs { site, .. }
+            | Instr::StoreProp { site, .. }
+            | Instr::FetchStaticProp { site, .. }
+            | Instr::FetchClassConst { site, .. }
+            | Instr::FetchConst { site, .. }
+            | Instr::InstanceOf { site, .. }
+            | Instr::New { site, .. }
+            | Instr::NewObj { site, .. } = i
+            {
+                *site = n;
+                n += 1;
+            }
+        }
+        self.num_sites = n;
     }
 }
 
@@ -1674,7 +2196,7 @@ pub struct Program {
 
 /// How a `New`/`CallStatic`/`FetchStaticProp`/`FetchClassConst`/`InstanceOf`
 /// names its class. `Copy`, owns no heap.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ClassRef {
     /// `Foo` — interned name; resolved to a `ClassId` at run time.
     Name(NIdx),
@@ -1718,6 +2240,8 @@ pub struct ClassProto {
     /// built-in prelude class.
     pub decl_file: PhpStr,
     pub decl_line: u32,
+    /// Where it ends: php adds a class to its table once it is compiled.
+    pub decl_end: u32,
 }
 
 /// A class's trait adaptations: php's `trait_precedences` and
@@ -1841,6 +2365,7 @@ pub struct StaticPropProto {
     pub has_default: bool,
     /// Asymmetric write visibility (`private(set)` / `protected(set)`).
     pub set_visibility: Option<Visibility>,
+    pub is_final: bool,
 }
 
 #[derive(Clone)]
@@ -1874,6 +2399,22 @@ pub enum ConstInitProto {
 
 /// [`Instr::CallParentHook`]'s `argc` for a packed arguments array.
 pub const PACKED_ARGS: u16 = u16::MAX;
+
+/// What [`Instr::FetchVarVar`] fetches a variable for: it decides about one
+/// that does not exist, and about `$this`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VarFetch {
+    /// BP_VAR_R: the "Undefined variable" warning and null.
+    Read,
+    /// BP_VAR_IS: null. The operand itself of isset() or empty()
+    /// (ZEND_ISSET_ISEMPTY_VAR) looks in the symbol table only: `$this` is
+    /// not there.
+    Quiet(Quiet),
+    /// BP_VAR_W: it is created, as null. `$this` can't be written.
+    Write,
+    /// BP_VAR_UNSET: null. `$this` can't be unset.
+    Unset,
+}
 
 /// `RetRef::kind`: a variable fetched for writing (always a reference).
 pub const RET_REF_VAR: u8 = 0;

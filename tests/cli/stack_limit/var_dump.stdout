@@ -1,0 +1,11 @@
+__debugInfo var_dump: 18828913
+__debugInfo debug_zval_dump: done
+SplObjectStorage var_dump: 33165040
+SplObjectStorage debug_zval_dump: done
+ArrayObject var_dump: 75223913
+ArrayObject debug_zval_dump: done
+object var_dump: 48126913
+object debug_zval_dump: done
+array var_dump: 48080005
+array debug_zval_dump: done
+status 0

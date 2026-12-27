@@ -103,7 +103,7 @@ fn parse_error(host: &mut dyn Host, f: crate::zend::ParseFailure) -> Thrown {
 }
 
 fn fn_token_get_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let code = conv::to_string_bytes(&deref(&args[0]));
+    let code = conv::to_str(&args[0]);
     let flags = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(0);
     let mut toks = lex(host, &code, flags)?;
     // the doubling slack would stay allocated while the array is built
@@ -166,7 +166,7 @@ impl<'a> TextCache<'a> {
 /// `[id, text, line, pos]` for every token (single chars get their byte as id);
 /// backs `PhpToken::tokenize`.
 fn fn_token_list(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let code = conv::to_string_bytes(&deref(&args[0]));
+    let code = conv::to_str(&args[0]);
     let flags = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(0);
     let mut out = PhpArray::new();
     for t in lex(host, &code, flags)? {

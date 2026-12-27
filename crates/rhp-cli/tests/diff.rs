@@ -14,7 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rhp_difftest::golden::{fixtures, Fixture};
+use rhp_difftest::golden::{fixtures, machine_path, Fixture};
 use rhp_sapi::{CaptureSapi, Outcome, Request, Script};
 
 // The engine's memory accounting (memory_get_usage(), memory_limit).
@@ -63,8 +63,11 @@ fn cases() -> Vec<Fixture> {
 /// - fs_stream_release, which checks that closing a stream drops its flock.
 ///   Like php, rhp opens files without O_CLOEXEC, so a fixture on another
 ///   thread that spawns a process at that moment hands the child a copy of
-///   the descriptor, and the lock outlives the close.
+///   the descriptor, and the lock outlives the close;
+/// - ctype_after_setlocale: the C library's locale belongs to the process,
+///   and the next request to start on any thread sets it back.
 const ALONE: &[&str] = &[
+    "ext/ctype/ctype_after_setlocale",
     "ext/pcntl/",
     "ext/posix/posix_pcntl",
     "stdlib/file/fs_stream_release",
@@ -75,6 +78,9 @@ fn check(name: &str, php: &Path) -> Option<String> {
     let Ok(expected) = std::fs::read(php.with_extension("out")) else {
         return Some(format!("{name}: missing .out"));
     };
+    if let Some(line) = machine_path(&expected, &golden_dir()) {
+        return Some(format!("{name}: a path of one machine in .out: {line:?}"));
+    }
     match std::panic::catch_unwind(|| run(php)) {
         Ok((_, out)) if refused(&out.stderr) => Some(format!(
             "{name}: refused: {}",

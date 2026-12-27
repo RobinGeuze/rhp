@@ -1,0 +1,5 @@
+
+Fatal error: Cannot mix keyed and unkeyed array entries in assignments in {DIR}/list_mixed.php on line 3
+Stack trace:
+#0 {main}
+Errors parsing {DIR}/list_mixed.php

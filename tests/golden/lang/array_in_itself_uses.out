@@ -1,0 +1,211 @@
+Array
+(
+    [0] => 1
+    [k] => v
+    [s] => Array
+ *RECURSION*
+)
+array(3) {
+  [0]=>
+  int(1)
+  ["k"]=>
+  string(1) "v"
+  ["s"]=>
+  *RECURSION*
+}
+
+Warning: var_export does not handle circular references in array_in_itself_uses.php on line 9
+array (
+  0 => 1,
+  'k' => 'v',
+  's' => NULL,
+)
+array(3) refcount(3){
+  [0]=>
+  int(1)
+  ["k"]=>
+  string(1) "v" interned
+  ["s"]=>
+  *RECURSION*
+}
+Error: Nesting level too deep - recursive dependency?
+Error: Nesting level too deep - recursive dependency?
+Error: Nesting level too deep - recursive dependency?
+true
+true
+false
+'{"0":1,"k":"v","s":null}'
+'Recursion detected'
+'0=1&k=v'
+
+Warning: count(): Recursion detected in array_in_itself_uses.php on line 15
+3
+Error: Recursion detected
+Error: Recursion detected
+Error: Nesting level too deep - recursive dependency?
+Error: Nesting level too deep - recursive dependency?
+
+Warning: Array to string conversion in array_in_itself_uses.php on line 17
+3
+
+Warning: Array to string conversion in array_in_itself_uses.php on line 17
+'1,v,Array'
+3
+
+Warning: array_sum(): Addition is not supported on type string in array_in_itself_uses.php on line 18
+
+Warning: array_sum(): Addition is not supported on type array in array_in_itself_uses.php on line 18
+1
+Error: Nesting level too deep - recursive dependency?
+3
+object(stdClass)#3 (3) {
+  ["0"]=>
+  int(1)
+  ["k"]=>
+  string(1) "v"
+  ["s"]=>
+  array(3) {
+    [0]=>
+    int(1)
+    ["k"]=>
+    string(1) "v"
+    ["s"]=>
+    *RECURSION*
+  }
+}
+stdClass Object
+(
+    [0] => 1
+    [k] => v
+    [s] => Array
+        (
+            [0] => 1
+            [k] => v
+            [s] => Array
+ *RECURSION*
+        )
+
+)
+true
+40
+a:3:{i:0;i:1;s:1:"k";s:1:"v";s:1:"s";N;}
+int(4)
+int(3)
+int(3)
+array(3) {
+  [0]=>
+  int(1)
+  ["k"]=>
+  string(1) "v"
+  ["s"]=>
+  array(3) {
+    [0]=>
+    int(1)
+    ["k"]=>
+    string(1) "v"
+    ["s"]=>
+    array(4) {
+      [0]=>
+      int(1)
+      ["k"]=>
+      string(1) "v"
+      ["s"]=>
+      array(3) {
+        [0]=>
+        int(1)
+        ["k"]=>
+        string(1) "v"
+        ["s"]=>
+        *RECURSION*
+      }
+      ["z"]=>
+      int(3)
+    }
+  }
+}
+ret
+null
+D
+int(1)
+int(3)
+int(3)
+define(): Argument #2 ($value) cannot be a recursive array
+object(Q)#4 (1) {
+  ["a"]=>
+  &array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    *RECURSION*
+  }
+}
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  *RECURSION*
+}
+object(Q)#3 (1) {
+  ["a"]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    array(1) {
+      [0]=>
+      int(1)
+    }
+  }
+}
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  *RECURSION*
+}
+array(2) {
+  [0]=>
+  int(1)
+  [5]=>
+  array(1) {
+    [0]=>
+    int(1)
+  }
+}
+array(2) {
+  [0]=>
+  int(2)
+  [1]=>
+  array(1) {
+    [0]=>
+    int(1)
+  }
+}
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  array(1) {
+    [0]=>
+    int(1)
+  }
+  ["z"]=>
+  array(1) {
+    [0]=>
+    int(1)
+  }
+}
+array(2) {
+  [0]=>
+  int(1)
+  ["n"]=>
+  *RECURSION*
+}
+array(3) {
+  [0]=>
+  int(1)
+  ["x"]=>
+  *RECURSION*
+  ["y"]=>
+  int(5)
+}

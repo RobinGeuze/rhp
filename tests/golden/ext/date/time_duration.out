@@ -1,0 +1,270 @@
+bool(true)
+bool(false)
+bool(false)
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+bool(true)
+bool(false)
+object(Time\Duration)#3 (3) {
+  ["seconds"]=>
+  int(0)
+  ["nanoseconds"]=>
+  int(0)
+  ["negative"]=>
+  bool(false)
+}
+object(Time\Duration)#6 (3) {
+  ["seconds"]=>
+  int(5)
+  ["nanoseconds"]=>
+  int(0)
+  ["negative"]=>
+  bool(true)
+}
+array(3) {
+  ["seconds"]=>
+  int(5)
+  ["nanoseconds"]=>
+  int(0)
+  ["negative"]=>
+  bool(true)
+}
+string(45) "{"seconds":5,"nanoseconds":0,"negative":true}"
+\Time\Duration::__set_state(array(
+   'seconds' => 5,
+   'nanoseconds' => 0,
+   'negative' => true,
+))
+ValueError: Time\Duration::fromSeconds(): Argument #1 ($seconds) must be greater than or equal to 0
+TypeError: Time\Duration::fromSeconds(): Argument #2 ($nanoseconds) must be of type int, array given
+object(Time\Duration)#3 (3) {
+  ["seconds"]=>
+  int(7)
+  ["nanoseconds"]=>
+  int(8)
+  ["negative"]=>
+  bool(false)
+}
+E8192: Implicit conversion from float 1.5 to int loses precision
+object(Time\Duration)#5 (3) {
+  ["seconds"]=>
+  int(1)
+  ["nanoseconds"]=>
+  int(0)
+  ["negative"]=>
+  bool(false)
+}
+ValueError: Time\Duration::fromSeconds(): Argument #2 ($nanoseconds) must be less than 1_000_000_000
+ArgumentCountError: Time\Duration::fromSeconds() expects at least 1 argument, 0 given
+ArgumentCountError: Time\Duration::fromSeconds() expects at most 2 arguments, 3 given
+object(Time\Duration)#3 (3) {
+  ["seconds"]=>
+  int(4)
+  ["nanoseconds"]=>
+  int(3)
+  ["negative"]=>
+  bool(false)
+}
+Time\TimeException: The maximum representable range is 9_223_372_035 seconds (roughly 292 years)
+Time\TimeException: The maximum representable range is 9_223_372_035 seconds (roughly 292 years)
+Time\TimeException: The maximum representable range is 9_223_372_035 seconds (roughly 292 years)
+Time\TimeException: The ISO 8601 duration string could not be parsed
+object(Time\Duration)#7 (3) {
+  ["seconds"]=>
+  int(3605)
+  ["nanoseconds"]=>
+  int(0)
+  ["negative"]=>
+  bool(false)
+}
+Time\TimeException: The ISO 8601 duration string may only contain the time (T) aspect
+Time\TimeException: The ISO 8601 duration string may only contain the period (P) aspect
+Time\TimeException: The ISO 8601 duration string could not be parsed
+TypeError: Time\Duration::add(): Argument #1 ($duration) must be of type Time\Duration, int given
+DivisionByZeroError: Division by zero
+ValueError: Time\Duration::divideBy(): Argument #1 ($divisor) must be greater than or equal to 0
+Time\TimeException: Failed to create a Time\Duration: Integer Overflow
+TypeError: Time\Duration::compare(): Argument #2 ($b) must be of type Time\Duration, null given
+Exception: Invalid serialization data for Time\Duration object
+TypeError: Cannot assign string to property Time\Duration::$seconds of type int
+Exception: Invalid serialization data for Time\Duration object
+TypeError: Cannot assign float to property Time\Duration::$seconds of type int
+Exception: Invalid serialization data for Time\Duration object
+TypeError: Cannot assign null to property Time\Duration::$negative of type bool
+Exception: Invalid serialization data for Time\Duration object
+Error: Cannot create dynamic property Time\Duration::$5
+Exception: Invalid serialization data for Time\Duration object
+Error: Cannot create dynamic property Time\Duration::$foo
+object(Time\Duration)#8 (3) {
+  ["seconds"]=>
+  int(1)
+  ["nanoseconds"]=>
+  int(2)
+  ["negative"]=>
+  bool(true)
+}
+Exception: Invalid serialization data for Time\Duration object
+Error: Cannot create dynamic property Time\Duration::$foo
+E8: Corrupt member variable name
+Exception: Invalid serialization data for Time\Duration object
+Error: Cannot create dynamic property Time\Duration::$
+Exception: Invalid serialization data for Time\Duration object
+Time\TimeException: The maximum representable range is 9_223_372_035 seconds (roughly 292 years)
+TypeError: Time\Duration::__unserialize(): Argument #1 ($data) must be of type array, int given
+Exception: Invalid serialization data for Time\Duration object
+Error: Cannot modify readonly property Time\Duration::$seconds
+Class [ <internal:date> final readonly class Time\Duration ] {
+
+  - Constants [0] {
+  }
+
+  - Static properties [0] {
+  }
+
+  - Static methods [8] {
+    Method [ <internal:date> static public method fromSeconds ] {
+
+      - Parameters [2] {
+        Parameter #0 [ <required> int $seconds ]
+        Parameter #1 [ <optional> int $nanoseconds = 0 ]
+      }
+      - Return [ Time\Duration ]
+    }
+
+    Method [ <internal:date> static public method fromNanoseconds ] {
+
+      - Parameters [1] {
+        Parameter #0 [ <required> int $nanoseconds ]
+      }
+      - Return [ Time\Duration ]
+    }
+
+    Method [ <internal:date> static public method fromMicroseconds ] {
+
+      - Parameters [1] {
+        Parameter #0 [ <required> int $microseconds ]
+      }
+      - Return [ Time\Duration ]
+    }
+
+    Method [ <internal:date> static public method fromMilliseconds ] {
+
+      - Parameters [1] {
+        Parameter #0 [ <required> int $milliseconds ]
+      }
+      - Return [ Time\Duration ]
+    }
+
+    Method [ <internal:date> static public method fromMinutes ] {
+
+      - Parameters [1] {
+        Parameter #0 [ <required> int $minutes ]
+      }
+      - Return [ Time\Duration ]
+    }
+
+    Method [ <internal:date> static public method fromHours ] {
+
+      - Parameters [1] {
+        Parameter #0 [ <required> int $hours ]
+      }
+      - Return [ Time\Duration ]
+    }
+
+    Method [ <internal:date> static public method fromIso8601DurationString ] {
+
+      - Parameters [1] {
+        Parameter #0 [ <required> string $specification ]
+      }
+      - Return [ Time\Duration ]
+    }
+
+    Method [ <internal:date> static public method compare ] {
+
+      - Parameters [2] {
+        Parameter #0 [ <required> Time\Duration $a ]
+        Parameter #1 [ <required> Time\Duration $b ]
+      }
+      - Return [ int ]
+    }
+  }
+
+  - Properties [3] {
+    Property [ public protected(set) readonly int $seconds ]
+    Property [ public protected(set) readonly int $nanoseconds ]
+    Property [ public protected(set) readonly bool $negative ]
+  }
+
+  - Methods [8] {
+    Method [ <internal:date, ctor> private method __construct ] {
+
+      - Parameters [0] {
+      }
+    }
+
+    Method [ <internal:date> public method __unserialize ] {
+
+      - Parameters [1] {
+        Parameter #0 [ <required> array $data ]
+      }
+      - Return [ void ]
+    }
+
+    Method [ <internal:date> public method negate ] {
+
+      - Parameters [0] {
+      }
+      - Return [ Time\Duration ]
+    }
+
+    Method [ <internal:date> public method absolute ] {
+
+      - Parameters [0] {
+      }
+      - Return [ Time\Duration ]
+    }
+
+    Method [ <internal:date> public method add ] {
+
+      - Parameters [1] {
+        Parameter #0 [ <required> Time\Duration $duration ]
+      }
+      - Return [ Time\Duration ]
+    }
+
+    Method [ <internal:date> public method sub ] {
+
+      - Parameters [1] {
+        Parameter #0 [ <required> Time\Duration $duration ]
+      }
+      - Return [ Time\Duration ]
+    }
+
+    Method [ <internal:date> public method multiplyBy ] {
+
+      - Parameters [1] {
+        Parameter #0 [ <required> int $factor ]
+      }
+      - Return [ Time\Duration ]
+    }
+
+    Method [ <internal:date> public method divideBy ] {
+
+      - Parameters [1] {
+        Parameter #0 [ <required> int $divisor ]
+      }
+      - Return [ Time\Duration ]
+    }
+  }
+}
+Exception
+string(18) "Time\TimeException"
+Error: Cannot unset readonly property Time\Duration::$seconds
+Error: Cannot create dynamic property Time\Duration::$foo
+Error: Cannot indirectly modify readonly property Time\Duration::$seconds
+Error: Cannot create dynamic property Time\Duration::$foo
+seconds=5
+nanoseconds=0
+negative=false

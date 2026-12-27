@@ -1,0 +1,14 @@
+bool(true)
+array(2) {
+  ["12"]=>
+  int(5)
+  ["a"]=>
+  int(6)
+}
+string(2) "12"
+string(1) "a"
+bool(false)
+string(13) "12|i:5;a|i:6;"
+
+Warning: session_encode(): Skipping numeric key 13 in numeric_names.php on line 15
+string(13) "12|i:5;a|i:6;"

@@ -1,0 +1,25 @@
+int(3)
+int(3)
+u
+D
+int(1)
+Nesting level too deep - recursive dependency?
+Nesting level too deep - recursive dependency?
+array(2) {
+  [0]=>
+  int(1)
+  ["x"]=>
+  *RECURSION*
+}
+array(2) {
+  [0]=>
+  int(1)
+  ["x"]=>
+  *RECURSION*
+}
+11
+Fatal error: Uncaught Error: Recursion detected in array_in_itself_gc.php:11
+Stack trace:
+#0 array_in_itself_gc.php(11): array_walk_recursive(Array, Object(Closure))
+#1 {main}
+  thrown in array_in_itself_gc.php on line 11

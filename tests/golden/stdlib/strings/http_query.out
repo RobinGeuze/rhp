@@ -12,8 +12,14 @@ k%20y%5Bs%20p%5D=v
 string(0) ""
 string(0) ""
 string(0) ""
+
+Deprecated: http_build_query(): Passing an object for argument #1 $data to http_build_query() is deprecated, call get_object_vars() first instead in http_query.php on line 30
 pub=p&arr%5Bx%5D=1&dyn=d
+
+Deprecated: http_build_query(): object values within argument #1 $data to http_build_query() being interpreted as arrays is deprecated, instead the $data argument should be preprocessed with get_object_vars() in http_query.php on line 31
 obj%5Bpub%5D=p&obj%5Barr%5D%5Bx%5D=1&obj%5Bdyn%5D=d
+
+Deprecated: http_build_query(): Passing an object for argument #1 $data to http_build_query() is deprecated, call get_object_vars() first instead in http_query.php on line 35
 a=b&list%5B0%5D=1&list%5B1%5D=2
 s=H
 ValueError: Unbacked enum Plain cannot be converted to a string
@@ -49,7 +55,7 @@ TypeError: http_build_query(): Argument #1 ($data) must be of type array, string
 "arr[]=1&arr[5]=2&arr[]=3" => {"arr":{"0":"1","5":"2","6":"3"}}
 "a.b[c.d]=1" => {"a_b":{"c.d":"1"}}
 " x=1" => {"x":"1"}
-"a=1\u0000b=2" => {"a":"1"}
+parse_str(): Argument #1 ($string) must not contain any null bytes
 array(1) {
   ["k"]=>
   string(1) "v"

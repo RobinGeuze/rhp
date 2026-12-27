@@ -1,0 +1,48 @@
+int(2)
+int(2)
+int(2)
+int(2)
+int(2)
+int(2)
+int(2)
+Given Closure is not the same as the reflected Closure
+A A: May not use setRawValue on static properties
+A B: May not use setRawValue on static properties
+A C: [8192] Calling ReflectionProperty::setRawValue() with a given object that is not an instance of the class this property was declared in is deprecated
+C Object
+(
+    [s] => 1
+)
+B A: [8192] Calling ReflectionProperty::setRawValue() with a given object that is not an instance of the class this property was declared in is deprecated
+May not use setRawValue on static properties
+B B: May not use setRawValue on static properties
+B C: [8192] Calling ReflectionProperty::setRawValue() with a given object that is not an instance of the class this property was declared in is deprecated
+C Object
+(
+    [s] => 1
+)
+int(14)
+int(7)
+int(7)
+int(1)
+int(1)
+int(1)
+int(1)
+[8192] Implicit conversion from float 1.5 to int loses precision
+string(1) "1"
+float(2)
+float(3)
+h H::$h::set(): Argument #1 ($value) must be of type int, string given
+int(14)
+int(7)
+int(7)
+int(1)
+int(1)
+int(1)
+int(1)
+[8192] Implicit conversion from float 1.5 to int loses precision
+string(1) "1"
+float(2)
+float(3)
+h H::$h::set(): Argument #1 ($value) must be of type int, string given
+H::$h::set(): Argument #1 ($value) must be of type int, string given

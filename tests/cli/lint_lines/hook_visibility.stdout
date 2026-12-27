@@ -1,0 +1,5 @@
+
+Fatal error: get-only virtual property T::$p must not specify asymmetric visibility in {DIR}/hook_visibility.php on line 6
+Stack trace:
+#0 {main}
+Errors parsing {DIR}/hook_visibility.php

@@ -110,6 +110,12 @@ pub(crate) fn reset_state() {
 /// embedder: the document root). A relative `dir` is taken from the
 /// current one. `false`, and nothing changed, when it isn't a directory.
 pub fn set_cwd(dir: &[u8]) -> bool {
+    // As in `chdir`, the opened directory says its own name.
+    let fd = with_at(dir, open_dir).flatten();
+    if let Some((path, fd)) = fd.and_then(|fd| Some((fd_path(&fd)?, fd))) {
+        CWD.with(|c| *c.borrow_mut() = Some(Cwd { path, fd: Some(fd) }));
+        return true;
+    }
     match std::fs::canonicalize(os_path(dir)) {
         Ok(real) if real.is_dir() => {
             let cwd = Cwd::new(real.into_os_string().into_vec());
@@ -289,7 +295,12 @@ pub fn read_file(path: &[u8]) -> io::Result<Vec<u8>> {
     };
     let mut f = std::fs::File::from(fd);
     let mut out = Vec::new();
-    f.read_to_end(&mut out)?;
+    if f.metadata().is_ok_and(|m| m.is_file() && m.len() > 0) {
+        f.read_to_end(&mut out)?;
+    } else {
+        // (a device may never end)
+        rhp_values::mem::read_to_end(&mut f, &mut out)?;
+    }
     Ok(out)
 }
 
@@ -855,6 +866,31 @@ pub fn append_file(path: &[u8], data: &[u8], mode: u32) -> io::Result<()> {
     use std::io::Write;
     let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_APPEND | libc::O_CLOEXEC;
     std::fs::File::from(open(path, flags, mode)?).write_all(data)
+}
+
+/// Creates what is missing of the expanded path `full` as
+/// php_plain_files_mkdir does with PHP_STREAM_MKDIR_RECURSIVE.
+pub fn mkdir_all(full: &[u8], mode: u32) -> io::Result<()> {
+    // The deepest directory that is there already: what follows is created.
+    let mut from = full.len();
+    while let Some(i) = full[..from].iter().rposition(|&b| b == b'/') {
+        from = i;
+        if i == 0 || crate::main::streams::sys_stat(&full[..i], false).is_some() {
+            break;
+        }
+    }
+    let ends = (from + 1..full.len())
+        .filter(|&i| full[i] == b'/')
+        .chain([full.len()]);
+    for end in ends {
+        match mkdir(&full[..end], mode) {
+            Err(e) if e.raw_os_error() != Some(libc::EEXIST) || end == full.len() => {
+                return Err(e);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// `mkdir(2)` of `path` from the request's directory, with `mode` under

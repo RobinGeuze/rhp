@@ -1,0 +1,21 @@
+
+Fatal error: Uncaught Inner: inner in uncaught_destructor_throws.php:8
+Stack trace:
+#0 uncaught_destructor_throws.php(9): f()
+#1 {main}
+  thrown in uncaught_destructor_throws.php on line 8
+D
+
+Fatal error: Uncaught Inner2: from destructinner in uncaught_destructor_throws.php:5
+Stack trace:
+#0 [internal function]: Inner->__destruct()
+#1 {main}
+  thrown in uncaught_destructor_throws.php on line 5
+D2
+
+Fatal error: Uncaught Exception: from destruct2from destructinner in uncaught_destructor_throws.php:6
+Stack trace:
+#0 [internal function]: Inner2->__destruct()
+#1 {main}
+  thrown in uncaught_destructor_throws.php on line 6
+shutdown

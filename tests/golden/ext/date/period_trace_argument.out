@@ -1,0 +1,36 @@
+
+Deprecated: DatePeriod::__construct(): Passing null to parameter #1 ($start) of type string is deprecated in period_trace_argument.php on line 4
+
+Deprecated: Calling DatePeriod::__construct(string $isostr, int $options = 0) is deprecated, use DatePeriod::createFromISO8601String() instead in period_trace_argument.php on line 4
+DateMalformedPeriodStringException: Unknown or bad format () in /period_trace_argument.php:4
+Stack trace:
+#0 /period_trace_argument.php(4): DatePeriod->__construct('')
+#1 /period_trace_argument.php(4): f()
+#2 {main}
+
+Deprecated: Calling DatePeriod::__construct(string $isostr, int $options = 0) is deprecated, use DatePeriod::createFromISO8601String() instead in period_trace_argument.php on line 5
+DateMalformedPeriodStringException: Unknown or bad format (x) in /period_trace_argument.php:5
+Stack trace:
+#0 /period_trace_argument.php(5): DatePeriod->__construct('x')
+#1 {main}
+TypeError: DatePeriod::__construct() accepts (DateTimeInterface, DateInterval, int [, int]), or (DateTimeInterface, DateInterval, DateTime [, int]), or (string [, int]) as arguments in /period_trace_argument.php:6
+Stack trace:
+#0 /period_trace_argument.php(6): DatePeriod->__construct(1, 2, 3, 4, 5)
+#1 {main}
+
+Deprecated: DatePeriod::__construct(): Passing null to parameter #1 ($start) of type string is deprecated in period_trace_argument.php on line 7
+
+Deprecated: Calling DatePeriod::__construct(string $isostr, int $options = 0) is deprecated, use DatePeriod::createFromISO8601String() instead in period_trace_argument.php on line 7
+Unknown or bad format () #0 /period_trace_argument.php(7): DatePeriod->__construct('', 1)
+
+Deprecated: Calling DatePeriod::__construct(string $isostr, int $options = 0) is deprecated, use DatePeriod::createFromISO8601String() instead in period_trace_argument.php on line 7
+Unknown or bad format (1) #0 /period_trace_argument.php(7): DatePeriod->__construct('1', 1)
+
+Deprecated: Calling DatePeriod::__construct(string $isostr, int $options = 0) is deprecated, use DatePeriod::createFromISO8601String() instead in period_trace_argument.php on line 7
+Unknown or bad format (2.5) #0 /period_trace_argument.php(7): DatePeriod->__construct('2.5', 1)
+
+Deprecated: Calling DatePeriod::__construct(string $isostr, int $options = 0) is deprecated, use DatePeriod::createFromISO8601String() instead in period_trace_argument.php on line 7
+Unknown or bad format (1) #0 /period_trace_argument.php(7): DatePeriod->__construct('1', 1)
+
+Deprecated: Calling DatePeriod::__construct(string $isostr, int $options = 0) is deprecated, use DatePeriod::createFromISO8601String() instead in period_trace_argument.php on line 7
+Unknown or bad format (x) #0 /period_trace_argument.php(7): DatePeriod->__construct('x', 1)

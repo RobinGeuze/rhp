@@ -1,0 +1,126 @@
+0 
+Notice: hash_file(): Read of 8192 bytes failed with errno=21 Is a directory in D/hash_context_sources.php on line 9
+bool(false)
+1 
+Notice: hash_hmac_file(): Read of 8192 bytes failed with errno=21 Is a directory in D/hash_context_sources.php on line 9
+bool(false)
+2 
+Notice: hash_update_file(): Read of 8192 bytes failed with errno=21 Is a directory in D/hash_context_sources.php on line 10
+bool(false)
+3 
+Warning: hash_update_file(): Failed to open stream: No such file or directory in D/hash_context_sources.php on line 10
+bool(false)
+4 ValueError: Path must not be empty
+5 ValueError: hash_update_file(): Argument #2 ($filename) must not contain any null bytes
+6 TypeError: hash_update_file(): supplied resource is not a valid Stream-Context resource
+7 TypeError: hash_update_file(): Argument #3 ($stream_context) must be of type resource or null, int given
+8 bool(true)
+9 
+Warning: hash_update_file(): Unable to find the wrapper "nowrap" - did you forget to enable it when you configured PHP? in D/hash_context_sources.php on line 13
+
+Warning: hash_update_file(): Failed to open stream: No such file or directory in D/hash_context_sources.php on line 13
+bool(false)
+10 TypeError: hash_update_file(): Argument #3 ($stream_context) must be of type resource or null, int given
+11 TypeError: hash_update_file(): Argument #1 ($context) must be a valid, non-finalized HashContext
+12 TypeError: hash_update_file(): Argument #1 ($context) must be of type HashContext, stdClass given
+13 array(3) {
+  [0]=>
+  bool(true)
+  [1]=>
+  string(32) "902fbdd2b1df0c4f70b4a5d23525e932"
+  [2]=>
+  string(32) "902fbdd2b1df0c4f70b4a5d23525e932"
+}
+14 array(2) {
+  [0]=>
+  bool(true)
+  [1]=>
+  bool(true)
+}
+15 TypeError: hash_update_stream(): Argument #2 ($stream) must be of type resource, int given
+16 TypeError: hash_update_stream(): Argument #2 ($stream) must be an open stream resource
+17 TypeError: hash_update_stream(): Argument #2 ($stream) must be an open stream resource
+18 
+Notice: hash_update_stream(): Read of 8192 bytes failed with errno=21 Is a directory in D/hash_context_sources.php on line 18
+int(0)
+19 TypeError: hash_update_stream(): Argument #2 ($stream) must be an open stream resource
+20 TypeError: hash_update_stream(): Argument #1 ($context) must be a valid, non-finalized HashContext
+21 array(2) {
+  [0]=>
+  int(3)
+  [1]=>
+  string(32) "900150983cd24fb0d6963f7d28e17f72"
+}
+22 array(2) {
+  [0]=>
+  int(3)
+  [1]=>
+  string(32) "900150983cd24fb0d6963f7d28e17f72"
+}
+23 array(2) {
+  [0]=>
+  int(3)
+  [1]=>
+  string(32) "900150983cd24fb0d6963f7d28e17f72"
+}
+24 array(2) {
+  [0]=>
+  int(2)
+  [1]=>
+  string(32) "187ef4436122d1cc2f40dc2b92f0eba0"
+}
+25 array(2) {
+  [0]=>
+  int(0)
+  [1]=>
+  string(32) "d41d8cd98f00b204e9800998ecf8427e"
+}
+26 TypeError: hash_update(): Argument #1 ($context) must be a valid, non-finalized HashContext
+27 TypeError: hash_update(): Argument #2 ($data) must be of type string, array given
+
+Deprecated: Creation of dynamic property HashContext::$__c is deprecated in D/hash_context_sources.php on line 29
+a:1:{s:3:"__c";s:1:"x";}
+900150983cd24fb0d6963f7d28e17f72 e2fc714c4727ee9395f324cd2e7f331f
+
+Deprecated: Creation of dynamic property HashContext::$__d is deprecated in D/hash_context_sources.php on line 29
+
+Deprecated: Creation of dynamic property HashContext::$__k is deprecated in D/hash_context_sources.php on line 29
+
+Deprecated: Creation of dynamic property HashContext::$__algo is deprecated in D/hash_context_sources.php on line 29
+
+Deprecated: Creation of dynamic property HashContext::$__o is deprecated in D/hash_context_sources.php on line 29
+
+Deprecated: Creation of dynamic property HashContext::$__init is deprecated in D/hash_context_sources.php on line 29
+a:5:{s:3:"__d";s:4:"xxh3";s:3:"__k";s:1:"k";s:6:"__algo";s:4:"sha1";s:3:"__o";i:7;s:6:"__init";i:3;}
+900150983cd24fb0d6963f7d28e17f72 e2fc714c4727ee9395f324cd2e7f331f
+
+Deprecated: Creation of dynamic property HashContext::$__c is deprecated in D/hash_context_sources.php on line 29
+900150983cd24fb0d6963f7d28e17f72 e2fc714c4727ee9395f324cd2e7f331f
+
+Deprecated: Creation of dynamic property HashContext::$z is deprecated in D/hash_context_sources.php on line 29
+a:1:{s:14:"~HashContext~z";s:1:"z";}
+900150983cd24fb0d6963f7d28e17f72 e2fc714c4727ee9395f324cd2e7f331f
+
+Deprecated: Creation of dynamic property HashContext::$p is deprecated in D/hash_context_sources.php on line 29
+a:1:{s:4:"~*~p";s:1:"z";}
+900150983cd24fb0d6963f7d28e17f72 e2fc714c4727ee9395f324cd2e7f331f
+
+Notice: Illegal member variable name in D/hash_context_sources.php on line 29
+
+Deprecated: Creation of dynamic property HashContext::$ is deprecated in D/hash_context_sources.php on line 29
+a:1:{s:2:"~x";i:1;}
+900150983cd24fb0d6963f7d28e17f72 e2fc714c4727ee9395f324cd2e7f331f
+
+Deprecated: Creation of dynamic property HashContext::$__c is deprecated in D/hash_context_sources.php on line 29
+a:1:{s:11:"~NoSuch~__c";i:1;}
+900150983cd24fb0d6963f7d28e17f72 e2fc714c4727ee9395f324cd2e7f331f
+
+Deprecated: Creation of dynamic property HashContext::$5 is deprecated in D/hash_context_sources.php on line 29
+
+Deprecated: Creation of dynamic property HashContext::$-7 is deprecated in D/hash_context_sources.php on line 29
+a:2:{s:1:"5";i:1;s:2:"-7";i:2;}
+900150983cd24fb0d6963f7d28e17f72 e2fc714c4727ee9395f324cd2e7f331f
+
+Deprecated: Creation of dynamic property HashContext::$ is deprecated in D/hash_context_sources.php on line 29
+a:1:{s:0:"";i:1;}
+900150983cd24fb0d6963f7d28e17f72 e2fc714c4727ee9395f324cd2e7f331f

@@ -1,0 +1,26 @@
+~D
+x
+after
+D::m(5)2
+~D
+stmt
+D::m(5)0
+~D
+int(5)
+int(6)
+string(1) "p"
+string(4) "nope"
+string(1) "D"
+int(100000)
+int(1)
+int(12)
+#0 dynamic_pair_calls.php(15): D->t(12)
+#1 {main}
+D::t(): Argument #1 ($i) must be of type int, string given, called in dynamic_pair_calls.php on line 16
+Too few arguments to function D::t(), 0 passed in dynamic_pair_calls.php on line 17 and exactly 1 expected
+
+Fatal error: Uncaught Error: Unknown named parameter $a in dynamic_pair_calls.php:18
+Stack trace:
+#0 {main}
+  thrown in dynamic_pair_calls.php on line 18
+~D

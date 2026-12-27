@@ -1,0 +1,233 @@
+# The console battery (see tests/apps/README.md, "Console battery"):
+# MediaWiki's maintenance scripts, and console/*.php for the parsers and
+# services that no script shows. `install` makes another wiki: by php and by
+# rhp, and the whole databases are compared.
+
+shared = ["w"]
+prepare = ["-r 'mkdir(\"fresh\");'"]
+ini = ["memory_limit=512M"]
+
+# The parser's cache: deflated, with a time and a version 1 UUID inside. First, for
+# the masks of times would match in its digits.
+[[mask]]
+name = "objectcache"
+pattern = """(INSERT INTO "objectcache" VALUES\\('[^']*'),X'[0-9A-F]*'"""
+replace = '\1,<DEFLATED>'
+in = ["files"]
+
+[[mask]]
+name = "now-datetime"
+builtin = "now-datetime"
+
+[[mask]]
+name = "now-epoch"
+builtin = "now-epoch"
+
+# MediaWiki's own timestamps (20260101120000 and the like stay).
+[[mask]]
+name = "now-digits"
+pattern = '\b20(?:2[6-9]|[3-9]\d)(?!0101|010[1-9]12)[01]\d[0-3]\d[0-2]\d[0-5]\d[0-5]\d\b'
+replace = "<TS>"
+
+[[mask]]
+name = "duration"
+pattern = '\b(?:t=\d+|\d+(?:\.\d+)? ?(?:s|ms|sec|secs|seconds?)\b)'
+replace = "<DURATION>"
+in = ["stdout"]
+
+[[mask]]
+name = "request-id"
+pattern = '((?:requestId=|"requestId";s:24:"))[0-9a-f]{24}'
+replace = '\1<ID>'
+
+[[mask]]
+name = "password-hash"
+pattern = ":pbkdf2:sha512:1000:64:[^']*"
+replace = ":pbkdf2:sha512:1000:64:<HASH>"
+in = ["files"]
+
+[[mask]]
+name = "user-token"
+pattern = "(<HASH>','',NULL,'','<TS>',')[0-9a-f]{32}'"
+replace = "\\1<TOKEN>'"
+in = ["files"]
+commands = ["user-create", "user-password", "install"]
+
+[[mask]]
+name = "dump-speed"
+pattern = '\(ID \d+\)|\d[\d.]*\|[\d.]+/sec'
+replace = "<N>"
+in = ["stderr"]
+commands = ["dump-full", "dump-current"]
+
+[[command]]
+id = "help"
+argv = ["--help"]
+
+[[command]]
+id = "version"
+argv = ["Version"]
+
+[[command]]
+id = "edit-help"
+argv = ["edit", "--help"]
+
+[[command]]
+id = "unknown"
+argv = ["noSuchScript"]
+
+[[command]]
+id = "install"
+argv = ["installPreConfigured", "--override-config=wgSQLiteDataDir=fresh"]
+
+[[command]]
+id = "update"
+argv = ["update", "--quick"]
+
+[[command]]
+id = "dump-full"
+argv = ["dumpBackup", "--full", "--uploads", "--include-files"]
+
+[[command]]
+id = "dump-current"
+argv = ["dumpBackup", "--current", "--stub"]
+
+[[command]]
+id = "dump-logs"
+argv = ["dumpBackup", "--logs"]
+
+[[command]]
+id = "import"
+argv = ["importDump", "--username-prefix=old", "pages.xml"]
+
+[[command]]
+id = "parse"
+argv = ["parse", "console/page.wikitext"]
+
+[[command]]
+id = "parsoid"
+argv = ["parse", "--parsoid", "console/page.wikitext"]
+
+[[command]]
+id = "get-text"
+argv = ["getText", "Wikitext"]
+
+[[command]]
+id = "view"
+argv = ["view", "Tables and lists"]
+
+[[command]]
+id = "page-exists"
+argv = ["pageExists", "Nope"]
+
+[[command]]
+id = "user-create"
+argv = ["createAndPromote", "--sysop", "Console", "fixture-password-3"]
+
+[[command]]
+id = "user-password"
+argv = ["changePassword", "--user=Editor", "--password=fixture-password-4"]
+
+[[command]]
+id = "move"
+argv = ["moveBatch", "--u=Admin", "--r=why", "console/moves.txt"]
+
+[[command]]
+id = "delete"
+argv = ["deleteBatch", "-u", "Admin", "console/deletes.txt"]
+
+[[command]]
+id = "protect"
+argv = ["protect", "--user=Admin", "Main Page"]
+
+[[command]]
+id = "undelete-none"
+argv = ["undelete", "Nope"]
+
+[[command]]
+id = "grep"
+argv = ["grep", "/ellipse|Bert/i"]
+
+[[command]]
+id = "sql"
+argv = ["sql", "--query", "SELECT page_id, page_title, page_len FROM page ORDER BY page_id", "--json"]
+
+[[command]]
+id = "sql-error"
+argv = ["sql", "--query", "SELECT nope FROM page"]
+
+[[command]]
+id = "stats"
+argv = ["showSiteStats"]
+
+[[command]]
+id = "init-stats"
+argv = ["initSiteStats", "--update"]
+
+[[command]]
+id = "rebuild-all"
+argv = ["rebuildall"]
+
+[[command]]
+id = "rebuild-text-index"
+argv = ["rebuildtextindex"]
+
+[[command]]
+id = "refresh-links"
+argv = ["refreshLinks"]
+
+[[command]]
+id = "localisation-cache"
+argv = ["rebuildLocalisationCache", "--force", "--lang=en,nl,he"]
+
+[[command]]
+id = "sitemap"
+argv = ["generateSitemap", "--fspath=data/sitemap", "--identifier=wiki", "--urlpath=/sitemap", "--server=http://localhost", "--compress=no"]
+
+[[command]]
+id = "special-pages"
+argv = ["updateSpecialPages"]
+
+[[command]]
+id = "recount"
+argv = ["recountCategories", "--mode=pages"]
+
+[[command]]
+id = "namespace-dupes"
+argv = ["namespaceDupes"]
+
+[[command]]
+id = "double-redirects"
+argv = ["fixDoubleRedirects"]
+
+[[command]]
+id = "check-images"
+argv = ["checkImages"]
+
+[[command]]
+id = "bad-blobs"
+argv = ["findBadBlobs", "--revisions", "1,2,3"]
+
+[[command]]
+id = "orphans"
+argv = ["deleteOrphanedRevisions", "--report"]
+
+[[command]]
+id = "user-options"
+argv = ["userOptions", "--list"]
+
+[[command]]
+id = "config"
+argv = ["getConfiguration", "--format=json", "--regex", "^wg(Site|Namespace|Group)"]
+
+[[command]]
+id = "replace-text"
+argv = ["ReplaceText:replaceAll", "--user", "Admin", "--dry-run", "Anna", "Hanna"]
+
+[[command]]
+id = "parsers"
+argv = ["./console/parsers.php"]
+
+[[command]]
+id = "services"
+argv = ["./console/services.php"]

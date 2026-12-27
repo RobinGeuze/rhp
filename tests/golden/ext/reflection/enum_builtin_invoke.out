@@ -1,0 +1,101 @@
+cases
+array(2) {
+  [0]=>
+  enum(E::A)
+  [1]=>
+  enum(E::B)
+}
+array(2) {
+  [0]=>
+  enum(E::A)
+  [1]=>
+  enum(E::B)
+}
+ArgumentCountError: E::cases() expects exactly 0 arguments, 1 given
+ArgumentCountError: E::cases() expects exactly 0 arguments, 1 given
+ArgumentCountError: E::cases() expects exactly 0 arguments, 1 given
+ArgumentCountError: E::cases() expects exactly 0 arguments, 1 given
+ArgumentCountError: E::cases() expects exactly 0 arguments, 2 given
+ArgumentCountError: E::cases() expects exactly 0 arguments, 2 given
+ArgumentCountError: E::cases() expects exactly 0 arguments, 1 given
+ArgumentCountError: E::cases() expects exactly 0 arguments, 1 given
+ArgumentCountError: E::cases() expects exactly 0 arguments, 1 given
+ArgumentCountError: E::cases() expects exactly 0 arguments, 1 given
+Error: Unknown named parameter $value
+Error: Unknown named parameter $value
+Error: Unknown named parameter $nope
+Error: Unknown named parameter $nope
+from
+ArgumentCountError: E::from() expects exactly 1 argument, 0 given
+ArgumentCountError: E::from() expects exactly 1 argument, 0 given
+enum(E::A)
+enum(E::A)
+ValueError: "zz" is not a valid backing value for enum E
+ValueError: "zz" is not a valid backing value for enum E
+ArgumentCountError: E::from() expects exactly 1 argument, 2 given
+ArgumentCountError: E::from() expects exactly 1 argument, 2 given
+TypeError: E::from(): Argument #1 ($value) must be of type string|int, array given
+TypeError: E::from(): Argument #1 ($value) must be of type string|int, array given
+ValueError: "1" is not a valid backing value for enum E
+ValueError: "1" is not a valid backing value for enum E
+enum(E::B)
+enum(E::B)
+Error: Unknown named parameter $nope
+Error: Unknown named parameter $nope
+tryFrom
+ArgumentCountError: E::tryFrom() expects exactly 1 argument, 0 given
+ArgumentCountError: E::tryFrom() expects exactly 1 argument, 0 given
+enum(E::A)
+enum(E::A)
+NULL
+NULL
+ArgumentCountError: E::tryFrom() expects exactly 1 argument, 2 given
+ArgumentCountError: E::tryFrom() expects exactly 1 argument, 2 given
+TypeError: E::tryFrom(): Argument #1 ($value) must be of type string|int, array given
+TypeError: E::tryFrom(): Argument #1 ($value) must be of type string|int, array given
+NULL
+NULL
+enum(E::B)
+enum(E::B)
+Error: Unknown named parameter $nope
+Error: Unknown named parameter $nope
+from
+ArgumentCountError: E::from() expects exactly 1 argument, 0 given
+ArgumentCountError: E::from() expects exactly 1 argument, 0 given
+enum(E::A)
+enum(E::A)
+ValueError: "zz" is not a valid backing value for enum E
+ValueError: "zz" is not a valid backing value for enum E
+ArgumentCountError: E::from() expects exactly 1 argument, 2 given
+ArgumentCountError: E::from() expects exactly 1 argument, 2 given
+TypeError: E::from(): Argument #1 ($value) must be of type string|int, array given
+TypeError: E::from(): Argument #1 ($value) must be of type string|int, array given
+ValueError: "1" is not a valid backing value for enum E
+ValueError: "1" is not a valid backing value for enum E
+enum(E::B)
+enum(E::B)
+Error: Unknown named parameter $nope
+Error: Unknown named parameter $nope
+f
+string(1) "E"
+string(1) "E"
+string(1) "E"
+string(1) "E"
+string(1) "E"
+string(1) "E"
+string(1) "E"
+string(1) "E"
+string(1) "E"
+string(1) "E"
+string(1) "E"
+string(1) "E"
+Error: Unknown named parameter $value
+Error: Unknown named parameter $value
+Error: Unknown named parameter $nope
+Error: Unknown named parameter $nope
+array(1) {
+  [0]=>
+  enum(U::One)
+}
+enum(E::B)
+ReflectionException: Trying to invoke abstract method BackedEnum::from()

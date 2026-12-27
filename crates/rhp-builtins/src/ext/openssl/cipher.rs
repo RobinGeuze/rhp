@@ -15,7 +15,7 @@ use super::backend::{
 };
 use super::{
     bio_bytes, bool_arg, cstr_bytes, cstring, int_arg, key_arg, libctx, mem_bio, openssl_free,
-    set_ref, store_errors, str_arg, sys, value_error, Own,
+    store_errors, str_arg, sys, try_assign_ref, value_error, Own,
 };
 use crate::ext::standard::base64::{base64_decode, base64_encode};
 use crate::zend::zpp::deref;
@@ -255,18 +255,13 @@ fn fn_pbkdf2(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 fn fn_random_pseudo_bytes(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "openssl_random_pseudo_bytes";
     let len = int_arg(host, args, 0, f, 0)?;
-    let has_strong = args.len() > 1;
-    let fail = |args: &[Value]| {
-        if has_strong {
-            set_ref(args, 1, Value::Bool(false));
-        }
-    };
+    let strong = |host: &mut dyn Host, v: bool| try_assign_ref(host, args, 1, Value::Bool(v));
     if len <= 0 {
-        fail(args);
+        strong(host, false)?;
         return Err(value_error(f, 0, "must be greater than 0"));
     }
     if len > c_int::MAX as i64 {
-        fail(args);
+        strong(host, false)?;
         return Err(value_error(
             f,
             0,
@@ -277,15 +272,13 @@ fn fn_random_pseudo_bytes(host: &mut dyn Host, args: &[Value]) -> Result<Value, 
     let mut buf = vec![0u8; len as usize];
     if unsafe { sys::RAND_bytes(buf.as_mut_ptr(), len as c_int) } <= 0 {
         store_errors();
-        fail(args);
+        strong(host, false)?;
         return Err(Thrown::error(
             "Exception",
             "Error reading from source device",
         ));
     }
-    if has_strong {
-        set_ref(args, 1, Value::Bool(true));
-    }
+    strong(host, true)?;
     Ok(Value::str(buf))
 }
 
@@ -300,6 +293,8 @@ struct Mode {
     is_single_run_aead: bool,
     set_tag_length_always: bool,
     set_tag_length_when_encrypting: bool,
+    /// A null `$aad` (no AAD item) is not the empty one.
+    aad_supports_vector: bool,
 }
 
 /// php_openssl_load_cipher_mode.
@@ -307,11 +302,15 @@ fn load_cipher_mode(cipher: *const sys::EVP_CIPHER) -> Mode {
     let mut m = Mode::default();
     let mode = unsafe { sys::EVP_CIPHER_get_mode(cipher) };
     match mode {
-        sys::EVP_CIPH_GCM_MODE | sys::EVP_CIPH_CCM_MODE | sys::EVP_CIPH_OCB_MODE => {
+        sys::EVP_CIPH_GCM_MODE
+        | sys::EVP_CIPH_CCM_MODE
+        | sys::EVP_CIPH_SIV_MODE
+        | sys::EVP_CIPH_OCB_MODE => {
             m.set_tag_length_always = mode == sys::EVP_CIPH_OCB_MODE;
             m.is_aead = true;
             m.set_tag_length_when_encrypting = mode == sys::EVP_CIPH_CCM_MODE;
             m.is_single_run_aead = mode == sys::EVP_CIPH_CCM_MODE;
+            m.aad_supports_vector = mode == sys::EVP_CIPH_SIV_MODE;
         }
         _ => {
             if unsafe { sys::EVP_CIPHER_nid(cipher) } == sys::NID_chacha20_poly1305 {
@@ -502,7 +501,7 @@ fn cipher_update(
     ctx: *mut sys::EVP_CIPHER_CTX,
     mode: &Mode,
     data: &[u8],
-    aad: &[u8],
+    aad: Option<&[u8]>,
 ) -> Result<Option<(Vec<u8>, usize)>, Thrown> {
     let mut i: c_int = 0;
     let block = unsafe { sys::EVP_CIPHER_block_size(cipher) }.max(0) as usize;
@@ -521,18 +520,20 @@ fn cipher_update(
             warn(host, f, "Setting of data length failed")?;
             return Ok(None);
         }
-        if mode.is_aead
-            && sys::EVP_CipherUpdate(
+        let aad = aad.or((!mode.aad_supports_vector).then_some(b""));
+        if let Some(aad) = aad.filter(|_| mode.is_aead) {
+            if sys::EVP_CipherUpdate(
                 ctx,
                 ptr::null_mut(),
                 &mut i,
                 aad.as_ptr(),
                 aad.len() as c_int,
             ) == 0
-        {
-            store_errors();
-            warn(host, f, "Setting of additional application data failed")?;
-            return Ok(None);
+            {
+                store_errors();
+                warn(host, f, "Setting of additional application data failed")?;
+                return Ok(None);
+            }
         }
         if sys::EVP_CIPHER_get_mode(cipher) == sys::EVP_CIPH_WRAP_MODE {
             outlen += block;
@@ -582,6 +583,15 @@ fn cipher_ctx(host: &mut dyn Host, f: &str, method: &[u8]) -> Result<Option<Ciph
     Ok(Some(CipherCtx(ctx, cipher)))
 }
 
+/// `?string $aad = ""`.
+fn aad_arg(host: &mut dyn Host, args: &[Value], f: &str) -> Result<Option<Vec<u8>>, Thrown> {
+    match args.get(6).map(deref) {
+        None => Ok(Some(Vec::new())),
+        Some(Value::Null) => Ok(None),
+        Some(_) => str_arg(host, args, 6, f).map(Some),
+    }
+}
+
 fn fn_encrypt(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let f = "openssl_encrypt";
     let data = str_arg(host, args, 0, f)?;
@@ -593,10 +603,7 @@ fn fn_encrypt(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         None => Vec::new(),
     };
     let has_tag = args.len() > 5;
-    let aad = match args.get(6) {
-        Some(_) => str_arg(host, args, 6, f)?,
-        None => Vec::new(),
-    };
+    let aad = aad_arg(host, args, f)?;
     let tag_len = int_arg(host, args, 7, f, 16)?;
     if tag_len > c_int::MAX as i64 || tag_len < c_int::MIN as i64 {
         return Err(Thrown::error("ValueError", "tag_len is too long"));
@@ -620,7 +627,8 @@ fn fn_encrypt(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     )? {
         return Ok(Value::Bool(false));
     }
-    let Some((mut out, mut outlen)) = cipher_update(host, f, cc.1, cc.0, &mode, &data, &aad)?
+    let Some((mut out, mut outlen)) =
+        cipher_update(host, f, cc.1, cc.0, &mode, &data, aad.as_deref())?
     else {
         return Ok(Value::Bool(false));
     };
@@ -647,13 +655,13 @@ fn fn_encrypt(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             )
         } > 0
         {
-            set_ref(args, 5, Value::str(tag));
+            try_assign_ref(host, args, 5, Value::str(tag))?;
         } else {
             warn(host, f, "Retrieving verification tag failed")?;
             return Ok(Value::Bool(false));
         }
     } else if has_tag {
-        set_ref(args, 5, Value::Null);
+        try_assign_ref(host, args, 5, Value::Null)?;
     } else if mode.is_aead {
         warn(host, f, "A tag should be provided when using AEAD mode")?;
         return Ok(Value::Bool(false));
@@ -675,10 +683,7 @@ fn fn_decrypt(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         None | Some(Value::Null) => None,
         Some(_) => Some(str_arg(host, args, 5, f)?),
     };
-    let aad = match args.get(6) {
-        Some(_) => str_arg(host, args, 6, f)?,
-        None => Vec::new(),
-    };
+    let aad = aad_arg(host, args, f)?;
     if method.is_empty() {
         return Err(value_error(f, 1, "must not be empty"));
     }
@@ -713,7 +718,8 @@ fn fn_decrypt(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     )? {
         return Ok(Value::Bool(false));
     }
-    let Some((mut out, mut outlen)) = cipher_update(host, f, cc.1, cc.0, &mode, &data, &aad)?
+    let Some((mut out, mut outlen)) =
+        cipher_update(host, f, cc.1, cc.0, &mode, &data, aad.as_deref())?
     else {
         return Ok(Value::Bool(false));
     };

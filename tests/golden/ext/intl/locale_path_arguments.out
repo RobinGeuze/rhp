@@ -1,0 +1,12 @@
+ValueError: locale_filter_matches(): Argument #1 ($languageTag) must not contain any null bytes
+ValueError: locale_filter_matches(): Argument #2 ($locale) must not contain any null bytes
+ValueError: locale_get_display_keyword(): Argument #1 ($keyword) must not contain any null bytes
+ValueError: locale_get_display_keyword_value(): Argument #2 ($keyword) must not contain any null bytes
+ValueError: locale_get_display_language(): Argument #1 ($locale) must not contain any null bytes
+ValueError: locale_get_display_name(): Argument #1 ($locale) must not contain any null bytes
+ValueError: locale_get_display_region(): Argument #1 ($locale) must not contain any null bytes
+ValueError: locale_get_display_script(): Argument #1 ($locale) must not contain any null bytes
+ValueError: locale_get_display_variant(): Argument #1 ($locale) must not contain any null bytes
+ValueError: locale_lookup(): Argument #2 ($locale) must not contain any null bytes
+ValueError: locale_lookup(): Argument #4 ($defaultLocale) must not contain any null bytes
+ValueError: grapheme_strpos(): Argument #4 ($locale) must not contain any null bytes

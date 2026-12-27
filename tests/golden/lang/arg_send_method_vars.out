@@ -1,0 +1,36 @@
+
+Warning: Undefined variable $u in arg_send_method_vars.php on line 13
+NULL
+int(5)
+int(3)
+
+Warning: Undefined variable $undef in arg_send_method_vars.php on line 19
+string(2) "zz"
+array(2) {
+  [0]=>
+  NULL
+  [1]=>
+  int(3)
+}
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(1)
+}
+array(1) {
+  [0]=>
+  int(1)
+}
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+}
+
+Warning: Undefined variable $glob2 in arg_send_method_vars.php on line 31
+NULL
+
+Warning: Undefined variable $glob2 in arg_send_method_vars.php on line 33
+NULL

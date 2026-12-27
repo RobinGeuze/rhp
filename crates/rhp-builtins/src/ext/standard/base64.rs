@@ -114,12 +114,12 @@ pub(crate) fn base64_decode(input: &[u8], strict: bool) -> Option<Vec<u8>> {
 }
 
 fn fn_base64_encode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     Ok(Value::str(base64_encode(&s)))
 }
 
 fn fn_base64_decode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let strict = args
         .get(1)
         .map(|v| conv::to_bool(&deref(v)))

@@ -1,0 +1,117 @@
+rw reads the file, and writes nothing
+bool(false)
+string(8) "precious"
+string(8) "precious"
+bool(false)
+string(8) "precious"
+string(8) "precious"
+bool(false)
+string(8) "precious"
+string(8) "precious"
+bool(false)
+string(8) "precious"
+string(8) "precious"
+  [2] gzopen(): Failed to open stream: No such file or directory
+bool(false)
+bool(false)
+writes to a stream that reads
+int(0)
+int(0)
+string(9) "line one
+"
+int(0)
+int(9)
+bool(true)
+array(2) {
+  [0]=>
+  string(9) "line one
+"
+  [1]=>
+  string(9) "line two
+"
+}
+a gap is filled with zero bytes
+int(5)
+int(0)
+int(9)
+int(1)
+int(0)
+int(13)
+bool(true)
+string(34) "start\000\000\000\000X\000\000\000"
+array(1) {
+  [0]=>
+  string(5) "start"
+}
+int(5)
+int(0)
+int(9)
+int(1)
+int(0)
+int(13)
+bool(true)
+string(34) "start\000\000\000\000X\000\000\000"
+array(1) {
+  [0]=>
+  string(5) "start"
+}
+int(5)
+int(0)
+int(9)
+int(1)
+int(0)
+int(13)
+bool(true)
+string(34) "start\000\000\000\000X\000\000\000"
+array(1) {
+  [0]=>
+  string(5) "start"
+}
+int(5)
+int(0)
+int(9)
+int(1)
+int(0)
+int(13)
+bool(true)
+string(34) "start\000\000\000\000X\000\000\000"
+array(1) {
+  [0]=>
+  string(5) "start"
+}
+long lines
+array(4) {
+  [0]=>
+  int(8190)
+  [1]=>
+  int(8190)
+  [2]=>
+  int(3621)
+  [3]=>
+  int(3)
+}
+damaged
+checksum 32768 true
+bool(true)
+cut 9574 true
+bool(true)
+garbage 0 true
+bool(true)
+bzip2: a, x and c read
+string(3) "old"
+bool(false)
+  [2] fopen(): Failed to open stream: operation failed
+bool(false)
+bool(true)
+string(3) "old"
+bool(false)
+  [2] fopen(): Failed to open stream: operation failed
+bool(false)
+bool(true)
+string(3) "old"
+bool(false)
+  [2] fopen(): Failed to open stream: operation failed
+bool(false)
+bool(true)
+bool(true)
+bool(true)

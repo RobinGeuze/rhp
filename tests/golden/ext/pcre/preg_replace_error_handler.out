@@ -1,0 +1,104 @@
+== returns true
+Exception: toString
+handler: Array to string conversion
+Exception: toString
+Exception: toString
+Exception: toString
+Exception: toString
+Exception: cb
+handler: Array to string conversion
+array(2) {
+  [0]=>
+  string(5) "Array"
+  [1]=>
+  string(1) "b"
+}
+handler: Array to string conversion
+handler: Array to string conversion
+array(3) {
+  [0]=>
+  string(5) "Arrby"
+  [1]=>
+  string(5) "Arrby"
+  [2]=>
+  string(1) "b"
+}
+== returns false
+Exception: toString
+handler: Array to string conversion
+
+Warning: Array to string conversion in preg_replace_error_handler.php on line 17
+Exception: toString
+Exception: toString
+Exception: toString
+Exception: toString
+Exception: cb
+handler: Array to string conversion
+
+Warning: Array to string conversion in preg_replace_error_handler.php on line 22
+array(2) {
+  [0]=>
+  string(5) "Array"
+  [1]=>
+  string(1) "b"
+}
+handler: Array to string conversion
+
+Warning: Array to string conversion in preg_replace_error_handler.php on line 23
+handler: Array to string conversion
+
+Warning: Array to string conversion in preg_replace_error_handler.php on line 23
+array(3) {
+  [0]=>
+  string(5) "Arrby"
+  [1]=>
+  string(5) "Arrby"
+  [2]=>
+  string(1) "b"
+}
+== throws
+Exception: toString
+ErrorException: Array to string conversion
+Exception: toString
+Exception: toString
+Exception: toString
+Exception: cb
+ErrorException: Array to string conversion
+ErrorException: Array to string conversion
+== handles notices only
+
+Warning: Array to string conversion in preg_replace_error_handler.php on line 16
+Exception: toString
+
+Warning: Array to string conversion in preg_replace_error_handler.php on line 17
+
+Warning: Array to string conversion in preg_replace_error_handler.php on line 17
+Exception: toString
+Exception: toString
+Exception: toString
+
+Warning: Array to string conversion in preg_replace_error_handler.php on line 20
+Exception: toString
+
+Warning: Array to string conversion in preg_replace_error_handler.php on line 21
+Exception: cb
+
+Warning: Array to string conversion in preg_replace_error_handler.php on line 22
+array(2) {
+  [0]=>
+  string(5) "Array"
+  [1]=>
+  string(1) "b"
+}
+
+Warning: Array to string conversion in preg_replace_error_handler.php on line 23
+
+Warning: Array to string conversion in preg_replace_error_handler.php on line 23
+array(3) {
+  [0]=>
+  string(5) "Arrby"
+  [1]=>
+  string(5) "Arrby"
+  [2]=>
+  string(1) "b"
+}

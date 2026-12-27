@@ -1,0 +1,191 @@
+-- SplObjectStorage
+~info a replaced
+~z bool(true)
+bool(true)
+bool(false)
+int(3)
+null
+~z UnexpectedValueException: Object not found
+TypeError: SplObjectStorage::offsetGet(): Argument #1 ($object) must be of type object, int given
+TypeError: SplObjectStorage::offsetExists(): Argument #1 ($object) must be of type object, string given
+0a{"n":"second"} ~second 1bnull 2c3 3false
+1b
+1b
+0c
+ba
+303false
+gone
+~kept ~in 
+~a ~b ~c 
+-- S2
+~info a replaced
+~z bool(true)
+bool(true)
+bool(false)
+int(3)
+null
+UnexpectedValueException: Object not found
+~z TypeError: SplObjectStorage::offsetGet(): Argument #1 ($object) must be of type object, int given
+TypeError: SplObjectStorage::offsetExists(): Argument #1 ($object) must be of type object, string given
+0a{"n":"second"} ~second 1bnull 2c3 3false
+1b
+0b
+0c
+ba
+303false
+gone
+~kept ~in 
+~a ~b ~c 
+-- S3
+~info a replaced
+~z bool(true)
+bool(true)
+bool(false)
+int(3)
+null
+UnexpectedValueException: Object not found
+~z TypeError: SplObjectStorage::offsetGet(): Argument #1 ($object) must be of type object, int given
+TypeError: SplObjectStorage::offsetExists(): Argument #1 ($object) must be of type object, string given
+0a{"n":"second"} ~second 1bnull 2c3 3false
+1b
+0b
+0c
+ba
+303false
+gone
+~kept ~in 
+~a ~b ~c 
+-- S4
+~info a replaced
+~z bool(true)
+bool(false)
+bool(true)
+int(3)
+"own"
+~z "own"
+"own"
+true
+0a{"n":"second"} ~second 1bnull 2c3 3false
+1b
+0b
+0c
+ba
+303false
+gone
+~kept ~in 
+~a ~b ~c 
+-- same hash
+int(1)
+bool(false)
+~k ~k 
+-- SplDoublyLinkedList
+0u u1a u2m u3b u4c u5d u6e u
+~a 
+~b 6eu
+2m1new~new [false,null,1]
+~e ~u 0q 1m 2c 3d 4p 
+45
+
+qmcdp~d ~c ~m ~q ~p 
+TypeError: SplDoublyLinkedList::offsetGet(): Argument #1 ($index) must be of type int, string given
+OutOfRangeException: SplDoublyLinkedList::offsetGet(): Argument #1 ($index) is out of range
+OutOfRangeException: SplDoublyLinkedList::add(): Argument #1 ($index) is out of range
+[0q] ~q [0m] ~m [0c] ~c [0d] ~d [0p] ~p 0
+
+RuntimeException: Can't pop from an empty datastructure
+RuntimeException: Can't shift from an empty datastructure
+RuntimeException: Can't peek at an empty datastructure
+-- SplQueue
+0u u1a u2m u3b u4c u5d u6e u
+~a 
+~b 6eu
+2m1new~new [false,null,1]
+~e ~u 0q 1m 2c 3d 4p 
+45
+
+qmcdp~d ~c ~m ~q ~p 
+TypeError: SplDoublyLinkedList::offsetGet(): Argument #1 ($index) must be of type int, string given
+OutOfRangeException: SplDoublyLinkedList::offsetGet(): Argument #1 ($index) is out of range
+OutOfRangeException: SplDoublyLinkedList::add(): Argument #1 ($index) is out of range
+[0q] ~q [0m] ~m [0c] ~c [0d] ~d [0p] ~p 0
+
+RuntimeException: Can't pop from an empty datastructure
+RuntimeException: Can't shift from an empty datastructure
+RuntimeException: Can't peek at an empty datastructure
+-- SplStack
+6e e5d e4c e3b e2m e1a e0u e
+~d 
+~b 6eu
+3c4new~new [false,null,4]
+~e ~u 4p 3c 2m 1a 0q 
+45
+
+pcmaq~p ~c ~m ~a ~q 
+TypeError: SplDoublyLinkedList::offsetGet(): Argument #1 ($index) must be of type int, string given
+OutOfRangeException: SplDoublyLinkedList::offsetGet(): Argument #1 ($index) is out of range
+OutOfRangeException: SplDoublyLinkedList::add(): Argument #1 ($index) is out of range
+[4p] ~p [3c] ~c [2m] ~m [1a] ~a [0q] ~q 0
+
+RuntimeException: Can't pop from an empty datastructure
+RuntimeException: Can't shift from an empty datastructure
+RuntimeException: Can't peek at an empty datastructure
+0 1000 750
+-- heaps
+96 10 3banana 2fig 1kiwi 0pear 4
+pear6 kiwi 3fig 2banana 110 09 4
+banana6 pear 3kiwi 2fig 110 09 4
+pear6 kiwi 3fig 2banana 110 09 4
+Exception: three
+true
+RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+3
+RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+RuntimeException: Heap is corrupted, heap properties are no longer ensured.
+2
+Exception: three
+Heap cannot be changed when it is already being modified. 1 Heap cannot be changed when it is already being modified. 2 Heap cannot be changed when it is already being modified. 2 Heap cannot be changed when it is already being modified. 2 3
+[1] true "3" 2 1.5 null 
+RuntimeException: Can't extract from an empty heap
+RuntimeException: Can't peek at an empty heap
+[null,-1,false]
+~one next
+~two 
+-- queue
+high {"data":"high","priority":10} 10
+SplPriorityQueue Object
+(
+    [flags:SplPriorityQueue:private] => 2
+    [isCorrupted:SplPriorityQueue:private] => 
+    [heap:SplPriorityQueue:private] => Array
+        (
+            [0] => Array
+                (
+                    [data] => mid
+                    [priority] => 5
+                )
+
+            [1] => Array
+                (
+                    [data] => half
+                    [priority] => 2.5
+                )
+
+            [2] => Array
+                (
+                    [data] => low
+                    [priority] => 1
+                )
+
+        )
+
+)
+O:16:"SplPriorityQueue":2:{i:0;a:0:{}i:1;a:2:{s:5:"flags";i:2;s:13:"heap_elements";a:3:{i:0;a:2:{s:4:"data";s:3:"mid";s:8:"priority";i:5;}i:1;a:2:{s:4:"data";s:4:"half";s:8:"priority";d:2.5;}i:2;a:2:{s:4:"data";s:3:"low";s:8:"priority";i:1;}}}}
+2=>5 1=>2.5 0=>1 0
+~p1 p1 ~p2 1 ~p3 
+0=1 ..1="written" ..2="c" ..3=4 ..4={"0":3} ..5=null ..
+int(0)
+int(7)
+string(3) "got"
+int(1)
+NULL
+string(3) "got"

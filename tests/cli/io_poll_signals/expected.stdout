@@ -1,0 +1,12 @@
+called in Io\Poll\Context::wait on line 19
+Deadline after Io\Poll\FailedPollWaitException interrupted
+alarm
+Poll wait failed, previous: NULL
+Poll wait failed
+alarm
+called in Io\Poll\Context::wait on line 19
+Deadline after Io\Poll\FailedPollWaitException interrupted
+alarm
+Poll wait failed, previous: NULL
+Poll wait failed
+alarm

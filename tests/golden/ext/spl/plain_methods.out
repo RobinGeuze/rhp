@@ -1,0 +1,133 @@
+-- ArrayObject and ArrayIterator
+true 1
+true "v"
+true 1
+false [Undefined array key "none" at 24 < ArrayObject->offsetGet]
+null
+[Implicit conversion from float 1.5 to int loses precision at 24 < ArrayObject->offsetExists]
+false [Implicit conversion from float 1.5 to int loses precision at 24 < ArrayObject->offsetGet]
+[Undefined array key 1 at 24 < ArrayObject->offsetGet]
+null
+false [Undefined array key 1 at 24 < ArrayObject->offsetGet]
+null
+[Using null as an array offset is deprecated, use an empty string instead at 24 < ArrayObject->offsetExists]
+false [Using null as an array offset is deprecated, use an empty string instead at 24 < ArrayObject->offsetGet]
+[Undefined array key "" at 24 < ArrayObject->offsetGet]
+null
+TypeError: Cannot access offset of type array in isset or empty at 24 < ArrayObject->offsetExists(1)
+true 1
+3 3
+4 4
+5 5
+[Implicit conversion from float 1.5 to int loses precision at 27 < ArrayObject->offsetSet]
+6 6
+TypeError: Cannot access offset of type array on ArrayObject at 27 < ArrayObject->offsetSet(2)
+6 6
+NULL
+{"0":1,"k":"v","5":5,"x":"x","6":6,"1":1.5,"7":"last"}
+true 1
+true "v"
+true 1
+false [Undefined array key "none" at 24 < ArrayIterator->offsetGet]
+null
+[Implicit conversion from float 1.5 to int loses precision at 24 < ArrayIterator->offsetExists]
+false [Implicit conversion from float 1.5 to int loses precision at 24 < ArrayIterator->offsetGet]
+[Undefined array key 1 at 24 < ArrayIterator->offsetGet]
+null
+false [Undefined array key 1 at 24 < ArrayIterator->offsetGet]
+null
+[Using null as an array offset is deprecated, use an empty string instead at 24 < ArrayIterator->offsetExists]
+false [Using null as an array offset is deprecated, use an empty string instead at 24 < ArrayIterator->offsetGet]
+[Undefined array key "" at 24 < ArrayIterator->offsetGet]
+null
+TypeError: Cannot access offset of type array in isset or empty at 24 < ArrayIterator->offsetExists(1)
+true 1
+3 3
+4 4
+5 5
+[Implicit conversion from float 1.5 to int loses precision at 27 < ArrayIterator->offsetSet]
+6 6
+TypeError: Cannot access offset of type array on ArrayIterator at 27 < ArrayIterator->offsetSet(2)
+6 6
+NULL
+{"0":1,"k":"v","5":5,"x":"x","6":6,"1":1.5,"7":"last"}
+true get(0) 1
+true get(k) "v"
+true get(0) 1
+false get(none) [Undefined array key "none" at 20 < ArrayObject->offsetGet < Loud->offsetGet]
+null
+[Implicit conversion from float 1.5 to int loses precision at 24 < ArrayObject->offsetExists]
+false get(1.5) [Implicit conversion from float 1.5 to int loses precision at 20 < ArrayObject->offsetGet < Loud->offsetGet]
+[Undefined array key 1 at 20 < ArrayObject->offsetGet < Loud->offsetGet]
+null
+false get(1) [Undefined array key 1 at 20 < ArrayObject->offsetGet < Loud->offsetGet]
+null
+[Using null as an array offset is deprecated, use an empty string instead at 24 < ArrayObject->offsetExists]
+false get() [Using null as an array offset is deprecated, use an empty string instead at 20 < ArrayObject->offsetGet < Loud->offsetGet]
+[Undefined array key "" at 20 < ArrayObject->offsetGet < Loud->offsetGet]
+null
+TypeError: Cannot access offset of type array in isset or empty at 24 < ArrayObject->offsetExists(1)
+true get(0) 1
+set(5) 3 3
+set("x") 4 4
+set(null) 5 5
+set(1.5) [Implicit conversion from float 1.5 to int loses precision at 19 < ArrayObject->offsetSet < Loud->offsetSet]
+6 6
+set([]) TypeError: Cannot access offset of type array on Loud at 19 < ArrayObject->offsetSet(2) < Loud->offsetSet(2)
+set(6) 6 6
+set(null) NULL
+{"0":1,"k":"v","5":5,"x":"x","6":6,"1":1.5,"7":"last"}
+set("k") v get(k) changed
+-- backed by objects
+[ArrayObject::__construct(): Using an object as a backing array for ArrayObject is deprecated, as it allows violating class constraints and invariants at 39 < ArrayObject->__construct]
+2 1 false
+Error: Cannot append properties to objects, use ArrayObject::offsetSet() instead at 42 < ArrayObject->append(1)
+0=>1 1=>2 2=>3 3=>4 9=>nine 5[null,null,false]
+[2,1]
+["a",0,true]
+Modification of ArrayObject during sorting is prohibited 3
+-- releases
+~1 replaced
+~2 gone
+3
+~4 unused
+~11 popped
+used
+~5 null
+~6 queue
+~7 7
+~8 2
+~10 extracted
+~9 ~3 
+-- lists
+RuntimeException: Can't pop from an empty datastructure at 97 < SplDoublyLinkedList->pop(0)
+RuntimeException: Can't shift from an empty datastructure at 97 < SplDoublyLinkedList->shift(0)
+RuntimeException: Can't peek at an empty datastructure at 97 < SplDoublyLinkedList->top(0)
+RuntimeException: Can't peek at an empty datastructure at 97 < SplDoublyLinkedList->bottom(0)
+RuntimeException: Can't pop from an empty datastructure at 98 < SplDoublyLinkedList->pop(0)
+12falseagainfirstfirst
+0:0 1:1 2:2 3:3 4:5 5:6 6:7 7:8 8:9 9:10 10:again null
+0:0/11 0:1/10 0:2/9 0:3/8 0:5/7 0:6/6 0:7/5 0:8/4 0:9/3 0:10/2 0:again/1 
+1:2 0:1 
+-- storage
+3 info true
+TypeError: SplObjectStorage::offsetExists(): Argument #1 ($object) must be of type object, int given at 124 < SplObjectStorage->offsetExists(1)
+falseUnexpectedValueException: Object not found at 124 < SplObjectStorage->offsetGet(1)
+0stdClass 1stdClass 2Closure RuntimeException: Called current() on invalid iterator at 127 < SplObjectStorage->current(0)
+hash hash hash hash hash hash 2 hash info hash true
+TypeError: SplObjectStorage::offsetExists(): Argument #1 ($object) must be of type object, int given at 124 < SplObjectStorage->offsetExists(1)
+hash truehash info0stdClass 1Closure RuntimeException: Called current() on invalid iterator at 127 < SplObjectStorage->current(0)
+-- heaps
+dddd aaa cc b 8false: 1 3 3 5 6 7.5 "8" 9 RuntimeException: Can't extract from an empty heap at 139 < SplHeap->extract(0)
+8false: 9 "8" 7.5 6 5 3 3 1 RuntimeException: Can't extract from an empty heap at 139 < SplHeap->extract(0)
+{"data":"v3","priority":3} v0 v4 v2 v1 v5 
+-- fixed arrays
+0 33
+2 33
+"1" 33
+OutOfBoundsException: Index invalid or out of range at 152 < SplFixedArray->offsetSet(2)
+OutOfBoundsException: Index invalid or out of range at 152 < SplFixedArray->offsetSet(2)
+TypeError: Cannot access offset of type string on SplFixedArray at 152 < SplFixedArray->offsetSet(2)
+0 33
+[0,"1",2]
+end

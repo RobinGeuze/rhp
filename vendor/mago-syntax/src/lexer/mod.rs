@@ -52,7 +52,6 @@ use mago_syntax_core::start_of_number;
 use mago_syntax_core::start_of_octal_number;
 use mago_syntax_core::start_of_octal_or_float_number;
 use mago_syntax_core::utils::is_part_of_identifier;
-use mago_syntax_core::utils::is_start_of_identifier;
 use mago_syntax_core::utils::read_digits_of_base;
 
 use crate::error::SyntaxError;
@@ -1343,6 +1342,13 @@ impl HasFileId for Lexer<'_> {
     fn file_id(&self) -> FileId {
         self.input.file_id()
     }
+}
+
+/// rhp: php's LABEL starts with any byte >= 0x80 too, which
+/// `mago_syntax_core::utils::is_start_of_identifier` leaves out.
+#[inline]
+const fn is_start_of_identifier(byte: &u8) -> bool {
+    byte.is_ascii_alphabetic() || *byte == b'_' || *byte >= 0x80
 }
 
 /// rhp: whether the bytes before the current offset are `->` (so also

@@ -10,6 +10,7 @@ IntlException
 IntlGregorianCalendar
 IntlIterator
 IntlListFormatter
+IntlNumberRangeFormatter
 IntlPartsIterator
 IntlRuleBasedBreakIterator
 IntlTimeZone
@@ -21,13 +22,14 @@ ResourceBundle
 Spoofchecker
 Transliterator
 UConverter
-187
+190
 Array
 (
     [intl.default_locale] => Array
         (
             [global_value] => 
             [local_value] => 
+            [builtin_default_value] => 
             [access] => 7
         )
 
@@ -35,6 +37,7 @@ Array
         (
             [global_value] => 0
             [local_value] => 0
+            [builtin_default_value] => 0
             [access] => 7
         )
 
@@ -42,6 +45,7 @@ Array
         (
             [global_value] => 0
             [local_value] => 0
+            [builtin_default_value] => 0
             [access] => 7
         )
 

@@ -1,0 +1,8 @@
+<?php
+// The error records of requests that fail, by reader.
+$s=stream_socket_server('tcp://127.0.0.1:0'); $n=stream_socket_get_name($s,false);
+$pid=pcntl_fork(); if(!$pid){ while($c=@stream_socket_accept($s,20)){ $r=fgets($c); while(trim(fgets($c))!=='');  if(str_contains($r,'404')) fwrite($c,"HTTP/1.0 404 Not Found\r\nContent-Type: text/plain\r\n\r\nno"); elseif(str_contains($r,'/bad')) fwrite($c,"garbage"); elseif(str_contains($r,'/end')) {fclose($c);posix_kill(getmypid(),9);} elseif(str_contains($r,'/redir')) fwrite($c,"HTTP/1.0 302 F\r\nLocation: foo://x\r\n\r\n"); else fwrite($c,"HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\nbody"); fclose($c);} exit; }
+$c = stream_context_create(['stream'=>['error_mode'=>StreamErrorMode::Exception]]);
+function t($n,$f){ global $c; echo $n,': '; try { $r=$f(); echo json_encode(is_resource($r)?'res':$r),"\n"; } catch (StreamException $e) { echo "\n"; foreach ($e->getErrors() as $x) echo '  ',$x->code->name,' ',$x->wrapperName,' ',str_replace($GLOBALS['n'],'H',$x->message),"\n"; } }
+foreach (['404','bad','redir','ok'] as $p) { $u="http://$n/$p"; echo "$p\n"; foreach (['copy'=>fn()=>copy($u,'/dev/null',$c),'fopen'=>fn()=>fopen($u,'r',false,$c),'fopenw'=>fn()=>fopen($u,'w',false,$c),'fgc'=>fn()=>file_get_contents($u,false,$c),'file'=>fn()=>file($u,0,$c),'readfile'=>fn()=>readfile($u,false,$c),'copyto'=>fn()=>copy('/etc/hosts',$u,$c),'unlink'=>fn()=>unlink($u,$c),'opendir'=>fn()=>opendir($u,$c),'fgcoff'=>fn()=>file_get_contents($u,false,$c,2)] as $k=>$f) t($k,$f); }
+@file_get_contents("http://$n/end"); $u='http://127.0.0.1:1/'; $n='127.0.0.1:1'; t('copy',fn()=>copy($u,'/dev/null',$c)); t('fgc',fn()=>file_get_contents($u,false,$c)); t('fopen',fn()=>fopen($u,'r',false,$c));

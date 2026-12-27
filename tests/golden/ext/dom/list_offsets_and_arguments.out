@@ -1,0 +1,341 @@
+object(Dom\HTMLElement)#7 (31) {
+  ["namespaceURI"]=>
+  string(28) "http://www.w3.org/1999/xhtml"
+  ["prefix"]=>
+  NULL
+  ["localName"]=>
+  string(1) "q"
+  ["tagName"]=>
+  string(1) "Q"
+  ["id"]=>
+  string(0) ""
+  ["className"]=>
+  string(0) ""
+  ["classList"]=>
+  string(22) "(object value omitted)"
+  ["attributes"]=>
+  string(22) "(object value omitted)"
+  ["children"]=>
+  string(22) "(object value omitted)"
+  ["firstElementChild"]=>
+  NULL
+  ["lastElementChild"]=>
+  NULL
+  ["childElementCount"]=>
+  int(0)
+  ["previousElementSibling"]=>
+  string(22) "(object value omitted)"
+  ["nextElementSibling"]=>
+  NULL
+  ["innerHTML"]=>
+  string(0) ""
+  ["outerHTML"]=>
+  string(7) "<q></q>"
+  ["substitutedNodeValue"]=>
+  string(0) ""
+  ["nodeType"]=>
+  int(1)
+  ["nodeName"]=>
+  string(1) "Q"
+  ["baseURI"]=>
+  string(11) "about:blank"
+  ["isConnected"]=>
+  bool(true)
+  ["ownerDocument"]=>
+  string(22) "(object value omitted)"
+  ["parentNode"]=>
+  string(22) "(object value omitted)"
+  ["parentElement"]=>
+  string(22) "(object value omitted)"
+  ["childNodes"]=>
+  string(22) "(object value omitted)"
+  ["firstChild"]=>
+  NULL
+  ["lastChild"]=>
+  NULL
+  ["previousSibling"]=>
+  string(22) "(object value omitted)"
+  ["nextSibling"]=>
+  NULL
+  ["nodeValue"]=>
+  NULL
+  ["textContent"]=>
+  string(0) ""
+}
+string(1) "Q"
+NULL
+DOMException: Syntax Error
+string(1) "q"
+DOMException: Syntax Error
+NULL
+object(DOMElement)#13 (27) {
+  ["tagName"]=>
+  string(1) "z"
+  ["className"]=>
+  string(0) ""
+  ["id"]=>
+  string(0) ""
+  ["schemaTypeInfo"]=>
+  NULL
+  ["firstElementChild"]=>
+  NULL
+  ["lastElementChild"]=>
+  NULL
+  ["childElementCount"]=>
+  int(0)
+  ["previousElementSibling"]=>
+  NULL
+  ["nextElementSibling"]=>
+  string(22) "(object value omitted)"
+  ["nodeName"]=>
+  string(1) "z"
+  ["nodeValue"]=>
+  string(0) ""
+  ["nodeType"]=>
+  int(1)
+  ["parentNode"]=>
+  string(22) "(object value omitted)"
+  ["parentElement"]=>
+  NULL
+  ["childNodes"]=>
+  string(22) "(object value omitted)"
+  ["firstChild"]=>
+  NULL
+  ["lastChild"]=>
+  NULL
+  ["previousSibling"]=>
+  NULL
+  ["nextSibling"]=>
+  string(22) "(object value omitted)"
+  ["attributes"]=>
+  string(22) "(object value omitted)"
+  ["isConnected"]=>
+  bool(true)
+  ["ownerDocument"]=>
+  string(22) "(object value omitted)"
+  ["namespaceURI"]=>
+  NULL
+  ["prefix"]=>
+  string(0) ""
+  ["localName"]=>
+  string(1) "z"
+  ["baseURI"]=>
+  string(1) "/"
+  ["textContent"]=>
+  string(0) ""
+}
+TypeError: Dom\TokenList::add(): Argument #1 must be of type string, int given
+TypeError: Dom\TokenList::remove(): Argument #1 must be of type string, int given
+bool(true)
+bool(true)
+bool(true)
+string(1) "b"
+bool(true)
+DOMException: The empty string is not a valid token
+DOMException: The empty string is not a valid token
+DOMException: The empty string is not a valid token
+bool(false)
+DOMException: The empty string is not a valid token
+TypeError: Cannot access offset of type string on Dom\TokenList
+TypeError: Cannot access offset of type string in isset or empty
+DOMException: The token must not contain any ASCII whitespace
+DOMException: The token must not contain any ASCII whitespace
+DOMException: The token must not contain any ASCII whitespace
+bool(false)
+DOMException: The token must not contain any ASCII whitespace
+TypeError: Cannot access offset of type string on Dom\TokenList
+TypeError: Cannot access offset of type string in isset or empty
+ValueError: Dom\TokenList::add(): Argument #1 must not contain any null bytes
+ValueError: Dom\TokenList::remove(): Argument #1 must not contain any null bytes
+ValueError: Dom\TokenList::toggle(): Argument #1 ($token) must not contain any null bytes
+ValueError: Dom\TokenList::contains(): Argument #1 ($token) must not contain any null bytes
+ValueError: Dom\TokenList::replace(): Argument #1 ($token) must not contain any null bytes
+TypeError: Cannot access offset of type string on Dom\TokenList
+TypeError: Cannot access offset of type string in isset or empty
+TypeError: Dom\TokenList::add(): Argument #1 must be of type string, array given
+TypeError: Dom\TokenList::remove(): Argument #1 must be of type string, array given
+TypeError: Dom\TokenList::toggle(): Argument #1 ($token) must be of type string, array given
+TypeError: Dom\TokenList::contains(): Argument #1 ($token) must be of type string, array given
+TypeError: Dom\TokenList::replace(): Argument #1 ($token) must be of type string, array given
+TypeError: Cannot access offset of type array on Dom\TokenList
+TypeError: Cannot access offset of type array in isset or empty
+TypeError: Dom\TokenList::add(): Argument #1 must be of type string, stdClass given
+TypeError: Dom\TokenList::remove(): Argument #1 must be of type string, stdClass given
+TypeError: Dom\TokenList::toggle(): Argument #1 ($token) must be of type string, stdClass given
+TypeError: Dom\TokenList::contains(): Argument #1 ($token) must be of type string, stdClass given
+TypeError: Dom\TokenList::replace(): Argument #1 ($token) must be of type string, stdClass given
+TypeError: Cannot access offset of type stdClass on Dom\TokenList
+TypeError: Cannot access offset of type stdClass in isset or empty
+TypeError: Attribute "class" does not define any supported tokens
+NULL
+NULL
+string(1) "a"
+Error: Cannot use object of type Dom\TokenList as array
+Error: Cannot use object of type Dom\TokenList as array
+Error: Cannot use object of type Dom\TokenList as array
+NULL
+bool(false)
+NULL
+NULL
+bool(false)
+NULL
+NULL
+bool(false)
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in list_offsets_and_arguments.php on line 17
+NULL
+NULL
+bool(false)
+NULL
+NULL
+bool(false)
+TypeError: DOMNodeList::item(): Argument #1 ($index) must be of type int, string given
+NULL
+bool(false)
+TypeError: DOMNodeList::item(): Argument #1 ($index) must be of type int, array given
+NULL
+bool(false)
+
+Deprecated: DOMNodeList::item(): Passing null to parameter #1 ($index) of type int is deprecated in list_offsets_and_arguments.php on line 17
+NULL
+NULL
+bool(false)
+NULL
+
+Warning: Object of class stdClass could not be converted to int in list_offsets_and_arguments.php on line 17
+NULL
+
+Warning: Object of class stdClass could not be converted to int in list_offsets_and_arguments.php on line 17
+bool(false)
+TypeError: DOMNodeList::item(): Argument #1 ($index) must be of type int, stdClass given
+Error: Cannot use object of type DOMNodeList as array
+Error: Cannot use object of type DOMNodeList as array
+Error: Cannot use object of type DOMNodeList as array
+NULL
+bool(false)
+NULL
+NULL
+bool(false)
+NULL
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in list_offsets_and_arguments.php on line 17
+string(1) "P"
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in list_offsets_and_arguments.php on line 17
+bool(true)
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in list_offsets_and_arguments.php on line 17
+string(1) "P"
+string(1) "Q"
+bool(true)
+string(1) "Q"
+TypeError: Cannot access offset of type string on Dom\NodeList
+TypeError: Cannot access offset of type string in isset or empty
+TypeError: Dom\NodeList::item(): Argument #1 ($index) must be of type int, string given
+TypeError: Cannot access offset of type array on Dom\NodeList
+TypeError: Cannot access offset of type array in isset or empty
+TypeError: Dom\NodeList::item(): Argument #1 ($index) must be of type int, array given
+TypeError: Cannot access offset of type null on Dom\NodeList
+TypeError: Cannot access offset of type null in isset or empty
+
+Deprecated: Dom\NodeList::item(): Passing null to parameter #1 ($index) of type int is deprecated in list_offsets_and_arguments.php on line 17
+string(1) "Q"
+TypeError: Cannot access offset of type bool on Dom\NodeList
+TypeError: Cannot access offset of type bool in isset or empty
+string(1) "P"
+TypeError: Cannot access offset of type stdClass on Dom\NodeList
+TypeError: Cannot access offset of type stdClass in isset or empty
+TypeError: Dom\NodeList::item(): Argument #1 ($index) must be of type int, stdClass given
+Error: Cannot use object of type Dom\NodeList as array
+Error: Cannot use object of type Dom\NodeList as array
+Error: Cannot use object of type Dom\NodeList as array
+NULL
+bool(false)
+NULL
+NULL
+bool(false)
+NULL
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in list_offsets_and_arguments.php on line 17
+NULL
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in list_offsets_and_arguments.php on line 17
+bool(false)
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in list_offsets_and_arguments.php on line 17
+NULL
+string(1) "P"
+bool(true)
+string(1) "P"
+NULL
+bool(false)
+TypeError: Dom\HTMLCollection::item(): Argument #1 ($index) must be of type int, string given
+TypeError: Cannot access offset of type array on Dom\HTMLCollection
+TypeError: Cannot access offset of type array in isset or empty
+TypeError: Dom\HTMLCollection::item(): Argument #1 ($index) must be of type int, array given
+TypeError: Cannot access offset of type null on Dom\HTMLCollection
+TypeError: Cannot access offset of type null in isset or empty
+
+Deprecated: Dom\HTMLCollection::item(): Passing null to parameter #1 ($index) of type int is deprecated in list_offsets_and_arguments.php on line 17
+string(1) "P"
+TypeError: Cannot access offset of type bool on Dom\HTMLCollection
+TypeError: Cannot access offset of type bool in isset or empty
+NULL
+TypeError: Cannot access offset of type stdClass on Dom\HTMLCollection
+TypeError: Cannot access offset of type stdClass in isset or empty
+TypeError: Dom\HTMLCollection::item(): Argument #1 ($index) must be of type int, stdClass given
+Error: Cannot use object of type Dom\HTMLCollection as array
+Error: Cannot use object of type Dom\HTMLCollection as array
+Error: Cannot use object of type Dom\HTMLCollection as array
+NULL
+bool(false)
+ValueError: Dom\NamedNodeMap::item(): Argument #1 ($index) must be between 0 and 2147483647
+NULL
+bool(false)
+ValueError: Dom\NamedNodeMap::item(): Argument #1 ($index) must be between 0 and 2147483647
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in list_offsets_and_arguments.php on line 17
+NULL
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in list_offsets_and_arguments.php on line 17
+bool(false)
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in list_offsets_and_arguments.php on line 17
+NULL
+string(5) "class"
+bool(true)
+string(5) "class"
+NULL
+bool(false)
+TypeError: Dom\NamedNodeMap::item(): Argument #1 ($index) must be of type int, string given
+TypeError: Cannot access offset of type array on Dom\NamedNodeMap
+TypeError: Cannot access offset of type array in isset or empty
+TypeError: Dom\NamedNodeMap::item(): Argument #1 ($index) must be of type int, array given
+TypeError: Cannot access offset of type null on Dom\NamedNodeMap
+TypeError: Cannot access offset of type null in isset or empty
+
+Deprecated: Dom\NamedNodeMap::item(): Passing null to parameter #1 ($index) of type int is deprecated in list_offsets_and_arguments.php on line 17
+string(5) "class"
+TypeError: Cannot access offset of type bool on Dom\NamedNodeMap
+TypeError: Cannot access offset of type bool in isset or empty
+NULL
+TypeError: Cannot access offset of type stdClass on Dom\NamedNodeMap
+TypeError: Cannot access offset of type stdClass in isset or empty
+TypeError: Dom\NamedNodeMap::item(): Argument #1 ($index) must be of type int, stdClass given
+Error: Cannot use object of type Dom\NamedNodeMap as array
+Error: Cannot use object of type Dom\NamedNodeMap as array
+Error: Cannot use object of type Dom\NamedNodeMap as array
+string(25) "DOMElement@anonymous PATH"
+TypeError: DOMDocument::importNode(): Argument #1 ($node) must be of type DOMNode, stdClass given
+Error: Node from wrong document
+TypeError: Only objects that are instances of DOM nodes can be converted to an XPath expression
+
+Warning: Array to string conversion in list_offsets_and_arguments.php on line 22
+string(5) "Array"
+string(0) ""
+string(3) "1.5"
+string(0) ""
+string(4) "true"
+string(1) "q"
+string(1) "v"
+ValueError: XMLWriter::startDocument(): Argument #2 ($encoding) must not contain any null bytes

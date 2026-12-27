@@ -1,0 +1,140 @@
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+[8192: Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead]
+bool(true)
+[8192: Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead]
+bool(true)
+[8192: Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead]
+bool(true)
+[8192: Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead]
+bool(true)
+[8192: Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead]
+bool(true)
+[8192: Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead]
+bool(true)
+[8192: Implicit conversion from float 1.5 to int loses precision]
+bool(true)
+[8192: Implicit conversion from float 1.5 to int loses precision]
+bool(true)
+[8192: Implicit conversion from float 1.5 to int loses precision]
+bool(true)
+[8192: Implicit conversion from float 1.5 to int loses precision]
+bool(true)
+[8192: Implicit conversion from float 1.5 to int loses precision]
+bool(true)
+[8192: Implicit conversion from float 1.5 to int loses precision]
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+Cannot access offset of type array on array
+array_key_exists(): Argument #1 ($key) must be a valid array offset type
+key_exists(): Argument #1 ($key) must be a valid array offset type
+Cannot access offset of type array on array
+array_key_exists(): Argument #1 ($key) must be a valid array offset type
+key_exists(): Argument #1 ($key) must be a valid array offset type
+Cannot access offset of type D on array
+array_key_exists(): Argument #1 ($key) must be a valid array offset type
+key_exists(): Argument #1 ($key) must be a valid array offset type
+Cannot access offset of type D on array
+array_key_exists(): Argument #1 ($key) must be a valid array offset type
+key_exists(): Argument #1 ($key) must be a valid array offset type
+gone
+array_key_exists(): Argument #2 ($array) must be of type array, null given
+array_key_exists(): Argument #2 ($array) must be of type array, null given
+array_key_exists(): Argument #2 ($array) must be of type array, string given
+array_key_exists(): Argument #2 ($array) must be of type array, string given
+array_key_exists(): Argument #2 ($array) must be of type array, int given
+array_key_exists(): Argument #2 ($array) must be of type array, int given
+array_key_exists(): Argument #2 ($array) must be of type array, ArrayObject given
+array_key_exists(): Argument #2 ($array) must be of type array, ArrayObject given
+gone
+bool(true)
+-
+gone
+bool(false)
+bool(true)
+bool(true)
+array_key_exists() expects exactly 2 arguments, 1 given
+gone
+bool(false)
+-
+gone
+bool(true)
+bool(true)
+bool(true)
+array_key_exists() expects exactly 2 arguments, 1 given
+array(2) {
+  [0]=>
+  bool(true)
+  [1]=>
+  bool(false)
+}
+end

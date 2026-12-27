@@ -516,7 +516,7 @@ pub(crate) fn user_generate(host: &mut dyn Host, engine: &Value) -> Result<Gen, 
     let r = host.call_callable(&Value::Array(cb), &[])?;
     let s = match rhp_values::ops::deref(&r) {
         Value::Str(s) => s,
-        other => PhpStr::from_bytes(rhp_values::conv::to_string_bytes(&other)),
+        other => PhpStr::from_bytes(rhp_values::conv::to_str(&other)),
     };
     let b = s.as_bytes();
     if b.is_empty() {

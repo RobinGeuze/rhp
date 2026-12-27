@@ -1,0 +1,12 @@
+~T [from T] 0
+body ~T [from T] 1
+x body ~T [from T] 2
+body ~T [from T] 3
+y body ~T [from T] 4
+body ~T [from T] 5
+body ~T [from T] 6
+~T [from T] 7
+z ~T [from T] 8
+body ~C2 ; [Class "Nope" not found] 9
+k body ; ~C2 [Class "Nope" not found] 10
+body ~C2 [Class "Nope" not found] 11

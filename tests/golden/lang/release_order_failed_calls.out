@@ -1,0 +1,76 @@
+--args
+~t
+~l
+ArgumentCountError:Too few arguments to function D::need(), 0 passed in release_order_failed_calls.php on line 8 and exactly 1 expected
+--named
+say 1
+~t
+~l
+Error:Unknown named parameter $y
+--magic
+say 1
+call foo
+~t
+--null
+Error:Call to a member function foo() on null
+--priv
+Error:Call to private method E1::priv() from global scope
+--ps
+Error:Call to protected method E1::ps() from global scope
+--inst
+Error:Non-static method E1::inst() cannot be called statically
+--in
+say 1
+Error:Call to undefined method E1::nope()
+--dyn
+Error:Call to undefined method E1::nope()
+--dynst
+Error:Call to undefined method E1::nope()
+--dynst2
+Error:Call to undefined method E1::nope()
+--abs
+Error:Cannot call abstract method Iterator::next()
+--parent
+Error:Call to undefined method E1::nope()
+--ctor
+Error:Cannot call constructor
+--clo
+Error:Call to undefined method Closure::nope()
+--clo2
+say 1
+in 1
+--gen
+say 1
+1Error:Call to undefined method Generator::nope()
+--nullsafe
+NULL
+--undef
+
+Warning: Undefined variable $x in release_order_failed_calls.php on line 26
+Error:Call to a member function foo() on null
+--auto
+load Nope
+Error:Class "Nope" not found
+--enum
+say 1
+enum(En::A)
+say 2
+NULL
+Error:Call to undefined method En::nope()
+--loop
+~z
+say 0
+~x
+--loop
+~x
+~z
+Error:Call to undefined method E1::need()
+--loop
+~x
+say 2
+~z
+--trait
+
+Deprecated: Calling static trait method Tr::s is deprecated, it should only be called on a class using the trait in release_order_failed_calls.php on line 31
+say 1
+s1

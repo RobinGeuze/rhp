@@ -1,0 +1,45 @@
+abc<__toString:8>S-12%
+héé1%
+int(3)
+int(6)
+int(0)
+int(5)
+int(1)
+int(1)
+int(1)
+<__toString:9>S
+<__toString:9>aSb
+4
+__toString:10
+3 arguments are required, 2 given
+printf:11
+<__toString:? printf:12>001.2 S
+[Array to string conversion] printf_echo.php:13
+Array
+x1
+........42|a
+k3
+5
+in a
+54!cba
+[Undefined variable $undef] printf_echo.php:19
+0
+[Undefined variable $undef2] printf_echo.php:19
+|
+[Function is_long() is deprecated since 8.6, use is_int() instead] printf_echo.php:22
+[Function is_long() is deprecated since 8.6, use is_int() instead] printf_echo.php:22
+[Function is_integer() is deprecated since 8.6, use is_int() instead] printf_echo.php:22
+[Function is_double() is deprecated since 8.6, use is_float() instead] printf_echo.php:22
+[Function doubleval() is deprecated since 8.6, use floatval() instead] printf_echo.php:22
+[Function is_long() is deprecated since 8.6, use is_int() instead] printf_echo.php:22
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+float(1.5)
+bool(true)
+[Function doubleval() is deprecated since 8.6, use floatval() instead] {closure:printf_echo.php:23}:24
+[Object of class stdClass could not be converted to float] {closure:printf_echo.php:23}:? doubleval:24
+[Object of class stdClass could not be converted to float] {closure:printf_echo.php:23}:24
+float(1)
+float(1)

@@ -18,4 +18,4 @@ array(1) {
   [0]=>
   string(1) "1"
 }
-explode(): Argument #1 ($separator) must not be empty
+explode(): Argument #1 ($separator) must not be empty, use str_split() to split a string into characters

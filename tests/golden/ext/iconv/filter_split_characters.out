@@ -1,0 +1,57 @@
+-- 616263e282 flush ac646566
+int(5)
+E2: fflush(): iconv stream filter ("utf-8"=>"utf-16le"): invalid multibyte sequence
+bool(true)
+int(4)
+bool(true)
+610062006300ac20640065006600
+string(28) "610062006300ac20640065006600"
+-- 616263e2 82ac646566
+int(4)
+int(5)
+bool(true)
+610062006300ac20640065006600
+string(28) "610062006300ac20640065006600"
+-- 61 e2 82 ac 62
+int(1)
+int(1)
+int(1)
+E2: fwrite(): iconv stream filter ("utf-8"=>"utf-16le"): invalid multibyte sequence
+bool(false)
+int(1)
+bool(true)
+61006200
+string(12) "6100ac206200"
+-- 61e2 82  ac
+int(2)
+int(1)
+int(0)
+E2: fwrite(): iconv stream filter ("utf-8"=>"utf-16le"): invalid multibyte sequence
+bool(false)
+bool(true)
+6100
+string(8) "6100ac20"
+-- 61e282
+int(3)
+E2: fclose(): iconv stream filter ("utf-8"=>"utf-16le"): invalid multibyte sequence
+bool(true)
+6100
+string(4) "6100"
+-- 61f09f 988062
+int(3)
+int(3)
+bool(true)
+61003dd800de6200
+E2: stream_get_contents(): iconv stream filter ("utf-8"=>"utf-16le"): invalid multibyte sequence
+string(4) "6100"
+-- 61e282 78 79
+int(3)
+E2: fwrite(): iconv stream filter ("utf-8"=>"utf-16le"): invalid multibyte sequence
+bool(false)
+E2: fwrite(): iconv stream filter ("utf-8"=>"utf-16le"): invalid multibyte sequence
+bool(false)
+E2: fclose(): iconv stream filter ("utf-8"=>"utf-16le"): invalid multibyte sequence
+bool(true)
+6100
+E2: stream_get_contents(): iconv stream filter ("utf-8"=>"utf-16le"): invalid multibyte sequence
+string(4) "6100"

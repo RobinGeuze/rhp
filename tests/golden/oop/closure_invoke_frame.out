@@ -1,0 +1,56 @@
+#0 [internal function]: Z->{closure:closure_invoke_frame.php:5}(1)
+#1 closure_invoke_frame.php(6): Closure->call(Object(Z), 1)
+#2 {main}
+#0 [internal function]: Z->{closure:closure_invoke_frame.php:5}(1)
+#1 closure_invoke_frame.php(6): Closure->call(Object(Z), 1)
+#0 closure_invoke_frame.php(6): {closure:closure_invoke_frame.php:5}(1, 2)
+#1 closure_invoke_frame.php(6): Closure->__invoke(1, 2)
+#2 {main}
+#0 closure_invoke_frame.php(6): {closure:closure_invoke_frame.php:5}(1, 2)
+#1 closure_invoke_frame.php(6): Closure->__invoke(1, 2)
+#0 closure_invoke_frame.php(6): {closure:closure_invoke_frame.php:5}(3)
+#1 closure_invoke_frame.php(6): Closure->__invoke(3)
+#2 {main}
+#0 closure_invoke_frame.php(6): {closure:closure_invoke_frame.php:5}(3)
+#1 closure_invoke_frame.php(6): Closure->__invoke(3)
+#0 closure_invoke_frame.php(6): {closure:closure_invoke_frame.php:5}(4)
+#1 closure_invoke_frame.php(6): Closure->__invoke(4)
+#2 {main}
+#0 closure_invoke_frame.php(6): {closure:closure_invoke_frame.php:5}(4)
+#1 closure_invoke_frame.php(6): Closure->__invoke(4)
+#0 [internal function]: {closure:closure_invoke_frame.php:5}(5)
+#1 [internal function]: Closure->__invoke(5)
+#2 closure_invoke_frame.php(6): array_map(Array, Array)
+#3 {main}
+#0 [internal function]: {closure:closure_invoke_frame.php:5}(5)
+#1 [internal function]: Closure->__invoke(5)
+#2 closure_invoke_frame.php(6): array_map(Array, Array)
+#0 closure_invoke_frame.php(7): {closure:closure_invoke_frame.php:5}(a: 5)
+#1 closure_invoke_frame.php(7): Closure->__invoke(a: 5)
+#2 {main}
+#0 closure_invoke_frame.php(7): {closure:closure_invoke_frame.php:5}(a: 5)
+#1 closure_invoke_frame.php(7): Closure->__invoke(a: 5)
+#0 closure_invoke_frame.php(7): {closure:closure_invoke_frame.php:5}(6)
+#1 closure_invoke_frame.php(7): Closure->__invoke(6)
+#2 {main}
+#0 closure_invoke_frame.php(7): {closure:closure_invoke_frame.php:5}(6)
+#1 closure_invoke_frame.php(7): Closure->__invoke(6)
+#0 closure_invoke_frame.php(7): {closure:closure_invoke_frame.php:5}(7)
+#1 {main}
+#0 closure_invoke_frame.php(7): {closure:closure_invoke_frame.php:5}(7)
+#0 [internal function]: Z->{closure:closure_invoke_frame.php:5}(8)
+#1 closure_invoke_frame.php(7): Closure->call(Object(Z), 8)
+#2 {main}
+#0 [internal function]: Z->{closure:closure_invoke_frame.php:5}(8)
+#1 closure_invoke_frame.php(7): Closure->call(Object(Z), 8)
+cbaTypeError: strrev(): Argument #1 ($string) must be of type string, array given in closure_invoke_frame.php:8
+Stack trace:
+#0 closure_invoke_frame.php(8): strrev(Array)
+#1 closure_invoke_frame.php(8): Closure->__invoke(Array)
+#2 {main}
+ArgumentCountError: strrev() expects exactly 1 argument, 0 given in closure_invoke_frame.php:9
+Stack trace:
+#0 closure_invoke_frame.php(9): strrev()
+#1 closure_invoke_frame.php(9): Closure->__invoke()
+#2 {main}
+21

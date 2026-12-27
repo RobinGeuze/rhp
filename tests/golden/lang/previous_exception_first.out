@@ -1,0 +1,13 @@
+TypeError: Failed to create closure from callable: class A does not have a method "g" <- LogicException: Callables of the form ["B", "parent::g"] are deprecated
+bool(true)
+LogicException: Callables of the form ["B", "parent::f"] are deprecated <- -
+LogicException: Callables of the form ["B", "parent::g"] are deprecated <- -
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, class A does not have a method "g" <- LogicException: Callables of the form ["B", "parent::g"] are deprecated
+bool(true)
+Exception: Invalid serialization data for Time\Duration object <- Error: Cannot create dynamic property Time\Duration::$0
+bool(true)
+ReflectionException: Class Time\Duration is an internal class marked as final that cannot be instantiated without invoking its constructor <- -
+Exception: Could not unserialize number <- ValueError: Number is not an integer string
+bool(true)
+Exception: Invalid serialization data for Time\Duration object <- Error: Cannot create dynamic property Time\Duration::$0
+bool(true)

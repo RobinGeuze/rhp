@@ -1,0 +1,10 @@
+array(2) {
+  [0]=>
+  string(8) "main.php"
+  [1]=>
+  string(1) "z"
+}
+string(8) "main.php"
+array(0) {
+}
+string(17) "Command line code"

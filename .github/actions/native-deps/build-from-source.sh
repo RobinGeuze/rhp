@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# build-from-source.sh <pcre2|libxml2> <version>
+# build-from-source.sh <pcre2> <version>
 #
 # Builds the release php links when the distro has no -dev package of it:
 # the upstream tarball, checked against sha256sums, installed static-only
@@ -14,12 +14,6 @@ case "$name" in
     tarball="pcre2-$v.tar.bz2"
     url="https://github.com/PCRE2Project/pcre2/releases/download/pcre2-$v/$tarball"
     flags=(--enable-jit)
-    ;;
-  libxml2)
-    tarball="libxml2-$v.tar.xz"
-    url="https://download.gnome.org/sources/libxml2/${v%.*}/$tarball"
-    # What changes behaviour in Debian/Ubuntu's build: zlib on, ICU off.
-    flags=(--with-zlib --without-icu --without-python)
     ;;
   *)
     echo "::error::build-from-source.sh: unknown library $name"

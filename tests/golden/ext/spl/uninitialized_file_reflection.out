@@ -1,0 +1,100 @@
+SplFileObject::rewind direct: SplFileObject::rewind direct: Error: The parent constructor was not called: the object is in an invalid state
+SplFileObject::rewind reflected: SplFileObject::rewind reflected: Error: Object not initialized
+SplFileObject::valid direct: SplFileObject::valid direct: Error: The parent constructor was not called: the object is in an invalid state
+SplFileObject::valid reflected: false
+SplFileObject::key direct: SplFileObject::key direct: Error: The parent constructor was not called: the object is in an invalid state
+SplFileObject::key reflected: 0
+SplFileObject::current direct: SplFileObject::current direct: Error: The parent constructor was not called: the object is in an invalid state
+SplFileObject::current reflected: SplFileObject::current reflected: Error: Object not initialized
+SplFileObject::next direct: SplFileObject::next direct: Error: The parent constructor was not called: the object is in an invalid state
+SplFileObject::next reflected: SplFileObject::next reflected: Error: Object not initialized
+SplFileObject::eof direct: SplFileObject::eof direct: Error: The parent constructor was not called: the object is in an invalid state
+SplFileObject::eof reflected: SplFileObject::eof reflected: Error: Object not initialized
+SplFileObject::fgets direct: SplFileObject::fgets direct: Error: The parent constructor was not called: the object is in an invalid state
+SplFileObject::fgets reflected: SplFileObject::fgets reflected: Error: Object not initialized
+SplFileObject::ftell direct: SplFileObject::ftell direct: Error: The parent constructor was not called: the object is in an invalid state
+SplFileObject::ftell reflected: SplFileObject::ftell reflected: Error: Object not initialized
+SplFileObject::getFlags direct: SplFileObject::getFlags direct: Error: The parent constructor was not called: the object is in an invalid state
+SplFileObject::getFlags reflected: 0
+SplFileObject::getMaxLineLen direct: SplFileObject::getMaxLineLen direct: Error: The parent constructor was not called: the object is in an invalid state
+SplFileObject::getMaxLineLen reflected: 0
+SplFileObject::hasChildren direct: SplFileObject::hasChildren direct: Error: The parent constructor was not called: the object is in an invalid state
+SplFileObject::hasChildren reflected: false
+SplFileObject::getChildren direct: SplFileObject::getChildren direct: Error: The parent constructor was not called: the object is in an invalid state
+SplFileObject::getChildren reflected: null
+SplFileObject::getCsvControl direct: SplFileObject::getCsvControl direct: Error: The parent constructor was not called: the object is in an invalid state
+SplFileObject::getCsvControl reflected: ["","",""]
+SplFileObject::getPath direct: SplFileObject::getPath direct: Error: The parent constructor was not called: the object is in an invalid state
+SplFileObject::getPath reflected: ""
+SplFileObject::getPathname direct: SplFileObject::getPathname direct: Error: The parent constructor was not called: the object is in an invalid state
+SplFileObject::getPathname reflected: ""
+SplFileObject::__toString direct: SplFileObject::__toString direct: Error: The parent constructor was not called: the object is in an invalid state
+SplFileObject::__toString reflected: SplFileObject::__toString reflected: Error: Object not initialized
+SplTempFileObject::rewind direct: SplTempFileObject::rewind direct: Error: The parent constructor was not called: the object is in an invalid state
+SplTempFileObject::rewind reflected: SplTempFileObject::rewind reflected: Error: Object not initialized
+SplTempFileObject::valid direct: SplTempFileObject::valid direct: Error: The parent constructor was not called: the object is in an invalid state
+SplTempFileObject::valid reflected: false
+SplTempFileObject::key direct: SplTempFileObject::key direct: Error: The parent constructor was not called: the object is in an invalid state
+SplTempFileObject::key reflected: 0
+SplTempFileObject::current direct: SplTempFileObject::current direct: Error: The parent constructor was not called: the object is in an invalid state
+SplTempFileObject::current reflected: SplTempFileObject::current reflected: Error: Object not initialized
+SplTempFileObject::next direct: SplTempFileObject::next direct: Error: The parent constructor was not called: the object is in an invalid state
+SplTempFileObject::next reflected: SplTempFileObject::next reflected: Error: Object not initialized
+SplTempFileObject::eof direct: SplTempFileObject::eof direct: Error: The parent constructor was not called: the object is in an invalid state
+SplTempFileObject::eof reflected: SplTempFileObject::eof reflected: Error: Object not initialized
+SplTempFileObject::fgets direct: SplTempFileObject::fgets direct: Error: The parent constructor was not called: the object is in an invalid state
+SplTempFileObject::fgets reflected: SplTempFileObject::fgets reflected: Error: Object not initialized
+SplTempFileObject::ftell direct: SplTempFileObject::ftell direct: Error: The parent constructor was not called: the object is in an invalid state
+SplTempFileObject::ftell reflected: SplTempFileObject::ftell reflected: Error: Object not initialized
+SplTempFileObject::getFlags direct: SplTempFileObject::getFlags direct: Error: The parent constructor was not called: the object is in an invalid state
+SplTempFileObject::getFlags reflected: 0
+SplTempFileObject::getMaxLineLen direct: SplTempFileObject::getMaxLineLen direct: Error: The parent constructor was not called: the object is in an invalid state
+SplTempFileObject::getMaxLineLen reflected: 0
+SplTempFileObject::hasChildren direct: SplTempFileObject::hasChildren direct: Error: The parent constructor was not called: the object is in an invalid state
+SplTempFileObject::hasChildren reflected: false
+SplTempFileObject::getChildren direct: SplTempFileObject::getChildren direct: Error: The parent constructor was not called: the object is in an invalid state
+SplTempFileObject::getChildren reflected: null
+SplTempFileObject::getCsvControl direct: SplTempFileObject::getCsvControl direct: Error: The parent constructor was not called: the object is in an invalid state
+SplTempFileObject::getCsvControl reflected: ["","",""]
+SplTempFileObject::getPath direct: SplTempFileObject::getPath direct: Error: The parent constructor was not called: the object is in an invalid state
+SplTempFileObject::getPath reflected: ""
+SplTempFileObject::getPathname direct: SplTempFileObject::getPathname direct: Error: The parent constructor was not called: the object is in an invalid state
+SplTempFileObject::getPathname reflected: ""
+SplTempFileObject::__toString direct: SplTempFileObject::__toString direct: Error: The parent constructor was not called: the object is in an invalid state
+SplTempFileObject::__toString reflected: SplTempFileObject::__toString reflected: Error: Object not initialized
+GlobIterator::rewind direct: GlobIterator::rewind direct: Error: The parent constructor was not called: the object is in an invalid state
+GlobIterator::rewind reflected: null
+GlobIterator::valid direct: GlobIterator::valid direct: Error: The parent constructor was not called: the object is in an invalid state
+GlobIterator::valid reflected: GlobIterator::valid reflected: Error: Object not initialized
+GlobIterator::key direct: GlobIterator::key direct: Error: The parent constructor was not called: the object is in an invalid state
+GlobIterator::key reflected: GlobIterator::key reflected: Error: Object not initialized
+GlobIterator::current direct: GlobIterator::current direct: Error: The parent constructor was not called: the object is in an invalid state
+GlobIterator::current reflected: GlobIterator::current reflected: Error: Object not initialized
+GlobIterator::next direct: GlobIterator::next direct: Error: The parent constructor was not called: the object is in an invalid state
+GlobIterator::next reflected: GlobIterator::next reflected: Error: Object not initialized
+GlobIterator::count direct: GlobIterator::count direct: Error: The parent constructor was not called: the object is in an invalid state
+GlobIterator::count reflected: GlobIterator::count reflected: Error: GlobIterator is not initialized
+GlobIterator::getFlags direct: GlobIterator::getFlags direct: Error: The parent constructor was not called: the object is in an invalid state
+GlobIterator::getFlags reflected: 0
+GlobIterator::getPath direct: GlobIterator::getPath direct: Error: The parent constructor was not called: the object is in an invalid state
+GlobIterator::getPath reflected: ""
+GlobIterator::getPathname direct: GlobIterator::getPathname direct: Error: The parent constructor was not called: the object is in an invalid state
+GlobIterator::getPathname reflected: ""
+GlobIterator::__toString direct: GlobIterator::__toString direct: Error: The parent constructor was not called: the object is in an invalid state
+GlobIterator::__toString reflected: GlobIterator::__toString reflected: Error: Object not initialized
+DirectoryIterator::rewind direct: DirectoryIterator::rewind direct: Error: Object not initialized
+DirectoryIterator::rewind reflected: DirectoryIterator::rewind reflected: Error: Object not initialized
+DirectoryIterator::valid direct: DirectoryIterator::valid direct: Error: Object not initialized
+DirectoryIterator::valid reflected: DirectoryIterator::valid reflected: Error: Object not initialized
+DirectoryIterator::key direct: DirectoryIterator::key direct: Error: Object not initialized
+DirectoryIterator::key reflected: DirectoryIterator::key reflected: Error: Object not initialized
+DirectoryIterator::current direct: DirectoryIterator::current direct: Error: Object not initialized
+DirectoryIterator::current reflected: DirectoryIterator::current reflected: Error: Object not initialized
+DirectoryIterator::next direct: DirectoryIterator::next direct: Error: Object not initialized
+DirectoryIterator::next reflected: DirectoryIterator::next reflected: Error: Object not initialized
+DirectoryIterator::getPath direct: ""
+DirectoryIterator::getPath reflected: ""
+DirectoryIterator::getPathname direct: ""
+DirectoryIterator::getPathname reflected: ""
+DirectoryIterator::__toString direct: DirectoryIterator::__toString direct: Error: Object not initialized
+DirectoryIterator::__toString reflected: DirectoryIterator::__toString reflected: Error: Object not initialized

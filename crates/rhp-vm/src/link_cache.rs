@@ -88,6 +88,8 @@ struct Cache {
     /// second time its declaration links, so code compiled afresh for
     /// every request (no opcache, eval) costs no snapshots.
     seen: FxHashMap<usize, std::rc::Weak<ClassProto>>,
+    /// What links that may not be cached were made of, by declaration.
+    remade: FxHashMap<usize, Vec<Remade>>,
     entries: usize,
     stored_since_sweep: usize,
 }
@@ -101,12 +103,26 @@ impl Cache {
                 .is_some_and(|l| Rc::strong_count(&l.proto) > 2 * v.len())
         });
         self.seen.retain(|_, w| w.strong_count() > 0);
+        self.remade.retain(|_, v| v[0].proto.strong_count() > 0);
         self.entries = self.by_proto.values().map(Vec::len).sum();
         self.stored_since_sweep = 0;
         if self.entries >= MAX_ENTRIES {
             *self = Cache::default();
         }
     }
+}
+
+/// A request starts: let go of the declarations of the last one that are
+/// gone (opcache off, eval). Their empty blocks would lie scattered over the
+/// memory of its bytecode, which the allocator could not use again as a
+/// whole.
+pub(crate) fn forget_dead() {
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if !c.seen.is_empty() {
+            rhp_values::mem::uncounted(|| c.seen.retain(|_, w| w.strong_count() > 0));
+        }
+    });
 }
 
 /// One cached link.
@@ -127,6 +143,21 @@ struct Linked {
     entry: ClassEntry,
     /// The static properties that alias the parent's cells.
     inherited_statics: Vec<bool>,
+}
+
+/// A link that took a side effect along (an autoload for a variance check),
+/// so every request makes it anew. From the same inputs the same class comes
+/// out: it gets the same stamp, and the links of its children can be cached.
+struct Remade {
+    /// (Its address is the key, which a declaration that is gone frees.)
+    proto: std::rc::Weak<ClassProto>,
+    id: ClassId,
+    unit: UnitId,
+    early: bool,
+    prelude: u64,
+    deps: Vec<(u64, u64)>,
+    lookups: Vec<(Vec<u8>, u64)>,
+    stamp: u64,
 }
 
 /// What one link in progress records.
@@ -379,13 +410,11 @@ impl Vm {
             });
             false
         });
-        if !second
-            || !linked
-            || rec.tainted
-            || rec.diag_seq != self.diag_seq
-            || self.pending_throw.is_some()
-            || self.classes.len() != rec.id as usize + 1
-        {
+        if !second || !linked || rec.diag_seq != self.diag_seq || self.pending_throw.is_some() {
+            return;
+        }
+        if rec.tainted || self.classes.len() != rec.id as usize + 1 {
+            self.stamp_remade(proto, unit, early, rec);
             return;
         }
         let e = &self.classes[rec.id as usize];
@@ -400,15 +429,6 @@ impl Vm {
                 }
             }
         }
-        if !constants.values().all(|c| plain(&c.value))
-            || !e.props.values().all(|p| plain(&p.default))
-            || !e
-                .static_props
-                .values()
-                .all(|s| plain(&s.cell.borrow()) && plain(&s.default.borrow()))
-        {
-            return;
-        }
         let inherited_statics: Vec<bool> = e
             .static_props
             .iter()
@@ -418,15 +438,31 @@ impl Vm {
                     .is_some_and(|psp| Rc::ptr_eq(&psp.cell, &sp.cell))
             })
             .collect();
+        // (What an inherited one holds by now is the parent's matter: a copy
+        // takes the cells of the parent it finds.)
+        let own_statics = || {
+            let all = e.static_props.values().zip(&inherited_statics);
+            all.filter(|(_, &inherited)| !inherited).map(|(sp, _)| sp)
+        };
+        if !constants.values().all(|c| plain(&c.value))
+            || !e.props.values().all(|p| plain(&p.default))
+            || !own_statics().all(|s| plain(&s.cell.borrow()) && plain(&s.default.borrow()))
+        {
+            return;
+        }
         let snapshot = rhp_values::mem::uncounted(|| {
             let mut static_props =
                 IndexMap::with_capacity_and_hasher(e.static_props.len(), FxBuildHasher);
-            for (k, sp) in &e.static_props {
+            for ((k, sp), &inherited) in e.static_props.iter().zip(&inherited_statics) {
+                let copy = |c: &Rc<RefCell<Value>>| match inherited {
+                    true => Rc::new(RefCell::new(Value::Undef)),
+                    false => fresh_cell(c),
+                };
                 static_props.insert(
                     k.clone(),
                     StaticProp {
-                        cell: fresh_cell(&sp.cell),
-                        default: fresh_cell(&sp.default),
+                        cell: copy(&sp.cell),
+                        default: copy(&sp.default),
                         ..sp.clone()
                     },
                 );
@@ -465,6 +501,51 @@ impl Vm {
                 }
             })
         });
+    }
+}
+
+impl Vm {
+    /// Give the class just linked the stamp it got when it was made of the
+    /// same before ([`Remade`]).
+    fn stamp_remade(&mut self, proto: &Rc<ClassProto>, unit: UnitId, early: bool, rec: LinkRec) {
+        let same = |e: &&mut ClassEntry| Rc::ptr_eq(&e.proto, proto);
+        let stamp = match self.classes.get_mut(rec.id as usize).filter(same) {
+            Some(e) => e.stamp,
+            None => return,
+        };
+        let new = Remade {
+            proto: Rc::downgrade(proto),
+            id: rec.id,
+            unit,
+            early,
+            prelude: self.prelude_stamp(),
+            deps: self.link_deps(proto),
+            lookups: rec.lookups,
+            stamp,
+        };
+        let known = CACHE.with_borrow_mut(|c| {
+            rhp_values::mem::uncounted(|| {
+                let v = c.remade.entry(Rc::as_ptr(proto) as usize).or_default();
+                // (Another declaration at the address of one that is gone.)
+                v.retain(|r| r.proto.strong_count() > 0);
+                let known = v.iter().find(|r| {
+                    (r.id, r.unit, r.early, r.prelude) == (new.id, new.unit, new.early, new.prelude)
+                        && r.deps == new.deps
+                        && r.lookups == new.lookups
+                });
+                let known = known.map(|r| r.stamp);
+                if known.is_none() {
+                    if v.len() >= MAX_VARIANTS {
+                        v.remove(0);
+                    }
+                    v.push(new);
+                }
+                known
+            })
+        });
+        if let Some(stamp) = known {
+            self.classes[rec.id as usize].stamp = stamp;
+        }
     }
 }
 

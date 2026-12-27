@@ -1,0 +1,52 @@
+string(3) "abc"
+bool(true)
+string(1) "q"
+string(1) "q"
+Array
+(
+)
+bool(true)
+string(1) "q"
+string(3) "abc"
+string(1) "w"
+string(3) "abc"
+string(1) "w"
+Error: Cannot unset S::$data
+string(3) "abc"
+string(3) "abc"
+string(1) "w"
+string(1) "w"
+string(3) "abc"
+string(3) "abc"
+string(9) "XMLReader"
+string(1) "a"
+string(1) "a"
+object(DateInterval)#4 (10) {
+  ["y"]=>
+  int(0)
+  ["m"]=>
+  int(0)
+  ["d"]=>
+  int(1)
+  ["h"]=>
+  int(0)
+  ["i"]=>
+  int(0)
+  ["s"]=>
+  int(0)
+  ["f"]=>
+  float(0)
+  ["invert"]=>
+  int(0)
+  ["days"]=>
+  bool(false)
+  ["from_string"]=>
+  bool(false)
+}
+01
+02
+03
+bool(false)
+bool(false)
+<?xml version="1.0"?>
+<a><b/></a>

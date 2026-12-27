@@ -1,0 +1,63 @@
+<?php
+// Io\Poll: argument errors, exceptions and what the objects refuse.
+use Io\Poll\{Context,Event,Backend,Watcher};
+set_error_handler(function ($no, $message) {
+    echo "Warning: $message\n";
+});
+function t($f){ try { var_dump($f()); } catch (Throwable $e) { do { echo get_class($e), ': ', $e->getMessage(), ' c', $e->getCode(), ' l', $e->getLine(),"\n"; } while ($e = $e->getPrevious()); } }
+t(fn() => new StreamPollHandle("x"));
+t(fn() => new StreamPollHandle());
+t(fn() => new StreamPollHandle(stream_context_create()));
+$f = fopen(__FILE__, 'r'); fclose($f);
+t(fn() => new StreamPollHandle($f));
+t(fn() => new Watcher);
+$c = new Context(Backend::Poll);
+[$r, $w] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+$h = new StreamPollHandle($r);
+t(fn() => $c->add($h, []));
+t(fn() => $c->add($h, [1]));
+t(fn() => $c->add($h, [Event::Read, null]));
+t(fn() => $c->add($h));
+t(fn() => $c->add($r, [Event::Read]));
+t(fn() => $c->add($h, 3));
+t(fn() => $c->add($h, [Event::Read, Event::EdgeTriggered]));
+$m = new StreamPollHandle(fopen('php://memory', 'w+'));
+t(fn() => $c->add($m, [Event::Read]));
+set_error_handler(function($n, $s) { echo "H $s\n"; throw new Exception("from handler"); });
+t(fn() => $c->add($m, [Event::Read]));
+restore_error_handler();
+$t = new StreamPollHandle($ts = fopen('php://temp', 'w+'));
+t(fn() => $c->add($t, [Event::Read]));
+t(fn() => $c->wait());
+var_dump(fopen('php://memory','r'));
+$w1 = $c->add($h, [Event::Read], 'd');
+t(fn() => $w1->modify([Event::Read, Event::Write]));
+var_dump($w1, $c, $h, $w1->getData());
+t(fn() => $w1->modify([Event::Read], null));
+var_dump($w1->getData());
+t(fn() => $w1->modify([]));
+t(fn() => $w1->modifyEvents(['a']));
+t(fn() => $w1->hasTriggered(Backend::Poll));
+t(fn() => $w1->modifyEvents([Event::Read, Event::EdgeTriggered]));
+t(fn() => $w1->remove());
+t(fn() => $w1->remove());
+t(fn() => $w1->modifyData(4));
+t(fn() => $c->wait(1));
+t(fn() => $c->wait(null, "a"));
+t(fn() => $c->getBackend(1));
+t(fn() => serialize($c));
+t(fn() => $c->x = 1);
+t(fn() => (new ReflectionClass($c))->newInstanceWithoutConstructor());
+t(fn() => (new ReflectionClass($w1))->newInstanceWithoutConstructor());
+t(fn() => unserialize('O:15:"Io\Poll\Context":0:{}'));
+t(fn() => $w1->getHandle() === $h);
+t(fn() => $h->isValid());
+t(fn() => $h->getStream() === $r);
+// a reference is not looked through, and nothing changes
+$event = Event::Read;
+$refs = [&$event];
+t(fn() => $c->add($h, $refs));
+$w2 = $c->add($h, [Event::Write], 'kept');
+t(fn() => $w2->modify($refs, 'changed'));
+t(fn() => $w2->modifyEvents($refs));
+echo $w2->getWatchedEvents()[0]->name, ' ', $w2->getData(), "\n";

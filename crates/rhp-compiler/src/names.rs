@@ -129,6 +129,8 @@ pub(crate) fn resolve_in(
         Identifier::Local(l) => {
             let raw = l.value;
             match kind {
+                // (the grammar makes the keyword a fully qualified name)
+                NameKind::Func if raw.eq_ignore_ascii_case(b"readonly") => (raw.to_vec(), None),
                 NameKind::Class => match ctx.use_class.get(&raw.to_ascii_lowercase()) {
                     Some(fqn) => (fqn.clone(), None),
                     None => (join_ns(&ctx.ns, raw), None),

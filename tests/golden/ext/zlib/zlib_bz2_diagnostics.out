@@ -13,19 +13,19 @@ bool(false)
 string(2) "ok"
 (none)
 bool(false)
-2: gzopen(/nonexistent-dir/x.gz): Failed to open stream: No such file or directory
+2: gzopen(): Failed to open stream: No such file or directory
 bool(false)
-2: gzopen(/nonexistent-dir/x.gz): Failed to open stream: No such file or directory
+2: gzopen(): Failed to open stream: No such file or directory
 bool(false)
-2: gzopen(rhp_zdiag_plain.txt): Failed to open stream: `q' is not a valid mode for fopen
+2: gzopen(): Failed to open stream: `q' is not a valid mode for fopen
 bool(false)
 2: gzopen(): Cannot open a zlib stream for reading and writing at the same time!
 bool(false)
-2: gzfile(/nonexistent-dir/f): Failed to open stream: No such file or directory
+2: gzfile(): Failed to open stream: No such file or directory
 bool(false)
-2: readgzfile(/nonexistent-dir/f): Failed to open stream: No such file or directory
+2: readgzfile(): Failed to open stream: No such file or directory
 bool(false)
-2: bzopen(/nonexistent-dir/f.bz2): Failed to open stream: No such file or directory
+2: bzopen(): Failed to open stream: No such file or directory
 bzopen(): Argument #1 ($file) must not be empty
 bzopen(): Argument #2 ($mode) must be either "r" or "w"
 bool(true)

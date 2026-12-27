@@ -7,6 +7,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 use rhp_values::Value;
@@ -89,8 +90,11 @@ pub(crate) fn module_always_loaded(name: &str) -> bool {
 /// The E_DEPRECATED message for reading a `#[\Deprecated]` extension
 /// constant, if `name` is one.
 pub fn constant_deprecation(name: &[u8]) -> Option<String> {
-    // Asked for every constant fetch: none has another first letter
+    // Asked for every constant fetch: only one other has another first letter
     // (`PHP_*`, `E_*`, `JSON_*`, most user constants).
+    if name.first() == Some(&b'P') {
+        return ext::pgsql::constant_deprecation(name);
+    }
     if !matches!(
         name.first(),
         Some(b'A' | b'C' | b'D' | b'F' | b'M' | b'S' | b'U')
@@ -98,6 +102,34 @@ pub fn constant_deprecation(name: &[u8]) -> Option<String> {
         return None;
     }
     module_constant_deprecation(name)
+}
+
+/// [`constant_deprecation`] and the two names of the core and
+/// ext/random it does not look for.
+pub fn builtin_constant_deprecation(name: &[u8]) -> Option<String> {
+    match name {
+        b"E_STRICT" => Some(
+            "Constant E_STRICT is deprecated since 8.4, the error level was removed".into(),
+        ),
+        b"MT_RAND_PHP" => Some(
+            "Constant MT_RAND_PHP is deprecated since 8.3, as it uses a biased non-standard variant of Mt19937"
+                .into(),
+        ),
+        _ => constant_deprecation(name),
+    }
+}
+
+/// The module that registers built-in constant `name`.
+pub(crate) fn constant_module(name: &[u8]) -> Option<&'static str> {
+    // (ext/standard's, though the openssl module has their values)
+    if name.starts_with(b"STREAM_CRYPTO_STATUS_") {
+        return Some("standard");
+    }
+    modules()
+        .iter()
+        .filter(|md| loaded(md))
+        .find(|md| (md.constants)().iter().any(|(n, _)| n.as_bytes() == name))
+        .map(|md| md.name)
 }
 
 fn module_constant_deprecation(name: &[u8]) -> Option<String> {
@@ -112,7 +144,27 @@ fn module_constant_deprecation(name: &[u8]) -> Option<String> {
             String::from_utf8_lossy(name)
         ));
     }
+    if name == b"SOAP_FUNCTIONS_ALL" {
+        return Some(
+            "Constant SOAP_FUNCTIONS_ALL is deprecated since 8.4, as enabling all functions is a possible security concern"
+                .into(),
+        );
+    }
+    if name == b"SORT_LOCALE_STRING" {
+        return Some(
+            "Constant SORT_LOCALE_STRING is deprecated since 8.6, use one of the Collator::*sort*() methods instead"
+                .into(),
+        );
+    }
+    if name == b"MB_ONIGURUMA_VERSION" {
+        return Some(
+            "Constant MB_ONIGURUMA_VERSION is deprecated since 8.6, because the underlying library is no longer maintained"
+                .into(),
+        );
+    }
     ext::curl::constant_deprecation(name)
+        .or_else(|| ext::mysqli::constant_deprecation(name))
+        .or_else(|| ext::pgsql::constant_deprecation(name))
         .or_else(|| ext::date::constant_deprecation(name))
         .or_else(|| ext::dom::constant_deprecation(name))
         .or_else(|| ext::filter::constant_deprecation(name))
@@ -123,11 +175,13 @@ fn module_constant_deprecation(name: &[u8]) -> Option<String> {
 
 /// The compiler's `Builtins::prelude_flags`: what php's body of prelude
 /// function `class::name` (or `name`) does that its PHP declaration can't
-/// say: intl's functions, and the SPL and Reflection methods whose
+/// say: intl's functions, and the SPL, Reflection and Phar methods whose
 /// callable parameter is php's Z_PARAM_FUNC.
 pub fn prelude_flags(class: Option<&[u8]>, name: &[u8]) -> rhp_bytecode::ProtoFlags {
     const ZPP_FUNC: &[(&[u8], &[u8])] = &[
         (b"", b"iterator_apply"),
+        (b"phar", b"webphar"),
+        (b"phardata", b"webphar"),
         (b"callbackfilteriterator", b"__construct"),
         (b"recursivecallbackfilteriterator", b"__construct"),
         (b"reflectionclass", b"newlazyghost"),
@@ -142,16 +196,32 @@ pub fn prelude_flags(class: Option<&[u8]>, name: &[u8]) -> rhp_bytecode::ProtoFl
     {
         return rhp_bytecode::ProtoFlags::ZPP_CALLABLE;
     }
+    if (c, name) == (b"ReflectionMethod", b"__construct") {
+        return rhp_bytecode::ProtoFlags::BEFORE_ZPP;
+    }
     ext::intl::prelude_flags(class, name)
 }
 
 /// What php's body of a prelude function does before
 /// zend_parse_parameters: called by the VM for a proto with
 /// `ProtoFlags::BEFORE_ZPP`. Only intl has such functions (it resets its
-/// global error first).
-pub fn before_zpp(_host: &mut dyn Host) -> Result<(), Thrown> {
-    ext::intl::before_zpp();
-    Ok(())
+/// global error first), and ReflectionMethod's constructor. `argc`: how many arguments `class::name` got.
+pub fn before_zpp(
+    host: &mut dyn Host,
+    class: Option<&[u8]>,
+    name: &[u8],
+    argc: usize,
+) -> Result<(), Thrown> {
+    if (class, name) == (Some(b"ReflectionMethod"), b"__construct") {
+        if argc == 1 {
+            host.emit_diagnostic(
+                crate::E_DEPRECATED,
+                b"Calling ReflectionMethod::__construct() with 1 argument is deprecated, use ReflectionMethod::createFromMethodName() instead",
+            )?;
+        }
+        return Ok(());
+    }
+    ext::intl::before_zpp(host, class, name, argc)
 }
 
 /// [`before_zpp`] for a native builtin of extension `ext` whose arguments
@@ -211,9 +281,27 @@ pub fn class_constant_deprecation(class: &[u8], name: &[u8]) -> Option<String> {
         .or_else(|| ext::pdo::class_constant_deprecation(class, name))
 }
 
+/// Set once any module kept state by object id: until then a free asks none.
+static OBJECT_STATE: AtomicBool = AtomicBool::new(false);
+
+/// A module is about to keep state by object id: from now on its
+/// `Module::object_freed` runs. (The state is the thread's own, so the store
+/// is always seen by the frees that matter.)
+#[inline]
+pub(crate) fn keeps_object_state() {
+    OBJECT_STATE.store(true, Ordering::Relaxed);
+}
+
 /// The engine's object free hook (`rhp_values::set_object_free_hook`): the
 /// modules that keep state by object id drop it.
+#[inline]
 pub fn object_freed(id: u32) {
+    if OBJECT_STATE.load(Ordering::Relaxed) {
+        run_object_freed(id);
+    }
+}
+
+fn run_object_freed(id: u32) {
     static HOOKS: OnceLock<Vec<fn(u32)>> = OnceLock::new();
     let hooks = HOOKS.get_or_init(|| modules().iter().filter_map(|md| md.object_freed).collect());
     for hook in hooks {
@@ -420,6 +508,22 @@ pub fn sapi_function_module(name_lc: &str) -> Option<&'static str> {
     fns.iter().any(|(n, _)| *n == name_lc).then_some(module)
 }
 
+/// The place in php's class table of the internal class `name` (an alias:
+/// its lowercased key); one php does not have comes last.
+pub fn class_rank(name: &[u8]) -> usize {
+    use std::collections::HashMap;
+    static RANKS: std::sync::OnceLock<HashMap<&[u8], usize>> = std::sync::OnceLock::new();
+    let ranks = RANKS.get_or_init(|| {
+        crate::class_modules::CLASS_MODULES
+            .iter()
+            .flat_map(|(_, names)| names.split(' '))
+            .enumerate()
+            .map(|(i, n)| (n.as_bytes(), i))
+            .collect()
+    });
+    ranks.get(name).copied().unwrap_or(usize::MAX)
+}
+
 /// Whether some SAPI has a builtin `name_lc` (lowercase): what the compiler
 /// asks, so that compiling does not depend on the SAPI.
 pub fn native_function(name_lc: &str) -> bool {
@@ -475,11 +579,8 @@ pub fn stream_wrappers() -> Vec<WrapperReg> {
 
 /// If `name` is a deliberately-refused high-risk function, return why.
 pub fn is_refused(name: &str) -> Option<&'static str> {
-    let lower = name.to_ascii_lowercase();
-    match lower.as_str() {
-        "create_function" => Some("compiles a string into a function (eval-equivalent)"),
-        _ => None,
-    }
+    name.eq_ignore_ascii_case("create_function")
+        .then_some("compiles a string into a function (eval-equivalent)")
 }
 
 /// Register php functions by name. Their arity is php's, from the stub

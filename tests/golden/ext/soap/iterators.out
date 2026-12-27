@@ -1,0 +1,16 @@
+mine
+#0 [internal function]: Elements->getIterator()
+#1 iterators.php(30): SoapClient->__call('f', Array)
+#2 {main}
+<?xml version="1.0" encoding="UTF-8"?>
+<SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ns1="urn:x" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:SOAP-ENC="http://schemas.xmlsoap.org/soap/encoding/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" SOAP-ENV:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><SOAP-ENV:Body><ns1:f><param0 SOAP-ENC:arrayType="xsd:int[2]" xsi:type="SOAP-ENC:Array"><item xsi:type="xsd:int">3</item><item xsi:type="xsd:int">2</item></param0></ns1:f></SOAP-ENV:Body></SOAP-ENV:Envelope>
+#0 [internal function]: Elements->getIterator()
+#1 iterators.php(30): SoapClient->__call('f', Array)
+#2 {main}
+Exception: no more
+#0 [internal function]: Elements->getIterator()
+#1 iterators.php(30): SoapClient->__call('f', Array)
+#2 {main}
+array(0) {
+}
+bool(false)

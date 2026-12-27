@@ -1,0 +1,33 @@
+
+Warning: The magic method P::__debugInfo() must have public visibility in enum_debug_info.php(12) : eval()'d code on line 1
+
+Warning: The magic method O::__debugInfo() must have public visibility in enum_debug_info.php(13) : eval()'d code on line 1
+enum(E::A) (2) {
+  ["x"]=>
+  int(1)
+  ["self"]=>
+  *RECURSION*
+}
+array(1) {
+  [0]=>
+  enum(E::A) (2) {
+    ["x"]=>
+    int(1)
+    ["self"]=>
+    *RECURSION*
+  }
+}
+\E::A
+1
+enum(P::A) (1) {
+  [0]=>
+  string(1) "A"
+}
+
+Deprecated: Returning null from N::__debugInfo() is deprecated, return an empty array instead in enum_debug_info.php on line 17
+enum(N::A) (0) {
+}
+object(O)#5 (1) {
+  ["private"]=>
+  bool(true)
+}

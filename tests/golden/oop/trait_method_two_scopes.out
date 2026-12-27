@@ -1,0 +1,29 @@
+A0[A/A][A/A]A. A1[A/A][A/A]A.
+B0[B/B][B/B]B. B1[B/B][B/B]B.
+A0[A/A2](A2)A. A1[A/A2](A2)A.
+B0[B/B][B/B]B. B1[B/B][B/B]B.
+A0[A/A][A/A]A. A1[A/A][A/A]A.
+R0[R/R][R/R]R. R1[R/R][R/R]R.R0[R/R][R/R]R.
+A A: Ap
+A B: Call to private method B::hidden() from scope A
+B B: Bp
+B A: Call to private method A::hidden() from scope B
+A A2: Ap
+A2 A2: Ap
+A2 B: Call to private method B::hidden() from scope A
+1121
+A0[A/A][A/A]A. A1[A/A][A/A]A.
+B0[B/B][B/B]B. B1[B/B][B/B]B.
+A0[A/A2](A2)A. A1[A/A2](A2)A.
+B0[B/B][B/B]B. B1[B/B][B/B]B.
+A0[A/A][A/A]A. A1[A/A][A/A]A.
+R0[R/R][R/R]R. R1[R/R][R/R]R.R0[R/R][R/R]R.
+A A: Ap
+A B: Call to private method B::hidden() from scope A
+B B: Bp
+B A: Call to private method A::hidden() from scope B
+A A2: Ap
+A2 A2: Ap
+A2 B: Call to private method B::hidden() from scope A
+3242
+A::typed(): Argument #1 ($x) must be of type A, B given

@@ -5,10 +5,11 @@ use std::ptr;
 
 use rhp_values::{conv, ArrayKey, Value};
 
+use super::element::breaks_attribute_list;
 use super::util::*;
 use super::{
     arg, boolean, bytes, create_object, get_obj, intern_of, opt_bytes, throw, throw_msg, xs, Cx,
-    DomObject, Kind, HIERARCHY_REQUEST_ERR, INVALID_STATE_ERR, NOT_FOUND_ERR,
+    DomObject, Kind, Owner, HIERARCHY_REQUEST_ERR, INVALID_STATE_ERR, NOT_FOUND_ERR,
     NO_MODIFICATION_ALLOWED_ERR, WRONG_DOCUMENT_ERR,
 };
 use crate::ext::libxml::node as lxn;
@@ -128,7 +129,7 @@ pub fn insert_before(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value,
         let (_, r) = get_obj(cx, &refv)?;
         refp = r;
         unsafe {
-            if (*refp).parent != parentp {
+            if (*refp).parent != parentp || breaks_attribute_list(child, refp) {
                 throw(cx, NOT_FOUND_ERR, strict)?;
                 return Ok(Value::Bool(false));
             }
@@ -169,13 +170,21 @@ pub fn insert_before(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value,
                 let lastattr = existing_attr((*refp).parent, child);
                 if !lastattr.is_null() && (*lastattr).type_ != sys::XML_ATTRIBUTE_DECL {
                     if lastattr != child.cast() {
+                        // (php frees the reference node and goes on with it.)
+                        if refp == lastattr.cast() {
+                            refp = (*refp).next;
+                        }
                         sys::xmlUnlinkNode(lastattr.cast());
                         lxn::node_free_resource(lastattr.cast());
                     } else {
                         return create_object(cx, child, Some(&intern));
                     }
                 }
-                new_child = sys::xmlAddPrevSibling(refp, child);
+                new_child = if refp.is_null() {
+                    sys::xmlAddChild(parentp, child)
+                } else {
+                    sys::xmlAddPrevSibling(refp, child)
+                };
                 if new_child.is_null() {
                     return Err(Thrown::error(
                         "Error",
@@ -291,12 +300,21 @@ pub fn replace_child(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value,
                 reconcile_ns_list((*nodep).doc, newchild, last);
             }
         } else if oldchild != newchild {
-            let int_subset = sys::xmlGetIntSubset((*nodep).doc);
-            let replacedoctype = int_subset.cast::<XmlNode>() == oldchild;
+            let doc = (*nodep).doc;
+            // xmlGetIntSubset() gives the first doctype among the children;
+            // of two, the document's subset may be the other one, which
+            // php then leaves to the document when it goes.
+            let first = sys::xmlGetIntSubset(doc).cast::<XmlNode>() == oldchild;
+            let subset = !doc.is_null() && (*doc).intSubset.cast::<XmlNode>() == oldchild;
             sys::xmlReplaceNode(oldchild, newchild);
-            reconcile_ns((*nodep).doc, newchild);
-            if replacedoctype {
-                (*(*nodep).doc).intSubset = newchild.cast();
+            reconcile_ns(doc, newchild);
+            if (first || subset) && !doc.is_null() {
+                // (php takes an element for the subset too.)
+                if (*newchild).type_ == sys::XML_DTD_NODE {
+                    (*doc).intSubset = newchild.cast();
+                } else if subset {
+                    (*doc).intSubset = ptr::null_mut();
+                }
             }
         }
     }
@@ -1021,8 +1039,11 @@ pub fn contains(cx: &mut Cx, this: &Value, args: &[Value]) -> Result<Value, Thro
     if matches!(other, Value::Null) {
         return Ok(Value::Bool(false));
     }
-    let (_, mut otherp) = get_obj(cx, &other)?;
+    let (other, mut otherp) = get_obj(cx, &other)?;
     let (_, thisp) = get_obj(cx, this)?;
+    if unsafe { (*otherp).type_ } == sys::XML_NAMESPACE_DECL {
+        otherp = parent_of(&other, otherp);
+    }
     while !otherp.is_null() {
         if otherp == thisp {
             return Ok(Value::Bool(true));
@@ -1260,22 +1281,20 @@ pub fn clone_ns_object(cx: &mut Cx, src: &Value, dst: &Value) -> Result<(), Thro
         return Ok(());
     };
     let parent = match &intern.kind {
-        Kind::NsNode(p) => p.borrow().clone(),
+        Kind::Detached(p) => match &*p.borrow() {
+            Some(Owner::Object(v)) => Some(Owner::Object(v.clone())),
+            _ => None,
+        },
         _ => None,
     };
-    let clone =
-        super::ensure_intern(dst, || Kind::NsNode(std::cell::RefCell::new(None))).expect("a clone");
-    if let Kind::NsNode(p) = &clone.kind {
-        *p.borrow_mut() = parent.clone();
+    let clone = super::ensure_intern(dst, || Kind::Detached(std::cell::RefCell::new(None)))
+        .expect("a clone");
+    if let Kind::Detached(p) = &clone.kind {
+        *p.borrow_mut() = parent;
     }
     let original = intern.node();
     if !original.is_null() {
-        let parent_node = parent
-            .as_ref()
-            .and_then(intern_of)
-            .map_or(ptr::null_mut(), |p| p.node());
-        let cloned =
-            unsafe { fake_namespace_decl_node(parent_node, (*original).ns, (*original).doc) };
+        let cloned = unsafe { fake_namespace_decl_node((*original).doc, (*original).ns) };
         update_refcount_after_clone(&intern, original, &clone, cloned);
     }
     let _ = cx;
@@ -1290,14 +1309,63 @@ pub fn create_fake_namespace_decl(
     original: *mut sys::XmlNs,
     parent_intern: &DomObject,
 ) -> Result<Value, Thrown> {
-    let attrp = fake_namespace_decl_node(nodep, original, ptr::null_mut());
-    let v = create_object(cx, attrp, Some(parent_intern))?;
+    let attrp = fake_namespace_decl_node(unsafe { (*nodep).doc }, original);
+    let owner = parent_intern.base.object().map(Owner::Object);
+    create_detached(cx, attrp, parent_intern, owner)
+}
+
+/// The object of a notation's node, which holds its DTD, `base`'s node.
+pub fn create_notation_object(
+    cx: &mut Cx,
+    node: *mut XmlNode,
+    base: &DomObject,
+) -> Result<Value, Thrown> {
+    let hold = Box::new(lxn::NodeObject::default());
+    hold.document.set(base.document());
+    lxn::increment_doc_ref(&hold, unsafe { (*node).doc });
+    lxn::increment_node_ptr(&hold, base.node(), ptr::null());
+    create_detached(cx, node, base, Some(Owner::Node(hold)))
+}
+
+/// The object of a node made for it alone, which keeps `owner`.
+fn create_detached(
+    cx: &mut Cx,
+    node: *mut XmlNode,
+    parent_intern: &DomObject,
+    owner: Option<Owner>,
+) -> Result<Value, Thrown> {
+    let v = create_object(cx, node, Some(parent_intern))?;
     if let Some(d) = intern_of(&v) {
-        if let Kind::NsNode(p) = &d.kind {
-            *p.borrow_mut() = parent_intern.base.object();
+        if let Kind::Detached(p) = &d.kind {
+            *p.borrow_mut() = owner;
         }
     }
     Ok(v)
+}
+
+/// dom_node_get_parent: the parent of `node`, `d`'s node. A namespace
+/// node's is the one its object keeps, NULL once that was freed.
+pub fn parent_of(d: &DomObject, node: *const XmlNode) -> *mut XmlNode {
+    unsafe {
+        if (*node).type_ == sys::XML_DTD_NODE
+            && !(*node).doc.is_null()
+            && (*(*node).doc).intSubset == node.cast_mut().cast()
+        {
+            // Below an element php calls the document its parent
+            // (dom_insert_node_list_unchecked).
+            return (*node).doc.cast();
+        }
+        if (*node).type_ != sys::XML_NAMESPACE_DECL {
+            return (*node).parent;
+        }
+    }
+    match &d.kind {
+        Kind::Detached(p) => match &*p.borrow() {
+            Some(Owner::Object(v)) => intern_of(v).map_or(ptr::null_mut(), |p| p.node()),
+            _ => ptr::null_mut(),
+        },
+        _ => ptr::null_mut(),
+    }
 }
 
 /// `conv::to_bool` of an optional argument.

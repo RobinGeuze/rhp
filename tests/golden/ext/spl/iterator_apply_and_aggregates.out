@@ -1,0 +1,33 @@
+-- it_apply
+[L r][L v][L n][L v][L n][L v][L n][L v]int(3)
+[L r][L v]int(1)
+[L r][L v]int(1)
+[L r][L v]int(1)
+[L r][L v][L n][L v][L n][L v][L n][L v]int(3)
+[L r][L v]int(1)
+-- it_apply2
+[L r][L v][L n][L v]int(2)
+-- it_count
+[L r][L v][L n][L v][L n][L v][L n][L v][L r][L v][L n][L v]int(3)
+int(1)
+int(2)
+-- count dll
+int(2)
+int(3)
+int(2)
+-- count gen
+int(2)
+-- count others
+int(2)
+int(0)
+int(1)
+int(3)
+int(2)
+-- ii agg
+bool(true)
+[L r][L v][L c][L k]0=>1
+[L n][L v][L c][L k]1=>2
+[L n][L v]-- ii same
+Exception: Objects returned by Agg::getIterator() must be traversable or implement interface Iterator
+-- ii bad
+Exception: Objects returned by Agg::getIterator() must be traversable or implement interface Iterator

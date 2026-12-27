@@ -9,4 +9,5 @@ Model
 s Child
 s Model
 s Model
+[8192] Calling ReflectionMethod::invoke() for static method Model::s() does not need an object parameter
 s Child

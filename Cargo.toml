@@ -23,3 +23,9 @@ smallvec = "1.16"
 # mago-syntax with rhp's lexer fixes (vendor/mago-syntax/PATCHES.md).
 [patch.crates-io]
 mago-syntax = { path = "vendor/mago-syntax" }
+
+# Without optimization a nested run of the VM takes 35 times the native stack
+# it does in a release build, and tests of deep recursion need gigabytes.
+# (Debug assertions stay on.)
+[profile.dev.package.rhp-vm]
+opt-level = 1

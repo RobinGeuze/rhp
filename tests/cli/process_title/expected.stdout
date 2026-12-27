@@ -1,0 +1,19 @@
+string(0) ""
+bool(true)
+string(14) "rhp title test"
+string(14) "rhp title test"
+bool(true)
+string(1) "x"
+string(1) "x"
+
+Warning: cli_set_process_title(): cli_set_process_title had an error: Too long in {DIR}/main.php on line 8
+bool(false)
+string(1) "x"
+array(2) {
+  [0]=>
+  string(3) "one"
+  [1]=>
+  string(9) "two three"
+}
+string(11) "environment"
+string(11) "environment"

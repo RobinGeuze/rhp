@@ -14,7 +14,6 @@ pub const ENCODING_GZIP: i64 = 31;
 pub const ENCODING_ANY: i64 = 47;
 
 pub const MAX_MEM_LEVEL: c_int = 9;
-pub const DEF_MEM_LEVEL: c_int = 8;
 
 unsafe extern "C" fn zalloc(_: *mut c_void, items: c_uint, size: c_uint) -> *mut c_void {
     libc::calloc(items as usize, size as usize)
@@ -175,60 +174,6 @@ pub fn decode(data: &[u8], encoding: i64, max_len: usize) -> Result<Vec<u8>, c_i
             }
         }
     }
-}
-
-/// zlib `gzread` semantics for a whole file: concatenated gzip members are all
-/// decoded; data that is not gzip (no magic) is passed through unchanged;
-/// trailing garbage after a member ends decoding. `None` on corrupt data.
-pub fn gunzip_transparent(data: &[u8]) -> Option<Vec<u8>> {
-    if data.len() < 2 || data[0] != 0x1f || data[1] != 0x8b {
-        return Some(data.to_vec());
-    }
-    let mut out = Vec::new();
-    let mut rest = data;
-    // SAFETY: as in `decode`.
-    unsafe {
-        while rest.len() >= 2 && rest[0] == 0x1f && rest[1] == 0x8b {
-            let mut s = new_stream();
-            if z::inflateInit2_(
-                &mut s,
-                31,
-                z::zlibVersion(),
-                std::mem::size_of::<z::z_stream>() as c_int,
-            ) != z::Z_OK
-            {
-                return None;
-            }
-            s.next_in = rest.as_ptr() as *mut u8;
-            s.avail_in = rest.len() as c_uint;
-            let mut chunk = vec![0u8; 64 * 1024];
-            let status = loop {
-                s.next_out = chunk.as_mut_ptr();
-                s.avail_out = chunk.len() as c_uint;
-                let rc = z::inflate(&mut s, z::Z_NO_FLUSH);
-                let got = chunk.len() - s.avail_out as usize;
-                out.extend_from_slice(&chunk[..got]);
-                if rc != z::Z_OK {
-                    break rc;
-                }
-                if s.avail_in == 0 && got == 0 {
-                    break z::Z_BUF_ERROR;
-                }
-            };
-            let consumed = rest.len() - s.avail_in as usize;
-            z::inflateEnd(&mut s);
-            if status != z::Z_STREAM_END {
-                // truncated stream: zlib's gzread returns what it decoded.
-                return if status == z::Z_BUF_ERROR {
-                    Some(out)
-                } else {
-                    None
-                };
-            }
-            rest = &rest[consumed..];
-        }
-    }
-    Some(out)
 }
 
 /// CRC-32 (reflected 0xEDB88320): php's `crc32()`, `hash('crc32b')` and the

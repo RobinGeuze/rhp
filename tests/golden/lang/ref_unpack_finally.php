@@ -64,9 +64,9 @@ var_dump($s);
 
 // include, eval and silenced call results are VAR sends: a notice, no Error
 function byref(&$x) {}
-byref(@include __DIR__ . '/no-such-file-here.inc');
-byref(eval('return 1;'));
-byref(@byval());
+try { byref(@include __DIR__ . '/no-such-file-here.inc'); } catch (Error $e) { echo $e->getMessage(), "\n"; }
+try { byref(eval('return 1;')); } catch (Error $e) { echo $e->getMessage(), "\n"; }
+try { byref(@byval()); } catch (Error $e) { echo $e->getMessage(), "\n"; }
 function byval() { return 1; }
 try { byref(@$v); } catch (Error $e) { echo $e->getMessage(), "\n"; }
 echo "sent\n";

@@ -1,0 +1,25 @@
+opened
+~wrapper
+~user stream
+closed
+~temp stream
+unset
+still open
+variable
+~variable
+closed
+~unused
+null
+~loop 0
+~loop 1
+~loop 2
+~option set
+replaced
+params
+~notifier
+unset
+held
+~kept twice
+0
+end
+~default

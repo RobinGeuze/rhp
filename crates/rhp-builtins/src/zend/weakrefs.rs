@@ -118,10 +118,17 @@ pub fn notify(id: u32) {
                     // The value goes after the map borrow ends: freeing it
                     // may reach this map again.
                     let e = m.inner.borrow_mut().remove(id);
-                    drop(e);
+                    release(e);
                 }
             }
         }
+    }
+}
+
+/// The map's ZVAL_PTR_DTOR on an entry's value.
+fn release(e: Option<Entry>) {
+    if let Some(e) = e {
+        rhp_values::gc::possible_root(&e.value);
     }
 }
 
@@ -204,7 +211,7 @@ fn find_weakref(id: u32) -> Option<ObjectHandle> {
 
 /// `__weakref($op, ...)`: WeakReference's methods.
 fn fn_weakref(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let op = args.first().map(conv::to_string_bytes).unwrap_or_default();
+    let op = args.first().map(conv::to_str).unwrap_or_default();
     let arg = args.get(1).map(deref).unwrap_or(Value::Null);
     match &op[..] {
         b"create" => {
@@ -365,7 +372,9 @@ impl Drop for MapState {
         for e in inner.entries.values() {
             unregister(e.id, p);
         }
-        drop(inner);
+        for e in inner.entries.into_values() {
+            release(Some(e));
+        }
     }
 }
 
@@ -406,6 +415,20 @@ fn weakmap_read(
     let id = key_id(offset)?;
     let st = map_state(h);
     let mut inner = st.inner.borrow_mut();
+    let write = matches!(ty, DimType::W | DimType::Rw);
+    // A fetch for writing creates the entry.
+    if write && inner.get_mut(id).is_none() {
+        let Some((id, referent)) = Referent::of(&deref(offset)) else {
+            return Err(key_error());
+        };
+        register(id, Target::Map(Rc::downgrade(&st)));
+        inner.insert(Entry {
+            id,
+            key: referent,
+            value: Value::Null,
+            fetch_ref: false,
+        });
+    }
     let Some(e) = inner.get_mut(id) else {
         drop(inner);
         if ty == DimType::Is {
@@ -420,14 +443,15 @@ fn weakmap_read(
             "Error",
             format!(
                 "Object {}#{} not contained in WeakMap",
-                String::from_utf8_lossy(&class),
+                rhp_values::text::lossless(&class),
                 id
             ),
         ));
     };
-    Ok(Some(match ty {
-        DimType::W | DimType::Rw => Value::Ref(e.make_ref(true)),
-        _ => deref(&e.value),
+    Ok(Some(if write {
+        Value::Ref(e.make_ref(true))
+    } else {
+        deref(&e.value)
     }))
 }
 
@@ -450,6 +474,7 @@ fn weakmap_write(
         let old = std::mem::replace(&mut e.value, value);
         e.fetch_ref = false;
         drop(inner);
+        rhp_values::gc::possible_root(&old);
         drop(old);
         return Ok(());
     }
@@ -493,7 +518,7 @@ fn weakmap_unset(_: &mut dyn Host, h: &ObjectHandle, offset: &Value) -> Result<(
     if e.is_some() {
         unregister(id, st.ptr());
     }
-    drop(e);
+    release(e);
     Ok(())
 }
 
@@ -624,7 +649,7 @@ static WEAKMAP_HANDLERS: ObjectHandlers = ObjectHandlers {
 
 /// `__weakmap($op, $this, ...)`: WeakMap's methods.
 fn fn_weakmap(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let op = args.first().map(conv::to_string_bytes).unwrap_or_default();
+    let op = args.first().map(conv::to_str).unwrap_or_default();
     let Some(h) = args.get(1).and_then(object_handlers::object_of) else {
         return Ok(Value::Null);
     };

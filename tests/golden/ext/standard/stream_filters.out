@@ -129,15 +129,14 @@ E2: stream_filter_append(): Unable to locate filter "no.such.filter"
 bool(false)
 stream_bucket_make_writeable(): supplied resource is not a valid userfilter.bucket brigade resource
 stream_filter_remove(): supplied resource is not a valid stream filter resource
-E2: stream_filter_append(): User-filter "missing" requires class "NoSuchClass", but that class is not defined
-E2: stream_filter_append(): Unable to create or locate filter "missing"
+stream_filter_register(): Argument #2 ($class) must be a valid class name, "NoSuchClass" given
+E2: stream_filter_append(): Unable to locate filter "missing"
 bool(false)
-E2: stream_filter_append(): User-filter "wild.b.c" requires class "NoSuchClass", but that class is not defined
+stream_filter_register(): Argument #2 ($class) must be a valid class name, "NoSuchClass" given
 E2: stream_filter_append(): Unable to locate filter "wild.b.c"
 bool(false)
-E2: stream_filter_append(): User-filter "wild.b.c" requires class "NoSuchClass", but that class is not defined
-E2: stream_filter_append(): User-filter "wild.b.c" requires class "NoSuchClass", but that class is not defined
-E2: stream_filter_append(): Unable to create or locate filter "wild.b.c"
+stream_filter_register(): Argument #2 ($class) must be a valid class name, "NoSuchClass" given
+E2: stream_filter_append(): Unable to locate filter "wild.b.c"
 bool(false)
 php_user_filter::filter(): Argument #1 ($in) must be of type resource, int given
 done

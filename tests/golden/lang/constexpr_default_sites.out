@@ -1,0 +1,58 @@
+#0 constexpr_default_sites.php(7): [constant expression]()
+#1 constexpr_default_sites.php(13): T->__construct()
+#2 constexpr_default_sites.php(33): M->m()
+
+Warning: Undefined variable $u in constexpr_default_sites.php on line 15
+#0 constexpr_default_sites.php(7): [constant expression]()
+#1 constexpr_default_sites.php(13): T->__construct(Object(T))
+#2 constexpr_default_sites.php(33): M->m()
+
+Warning: Undefined variable $u in constexpr_default_sites.php on line 14
+#0 constexpr_default_sites.php(7): [constant expression]()
+#1 constexpr_default_sites.php(17): T->__construct()
+#2 constexpr_default_sites.php(33): M->m()
+
+Warning: Undefined variable $u in constexpr_default_sites.php on line 18
+
+Warning: Undefined array key 7 in constexpr_default_sites.php on line 20
+#0 constexpr_default_sites.php(33): M->m()
+#0 constexpr_default_sites.php(25): T->__construct()
+#1 constexpr_default_sites.php(34): f()
+
+Warning: Undefined variable $u in constexpr_default_sites.php on line 8
+#0 constexpr_default_sites.php(25): T->__construct(Object(T))
+#1 constexpr_default_sites.php(34): f()
+
+Warning: Undefined variable $u in constexpr_default_sites.php on line 8
+
+Warning: Undefined array key 7 in constexpr_default_sites.php on line 29
+#0 constexpr_default_sites.php(35): T->__construct()
+#1 constexpr_default_sites.php(37): {closure:constexpr_default_sites.php:35}()
+
+Warning: Undefined variable $u in constexpr_default_sites.php on line 8
+#0 constexpr_default_sites.php(7): [constant expression]()
+#1 constexpr_default_sites.php(35): T->__construct()
+#2 constexpr_default_sites.php(38): M::{closure:constexpr_default_sites.php:35}()
+
+Warning: Undefined variable $u in constexpr_default_sites.php on line 36
+Error Undefined constant "UNDEF" 42
+#0 constexpr_default_sites.php(51): N->q()
+#1 {main}
+Error Undefined constant M::NOPE 43
+#0 constexpr_default_sites.php(51): N->r()
+#1 {main}
+TypeError N::s(): Argument #1 ($z) must be of type int, string given, called in constexpr_default_sites.php on line 51 46
+#0 constexpr_default_sites.php(51): N->s()
+#1 {main}
+Error Undefined constant "NOPE" 45
+#0 constexpr_default_sites.php(52): N->r(1)
+#1 {main}
+load Missing
+#0 constexpr_default_sites.php(54): {closure:constexpr_default_sites.php:53}('Missing')
+#1 constexpr_default_sites.php(58): P->m()
+
+Warning: Undefined variable $und in constexpr_default_sites.php on line 53
+Error Class "Missing" not found 55
+#0 constexpr_default_sites.php(54): [constant expression]()
+#1 constexpr_default_sites.php(58): P->m()
+#2 {main}

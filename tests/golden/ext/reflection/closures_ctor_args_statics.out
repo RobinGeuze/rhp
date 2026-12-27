@@ -1,0 +1,135 @@
+ArgumentCountError: ReflectionMethod::invoke() expects at least 1 argument, 0 given
+ArgumentCountError: ReflectionMethod::invokeArgs() expects exactly 2 arguments, 0 given
+
+Warning: C::m(): Argument #1 ($r) must be passed by reference, value given in closures_ctor_args_statics.php on line 9
+int(2)
+ArgumentCountError: ReflectionMethod::invokeArgs() expects exactly 2 arguments, 4 given
+ArgumentCountError: Too few arguments to function C::m(), 0 passed and at least 1 expected
+ArgumentCountError: ReflectionMethod::invokeArgs() expects exactly 2 arguments, 1 given
+ReflectionException: Trying to invoke non static method C::m() without an object
+ArgumentCountError: ReflectionMethod::invokeArgs() expects exactly 2 arguments, 1 given
+d
+d
+d
+Unknown named parameter $x
+
+Warning: C::m(): Argument #1 ($r) must be passed by reference, value given in closures_ctor_args_statics.php on line 13
+d
+int(6)
+
+Warning: C::m(): Argument #1 ($r) must be passed by reference, value given in closures_ctor_args_statics.php on line 14
+d
+int(6)
+
+Warning: D::__construct(): Argument #3 must be passed by reference, value given in closures_ctor_args_statics.php on line 18
+#0 [internal function]: D->__construct(2, 9, 3)
+#1 closures_ctor_args_statics.php(18): ReflectionClass->newInstanceArgs(Array)
+#2 {main}
+
+Warning: D::__construct(): Argument #1 ($a) must be passed by reference, value given in closures_ctor_args_statics.php on line 19
+
+Warning: D::__construct(): Argument #2 must be passed by reference, value given in closures_ctor_args_statics.php on line 19
+
+Warning: D::__construct(): Argument #3 must be passed by reference, value given in closures_ctor_args_statics.php on line 19
+#0 [internal function]: D->__construct(2, 9, 3)
+#1 closures_ctor_args_statics.php(19): ReflectionClass->newInstance(2, 9, 3)
+#2 {main}
+
+Warning: D::__construct(): Argument #1 ($a) must be passed by reference, value given in closures_ctor_args_statics.php on line 18
+#0 [internal function]: D->__construct(2)
+#1 closures_ctor_args_statics.php(18): ReflectionClass->newInstanceArgs(Array)
+#2 {main}
+
+Warning: D::__construct(): Argument #1 ($a) must be passed by reference, value given in closures_ctor_args_statics.php on line 19
+#0 [internal function]: D->__construct(2)
+#1 closures_ctor_args_statics.php(19): ReflectionClass->newInstance(1)
+#2 {main}
+
+Warning: D::__construct(): Argument #1 ($a) must be passed by reference, value given in closures_ctor_args_statics.php on line 18
+#0 [internal function]: D->__construct(2)
+#1 closures_ctor_args_statics.php(18): ReflectionClass->newInstanceArgs(Array)
+#2 {main}
+
+Warning: D::__construct(): Argument #1 ($a) must be passed by reference, value given in closures_ctor_args_statics.php on line 19
+#0 [internal function]: D->__construct(2)
+#1 closures_ctor_args_statics.php(19): ReflectionClass->newInstance(a: 1)
+#2 {main}
+int(2)
+int(9)
+array(6) {
+  ["a"]=>
+  array(1) {
+    [1]=>
+    string(1) "q"
+  }
+  ["b"]=>
+  int(2)
+  ["c"]=>
+  NULL
+  ["d"]=>
+  array(1) {
+    [8]=>
+    bool(true)
+  }
+  ["e"]=>
+  NULL
+  ["g"]=>
+  string(1) "S"
+}
+array(4) {
+  [0]=>
+  array(1) {
+    [1]=>
+    string(1) "q"
+  }
+  [1]=>
+  int(2)
+  [2]=>
+  int(7)
+  [3]=>
+  array(1) {
+    [8]=>
+    bool(true)
+  }
+}
+Closure [ <user> public method {closure:closures_ctor_args_statics.php:24} ] {
+  @@ closures_ctor_args_statics.php 24 - 24
+
+  - Parameters [1] {
+    Parameter #0 [ <required> self $x ]
+  }
+}
+S {closure:closures_ctor_args_statics.php:24}
+
+Deprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in closures_ctor_args_statics.php on line 27
+bool(true)
+bool(true)
+int(1)
+string(1) "S"
+bool(false)
+bool(true)
+bool(false)
+Object of class [ <user> class P2 extends P1 ] {
+  @@ closures_ctor_args_statics.php 30-30
+
+  - Constants [0] {
+  }
+
+  - Static properties [0] {
+  }
+
+  - Static methods [0] {
+  }
+
+  - Properties [1] {
+    Property [ protected $q = NULL ]
+  }
+
+  - Dynamic properties [1] {
+    Property [ <dynamic> public $zz ]
+  }
+
+  - Methods [0] {
+  }
+}
+Property [ final public static $x = NULL ]

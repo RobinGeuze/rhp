@@ -23,11 +23,18 @@ pub struct Url {
     pub fragment: Option<Vec<u8>>,
 }
 
-/// `php_replace_controlchars`.
+/// `php_replace_controlchars`: with the C library's `iscntrl`, which on macOS
+/// also knows bytes above 0x7f.
 fn clean(s: &[u8]) -> Vec<u8> {
+    let is_cntrl = crate::ext::ctype::is_cntrl;
     s.iter()
-        .map(|&c| if c.is_ascii_control() { b'_' } else { c })
+        .map(|&c| if is_cntrl(c) { b'_' } else { c })
         .collect()
+}
+
+/// `isalpha() || isdigit()`, in the C library's locale too.
+fn is_scheme_char(c: u8) -> bool {
+    crate::ext::ctype::is_alpha(c) || c.is_ascii_digit()
 }
 
 /// `binary_strcspn`: the first of `chars` in `s[from..to]`, else `to`.
@@ -79,7 +86,7 @@ pub fn parse(str: &[u8]) -> Option<Url> {
     let next = match colon {
         Some(e) if e != s => 'scheme: {
             for &c in &str[s..e] {
-                if !c.is_ascii_alphanumeric() && c != b'+' && c != b'.' && c != b'-' {
+                if !is_scheme_char(c) && c != b'+' && c != b'.' && c != b'-' {
                     if e + 1 < ue && e < strcspn(str, s, ue, b"?#") {
                         break 'scheme Next::Port(e);
                     } else if rel(s) {
@@ -250,7 +257,7 @@ const HEX_UPPER: &[u8; 16] = b"0123456789ABCDEF";
 // ---------------------------------------------------------------------------
 
 fn fn_urlencode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let mut out = Vec::with_capacity(s.len());
     for &b in &s {
         match b {
@@ -267,7 +274,7 @@ fn fn_urlencode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_rawurlencode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     let mut out = Vec::with_capacity(s.len());
     for &b in &s {
         match b {
@@ -284,13 +291,13 @@ fn fn_rawurlencode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 fn fn_urldecode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::str(crate::main::php_variables::url_decode(
-        &conv::to_string_bytes(&args[0]),
+        &conv::to_str(&args[0]),
     )))
 }
 
 fn fn_rawurldecode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     Ok(Value::str(crate::main::php_variables::raw_url_decode(
-        &conv::to_string_bytes(&args[0]),
+        &conv::to_str(&args[0]),
     )))
 }
 
@@ -300,7 +307,7 @@ fn fn_rawurldecode(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
 /// php `parse_url($url, $component = -1)`.
 fn fn_parse_url(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let url = conv::to_string_bytes(&args[0]);
+    let url = conv::to_str(&args[0]);
     let component = args.get(1).map(|v| conv::to_int(&deref(v))).unwrap_or(-1);
     let Some(u) = parse(&url) else {
         return Ok(Value::Bool(false));
@@ -358,13 +365,25 @@ fn fn_get_headers(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
             )))
         }
     };
-    if crate::main::streams::is_data_url(&url) {
+    if url.is_empty() {
+        return Err(Thrown::error("ValueError", "Path must not be empty"));
+    }
+    use crate::main::streams::userspace;
+    let user = userspace::locate(host, &url).map(|(w, _)| w.is_url);
+    if user == Some(false) {
+        crate::warn(host, fname, "This function may only be used against URLs")?;
+        return Ok(Value::Bool(false));
+    }
+    if user.is_some()
+        || crate::main::streams::is_data_url(&url)
+        || crate::ext::standard::ftp_fopen_wrapper::is_ftp(&url)
+    {
         // a URL wrapper whose stream has no header array
-        match host.stream_open(&url, b"r") {
-            Some(res) => {
-                host.stream_close(&res);
-            }
-            None => crate::open_failed(host, fname, &url)?,
+        host.stream_set_open_options(userspace::USE_URL | userspace::ONLY_GET_HEADERS);
+        let res = super::file::open_stream(host, fname, &url, b"r", &ctx, false);
+        host.stream_set_open_options(0);
+        if let Some(res) = res? {
+            host.stream_close(&res);
         }
         return Ok(Value::Bool(false));
     }

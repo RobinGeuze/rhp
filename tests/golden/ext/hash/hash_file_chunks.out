@@ -1,0 +1,17 @@
+md5 281ed1d5ae50e8419f9b978aab16de83
+crc32b f99c62a6
+xxh3 ecb0caac903e8b22
+xxh128 03a4e987a842568cecb0caac903e8b22
+xxh64 099d30adf7b7b82e
+2a3038c14d54a94a694829d8d27da7176fc96d47
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(false)
+Error: xxh3: Secret length must be >= 136 bytes, 5 bytes passed
+ValueError: Path must not be empty

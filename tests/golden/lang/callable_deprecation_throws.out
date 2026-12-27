@@ -1,0 +1,386 @@
+=== parent::func
+-- call_user_func
+H Callables of the form ["t", "parent::func"] are deprecated
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, cannot call abstract method tb::func()
+-- is_callable
+H Callables of the form ["t", "parent::func"] are deprecated
+bool(false)
+-- array_map
+H Callables of the form ["t", "parent::func"] are deprecated
+TypeError: array_map(): Argument #1 ($callback) must be a valid callback or null, cannot call abstract method tb::func()
+-- usort
+H Callables of the form ["t", "parent::func"] are deprecated
+TypeError: usort(): Argument #2 ($callback) must be a valid callback, cannot call abstract method tb::func()
+-- cf
+H Callables of the form ["t", "parent::func"] are deprecated
+TypeError: Failed to create closure from callable: cannot call abstract method tb::func()
+=== parent::nope
+-- call_user_func
+H Callables of the form ["t", "parent::nope"] are deprecated
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, class tb does not have a method "nope"
+-- is_callable
+H Callables of the form ["t", "parent::nope"] are deprecated
+bool(false)
+-- array_map
+H Callables of the form ["t", "parent::nope"] are deprecated
+TypeError: array_map(): Argument #1 ($callback) must be a valid callback or null, class tb does not have a method "nope"
+-- usort
+H Callables of the form ["t", "parent::nope"] are deprecated
+TypeError: usort(): Argument #2 ($callback) must be a valid callback, class tb does not have a method "nope"
+-- cf
+H Callables of the form ["t", "parent::nope"] are deprecated
+TypeError: Failed to create closure from callable: class tb does not have a method "nope"
+=== parent::pr
+-- call_user_func
+H Callables of the form ["t", "parent::pr"] are deprecated
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, cannot access private method tb::pr()
+-- is_callable
+H Callables of the form ["t", "parent::pr"] are deprecated
+bool(false)
+-- array_map
+H Callables of the form ["t", "parent::pr"] are deprecated
+TypeError: array_map(): Argument #1 ($callback) must be a valid callback or null, cannot access private method tb::pr()
+-- usort
+H Callables of the form ["t", "parent::pr"] are deprecated
+TypeError: usort(): Argument #2 ($callback) must be a valid callback, cannot access private method tb::pr()
+-- cf
+H Callables of the form ["t", "parent::pr"] are deprecated
+TypeError: Failed to create closure from callable: cannot access private method tb::pr()
+=== parent::st
+-- call_user_func
+H Callables of the form ["t", "parent::st"] are deprecated
+st
+-- is_callable
+H Callables of the form ["t", "parent::st"] are deprecated
+bool(true)
+-- array_map
+H Callables of the form ["t", "parent::st"] are deprecated
+st
+-- usort
+H Callables of the form ["t", "parent::st"] are deprecated
+st
+-- cf
+H Callables of the form ["t", "parent::st"] are deprecated
+=== parent::in
+-- call_user_func
+H Callables of the form ["t", "parent::in"] are deprecated
+in
+-- is_callable
+H Callables of the form ["t", "parent::in"] are deprecated
+bool(true)
+-- array_map
+H Callables of the form ["t", "parent::in"] are deprecated
+in
+-- usort
+H Callables of the form ["t", "parent::in"] are deprecated
+in
+-- cf
+H Callables of the form ["t", "parent::in"] are deprecated
+=== self::func
+-- call_user_func
+H Callables of the form ["t", "self::func"] are deprecated
+-- is_callable
+H Callables of the form ["t", "self::func"] are deprecated
+bool(true)
+-- array_map
+H Callables of the form ["t", "self::func"] are deprecated
+-- usort
+H Callables of the form ["t", "self::func"] are deprecated
+-- cf
+H Callables of the form ["t", "self::func"] are deprecated
+=== self::nope
+-- call_user_func
+H Callables of the form ["t", "self::nope"] are deprecated
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, class t does not have a method "nope"
+-- is_callable
+H Callables of the form ["t", "self::nope"] are deprecated
+bool(false)
+-- array_map
+H Callables of the form ["t", "self::nope"] are deprecated
+TypeError: array_map(): Argument #1 ($callback) must be a valid callback or null, class t does not have a method "nope"
+-- usort
+H Callables of the form ["t", "self::nope"] are deprecated
+TypeError: usort(): Argument #2 ($callback) must be a valid callback, class t does not have a method "nope"
+-- cf
+H Callables of the form ["t", "self::nope"] are deprecated
+TypeError: Failed to create closure from callable: class t does not have a method "nope"
+=== parent::func
+-- call_user_func
+H Use of "parent" in callables is deprecated
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, cannot call abstract method tb::func()
+-- is_callable
+H Use of "parent" in callables is deprecated
+bool(false)
+-- array_map
+H Use of "parent" in callables is deprecated
+TypeError: array_map(): Argument #1 ($callback) must be a valid callback or null, cannot call abstract method tb::func()
+-- usort
+H Use of "parent" in callables is deprecated
+TypeError: usort(): Argument #2 ($callback) must be a valid callback, cannot call abstract method tb::func()
+-- cf
+H Use of "parent" in callables is deprecated
+TypeError: Failed to create closure from callable: cannot call abstract method tb::func()
+=== parent::nope
+-- call_user_func
+H Use of "parent" in callables is deprecated
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, class tb does not have a method "nope"
+-- is_callable
+H Use of "parent" in callables is deprecated
+bool(false)
+-- array_map
+H Use of "parent" in callables is deprecated
+TypeError: array_map(): Argument #1 ($callback) must be a valid callback or null, class tb does not have a method "nope"
+-- usort
+H Use of "parent" in callables is deprecated
+TypeError: usort(): Argument #2 ($callback) must be a valid callback, class tb does not have a method "nope"
+-- cf
+H Use of "parent" in callables is deprecated
+TypeError: Failed to create closure from callable: class tb does not have a method "nope"
+=== self::nope
+-- call_user_func
+H Use of "self" in callables is deprecated
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, class t does not have a method "nope"
+-- is_callable
+H Use of "self" in callables is deprecated
+bool(false)
+-- array_map
+H Use of "self" in callables is deprecated
+TypeError: array_map(): Argument #1 ($callback) must be a valid callback or null, class t does not have a method "nope"
+-- usort
+H Use of "self" in callables is deprecated
+TypeError: usort(): Argument #2 ($callback) must be a valid callback, class t does not have a method "nope"
+-- cf
+H Use of "self" in callables is deprecated
+TypeError: Failed to create closure from callable: class t does not have a method "nope"
+=== static::nope
+-- call_user_func
+H Use of "static" in callables is deprecated
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, class t does not have a method "nope"
+-- is_callable
+H Use of "static" in callables is deprecated
+bool(false)
+-- array_map
+H Use of "static" in callables is deprecated
+TypeError: array_map(): Argument #1 ($callback) must be a valid callback or null, class t does not have a method "nope"
+-- usort
+H Use of "static" in callables is deprecated
+TypeError: usort(): Argument #2 ($callback) must be a valid callback, class t does not have a method "nope"
+-- cf
+H Use of "static" in callables is deprecated
+TypeError: Failed to create closure from callable: class t does not have a method "nope"
+=== parent::st
+-- call_user_func
+H Use of "parent" in callables is deprecated
+st
+-- is_callable
+H Use of "parent" in callables is deprecated
+bool(true)
+-- array_map
+H Use of "parent" in callables is deprecated
+st
+-- usort
+H Use of "parent" in callables is deprecated
+st
+-- cf
+H Use of "parent" in callables is deprecated
+=== tb::func
+-- call_user_func
+H Callables of the form ["t", "tb::func"] are deprecated
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, cannot call abstract method tb::func()
+-- is_callable
+H Callables of the form ["t", "tb::func"] are deprecated
+bool(false)
+-- array_map
+H Callables of the form ["t", "tb::func"] are deprecated
+TypeError: array_map(): Argument #1 ($callback) must be a valid callback or null, cannot call abstract method tb::func()
+-- usort
+H Callables of the form ["t", "tb::func"] are deprecated
+TypeError: usort(): Argument #2 ($callback) must be a valid callback, cannot call abstract method tb::func()
+-- cf
+H Callables of the form ["t", "tb::func"] are deprecated
+TypeError: Failed to create closure from callable: cannot call abstract method tb::func()
+=== zz::func
+-- call_user_func
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, class "zz" not found
+-- is_callable
+bool(false)
+-- array_map
+TypeError: array_map(): Argument #1 ($callback) must be a valid callback or null, class "zz" not found
+-- usort
+TypeError: usort(): Argument #2 ($callback) must be a valid callback, class "zz" not found
+-- cf
+TypeError: Failed to create closure from callable: class "zz" not found
+=== parent::func
+-- call_user_func
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, cannot call abstract method tb::func()
+Exception: Callables of the form ["t", "parent::func"] are deprecated
+-- is_callable
+Exception: Callables of the form ["t", "parent::func"] are deprecated
+-- array_map
+Exception: Callables of the form ["t", "parent::func"] are deprecated
+-- usort
+Exception: Callables of the form ["t", "parent::func"] are deprecated
+-- cf
+TypeError: Failed to create closure from callable: cannot call abstract method tb::func()
+Exception: Callables of the form ["t", "parent::func"] are deprecated
+=== parent::nope
+-- call_user_func
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, class tb does not have a method "nope"
+Exception: Callables of the form ["t", "parent::nope"] are deprecated
+-- is_callable
+Exception: Callables of the form ["t", "parent::nope"] are deprecated
+-- array_map
+Exception: Callables of the form ["t", "parent::nope"] are deprecated
+-- usort
+Exception: Callables of the form ["t", "parent::nope"] are deprecated
+-- cf
+TypeError: Failed to create closure from callable: class tb does not have a method "nope"
+Exception: Callables of the form ["t", "parent::nope"] are deprecated
+=== parent::pr
+-- call_user_func
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, cannot access private method tb::pr()
+Exception: Callables of the form ["t", "parent::pr"] are deprecated
+-- is_callable
+Exception: Callables of the form ["t", "parent::pr"] are deprecated
+-- array_map
+Exception: Callables of the form ["t", "parent::pr"] are deprecated
+-- usort
+Exception: Callables of the form ["t", "parent::pr"] are deprecated
+-- cf
+TypeError: Failed to create closure from callable: cannot access private method tb::pr()
+Exception: Callables of the form ["t", "parent::pr"] are deprecated
+=== parent::st
+-- call_user_func
+Exception: Callables of the form ["t", "parent::st"] are deprecated
+-- is_callable
+Exception: Callables of the form ["t", "parent::st"] are deprecated
+-- array_map
+Exception: Callables of the form ["t", "parent::st"] are deprecated
+-- usort
+Exception: Callables of the form ["t", "parent::st"] are deprecated
+-- cf
+Exception: Callables of the form ["t", "parent::st"] are deprecated
+=== parent::in
+-- call_user_func
+Exception: Callables of the form ["t", "parent::in"] are deprecated
+-- is_callable
+Exception: Callables of the form ["t", "parent::in"] are deprecated
+-- array_map
+Exception: Callables of the form ["t", "parent::in"] are deprecated
+-- usort
+Exception: Callables of the form ["t", "parent::in"] are deprecated
+-- cf
+Exception: Callables of the form ["t", "parent::in"] are deprecated
+=== self::func
+-- call_user_func
+Exception: Callables of the form ["t", "self::func"] are deprecated
+-- is_callable
+Exception: Callables of the form ["t", "self::func"] are deprecated
+-- array_map
+Exception: Callables of the form ["t", "self::func"] are deprecated
+-- usort
+Exception: Callables of the form ["t", "self::func"] are deprecated
+-- cf
+Exception: Callables of the form ["t", "self::func"] are deprecated
+=== self::nope
+-- call_user_func
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, class t does not have a method "nope"
+Exception: Callables of the form ["t", "self::nope"] are deprecated
+-- is_callable
+Exception: Callables of the form ["t", "self::nope"] are deprecated
+-- array_map
+Exception: Callables of the form ["t", "self::nope"] are deprecated
+-- usort
+Exception: Callables of the form ["t", "self::nope"] are deprecated
+-- cf
+TypeError: Failed to create closure from callable: class t does not have a method "nope"
+Exception: Callables of the form ["t", "self::nope"] are deprecated
+=== parent::func
+-- call_user_func
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, (null)
+Exception: Use of "parent" in callables is deprecated
+-- is_callable
+Exception: Use of "parent" in callables is deprecated
+-- array_map
+Exception: Use of "parent" in callables is deprecated
+-- usort
+Exception: Use of "parent" in callables is deprecated
+-- cf
+TypeError: Failed to create closure from callable
+Exception: Use of "parent" in callables is deprecated
+=== parent::nope
+-- call_user_func
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, (null)
+Exception: Use of "parent" in callables is deprecated
+-- is_callable
+Exception: Use of "parent" in callables is deprecated
+-- array_map
+Exception: Use of "parent" in callables is deprecated
+-- usort
+Exception: Use of "parent" in callables is deprecated
+-- cf
+TypeError: Failed to create closure from callable
+Exception: Use of "parent" in callables is deprecated
+=== self::nope
+-- call_user_func
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, (null)
+Exception: Use of "self" in callables is deprecated
+-- is_callable
+Exception: Use of "self" in callables is deprecated
+-- array_map
+Exception: Use of "self" in callables is deprecated
+-- usort
+Exception: Use of "self" in callables is deprecated
+-- cf
+TypeError: Failed to create closure from callable
+Exception: Use of "self" in callables is deprecated
+=== static::nope
+-- call_user_func
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, (null)
+Exception: Use of "static" in callables is deprecated
+-- is_callable
+Exception: Use of "static" in callables is deprecated
+-- array_map
+Exception: Use of "static" in callables is deprecated
+-- usort
+Exception: Use of "static" in callables is deprecated
+-- cf
+TypeError: Failed to create closure from callable
+Exception: Use of "static" in callables is deprecated
+=== parent::st
+-- call_user_func
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, (null)
+Exception: Use of "parent" in callables is deprecated
+-- is_callable
+Exception: Use of "parent" in callables is deprecated
+-- array_map
+Exception: Use of "parent" in callables is deprecated
+-- usort
+Exception: Use of "parent" in callables is deprecated
+-- cf
+TypeError: Failed to create closure from callable
+Exception: Use of "parent" in callables is deprecated
+=== tb::func
+-- call_user_func
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, cannot call abstract method tb::func()
+Exception: Callables of the form ["t", "tb::func"] are deprecated
+-- is_callable
+Exception: Callables of the form ["t", "tb::func"] are deprecated
+-- array_map
+Exception: Callables of the form ["t", "tb::func"] are deprecated
+-- usort
+Exception: Callables of the form ["t", "tb::func"] are deprecated
+-- cf
+TypeError: Failed to create closure from callable: cannot call abstract method tb::func()
+Exception: Callables of the form ["t", "tb::func"] are deprecated
+=== zz::func
+-- call_user_func
+TypeError: call_user_func(): Argument #1 ($callback) must be a valid callback, class "zz" not found
+-- is_callable
+bool(false)
+-- array_map
+TypeError: array_map(): Argument #1 ($callback) must be a valid callback or null, class "zz" not found
+-- usort
+TypeError: usort(): Argument #2 ($callback) must be a valid callback, class "zz" not found
+-- cf
+TypeError: Failed to create closure from callable: class "zz" not found

@@ -1,0 +1,11 @@
+bool(false)
+bool(false)
+[8192 Returning a value from a constructor is deprecated 2]
+
+Fatal error: Uncaught Exception: Returning a value from a constructor is deprecated in {DIR}/pre.inc:5
+Stack trace:
+#0 [internal function]: {closure:{DIR}/pre.inc:3}()
+#1 {main}
+  thrown in {DIR}/pre.inc on line 5
+shutdown bool(true)
+bool(true)

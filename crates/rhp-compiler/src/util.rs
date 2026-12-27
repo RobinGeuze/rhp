@@ -27,15 +27,21 @@ pub(crate) fn compile_error(msg: impl Into<String>, line: u32) -> Thrown {
 
 /// is_this_fetch: `$this` (also `${'this'}`).
 pub(crate) fn is_this(e: &crate::parse::cst::Expression) -> bool {
-    use crate::parse::cst::{Expression, Literal, Variable};
+    use crate::parse::cst::{Expression, Variable};
     match e {
         Expression::Variable(Variable::Direct(d)) => strip_dollar(d.name) == b"this",
-        Expression::Variable(Variable::Indirect(iv)) => matches!(
-            iv.expression,
-            Expression::Literal(Literal::String(s)) if s.value == Some(&b"this"[..])
-        ),
+        Expression::Variable(Variable::Indirect(iv)) => is_this_name(iv),
         _ => false,
     }
+}
+
+/// `${'this'}`.
+pub(crate) fn is_this_name(iv: &crate::parse::cst::IndirectVariable) -> bool {
+    use crate::parse::cst::{Expression, Literal};
+    matches!(
+        iv.expression,
+        Expression::Literal(Literal::String(s)) if s.value == Some(&b"this"[..])
+    )
 }
 
 pub(crate) fn reassign_this(line: u32) -> Thrown {

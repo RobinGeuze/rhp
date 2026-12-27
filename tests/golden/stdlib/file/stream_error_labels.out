@@ -1,0 +1,58 @@
+r uok://x
+  user-space OpenFailed true Failed to open stream: "W::stream_open" call failed
+w uok://x
+  user-space OpenFailed true Failed to open stream: "W::stream_open" call failed
+r zzz://x
+  2: fopen(): Unable to find the wrapper "zzz" - did you forget to enable it when you configured PHP?
+  plainfile OpenFailed true Failed to open stream: No such file or directory
+w zzz://x
+  2: fopen(): Unable to find the wrapper "zzz" - did you forget to enable it when you configured PHP?
+  plainfile OpenFailed true Failed to open stream: No such file or directory
+r file://host/x
+  plainfile ProtocolUnsupported true Remote host file access not supported, file://host/x
+  :na OpenFailed true Failed to open stream: no suitable wrapper could be found
+w file://host/x
+  plainfile ProtocolUnsupported true Remote host file access not supported, file://host/x
+  :na OpenFailed true Failed to open stream: no suitable wrapper could be found
+r compress.zlib://uok://x
+  ZLIB OpenFailed true Failed to open stream: operation failed
+w compress.zlib://uok://x
+  ZLIB OpenFailed true Failed to open stream: operation failed
+r compress.zlib://zzz://x
+  2: fopen(): Unable to find the wrapper "zzz" - did you forget to enable it when you configured PHP?
+  ZLIB OpenFailed true Failed to open stream: operation failed
+w compress.zlib://zzz://x
+  2: fopen(): Unable to find the wrapper "zzz" - did you forget to enable it when you configured PHP?
+  ZLIB OpenFailed true Failed to open stream: operation failed
+r compress.zlib://file://host/x
+  ZLIB OpenFailed true Failed to open stream: operation failed
+w compress.zlib://file://host/x
+  ZLIB OpenFailed true Failed to open stream: operation failed
+r compress.bzip2://uok://x
+  BZip2 OpenFailed true Failed to open stream: operation failed
+w compress.bzip2://uok://x
+  BZip2 OpenFailed true Failed to open stream: operation failed
+r compress.bzip2://zzz://x
+  2: fopen(): Unable to find the wrapper "zzz" - did you forget to enable it when you configured PHP?
+  BZip2 OpenFailed true Failed to open stream: operation failed
+w compress.bzip2://zzz://x
+  2: fopen(): Unable to find the wrapper "zzz" - did you forget to enable it when you configured PHP?
+  BZip2 OpenFailed true Failed to open stream: operation failed
+r compress.bzip2://file://host/x
+  BZip2 OpenFailed true Failed to open stream: operation failed
+w compress.bzip2://file://host/x
+  BZip2 OpenFailed true Failed to open stream: operation failed
+r php://filter/resource=uok://x
+  PHP OpenFailed true Failed to open stream: operation failed
+w php://filter/resource=uok://x
+  PHP OpenFailed true Failed to open stream: operation failed
+r php://filter/resource=zzz://x
+  2: fopen(): Unable to find the wrapper "zzz" - did you forget to enable it when you configured PHP?
+  PHP OpenFailed true Failed to open stream: operation failed
+w php://filter/resource=zzz://x
+  2: fopen(): Unable to find the wrapper "zzz" - did you forget to enable it when you configured PHP?
+  PHP OpenFailed true Failed to open stream: operation failed
+r php://filter/resource=file://host/x
+  PHP OpenFailed true Failed to open stream: operation failed
+w php://filter/resource=file://host/x
+  PHP OpenFailed true Failed to open stream: operation failed

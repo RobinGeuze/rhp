@@ -79,6 +79,9 @@ pub struct Lib {
 // dynamically. A dependency with a row of its own, or one openssl-sys links
 // (libssl, libcrypto), is left to that link: one copy of each library.
 
+const XSLT_INSTALL: &str = "macOS: the Command Line Tools SDK (xcode-select --install); \
+                            Debian/Ubuntu: apt install pkg-config libxslt1-dev";
+
 /// Every library rhp-builtins links.
 pub const LIBS: &[Lib] = &[
     Lib {
@@ -95,6 +98,38 @@ pub const LIBS: &[Lib] = &[
         linux: Mode::Static,
         install: "macOS: brew install pcre2; Debian/Ubuntu: apt install pkg-config libpcre2-dev",
     },
+    // ext/xsl: libexslt and libxslt before the libxml2 they call, which is
+    // the one ext/libxml links. php takes both from the OS on macOS.
+    // Debian and Ubuntu ship them as shared libraries only, which load the
+    // shared libxml2: so libxml2 is dynamic there too. MIT.
+    Lib {
+        name: "LIBEXSLT",
+        pkg: "libexslt",
+        brew: None,
+        macos_sdk: true,
+        link: "exslt",
+        incdir: "",
+        header: "libexslt/exsltconfig.h",
+        macros: &["LIBEXSLT_DOTTED_VERSION", "LIBEXSLT_VERSION"],
+        version: &["LIBEXSLT_DOTTED_VERSION"],
+        macos: Mode::Dynamic("an OS library with no static archive (/usr/lib)"),
+        linux: Mode::Dynamic("libxslt1-dev has no static archive"),
+        install: XSLT_INSTALL,
+    },
+    Lib {
+        name: "LIBXSLT",
+        pkg: "libxslt",
+        brew: None,
+        macos_sdk: true,
+        link: "xslt",
+        incdir: "",
+        header: "libxslt/xsltconfig.h",
+        macros: &["LIBXSLT_DOTTED_VERSION", "LIBXSLT_VERSION"],
+        version: &["LIBXSLT_DOTTED_VERSION"],
+        macos: Mode::Dynamic("an OS library with no static archive (/usr/lib)"),
+        linux: Mode::Dynamic("libxslt1-dev has no static archive"),
+        install: XSLT_INSTALL,
+    },
     // php takes libxml2 from the OS on macOS (/usr/lib/libxml2.2.dylib);
     // the version constants come from src/ext/libxml/shim.c.
     Lib {
@@ -108,7 +143,7 @@ pub const LIBS: &[Lib] = &[
         macros: &[],
         version: &["LIBXML_DOTTED_VERSION"],
         macos: Mode::Dynamic("an OS library with no static archive (/usr/lib)"),
-        linux: Mode::Static,
+        linux: Mode::Dynamic("libxslt.so loads it, and there must be one copy"),
         install: "macOS: the Command Line Tools SDK (xcode-select --install); \
                   Debian/Ubuntu: apt install pkg-config libxml2-dev",
     },
@@ -287,6 +322,45 @@ pub const LIBS: &[Lib] = &[
         linux: Mode::Libc,
         install: "macOS: brew install gettext; Linux: part of glibc",
     },
+    // ext/pgsql and ext/pdo_pgsql: php links Homebrew's libpq on macOS and
+    // the distro's libpq5 on Linux. PostgreSQL licence.
+    Lib {
+        name: "LIBPQ",
+        pkg: "libpq",
+        brew: Some("libpq"),
+        macos_sdk: false,
+        link: "pq",
+        incdir: "",
+        header: "pg_config.h",
+        macros: &["PG_VERSION_NUM"],
+        version: &["PG_VERSION"],
+        macos: Mode::Loaded(
+            "MIT Kerberos, which it needs, has no static archives, and its OpenSSL is a \
+             library of its own; opened on first use",
+        ),
+        linux: Mode::Loaded(
+            "MIT Kerberos and OpenLDAP, which it needs, have no static archives, and \
+             libpq-dev lacks libpgcommon.a; opened on first use",
+        ),
+        install: "macOS: brew install libpq; Debian/Ubuntu: apt install pkg-config libpq-dev",
+    },
+    // php links Homebrew's tidy-html5 on macOS and the distro's libtidy58 on
+    // Linux. Licence: W3C-like (HTML Tidy's own).
+    Lib {
+        name: "TIDY",
+        pkg: "tidy",
+        brew: Some("tidy-html5"),
+        macos_sdk: false,
+        link: "tidy",
+        incdir: "",
+        header: "tidyenum.h",
+        macros: &[],
+        version: &[],
+        macos: Mode::Static,
+        linux: Mode::Static,
+        install: "macOS: brew install tidy-html5; Debian/Ubuntu: apt install pkg-config \
+                  libtidy-dev",
+    },
     // LGPL-3.0+/GPL-2.0+: a dynamic system library only, never static.
     Lib {
         name: "GMP",
@@ -423,6 +497,10 @@ fn link(lib: &Lib) -> Result<(PathBuf, PathBuf), String> {
         if multiarch.join(lib.header).is_file() {
             include = multiarch;
         }
+        // Debian/Ubuntu's tidy.pc leaves out that its headers are in tidy/.
+        if include.join(lib.pkg).join(lib.header).is_file() {
+            include = include.join(lib.pkg);
+        }
     }
     let header = include.join(lib.header);
     let text = fs::read_to_string(&header).map_err(|e| {
@@ -448,7 +526,14 @@ fn link(lib: &Lib) -> Result<(PathBuf, PathBuf), String> {
         .map(|m| get(m))
         .collect::<Result<Vec<_>, _>>()?
         .join(".");
-    if let Some(pc) = &found.pc_version {
+    // PG_VERSION also names the distribution's package: "18.7 (Ubuntu …)".
+    let version = version.split(' ').next().unwrap_or_default();
+    // (libtidy's headers do not name their version.)
+    if let Some(pc) = found
+        .pc_version
+        .as_ref()
+        .filter(|_| !lib.version.is_empty())
+    {
         if *pc != version {
             return Err(format!(
                 "{} {} has version {version}, but its pkg-config file says {pc}: the \

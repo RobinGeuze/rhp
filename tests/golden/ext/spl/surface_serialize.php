@@ -2,6 +2,7 @@
 // The old Serializable payloads of ArrayObject, ArrayIterator and
 // SplObjectStorage, their __debugInfo(), and the SplHeap /
 // SplPriorityQueue / SplFixedArray serialization of php 8.5.
+set_error_handler(function ($no, $msg) { echo "[$no] $msg\n"; return true; });
 $a = new ArrayObject(['k' => 'v', 2 => [1]]);
 @$a->prop = 1;
 var_dump($a->serialize(), $a->__debugInfo());

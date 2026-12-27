@@ -23,33 +23,25 @@ enum Tok {
     Other,
 }
 
-/// A read-only plain stream: `getc` returns -1 at the end and only then
-/// sets the eof flag, as the plain-files wrapper does.
-struct Meta {
-    data: Vec<u8>,
-    pos: usize,
-    eof_flag: bool,
+/// `php_meta_tags_data`
+struct Meta<'a> {
+    host: &'a mut dyn Host,
+    stream: Value,
     ulc: bool,
     lc: i32,
     in_meta: bool,
     token: Vec<u8>,
 }
 
-impl Meta {
-    fn eof(&self) -> bool {
-        self.pos >= self.data.len() && self.eof_flag
+impl Meta<'_> {
+    fn eof(&mut self) -> bool {
+        self.host.stream_eof(&self.stream)
     }
     fn getc(&mut self) -> i32 {
-        match self.data.get(self.pos) {
-            Some(&c) => {
-                self.pos += 1;
-                c as i32
-            }
-            None => {
-                self.eof_flag = true;
-                -1
-            }
-        }
+        self.host
+            .stream_read(&self.stream, 1)
+            .and_then(|b| b.first().copied())
+            .map_or(-1, i32::from)
     }
 
     fn next_token(&mut self) -> Tok {
@@ -153,7 +145,7 @@ fn unsafe_to_underscore(s: &[u8]) -> Vec<u8> {
 
 /// `get_meta_tags(string $filename, bool $use_include_path = false): array|false`.
 fn fn_get_meta_tags(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    use crate::ext::standard::file::{include_path_target, path_param};
+    use crate::ext::standard::file::{self, include_path_target, path_param};
     let filename = path_param(args, 0, "get_meta_tags", "filename")?;
     let use_include_path = args.get(1).is_some_and(|v| conv::to_bool(&deref(v)));
     let target = if use_include_path {
@@ -161,14 +153,12 @@ fn fn_get_meta_tags(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
     } else {
         filename.clone()
     };
-    let Some(data) = crate::ext::standard::md5::read_file_for_hash(host, "get_meta_tags", &target)?
-    else {
+    let Some(stream) = file::open_wrapper(host, "get_meta_tags", &target)? else {
         return Ok(Value::Bool(false));
     };
     let mut md = Meta {
-        data,
-        pos: 0,
-        eof_flag: false,
+        host,
+        stream,
         ulc: false,
         lc: 0,
         in_meta: false,
@@ -251,6 +241,9 @@ fn fn_get_meta_tags(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
         }
         tok_last = tok;
     }
+    let Meta { host, stream, .. } = md;
+    crate::flush_stream_diags(host, "get_meta_tags")?;
+    host.stream_close(&stream);
     Ok(Value::Array(out))
 }
 

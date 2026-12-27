@@ -75,7 +75,7 @@ fn fn_net_get_interfaces(host: &mut dyn Host, _args: &[Value]) -> Result<Value, 
             e.raw_os_error().unwrap_or(0),
             crate::main::streams::strerror(e.raw_os_error().unwrap_or(0))
         );
-        host.emit_diagnostic(crate::E_WARNING, msg.as_bytes())?;
+        host.emit_diagnostic(crate::E_WARNING, &rhp_values::text::bytes(&msg))?;
         return Ok(Value::Bool(false));
     }
     let mut out = PhpArray::new();

@@ -255,3 +255,28 @@ fn take_and_replace_contents() {
     assert_eq!(d.current().unwrap().0, int(0));
     assert_eq!(d.keys().nth(1), Some(s("k0")));
 }
+
+/// A root's `Weak` does not make the next write move the array: it stays
+/// the one root it is in php.
+#[test]
+fn a_buffered_array_is_written_in_place() {
+    let mut a = PhpArray::new();
+    a.push(Value::Int(1));
+    let at = a.data_ptr();
+    let before = crate::gc::num_roots();
+    for i in 0..100 {
+        let b = Value::Array(a.clone());
+        crate::gc::possible_root(&b);
+        drop(b);
+        a.push(Value::Int(i));
+        assert_eq!(a.data_ptr(), at);
+    }
+    assert_eq!(crate::gc::num_roots(), before + 1);
+    let b = a.clone();
+    a.push(Value::Null);
+    assert_ne!(a.data_ptr(), at);
+    assert_eq!(b.len() + 1, a.len());
+    let data = b.into_data();
+    assert_eq!(crate::gc::num_roots(), before);
+    assert_eq!(data.len(), 101);
+}

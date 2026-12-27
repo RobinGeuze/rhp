@@ -103,7 +103,7 @@ fn output_encoding(host: &mut dyn Host) -> i64 {
     let enc = match host.global_var(b"_SERVER") {
         Some(Value::Array(a)) => a
             .get(&ArrayKey::from_bytes(b"HTTP_ACCEPT_ENCODING"))
-            .map(|v| conv::to_string_bytes(&deref(v))),
+            .map(conv::to_str),
         _ => None,
     };
     let coding = match enc {
@@ -122,7 +122,7 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 }
 
 /// `php_zlib_output_handler_init`'s ZLIBG part.
-fn handler_init(chunk: usize) {
+fn handler_init(chunk: usize) -> Result<(), &'static str> {
     with(|s| {
         if s.output_compression == 0 {
             s.output_compression = if chunk != 0 {
@@ -134,6 +134,7 @@ fn handler_init(chunk: usize) {
         s.handler_registered = true;
         s.handler = HCtx::default();
     });
+    Ok(())
 }
 
 fn level(host: &dyn Host) -> i64 {
@@ -242,9 +243,7 @@ fn output_handler(host: &mut dyn Host, cx: &mut OutputHandlerCtx) -> bool {
 /// The handlers on the stack (`php_output_handler_started`).
 fn handler_started(host: &mut dyn Host, name: &str) -> bool {
     match host.output_control(ObCall::ListHandlers) {
-        Ok(Value::Array(a)) => a
-            .iter()
-            .any(|(_, v)| conv::to_string_bytes(&deref(v)) == name.as_bytes()),
+        Ok(Value::Array(a)) => a.iter().any(|(_, v)| conv::to_str(v) == name.as_bytes()),
         _ => false,
     }
 }
@@ -262,7 +261,7 @@ fn compression_start(host: &mut dyn Host) -> Result<(), Thrown> {
         return Ok(());
     }
     let chunk = with(|s| s.output_compression);
-    handler_init(chunk as usize);
+    let _ = handler_init(chunk as usize);
     let started = host.output_control(ObCall::StartInternal {
         name: HANDLER_NAME,
         func: output_handler,
@@ -337,7 +336,7 @@ pub(crate) fn ini_update(
 
 /// `ob_gzhandler(string $data, int $flags): string|false`.
 pub(crate) fn fn_ob_gzhandler(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let data = crate::zend::zpp::str_arg(host, args, 0, "ob_gzhandler", "data")?;
+    let data = crate::zend::zpp::zstr_arg(host, args, 0, "ob_gzhandler", "data")?;
     let flags = args.get(1).map_or(0, |v| conv::to_int(&deref(v)));
     let coding = output_encoding(host);
     if coding == 0 {

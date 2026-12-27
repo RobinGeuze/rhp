@@ -1,0 +1,9 @@
+bool(false)
+bool(false)
+[8192 Returning a value from a constructor is deprecated 2]
+[8192 mf(): Implicitly marking parameter $a as nullable is deprecated, the explicit nullable type must be used instead 3]
+main 5
+7
+3
+shutdown bool(true)
+bool(true)

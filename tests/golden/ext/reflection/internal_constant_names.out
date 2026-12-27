@@ -1,0 +1,22 @@
+string(18) "dom\INDEX_SIZE_ERR"
+string(18) "Dom\INDEX_SIZE_ERR"
+string(3) "Dom"
+string(3) "dom"
+Constant [ <persistent> int Dom\INDEX_SIZE_ERR ] { 1 }
+string(23) "\DOM\HTML_NO_DEFAULT_NS"
+string(22) "Dom\HTML_NO_DEFAULT_NS"
+string(3) "Dom"
+string(3) "dom"
+Constant [ <persistent> int Dom\HTML_NO_DEFAULT_NS ] { 2147483648 }
+string(30) "STREAM_CRYPTO_STATUS_WANT_READ"
+string(30) "STREAM_CRYPTO_STATUS_WANT_READ"
+string(0) ""
+string(8) "standard"
+Constant [ <persistent> int STREAM_CRYPTO_STATUS_WANT_READ ] { 1 }
+bool(true)
+bool(true)
+bool(false)
+array(1) {
+  ["standard"]=>
+  string(8) "Required"
+}

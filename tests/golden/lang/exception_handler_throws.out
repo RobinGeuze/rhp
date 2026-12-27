@@ -1,0 +1,17 @@
+XH one
+
+Fatal error: Uncaught Exception: again in exception_handler_throws.php:5
+Stack trace:
+#0 [internal function]: {closure:exception_handler_throws.php:5}(Object(Exception))
+#1 {main}
+  thrown in exception_handler_throws.php on line 5
+SD
+NULL
+bool(true)
+XH insd
+
+Fatal error: Uncaught Exception: again in exception_handler_throws.php:5
+Stack trace:
+#0 [internal function]: {closure:exception_handler_throws.php:5}(Object(Exception))
+#1 {main}
+  thrown in exception_handler_throws.php on line 5

@@ -3,6 +3,7 @@ use std::mem::{offset_of, size_of};
 
 extern "C" {
     fn rhp_zip_layout(out: *mut usize);
+    fn rhp_zip_values(out: *mut c_longlong);
 }
 
 /// shim.c's `rhp_zip_layout`: zip.h's sizes and offsets.
@@ -63,4 +64,39 @@ fn layouts_match_zip_h() {
         offset_of!(zip_error_t, str_),
     ];
     assert_eq!(c_layout(), want);
+}
+
+#[test]
+fn constants_match_zip_h() {
+    let mut have = [0; 26];
+    unsafe { rhp_zip_values(have.as_mut_ptr()) };
+    let want = [
+        ZIP_ER_MEMORY as c_longlong,
+        ZIP_ER_INVAL.into(),
+        ZIP_ER_OPNOTSUPP.into(),
+        ZIP_ER_TELL.into(),
+        ZIP_CM_STORE.into(),
+        ZIP_STAT_SIZE as c_longlong,
+        ZIP_STAT_COMP_SIZE as c_longlong,
+        ZIP_STAT_MTIME as c_longlong,
+        ZIP_STAT_COMP_METHOD as c_longlong,
+        ZIP_STAT_ENCRYPTION_METHOD as c_longlong,
+        ZIP_SOURCE_OPEN.into(),
+        ZIP_SOURCE_READ.into(),
+        ZIP_SOURCE_CLOSE.into(),
+        ZIP_SOURCE_STAT.into(),
+        ZIP_SOURCE_ERROR.into(),
+        ZIP_SOURCE_FREE.into(),
+        ZIP_SOURCE_SEEK.into(),
+        ZIP_SOURCE_TELL.into(),
+        ZIP_SOURCE_BEGIN_WRITE.into(),
+        ZIP_SOURCE_COMMIT_WRITE.into(),
+        ZIP_SOURCE_ROLLBACK_WRITE.into(),
+        ZIP_SOURCE_WRITE.into(),
+        ZIP_SOURCE_SEEK_WRITE.into(),
+        ZIP_SOURCE_TELL_WRITE.into(),
+        ZIP_SOURCE_SUPPORTS.into(),
+        ZIP_SOURCE_REMOVE.into(),
+    ];
+    assert_eq!(have, want);
 }

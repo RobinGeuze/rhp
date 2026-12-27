@@ -1,0 +1,142 @@
+h.txt
+ highlight_file: string(248) "<pre><code style="color: #000000"><span style="color: #0000BB">&lt;?php </span><span style="color: #007700">echo </span><span style="color: #0000BB">1</span><span style="color: #007700">; </span><span style="color: #FF8000">// x</span></code></pre>"
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file: array(0) {
+}
+nofile
+ highlight_file:   [2 highlight_file(): Failed to open stream: No such file or directory]
+  [2 highlight_file(): Failed opening 'nofile' for highlighting]
+bool(false)
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file:   [2 parse_ini_file(): Failed to open stream: No such file or directory]
+bool(false)
+http://localhost:1/x
+ highlight_file:   [2 highlight_file(): http:// wrapper is disabled in the server configuration by allow_url_include=0]
+  [2 highlight_file(): Failed to open stream: no suitable wrapper could be found]
+  [2 highlight_file(): Failed opening 'http://localhost:1/x' for highlighting]
+bool(false)
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file:   [2 parse_ini_file(): http:// wrapper is disabled in the server configuration by allow_url_include=0]
+  [2 parse_ini_file(): Failed to open stream: no suitable wrapper could be found]
+bool(false)
+ftp://localhost:1/x
+ highlight_file:   [2 highlight_file(): ftp:// wrapper is disabled in the server configuration by allow_url_include=0]
+  [2 highlight_file(): Failed to open stream: no suitable wrapper could be found]
+  [2 highlight_file(): Failed opening 'ftp://localhost:1/x' for highlighting]
+bool(false)
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file:   [2 parse_ini_file(): ftp:// wrapper is disabled in the server configuration by allow_url_include=0]
+  [2 parse_ini_file(): Failed to open stream: no suitable wrapper could be found]
+bool(false)
+data:,<?php echo 2;
+ highlight_file:   [2 highlight_file(): data:// wrapper is disabled in the server configuration by allow_url_include=0]
+  [2 highlight_file(): Failed to open stream: no suitable wrapper could be found]
+  [2 highlight_file(): Failed opening 'data:,<?php echo 2;' for highlighting]
+bool(false)
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file:   [2 parse_ini_file(): data:// wrapper is disabled in the server configuration by allow_url_include=0]
+  [2 parse_ini_file(): Failed to open stream: no suitable wrapper could be found]
+bool(false)
+data:text/plain;base64,PD9waHAgZWNobyAyOw
+ highlight_file:   [2 highlight_file(): data:// wrapper is disabled in the server configuration by allow_url_include=0]
+  [2 highlight_file(): Failed to open stream: no suitable wrapper could be found]
+  [2 highlight_file(): Failed opening 'data:text/plain;base64,PD9waHAgZWNobyAyOw' for highlighting]
+bool(false)
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file:   [2 parse_ini_file(): data:// wrapper is disabled in the server configuration by allow_url_include=0]
+  [2 parse_ini_file(): Failed to open stream: no suitable wrapper could be found]
+bool(false)
+php://filter/resource=h.txt
+ highlight_file: string(378) "  [2 highlight_file(): Unable to locate filter "resource=h.txt"]
+  [2 highlight_file(): Unable to create filter (resource=h.txt)]
+<pre><code style="color: #000000"><span style="color: #0000BB">&lt;?php </span><span style="color: #007700">echo </span><span style="color: #0000BB">1</span><span style="color: #007700">; </span><span style="color: #FF8000">// x</span></code></pre>"
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file:   [2 parse_ini_file(): Unable to locate filter "resource=h.txt"]
+  [2 parse_ini_file(): Unable to create filter (resource=h.txt)]
+array(0) {
+}
+php://filter/resource=data:,x
+ highlight_file:   [2 highlight_file(): Failed to open stream: operation failed]
+  [2 highlight_file(): Failed opening 'php://filter/resource=data:,x' for highlighting]
+bool(false)
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file:   [2 parse_ini_file(): Failed to open stream: operation failed]
+bool(false)
+php://stdin
+ highlight_file:   [2 highlight_file(): Failed to open stream: operation failed]
+  [2 highlight_file(): Failed opening 'php://stdin' for highlighting]
+bool(false)
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file:   [2 parse_ini_file(): Failed to open stream: operation failed]
+bool(false)
+php://input
+ highlight_file:   [2 highlight_file(): Failed to open stream: operation failed]
+  [2 highlight_file(): Failed opening 'php://input' for highlighting]
+bool(false)
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file:   [2 parse_ini_file(): Failed to open stream: operation failed]
+bool(false)
+php://fd/0
+ highlight_file:   [2 highlight_file(): Failed to open stream: operation failed]
+  [2 highlight_file(): Failed opening 'php://fd/0' for highlighting]
+bool(false)
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file:   [2 parse_ini_file(): Failed to open stream: operation failed]
+bool(false)
+php://output
+ highlight_file:   [2 highlight_file(): Failed opening 'php://output' for highlighting]
+bool(false)
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file: bool(false)
+php://memory
+ highlight_file: string(47) "<pre><code style="color: #000000"></code></pre>"
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file: array(0) {
+}
+compress.zlib://h.txt
+ highlight_file: string(248) "<pre><code style="color: #000000"><span style="color: #0000BB">&lt;?php </span><span style="color: #007700">echo </span><span style="color: #0000BB">1</span><span style="color: #007700">; </span><span style="color: #FF8000">// x</span></code></pre>"
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file: array(0) {
+}
+compress.zlib://data:,x
+ highlight_file:   [2 highlight_file(): Failed to open stream: operation failed]
+  [2 highlight_file(): Failed opening 'compress.zlib://data:,x' for highlighting]
+bool(false)
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file:   [2 parse_ini_file(): Failed to open stream: operation failed]
+bool(false)
+glob://*
+ highlight_file:   [2 highlight_file(): Failed to open stream: wrapper does not support stream open]
+  [2 highlight_file(): Failed opening 'glob://*' for highlighting]
+bool(false)
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file:   [2 parse_ini_file(): Failed to open stream: wrapper does not support stream open]
+bool(false)
+foo://x
+ highlight_file:   [2 highlight_file(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [2 highlight_file(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [2 highlight_file(): Failed to open stream: No such file or directory]
+  [2 highlight_file(): Failed opening 'foo://x' for highlighting]
+bool(false)
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file:   [2 parse_ini_file(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [2 parse_ini_file(): Unable to find the wrapper "foo" - did you forget to enable it when you configured PHP?]
+  [2 parse_ini_file(): Failed to open stream: No such file or directory]
+bool(false)
+file://h.txt
+ highlight_file:   [2 highlight_file(): Remote host file access not supported, file://h.txt]
+  [2 highlight_file(): Failed to open stream: no suitable wrapper could be found]
+  [2 highlight_file(): Failed opening 'file://h.txt' for highlighting]
+bool(false)
+ php_strip_whitespace: php_strip_whitespace() expects exactly 1 argument, 2 given
+ parse_ini_file:   [2 parse_ini_file(): Remote host file access not supported, file://h.txt]
+  [2 parse_ini_file(): Failed to open stream: no suitable wrapper could be found]
+bool(false)
+Exceptionhighlight_file(): Failed to open stream: No such file or directory
+Exceptionphp_strip_whitespace(): Failed to open stream: No such file or directory
+Exceptionhighlight_file(): data:// wrapper is disabled in the server configuration by allow_url_include=0
+Exceptionphp_strip_whitespace(): data:// wrapper is disabled in the server configuration by allow_url_include=0
+Exceptionhighlight_file(): Failed to open stream: operation failed
+Exceptionphp_strip_whitespace(): Failed to open stream: operation failed
+string(8) "<?php 5;"
+resource(20) of type (stream)

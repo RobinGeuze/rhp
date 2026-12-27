@@ -1,0 +1,12 @@
+STDIN [{"timed_out":false,"blocked":true,"eof":false,"wrapper_type":"PHP","stream_type":"tcp_socket","mode":"r+","unread_bytes":0,"seekable":false,"uri":"php:\/\/stdin"},false,true,false,-1,0,false,true,"stream"]
+STDOUT [{"timed_out":false,"blocked":true,"eof":false,"wrapper_type":"PHP","stream_type":"tcp_socket","mode":"r+","unread_bytes":0,"seekable":false,"uri":"php:\/\/stdout"},false,true,false,-1,0,false,true,"stream"]
+STDERR [{"timed_out":false,"blocked":true,"eof":false,"wrapper_type":"PHP","stream_type":"STDIO","mode":"wb","unread_bytes":0,"seekable":false,"uri":"php:\/\/stderr"},true,false,false,-1,false,false,true,"stream"]
+php://stdin [{"timed_out":false,"blocked":true,"eof":false,"wrapper_type":"PHP","stream_type":"tcp_socket","mode":"r+","unread_bytes":0,"seekable":false,"uri":"php:\/\/stdin"},false,true,false,-1,0,false,true,"stream"]
+php://fd/0 [{"timed_out":false,"blocked":true,"eof":false,"wrapper_type":"PHP","stream_type":"tcp_socket","mode":"r+","unread_bytes":0,"seekable":false,"uri":"php:\/\/fd\/0"},false,true,false,-1,0,false,true,"stream"]
+php://stdout [{"timed_out":false,"blocked":true,"eof":false,"wrapper_type":"PHP","stream_type":"tcp_socket","mode":"r+","unread_bytes":0,"seekable":false,"uri":"php:\/\/stdout"},false,true,false,-1,0,false,true,"stream"]
+["line\n",16]
+["0123456789",false]
+sentint(4)
+string(6) "abcdef"
+
+int(0)

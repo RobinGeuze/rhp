@@ -1,0 +1,122 @@
+bool(true)
+bool(true)
+bool(true)
+PDOException 7: SQLSTATE[08006] [7] missing "=" after "nonsense" in connection info string
+PDOException 7: SQLSTATE[08006] [7] unterminated quoted string in connection info string
+PDOException 7: SQLSTATE[08006] [7] invalid connection option "nosuchoption"
+PDOException 0: Pdo\Pgsql::__construct() cannot be used for connecting to the "sqlite" driver, either call Pdo\Sqlite::__construct() or PDO::__construct() instead
+PDOException 0: could not find driver
+PDOException 0: Pdo\Pgsql::connect() cannot be used for connecting to the "sqlite" driver, either call Pdo\Sqlite::connect() or PDO::connect() instead
+string(3) "PDO"
+bool(false)
+bool(false)
+Constant [ public int ATTR_DISABLE_PREPARES ] { 1000 }
+Constant [ public int ATTR_RESULT_MEMORY_SIZE ] { 1001 }
+Constant [ public int ATTR_CHUNK_SIZE ] { 1002 }
+Constant [ public int TRANSACTION_IDLE ] { 0 }
+Constant [ public int TRANSACTION_ACTIVE ] { 1 }
+Constant [ public int TRANSACTION_INTRANS ] { 2 }
+Constant [ public int TRANSACTION_INERROR ] { 3 }
+Constant [ public int TRANSACTION_UNKNOWN ] { 4 }
+Method [ <internal:pdo_pgsql> public method escapeIdentifier ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> string $input ]
+  }
+  - Return [ string ]
+}
+Method [ <internal:pdo_pgsql> public method copyFromArray ] {
+
+  - Parameters [5] {
+    Parameter #0 [ <required> string $tableName ]
+    Parameter #1 [ <required> array $rows ]
+    Parameter #2 [ <optional> string $separator = "\t" ]
+    Parameter #3 [ <optional> string $nullAs = "\\\\N" ]
+    Parameter #4 [ <optional> ?string $fields = null ]
+  }
+  - Return [ bool ]
+}
+Method [ <internal:pdo_pgsql> public method copyFromFile ] {
+
+  - Parameters [5] {
+    Parameter #0 [ <required> string $tableName ]
+    Parameter #1 [ <required> string $filename ]
+    Parameter #2 [ <optional> string $separator = "\t" ]
+    Parameter #3 [ <optional> string $nullAs = "\\\\N" ]
+    Parameter #4 [ <optional> ?string $fields = null ]
+  }
+  - Return [ bool ]
+}
+Method [ <internal:pdo_pgsql> public method copyToArray ] {
+
+  - Parameters [4] {
+    Parameter #0 [ <required> string $tableName ]
+    Parameter #1 [ <optional> string $separator = "\t" ]
+    Parameter #2 [ <optional> string $nullAs = "\\\\N" ]
+    Parameter #3 [ <optional> ?string $fields = null ]
+  }
+  - Return [ array|false ]
+}
+Method [ <internal:pdo_pgsql> public method copyToFile ] {
+
+  - Parameters [5] {
+    Parameter #0 [ <required> string $tableName ]
+    Parameter #1 [ <required> string $filename ]
+    Parameter #2 [ <optional> string $separator = "\t" ]
+    Parameter #3 [ <optional> string $nullAs = "\\\\N" ]
+    Parameter #4 [ <optional> ?string $fields = null ]
+  }
+  - Return [ bool ]
+}
+Method [ <internal:pdo_pgsql> public method lobCreate ] {
+
+  - Parameters [0] {
+  }
+  - Return [ string|false ]
+}
+Method [ <internal:pdo_pgsql> public method lobOpen ] {
+
+  - Parameters [2] {
+    Parameter #0 [ <required> string $oid ]
+    Parameter #1 [ <optional> string $mode = "rb" ]
+  }
+}
+Method [ <internal:pdo_pgsql> public method lobUnlink ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> string $oid ]
+  }
+  - Return [ bool ]
+}
+Method [ <internal:pdo_pgsql> public method getNotify ] {
+
+  - Parameters [2] {
+    Parameter #0 [ <optional> int $fetchMode = PDO::FETCH_DEFAULT ]
+    Parameter #1 [ <optional> int $timeoutMilliseconds = 0 ]
+  }
+  - Return [ array|false ]
+}
+Method [ <internal:pdo_pgsql> public method getPid ] {
+
+  - Parameters [0] {
+  }
+  - Return [ int ]
+}
+Method [ <internal:pdo_pgsql> public method setNoticeCallback ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> ?callable $callback ]
+  }
+  - Return [ void ]
+}
+Error 0: Pdo\Pgsql object is uninitialized
+Error 0: Pdo\Pgsql object is uninitialized
+Error 0: Pdo\Pgsql object is uninitialized
+Error 0: Pdo\Pgsql object is uninitialized
+Error 0: Pdo\Pgsql object is uninitialized
+Error 0: Pdo\Pgsql object is uninitialized
+Error 0: Pdo\Pgsql object is uninitialized
+Error 0: Pdo\Pgsql object is uninitialized
+Error 0: Pdo\Pgsql object is uninitialized
+Error 0: Pdo\Pgsql object is uninitialized
+Error 0: Pdo\Pgsql object is uninitialized

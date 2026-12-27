@@ -36,6 +36,12 @@ name = "cold"
 warmup = "none"
 clear = ["var/cache"]
 
+# One server process with opcache for the whole corpus.
+[[pass]]
+name = "server"
+server = true
+ini = ["opcache.enable=1"]
+
 # The exception page's var-dumper ids (`sf-dump-<mt_rand>`), the log
 # panel's times and object handles (`#123`, until handle numbers match).
 [[mask]]

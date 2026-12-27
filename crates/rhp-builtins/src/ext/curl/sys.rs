@@ -43,6 +43,15 @@ pub struct curl_blob {
     pub flags: c_uint,
 }
 
+/// `struct curl_easyoption`.
+#[repr(C)]
+pub struct curl_easyoption {
+    pub name: *const c_char,
+    pub id: c_int,
+    pub ty: c_int,
+    pub flags: c_uint,
+}
+
 /// `CURLMsg`; `data` is a union of a pointer and a `CURLcode`.
 #[repr(C)]
 pub struct CURLMsg {
@@ -102,6 +111,7 @@ extern "C" {
 
     pub fn curl_easy_init() -> *mut CURL;
     pub fn curl_easy_setopt(curl: *mut CURL, option: c_int, ...) -> CURLcode;
+    pub fn curl_easy_option_by_id(id: c_int) -> *const curl_easyoption;
     pub fn curl_easy_perform(curl: *mut CURL) -> CURLcode;
     pub fn curl_easy_cleanup(curl: *mut CURL);
     pub fn curl_easy_getinfo(curl: *mut CURL, info: c_int, ...) -> CURLcode;

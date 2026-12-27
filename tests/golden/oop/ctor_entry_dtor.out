@@ -1,0 +1,63 @@
+ctor a
+made a
+left a
+dtor a
+ctor b
+RuntimeException: no b at D->__construct
+left b
+ctor c
+RuntimeException: no c at D->__construct
+left c
+ctor d
+made d
+left d
+dtor d
+ctor e
+RuntimeException: no e at D->__construct
+left e
+typed 1
+dtor typed
+Typed::__construct(): Argument #1 ($x) must be of type int, string given
+typed 2
+dtor typed
+Typed::__construct(): Argument #1 ($x) must be of type int, array given
+typed 3
+dtor typed
+typed 5
+dtor typed
+Too few arguments to function Typed::__construct()
+Too few arguments to function Typed::__construct()
+typed 5
+dtor typed
+ctor inner
+ctor outer
+both
+end nested
+dtor outer
+dtor inner
+ctor inner
+ctor outer
+no outer
+dtor inner
+end nested
+ctor inner
+no inner
+end nested
+ctor inner
+no inner
+end nested
+ctor inner
+ctor outer
+both
+end nested
+dtor outer
+dtor inner
+dtor plain 1
+after plain 0
+dtor plain 1
+after plain 1
+dtor plain 1
+after plain 2
+3210102101021010
+quit
+dtor quits

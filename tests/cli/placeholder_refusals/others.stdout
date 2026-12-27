@@ -1,0 +1,8 @@
+No syntax errors detected in ternary.inc
+No syntax errors detected in nested.inc
+
+Parse error: syntax error, unexpected token "?" in isset.inc on line 2
+Errors parsing isset.inc
+
+Parse error: syntax error, unexpected token ";", expecting ")" in unclosed.inc on line 2
+Errors parsing unclosed.inc

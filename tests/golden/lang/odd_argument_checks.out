@@ -1,0 +1,182 @@
+0:   ArgumentCountError: Too few arguments to function {closure:odd_argument_checks.php:5}(), 1 passed in odd_argument_checks.php on line 7 and exactly 2 expected
+#0 [internal function]: {closure:odd_argument_checks.php:5}('Q')
+#1 odd_argument_checks.php(7): class_exists('Q')
+#2 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#3 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(0, Object(Closure))
+#4 {main}
+1:   ArgumentCountError: Too few arguments to function {closure:odd_argument_checks.php:5}(), 1 passed and exactly 2 expected
+#0 [internal function]: {closure:odd_argument_checks.php:5}('Q')
+#1 [internal function]: class_exists('Q')
+#2 odd_argument_checks.php(7): array_map('class_exists', Array)
+#3 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#4 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(1, Object(Closure))
+#5 {main}
+2:   ArgumentCountError: Too few arguments to function {closure:odd_argument_checks.php:5}(), 1 passed in odd_argument_checks.php on line 7 and exactly 2 expected
+#0 odd_argument_checks.php(7): {closure:odd_argument_checks.php:5}('Q')
+#1 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#2 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(2, Object(Closure))
+#3 {main}
+3:   ArgumentCountError: Too few arguments to function {closure:odd_argument_checks.php:5}(), 1 passed in odd_argument_checks.php on line 7 and exactly 2 expected
+#0 odd_argument_checks.php(7): {closure:odd_argument_checks.php:5}('Q')
+#1 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#2 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(3, Object(Closure))
+#3 {main}
+4:   ArgumentCountError: Too few arguments to function {closure:odd_argument_checks.php:5}(), 1 passed in odd_argument_checks.php on line 7 and exactly 2 expected
+#0 odd_argument_checks.php(7): {closure:odd_argument_checks.php:5}('Q')
+#1 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#2 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(4, Object(Closure))
+#3 {main}
+5:   ArgumentCountError: Too few arguments to function {closure:odd_argument_checks.php:5}(), 1 passed in odd_argument_checks.php on line 7 and exactly 2 expected
+#0 odd_argument_checks.php(7): {closure:odd_argument_checks.php:5}('Q')
+#1 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#2 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(5, Object(Closure))
+#3 {main}
+6:   ArgumentCountError: Too few arguments to function {closure:odd_argument_checks.php:5}(), 1 passed and exactly 2 expected
+#0 [internal function]: {closure:odd_argument_checks.php:5}('Q')
+#1 odd_argument_checks.php(7): interface_exists('Q')
+#2 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#3 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(6, Object(Closure))
+#4 {main}
+7:   ArgumentCountError: Too few arguments to function {closure:odd_argument_checks.php:5}(), 1 passed and exactly 2 expected
+#0 [internal function]: {closure:odd_argument_checks.php:5}('Q')
+#1 odd_argument_checks.php(7): is_callable('Q::x')
+#2 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#3 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(7, Object(Closure))
+#4 {main}
+8:   ArgumentCountError: Too few arguments to function {closure:odd_argument_checks.php:5}(), 1 passed and exactly 2 expected
+#0 [internal function]: {closure:odd_argument_checks.php:5}('Q')
+#1 odd_argument_checks.php(7): ReflectionClass->__construct('Q')
+#2 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#3 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(8, Object(Closure))
+#4 {main}
+0:   TypeError: {closure:odd_argument_checks.php:5}(): Argument #1 ($a) must be of type int, string given, called in odd_argument_checks.php on line 7
+#0 [internal function]: {closure:odd_argument_checks.php:5}('Q')
+#1 odd_argument_checks.php(7): class_exists('Q')
+#2 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#3 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(0, Object(Closure))
+#4 {main}
+1:   TypeError: {closure:odd_argument_checks.php:5}(): Argument #1 ($a) must be of type int, string given
+#0 [internal function]: {closure:odd_argument_checks.php:5}('Q')
+#1 [internal function]: class_exists('Q')
+#2 odd_argument_checks.php(7): array_map('class_exists', Array)
+#3 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#4 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(1, Object(Closure))
+#5 {main}
+2:   TypeError: {closure:odd_argument_checks.php:5}(): Argument #1 ($a) must be of type int, string given, called in odd_argument_checks.php on line 7
+#0 odd_argument_checks.php(7): {closure:odd_argument_checks.php:5}('Q')
+#1 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#2 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(2, Object(Closure))
+#3 {main}
+3:   TypeError: {closure:odd_argument_checks.php:5}(): Argument #1 ($a) must be of type int, string given, called in odd_argument_checks.php on line 7
+#0 odd_argument_checks.php(7): {closure:odd_argument_checks.php:5}('Q')
+#1 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#2 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(3, Object(Closure))
+#3 {main}
+4:   TypeError: {closure:odd_argument_checks.php:5}(): Argument #1 ($a) must be of type int, string given, called in odd_argument_checks.php on line 7
+#0 odd_argument_checks.php(7): {closure:odd_argument_checks.php:5}('Q')
+#1 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#2 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(4, Object(Closure))
+#3 {main}
+5:   TypeError: {closure:odd_argument_checks.php:5}(): Argument #1 ($a) must be of type int, string given, called in odd_argument_checks.php on line 7
+#0 odd_argument_checks.php(7): {closure:odd_argument_checks.php:5}('Q')
+#1 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#2 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(5, Object(Closure))
+#3 {main}
+6:   TypeError: {closure:odd_argument_checks.php:5}(): Argument #1 ($a) must be of type int, string given
+#0 [internal function]: {closure:odd_argument_checks.php:5}('Q')
+#1 odd_argument_checks.php(7): interface_exists('Q')
+#2 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#3 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(6, Object(Closure))
+#4 {main}
+7:   TypeError: {closure:odd_argument_checks.php:5}(): Argument #1 ($a) must be of type int, string given
+#0 [internal function]: {closure:odd_argument_checks.php:5}('Q')
+#1 odd_argument_checks.php(7): is_callable('Q::x')
+#2 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#3 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(7, Object(Closure))
+#4 {main}
+8:   TypeError: {closure:odd_argument_checks.php:5}(): Argument #1 ($a) must be of type int, string given
+#0 [internal function]: {closure:odd_argument_checks.php:5}('Q')
+#1 odd_argument_checks.php(7): ReflectionClass->__construct('Q')
+#2 odd_argument_checks.php(4): {closure:odd_argument_checks.php:7}()
+#3 odd_argument_checks.php(7): {closure:odd_argument_checks.php:4}(8, Object(Closure))
+#4 {main}
+int(2)
+array(1) {
+  ["array"]=>
+  array(2) {
+    [0]=>
+    int(2)
+    [1]=>
+    int(1)
+  }
+}
+int(2)
+bool(true)
+array(1) {
+  ["array"]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(2)
+  }
+}
+bool(true)
+array(1) {
+  ["array"]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(2)
+  }
+}
+int(2)
+int(1)
+bool(true)
+bool(true)
+int(1)
+int(1)
+[unexpected NAN value was coerced to bool]
+bool(true)
+[unexpected NAN value was coerced to bool]
+bool(true)
+[unexpected NAN value was coerced to bool]
+array(1) {
+  [0]=>
+  bool(true)
+}
+[Implicit conversion from float 1.5 to int loses precision]
+[Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead]
+bool(false)
+bool(false)
+[Implicit conversion from float 1.5 to int loses precision]
+bool(false)
+[unexpected NAN value was coerced to array]
+array(1) {
+  [0]=>
+  int(1)
+}
+[unexpected NAN value was coerced to bool]
+bool(true)
+key_exists(): Argument #1 ($key) must be a valid array offset type
+[Resource ID#1 used as offset, casting to integer (1)]
+bool(true)
+Too few arguments to function named(), 0 passed in odd_argument_checks.php on line 19 and at least 1 expected
+#0 odd_argument_checks.php(19): named(array: Array, c: 3)
+#1 {main}
+Too few arguments to function {closure:odd_argument_checks.php:19}(), 0 passed in odd_argument_checks.php on line 19 and exactly 2 expected
+#0 odd_argument_checks.php(19): {closure:odd_argument_checks.php:19}(array: Array, c: 3)
+#1 {main}
+array(3) {
+  [0]=>
+  int(3)
+  [1]=>
+  int(1)
+  [2]=>
+  int(2)
+}
+[unserialize(): Undefined constant E::Nÿ]
+[unserialize(): Error at offset 11 of 11 bytes]
+556e6b6e6f776e20666f726d6174207370656369666965722022ff22
+41727261794f626a6563743a3a5f5f636f6e73747275637428293a20417267756d656e742023332028246974657261746f72436c61737329206d757374206265206120636c617373206e616d6520646572697665642066726f6d2041727261794974657261746f722c20226e6fff2220676976656e

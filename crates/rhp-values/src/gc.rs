@@ -176,6 +176,8 @@ pub struct State {
     /// destructor a collection called.
     flags: ManuallyDrop<RefCell<Vec<u8>>>,
     buf: ManuallyDrop<RefCell<Buf>>,
+    /// Arrays that were stored in themselves without a reference between.
+    own_arrays: ManuallyDrop<RefCell<Vec<Weak<ArrayData>>>>,
 }
 
 thread_local! {
@@ -208,6 +210,7 @@ thread_local! {
                 by_addr: FxHashMap::with_hasher(rustc_hash::FxBuildHasher),
                 deferred: Vec::new(),
             })),
+            own_arrays: ManuallyDrop::new(RefCell::new(Vec::new())),
         }
     };
 }
@@ -391,7 +394,8 @@ fn key_of(node: &Node) -> Option<Key> {
 /// A reference to `v` (a variable, a property, an element, a frame's
 /// `$this`) is about to go away (php's `zval_ptr_dtor` with
 /// `gc_check_possible_root`): if `v` stays referenced, it becomes a
-/// possible root. A reference adds the value it holds.
+/// possible root. A reference adds the value it holds; one that goes with `v`
+/// adds it if something else refers to that value.
 #[inline]
 pub fn possible_root(v: &Value) {
     if shared(v) {
@@ -426,8 +430,20 @@ fn shared(v: &Value) -> bool {
         // An empty array cannot be in a cycle (php's `[]` is the immutable
         // zend_empty_array).
         Value::Array(a) => Rc::strong_count(&a.0) > 1 && !a.0.is_empty(),
-        Value::Ref(r) => Rc::strong_count(r) > 1,
+        Value::Ref(r) => Rc::strong_count(r) > 1 || holds_shared(r),
         Value::Closure(c) => Rc::strong_count(c) > 1 && !c.gc_buffered.get(),
+        _ => false,
+    }
+}
+
+/// Whether the value of a reference that is being freed stays referenced
+/// (zend_reference_destroy releases it as any other).
+#[inline]
+fn holds_shared(r: &crate::PhpRef) -> bool {
+    match r.try_borrow().as_deref() {
+        Ok(Value::Object(h)) => Rc::strong_count(h) > 1,
+        Ok(Value::Array(a)) => Rc::strong_count(&a.0) > 1 && !a.0.is_empty(),
+        Ok(Value::Closure(c)) => Rc::strong_count(c) > 1 && !c.gc_buffered.get(),
         _ => false,
     }
 }
@@ -462,7 +478,11 @@ fn possible_root_slow(st: &State, v: &Value) {
         Value::Array(a) => add_array_root_in(st, a),
         Value::Ref(r) => {
             if let Ok(inner) = r.try_borrow() {
-                check_possible_root_in(st, &inner);
+                if Rc::strong_count(r) > 1 {
+                    check_possible_root_in(st, &inner);
+                } else {
+                    possible_root_in(st, &inner);
+                }
             }
         }
         _ => {}
@@ -648,6 +668,8 @@ pub fn object_freed(id: u32) {
 
 /// The index mark of a root waiting for the due run.
 const DEFERRED: u32 = u32::MAX - 1;
+/// The index of an array [`exempt`] keeps out of the buffer.
+const EXEMPT: u32 = u32::MAX;
 
 /// An array at `addr` is being freed (see [`object_freed`]).
 #[inline]
@@ -791,7 +813,48 @@ pub fn slot_of(v: &Value) -> u32 {
         Value::Array(a) => Node::Arr(Rc::downgrade(&a.0)),
         _ => return 0,
     };
-    with(|st| st.buf.try_borrow().map(|b| b.slot_of(&node)).unwrap_or(0))
+    match with(|st| st.buf.try_borrow().map(|b| b.slot_of(&node)).unwrap_or(0)) {
+        EXEMPT => 0,
+        idx => idx,
+    }
+}
+
+/// `v`, an array of the engine's own that the caller keeps, and the arrays
+/// in it are no possible roots: php has no such value to release. Not what
+/// is under the string key `skip` (a value of the script's). The caller must
+/// [`unexempt`] it before letting go of it.
+pub fn exempt(v: &Value, skip: &str) {
+    each_array(v, skip, &mut |b, key| {
+        if b.index_of(key) == 0 {
+            b.set_index(key, EXEMPT);
+        }
+    });
+}
+
+/// Ends [`exempt`].
+pub fn unexempt(v: &Value, skip: &str) {
+    each_array(v, skip, &mut |b, key| {
+        if b.index_of(key) == EXEMPT {
+            b.set_index(key, 0);
+        }
+    });
+}
+
+fn each_array(v: &Value, skip: &str, f: &mut dyn FnMut(&mut Buf, Key)) {
+    let Value::Array(a) = v else { return };
+    if a.0.is_empty() {
+        return;
+    }
+    with(|st| {
+        if let Ok(mut b) = st.buf.try_borrow_mut() {
+            f(&mut b, Key::Addr(Rc::as_ptr(&a.0) as usize));
+        }
+    });
+    for (k, v) in a.iter() {
+        if !matches!(k, crate::ArrayKey::Str(k) if k.as_bytes() == skip.as_bytes()) {
+            each_array(v, skip, f);
+        }
+    }
 }
 
 /// gc_add_garbage: put `v` in the buffer as garbage; its slot.
@@ -948,6 +1011,163 @@ pub fn add_times(collector: u64, dtor: u64, free: u64) {
     })
 }
 
+/// The engine is gone and its request over: what is still alive are cycles
+/// (php frees the whole request heap). `left` is what the engine held at
+/// the end and the buffer has the rest: every cycle was left by a release
+/// that made it a possible root. Nothing here is needed any more, so each
+/// value is emptied, not checked.
+pub fn free_all(left: Vec<Value>) {
+    // no run may become due any more
+    with(|st| {
+        st.active.set(true);
+        st.due.set(false);
+    });
+    let mut todo = left;
+    // (kept, so that no address is used twice)
+    let mut seen: FxHashMap<usize, Value> = FxHashMap::default();
+    loop {
+        while let Some(v) = todo.pop() {
+            free_one(v, &mut seen, &mut todo);
+        }
+        seen.clear();
+        for s in take_nodes() {
+            todo.extend(s.upgrade());
+        }
+        for a in with(|st| std::mem::take(&mut *st.own_arrays.borrow_mut())) {
+            if let Some(a) = a.upgrade() {
+                todo.extend(free_own_array(&a));
+            }
+        }
+        if todo.is_empty() {
+            break;
+        }
+    }
+}
+
+/// `a` was made one of the values it holds itself (`$t = &$a; $a[] = $t`):
+/// nothing but [`free_own_array`] can free such an array.
+pub fn note_own_array(a: &Rc<ArrayData>) {
+    with(|st| {
+        let mut own = st.own_arrays.borrow_mut();
+        if own.last().is_some_and(|w| w.as_ptr() == Rc::as_ptr(a)) {
+            return;
+        }
+        if own.len() >= 64 && own.len().is_power_of_two() {
+            own.retain(|w| w.strong_count() != 0);
+        }
+        reserve(&mut own, 1);
+        own.push(Rc::downgrade(a));
+    });
+}
+
+/// Forget those a run freed (a `Weak` keeps the memory).
+pub fn forget_freed_arrays() {
+    with(|st| {
+        let mut own = st.own_arrays.borrow_mut();
+        own.retain(|w| w.strong_count() != 0);
+    });
+}
+
+/// Whether the request made any such array.
+pub fn has_own_arrays() -> bool {
+    with(|st| !st.own_arrays.borrow().is_empty())
+}
+
+/// Take out what the garbage array `a` holds. (Of no array that anything
+/// alive refers to.)
+pub fn free_own_array(a: &Rc<ArrayData>) -> Vec<Value> {
+    // SAFETY: a garbage array; nobody is reading it.
+    let d = unsafe { &mut *Rc::as_ptr(a).cast_mut() };
+    d.take_entries().into_iter().map(|(_, v)| v).collect()
+}
+
+/// Whether `v` may be part of a cycle.
+pub fn may_hold(v: &Value) -> bool {
+    match v {
+        Value::Object(_) | Value::Closure(_) | Value::Ref(_) => true,
+        Value::Array(a) => !a.0.is_empty(),
+        _ => false,
+    }
+}
+
+/// Every buffered value; the buffer is empty after.
+fn take_nodes() -> Vec<Node> {
+    with(|st| {
+        let Ok(mut b) = st.buf.try_borrow_mut() else {
+            return Vec::new();
+        };
+        let slots = std::mem::take(&mut b.slots);
+        let deferred = std::mem::take(&mut b.deferred);
+        b.unused.clear();
+        b.first_unused = FIRST_ROOT;
+        b.num_roots = 0;
+        b.by_handle.clear();
+        b.by_addr.clear();
+        drop(b);
+        counted(st, || {
+            st.arrays.set(0);
+            st.handles.set(0);
+        });
+        st.last.set(0);
+        let nodes: Vec<Node> = slots
+            .iter()
+            .filter_map(|s| s.node().cloned())
+            .chain(deferred.into_iter().map(|(n, _)| n))
+            .collect();
+        for n in &nodes {
+            n.set_buffered(false);
+        }
+        nodes
+    })
+}
+
+/// Empty `v` unless this was its last holder, whose going frees it.
+fn free_one(v: Value, seen: &mut FxHashMap<usize, Value>, todo: &mut Vec<Value>) {
+    let addr = match &v {
+        Value::Object(h) if Rc::strong_count(h) > 1 => {
+            // (what it held is freed or buffered)
+            crate::gc_free_object(h);
+            return;
+        }
+        Value::Ref(r) => {
+            if let Ok(mut inner) = r.try_borrow_mut() {
+                let inner = std::mem::replace(&mut *inner, Value::Null);
+                if may_hold(&inner) {
+                    todo.push(inner);
+                }
+            }
+            return;
+        }
+        Value::Closure(c) if Rc::strong_count(c) > 1 => Rc::as_ptr(c) as usize,
+        Value::Array(a) if Rc::strong_count(&a.0) > 1 => Rc::as_ptr(&a.0) as usize,
+        _ => {
+            drop(v);
+            return;
+        }
+    };
+    if seen.contains_key(&addr) {
+        return;
+    }
+    let mut add = |x: &Value| {
+        if may_hold(x) {
+            todo.push(x.clone());
+        }
+    };
+    match &v {
+        Value::Closure(c) => {
+            crate::gc_free_closure(c);
+            c.captures.iter().for_each(&mut add);
+            c.wrapped.iter().for_each(|w| add(w));
+            if let Some(t) = &c.bound_this {
+                add(&Value::Object(t.clone()));
+            }
+        }
+        Value::Array(a) => a.values().for_each(&mut add),
+        _ => {}
+    }
+    seen.insert(addr, v);
+}
+
 /// gc_reset and the start of a request: an empty buffer, php's defaults.
 /// The slots' `Weak`s are dropped here, outside any request accounting.
 pub fn reset() {
@@ -984,7 +1204,11 @@ pub fn reset() {
             b.buf_size = DEFAULT_BUF_SIZE;
             b.by_handle.clear();
             b.by_addr.clear();
-            (slots, deferred)
+            (
+                slots,
+                deferred,
+                std::mem::take(&mut *st.own_arrays.borrow_mut()),
+            )
         });
         crate::mem::uncounted(|| drop(old));
     });

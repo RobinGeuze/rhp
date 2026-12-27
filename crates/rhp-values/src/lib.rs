@@ -6,7 +6,7 @@
 //!
 //! See `docs/design/value-model.md` for the full rationale.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 pub mod array;
@@ -18,6 +18,8 @@ pub mod mem;
 pub mod ops;
 mod phpstr;
 pub mod props;
+pub mod stack;
+pub mod text;
 pub mod thrown;
 
 pub use array::{ArrayData, PhpArray};
@@ -50,6 +52,10 @@ pub const E_ALL: i64 = 30719;
 /// Two sharing disciplines, kept strictly separate:
 /// - value types with copy-on-write (`Str`, `Array`): `Rc<T>` + `make_mut`.
 /// - handle/reference types (`Object`, `Ref`): `Rc<RefCell<T>>` (aliasing).
+///
+/// The tag has a word of its own, so that a value is two of them to the
+/// compiler (with a byte it moves the 15 others in overlapping pieces).
+#[repr(u64)]
 pub enum Value {
     /// An undefined variable slot (php's IS_UNDEF): a CV never assigned or
     /// unset, or a symbol-table cell in that state. Only variable slots hold
@@ -77,21 +83,22 @@ pub enum Value {
     Resource(ResourceHandle),
 }
 
+impl Value {
+    /// Which variant it is, counted from `Undef`.
+    #[inline(always)]
+    pub fn tag(&self) -> u64 {
+        // SAFETY: `repr(u64)` puts the discriminant first.
+        unsafe { *std::ptr::from_ref(self).cast::<u64>() }
+    }
+}
+
 impl Clone for Value {
     #[inline(always)]
     fn clone(&self) -> Value {
-        match self {
-            Value::Null | Value::Undef => Value::Null,
-            Value::Bool(b) => Value::Bool(*b),
-            Value::Int(n) => Value::Int(*n),
-            Value::Float(f) => Value::Float(*f),
-            Value::Str(s) => Value::Str(s.clone()),
-            Value::Array(a) => Value::Array(a.clone()),
-            Value::Object(o) => Value::Object(o.clone()),
-            Value::Ref(r) => Value::Ref(r.clone()),
-            Value::Closure(c) => Value::Closure(c.clone()),
-            Value::Resource(r) => Value::Resource(r.clone()),
+        if let Value::Undef = self {
+            return Value::Null;
         }
+        self.copy_slot()
     }
 }
 
@@ -109,6 +116,18 @@ thread_local! {
     /// VM drains this and frees the backing stream (php's refcount-0 resource
     /// destructor: closes the descriptor, releases flock locks, flushes).
     static DROPPED_STREAMS: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+    /// Whether that list has any: the VM looks before every builtin call.
+    static ANY_DROPPED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether [`take_dropped_streams`] would give any.
+pub fn dropped_streams_flag() -> &'static Cell<bool> {
+    ANY_DROPPED.with(|f| {
+        // SAFETY: a `const`-initialised thread-local without a destructor
+        // stays valid, at a fixed address, until the thread exits; the
+        // engine using it is tied to this thread.
+        unsafe { &*(f as *const Cell<bool>) }
+    })
 }
 
 /// Forget queued stream drops (a new engine on this thread: resource ids
@@ -117,19 +136,25 @@ pub fn reset_dropped_streams() {
     let _ = DROPPED_STREAMS.try_with(|q| {
         if let Ok(mut q) = q.try_borrow_mut() {
             q.clear();
+            ANY_DROPPED.set(false);
         }
     });
 }
 
 impl Drop for ResourceData {
     fn drop(&mut self) {
-        // Streams and processes are freed on their last reference (php's
-        // refcount-0 resource destructors); other native resources live on.
-        if self.type_name == "stream" || self.type_name == "process" {
+        // Streams, their contexts, processes and filter buckets are freed on
+        // their last reference (php's refcount-0 resource destructors); other
+        // native resources live on.
+        if matches!(
+            self.type_name,
+            "stream" | "stream-context" | "process" | "userfilter.bucket"
+        ) {
             let id = self.id;
             let _ = DROPPED_STREAMS.try_with(|q| {
                 if let Ok(mut q) = q.try_borrow_mut() {
                     q.push(id);
+                    ANY_DROPPED.set(true);
                 }
             });
         }
@@ -142,15 +167,14 @@ pub fn requeue_dropped_streams(mut ids: Vec<u32>) {
         if let Ok(mut q) = q.try_borrow_mut() {
             ids.append(&mut q);
             *q = ids;
+            ANY_DROPPED.set(!q.is_empty());
         }
     });
 }
 
 /// Whether [`take_dropped_streams`] would give any.
 pub fn any_dropped_streams() -> bool {
-    DROPPED_STREAMS
-        .try_with(|q| q.try_borrow().map_or(true, |q| !q.is_empty()))
-        .unwrap_or(false)
+    ANY_DROPPED.get()
 }
 
 /// Take the ids of stream resources released since the last call.
@@ -158,11 +182,8 @@ pub fn take_dropped_streams() -> Vec<u32> {
     DROPPED_STREAMS
         .try_with(|q| {
             let mut q = q.borrow_mut();
-            if q.is_empty() {
-                Vec::new()
-            } else {
-                std::mem::take(&mut *q)
-            }
+            ANY_DROPPED.set(false);
+            std::mem::take(&mut *q)
         })
         .unwrap_or_default()
 }
@@ -189,7 +210,7 @@ pub struct ClosureData {
     /// The closure's own static variables, by name, once its body bound
     /// them (php copies a closure's static variables into each Closure
     /// object). Unbound ones still have their declared initial value.
-    pub statics: RefCell<Vec<(PhpStr, PhpRef)>>,
+    pub statics: ClosureStatics,
     /// php's IS_OBJ_WEAKLY_REFERENCED: a WeakReference or WeakMap holds
     /// this closure, so freeing it notifies them ([`set_weak_notify_hook`]).
     pub weakly_referenced: std::cell::Cell<bool>,
@@ -199,14 +220,46 @@ pub struct ClosureData {
     pub gc_buffered: std::cell::Cell<bool>,
 }
 
+/// What the op_array copy in each php Closure object has of its own: its
+/// static variables, and possibly its run-time cache.
+#[derive(Default)]
+pub struct ClosureStatics {
+    vars: RefCell<Vec<(PhpStr, PhpRef)>>,
+    /// php's ZEND_ACC_HEAP_RT_CACHE: the Closure does not use the run-time
+    /// cache shared by the closures of its declaration, because its scope
+    /// is another one than the cache is for (or was, before a rebind).
+    pub own_cache: std::cell::Cell<bool>,
+}
+
+impl std::ops::Deref for ClosureStatics {
+    type Target = RefCell<Vec<(PhpStr, PhpRef)>>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.vars
+    }
+}
+
+impl ClosureStatics {
+    fn with_vars(&self, vars: Vec<(PhpStr, PhpRef)>) -> Self {
+        ClosureStatics {
+            vars: RefCell::new(vars),
+            own_cache: self.own_cache.clone(),
+        }
+    }
+
+    /// The same static variables (php's fake closure).
+    pub fn share(&self) -> Self {
+        self.with_vars(self.vars.borrow().clone())
+    }
+}
+
 impl ClosureData {
     /// A copy of the static variables' current values, for a new Closure
     /// made from this one (`bind`, `clone`: zend_array_dup).
-    pub fn statics_copy(&self) -> RefCell<Vec<(PhpStr, PhpRef)>> {
-        RefCell::new(
-            self.statics
-                .borrow()
-                .iter()
+    pub fn statics_copy(&self) -> ClosureStatics {
+        let vars = self.statics.borrow();
+        self.statics.with_vars(
+            vars.iter()
                 .map(|(k, v)| (k.clone(), Rc::new(RefCell::new(v.borrow().clone()))))
                 .collect(),
         )
@@ -224,9 +277,16 @@ impl Drop for ClosureData {
             gc::possible_root(v);
         }
         self.captures.clear();
-        self.bound_this = None;
+        let vars = self.statics.vars.get_mut();
+        if !vars.is_empty() {
+            for (_, r) in std::mem::take(vars) {
+                gc::possible_root(&Value::Ref(r));
+            }
+        }
+        if let Some(this) = self.bound_this.take() {
+            gc::possible_root(&Value::Object(this));
+        }
         self.wrapped = None;
-        self.statics.get_mut().clear();
         gc::object_freed(self.id);
         release_object_id(self.id);
     }
@@ -610,11 +670,14 @@ impl ObjectData {
         // php's free_obj: the native state goes first, then the lazy
         // info (zend_object_std_dtor), then the properties.
         if let Some(mut extra) = self.extra.take() {
-            drop(extra.native.take());
-            if extra.weak {
-                weak_notify(self.id);
-            }
-            drop(extra.lazy.take());
+            let id = self.id;
+            stack::deep(|| {
+                drop(extra.native.take());
+                if extra.weak {
+                    weak_notify(id);
+                }
+                drop(extra.lazy.take());
+            });
         }
         let id = std::mem::take(&mut self.id);
         // `try_with`: thread-local teardown may already have run.
@@ -629,7 +692,7 @@ impl ObjectData {
             for v in self.properties.values() {
                 gc::possible_root(v);
             }
-            self.properties = PropTable::default();
+            stack::deep(|| self.properties = PropTable::default());
         }
         release_object_id(id);
     }
@@ -648,11 +711,13 @@ pub fn gc_free_object(h: &ObjectHandle) {
     };
     gc::object_freed(id);
     if let Some(mut extra) = extra {
-        drop(extra.native.take());
-        if extra.weak && id != 0 {
-            weak_notify(id);
-        }
-        drop(extra.lazy.take());
+        stack::deep(|| {
+            drop(extra.native.take());
+            if extra.weak && id != 0 {
+                weak_notify(id);
+            }
+            drop(extra.lazy.take());
+        });
     }
     if id != 0 {
         if let Ok(Some(f)) = OBJECT_FREE_HOOK.try_with(|h| h.get()) {
@@ -756,7 +821,7 @@ impl ArrayKey {
         Some(match v {
             Value::Int(n) => ArrayKey::Int(*n),
             Value::Bool(b) => ArrayKey::Int(if *b { 1 } else { 0 }),
-            Value::Null | Value::Undef => ArrayKey::Str(PhpStr::from_bytes(Vec::new())),
+            Value::Null | Value::Undef => ArrayKey::Str(PhpStr::default()),
             Value::Float(f) => ArrayKey::Int(float_to_int(*f)),
             Value::Str(s) => ArrayKey::from_php_str(s),
             Value::Resource(r) => ArrayKey::Int(r.id as i64),
@@ -806,10 +871,17 @@ impl std::fmt::Debug for ArrayKey {
 /// A string is an integer key iff it is the canonical decimal form of an i64:
 /// `^-?(0|[1-9][0-9]*)$`, in range, and not `"-0"`. Equivalent to
 /// `(string)(int)s === s`.
+#[inline(always)]
 fn canonical_int_string(s: &[u8]) -> Option<i64> {
-    if s.is_empty() {
-        return None;
+    match s.first() {
+        Some(b'-' | b'0'..=b'9') => canonical_int(s),
+        _ => None,
     }
+}
+
+/// [`canonical_int_string`] of a string that begins like a number.
+#[inline(never)]
+fn canonical_int(s: &[u8]) -> Option<i64> {
     let (neg, digits) = match s[0] {
         b'-' => (true, &s[1..]),
         _ => (false, s),
@@ -877,12 +949,22 @@ impl Value {
 
     /// A copy of a variable slot that keeps it undefined (`clone` reads an
     /// undefined slot as null).
-    #[inline]
+    #[inline(always)]
     pub fn copy_slot(&self) -> Value {
+        // One more handle, then the bits: every kind but a string counts
+        // the same way, and so the match is two tests.
         match self {
-            Value::Undef => Value::Undef,
-            v => v.clone(),
+            Value::Undef | Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) => {}
+            Value::Str(s) => std::mem::forget(s.clone()),
+            Value::Array(a) => std::mem::forget(a.clone()),
+            Value::Object(o) => std::mem::forget(o.clone()),
+            Value::Ref(r) => std::mem::forget(r.clone()),
+            Value::Closure(c) => std::mem::forget(c.clone()),
+            Value::Resource(r) => std::mem::forget(r.clone()),
         }
+        // SAFETY: a scalar is its bits, and the handle that was counted
+        // above and forgotten is the copy's.
+        unsafe { std::ptr::read(self) }
     }
 
     /// An undefined variable slot (see [`Value::Undef`]), also behind a

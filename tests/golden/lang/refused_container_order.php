@@ -1,0 +1,65 @@
+<?php
+// A path is refused at the step php refuses it: before the operand of a compound
+// assignment is read, after the last key of an unset.
+ob_start(fn ($out) => str_replace(__DIR__ . '/', '', $out));
+class T{public $p; public static $ss='z';}
+set_error_handler(function($n,$m){echo "[$m]"; return true;});
+function w($l,$f){ echo "$l: "; try{ echo json_encode($f()),"\n"; }catch(Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n"; if($p=$e->getPrevious()) echo "  <- ",$p->getMessage(),"\n";} }
+w('unset int',function(){ $a=1; unset($a[$u]); return $a;});
+w('unset true',function(){ $a=true; unset($a[$u]); return $a;});
+w('unset str',function(){ $a="s"; unset($a[$u]); return $a;});
+w('unset null',function(){ $a=null; unset($a[$u]); return $a;});
+w('unset undef',function(){ unset($a[$u]); return 1;});
+w('unset false',function(){ $a=false; unset($a[$u]); return $a;});
+w('unset false2',function(){ $a=[false]; unset($a[0][$u]); return $a;});
+w('unset int2',function(){ $a=[1]; unset($a[0][$u]); return $a;});
+w('unset false3',function(){ $a=false; unset($a[$u][1]); return $a;});
+w('unset int3',function(){ $a=1; unset($a[$u][1]); return $a;});
+w('unset obj',function(){ $a=new T; unset($a[$u]); return $a;});
+w('unset ao',function(){ $a=new ArrayObject([1]); unset($a[$u]); return $a;});
+w('unset arr',function(){ $a=[''=>1]; unset($a[$u]); return $a;});
+w('unset p',function(){ $a=new T; $a->p=5; unset($a->p[$u]); return $a;});
+w('unset p f',function(){ $a=new T; $a->p=false; unset($a->p[$u]); return $a;});
+w('stat',function(){ return T::$ss["x"]->v .= $u; });
+w('stat',function(){ $s="abc"; return $s["x"]->v .= $u; });
+w('stat',function(){ $s="abc"; return $s[0]->v .= $u; });
+w('stat',function(){ $s=5; return $s[0]->v .= $u; });
+w('stat',function(){ $s=5; return $s->v .= $u; });
+w('stat',function(){ $s=5; return $s->v->z .= $u; });
+w('stat',function(){ $s=5; return $s[1] .= $u; });
+w('stat',function(){ $s=null; return $s->v .= $u; });
+w('stat',function(){ $s=new T; return $s[0] .= $u; });
+w('stat',function(){ $s=new T; return $s[0]->a .= $u; });
+w('stat',function(){ $s=(function(){yield 1;})(); return $s->q[1]->a .= $u; });
+w('stat',function(){ $s=[]; return $s[[]]->a .= $u; });
+w('stat',function(){ $s=[1]; return $s[0]->a .= $u; });
+w('stat',function(){ $s=[1]; return $s[0][1]->a .= $u; });
+w('w',function(){ $s=[1]; $s[0][$u]=1; return $s; });
+w('w',function(){ $s="abc"; $s[0][$u]=1; return $s; });
+w('w',function(){ $s="abc"; $s[$u]="x"; return $s; });
+w('w',function(){ $s="abc"; $s["x"][$u]=1; return $s; });
+w('w',function(){ $s="abc"; $s[$u][$v]=1; return $s; });
+w('w',function(){ $s=5; $s[$u][$v]=1; return $s; });
+w('w',function(){ $s=5; $s[$u]=1; return $s; });
+w('w',function(){ $s=5; $s[$u].=1; return $s; });
+w('w',function(){ $s=5; $s[$u][$v].=$w; return $s; });
+w('w',function(){ $s=new T; $s[$u][$v].=$w; return $s; });
+w('w',function(){ $s=new T; $s->p[$u][$v].=$w; return $s; });
+w('w',function(){ $s=false; $s[$u][$v].=$w; return $s; });
+w('w',function(){ $s=false; $s[$u]=$w; return $s; });
+w('w',function(){ $s=false; $x=&$s[$u][$v]; return $s; });
+w('w',function(){ $s=5; $x=&$s[$u][$v]; return $s; });
+w('w',function(){ $s=5; $x=&$s[$u]; return $s; });
+w('w',function(){ $s=5; foreach([1] as $s[$u]); return $s; });
+w('w',function(){ $s=5; [$s[$u]]=[1]; return $s; });
+set_error_handler(function($n,$m){echo "[$m]"; throw new Exception($m);});
+w('t',function(){ global $b1; $b1=false; $b1[]->a++; });  echo json_encode($b1),"\n";
+w('t',function(){ global $b1; $b1=false; $b1[]=1; });  echo json_encode($b1),"\n";
+w('t',function(){ global $b1; $b1=false; $b1['x']['y']=1; });  echo json_encode($b1),"\n";
+w('t',function(){ global $b1; $b1=false; $b1[][1]=1; });  echo json_encode($b1),"\n";
+w('t',function(){ global $b1; $b1=false; $b1[][1].=1; });  echo json_encode($b1),"\n";
+w('t',function(){ global $b1; $b1=false; $b1[1].=1; });  echo json_encode($b1),"\n";
+w('t',function(){ global $b1; $b1=false; $b1[1]->q=1; });  echo json_encode($b1),"\n";
+w('t',function(){ global $b1; $b1=false; $b1[1]->q.=1; });  echo json_encode($b1),"\n";
+w('t',function(){ global $b1; $b1=false; $b1[$u]=1; });  echo json_encode($b1),"\n";
+w('t',function(){ global $b1; $b1=false; unset($b1[$u]); });  echo json_encode($b1),"\n";

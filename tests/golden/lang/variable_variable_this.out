@@ -1,0 +1,58 @@
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+bool(true)
+bool(false)
+int(3)
+bool(true)
+bool(false)
+int(3)
+bool(false)
+0 Cannot unset $this
+1 Cannot unset $this
+2 Cannot unset $this
+3 Cannot unset $this
+4 ok
+5 Cannot re-assign $this
+6 Cannot re-assign $this
+7 Cannot re-assign $this
+8 Cannot re-assign $this
+9 Cannot re-assign $this
+10 Cannot re-assign $this
+11 Cannot re-assign $this
+12 Cannot re-assign $this
+13 Cannot re-assign $this
+14 ok
+15 Cannot re-assign $this
+16 Cannot re-assign $this
+17 Cannot re-assign $this
+3 18 ok
+19 Cannot re-assign $this
+object(A)#2 (3) {
+  ["x"]=>
+  int(3)
+  ["l"]=>
+  array(1) {
+    ["k"]=>
+    int(1)
+  }
+  ["o"]=>
+  NULL
+}
+string(4) "none"
+bool(false)
+[30: Undefined variable $this]
+NULL
+Cannot unset $this
+Cannot unset $this
+Attempt to assign property "p" on null
+bool(true)
+bool(false)
+object(stdClass)#23 (1) {
+  ["q"]=>
+  array(1) {
+    ["r"]=>
+    int(2)
+  }
+}

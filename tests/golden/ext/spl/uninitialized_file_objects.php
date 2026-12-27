@@ -1,0 +1,5 @@
+<?php
+// SPL file classes whose constructor did not call its parent's.
+error_reporting(E_ALL & ~E_DEPRECATED);
+class I extends SplFileInfo { function __construct() {} } class O extends SplFileObject { function __construct() {} } class T extends SplTempFileObject { function __construct() {} } class D extends DirectoryIterator { function __construct() {} } class F extends FilesystemIterator { function __construct() {} } class R extends RecursiveDirectoryIterator { function __construct() {} } class G extends GlobIterator { function __construct() {} }
+foreach (['I','O','T','D','F','R','G'] as $c) foreach (get_class_methods($c) as $m) { if (in_array($m, ['__construct','_bad_state_ex'])) continue; $o = new $c; $a = match ($m) { 'fseek','ftruncate','fread','flock','seek','setFlags','setMaxLineLen' => [1], 'fwrite' => ['x'], 'fputcsv' => [['a']], 'fscanf' => ['%s'], default => [] }; echo "$c::$m "; try { $r = $o->$m(...$a); echo is_object($r) ? get_class($r) : json_encode($r), "\n"; } catch (Throwable $e) { echo get_class($e), '|', $e->getMessage(), "\n"; } }

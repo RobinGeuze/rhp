@@ -4,7 +4,7 @@
 use rhp_values::ops::deref;
 use rhp_values::{conv, ArrayKey, PhpArray, Value};
 
-use crate::zend::zpp::{array_param, str_param, zval_value_name};
+use crate::zend::zpp::{array_param, zstr_param, zval_value_name};
 use crate::{zend, Host, Thrown};
 
 fn fn_gettype(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -90,6 +90,13 @@ fn fn_is_callable(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
             _ => return Ok(Value::Bool(false)),
         }
     }
+    // A function's name, or some text: no reason why not is needed.
+    if let Value::Str(s) = &v {
+        if !s.contains(&b':') {
+            let name = s.strip_prefix(b"\\").unwrap_or(s);
+            return Ok(Value::Bool(host.function_exists(name)));
+        }
+    }
     Ok(Value::Bool(host.check_callable(&v)?.is_none()))
 }
 
@@ -156,7 +163,8 @@ fn c_isspace(c: u8) -> bool {
 }
 
 /// php's `intval($s, $base)` for a string: a "0b" prefix (after
-/// whitespace and a sign) for base 0 and 2, else C `strtol`.
+/// whitespace and a sign) for base 0 and 2, else C `strtol`. What follows
+/// a positive prefix is itself a `strtol` number ("0b-11" is -3).
 fn intval_base(bytes: &[u8], base: i64) -> i64 {
     if base == 0 || base == 2 {
         let start = bytes
@@ -167,8 +175,10 @@ fn intval_base(bytes: &[u8], base: i64) -> i64 {
         if s.len() > 2 {
             let off = usize::from(s[0] == b'-' || s[0] == b'+');
             if s[off] == b'0' && matches!(s.get(off + 1), Some(b'b' | b'B')) {
-                let mut tmp = s[..off].to_vec();
-                tmp.extend_from_slice(&s[off + 2..]);
+                if s[0] != b'-' {
+                    return strtol(&s[off + 2..], 2);
+                }
+                let tmp = [b"-", &s[off + 2..]].concat();
                 return strtol(&tmp, 2);
             }
         }
@@ -243,10 +253,13 @@ fn fn_floatval(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 }
 
 fn fn_strval(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    Ok(Value::str(zend::zpp::zval_get_string(host, &args[0])?))
+    zend::zpp::zval_get_zstr(host, &args[0]).map(Value::Str)
 }
 
 fn fn_boolval(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
+    if matches!(&args[0], Value::Float(f) if f.is_nan()) {
+        zend::operators::nan_coerced(host, "bool")?;
+    }
     Ok(Value::Bool(zend::object_handlers::is_true(host, &args[0])?))
 }
 
@@ -290,18 +303,17 @@ pub(crate) fn fn_array_is_list(host: &mut dyn Host, args: &[Value]) -> Result<Va
 
 /// `settype(mixed &$var, string $type)`.
 fn fn_settype(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let ty = str_param(host, args, 1, "settype", "type")?.to_ascii_lowercase();
+    let ty = zstr_param(host, args, 1, "settype", "type")?.to_ascii_lowercase();
     let cur = deref(&args[0]);
     // convert_to_long / convert_to_double: an object warns and becomes 1.
     let object_warn = |host: &mut dyn Host, to: &str| -> Result<(), Thrown> {
         if matches!(cur, Value::Object(_) | Value::Closure(_)) {
             host.emit_diagnostic(
                 crate::E_WARNING,
-                format!(
+                &rhp_values::text::bytes(&format!(
                     "Object of class {} could not be converted to {to}",
                     zval_value_name(host, &cur)
-                )
-                .as_bytes(),
+                )),
             )?;
         }
         Ok(())
@@ -365,7 +377,7 @@ fn fn_settype(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
                     }
                 }
             }
-            _ => Value::str(conv::to_string_bytes(&cur)),
+            _ => Value::str(conv::to_str(&cur)),
         },
         b"array" => match &cur {
             _ if is_nan => {
@@ -377,7 +389,7 @@ fn fn_settype(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             Value::Null => Value::Array(PhpArray::new()),
             Value::Object(h) => {
                 let h = rhp_values::lazy_target(h);
-                Value::Array(host.object_props_mangled(&h))
+                Value::Array(host.object_props_dup(&h))
             }
             other => {
                 let mut a = PhpArray::new();

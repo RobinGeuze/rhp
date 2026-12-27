@@ -1,0 +1,273 @@
+ValueError: shmop_open(): Argument #2 ($mode) must be a valid access mode
+ValueError: shmop_open(): Argument #2 ($mode) must be a valid access mode
+ValueError: shmop_open(): Argument #2 ($mode) must be a valid access mode
+ValueError: shmop_open(): Argument #2 ($mode) must be a valid access mode
+ValueError: shmop_open(): Argument #4 ($size) must be greater than 0 for the "c" and "n" access modes
+TypeError: shmop_open(): Argument #1 ($key) must be of type int, string given
+ValueError: shm_attach(): Argument #2 ($size) must be greater than 0
+ValueError: shm_attach(): Argument #2 ($size) must be greater than 0
+TypeError: shmop_size(): Argument #1 ($shmop) must be of type Shmop, int given
+TypeError: msg_stat_queue(): Argument #1 ($queue) must be of type SysvMessageQueue, null given
+ArgumentCountError: sem_acquire() expects at least 1 argument, 0 given
+bool(true)
+Function [ <internal:shmop> function shmop_open ] {
+
+  - Parameters [4] {
+    Parameter #0 [ <required> int $key ]
+    Parameter #1 [ <required> string $mode ]
+    Parameter #2 [ <required> int $permissions ]
+    Parameter #3 [ <required> int $size ]
+  }
+  - Return [ Shmop|false ]
+}
+Function [ <internal:shmop> function shmop_read ] {
+
+  - Parameters [3] {
+    Parameter #0 [ <required> Shmop $shmop ]
+    Parameter #1 [ <required> int $offset ]
+    Parameter #2 [ <required> int $size ]
+  }
+  - Return [ string ]
+}
+Function [ <internal, deprecated:shmop> function shmop_close ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> Shmop $shmop ]
+  }
+  - Return [ void ]
+}
+Function [ <internal:shmop> function shmop_size ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> Shmop $shmop ]
+  }
+  - Return [ int ]
+}
+Function [ <internal:shmop> function shmop_write ] {
+
+  - Parameters [3] {
+    Parameter #0 [ <required> Shmop $shmop ]
+    Parameter #1 [ <required> string $data ]
+    Parameter #2 [ <required> int $offset ]
+  }
+  - Return [ int ]
+}
+Function [ <internal:shmop> function shmop_delete ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> Shmop $shmop ]
+  }
+  - Return [ bool ]
+}
+array(0) {
+}
+array(0) {
+}
+array(0) {
+}
+string(5) "Shmop"
+bool(true)
+bool(false)
+bool(true)
+Error: Cannot directly construct Shmop, use shmop_open() instead
+ReflectionException: Class Shmop is an internal class marked as final that cannot be instantiated without invoking its constructor
+Exception: Unserialization of 'Shmop' is not allowed
+bool(true)
+Function [ <internal:sysvmsg> function msg_get_queue ] {
+
+  - Parameters [2] {
+    Parameter #0 [ <required> int $key ]
+    Parameter #1 [ <optional> int $permissions = 0666 ]
+  }
+  - Return [ SysvMessageQueue|false ]
+}
+Function [ <internal:sysvmsg> function msg_send ] {
+
+  - Parameters [6] {
+    Parameter #0 [ <required> SysvMessageQueue $queue ]
+    Parameter #1 [ <required> int $message_type ]
+    Parameter #2 [ <required> $message ]
+    Parameter #3 [ <optional> bool $serialize = true ]
+    Parameter #4 [ <optional> bool $blocking = true ]
+    Parameter #5 [ <optional> &$error_code = null ]
+  }
+  - Return [ bool ]
+}
+Function [ <internal:sysvmsg> function msg_receive ] {
+
+  - Parameters [8] {
+    Parameter #0 [ <required> SysvMessageQueue $queue ]
+    Parameter #1 [ <required> int $desired_message_type ]
+    Parameter #2 [ <required> &$received_message_type ]
+    Parameter #3 [ <required> int $max_message_size ]
+    Parameter #4 [ <required> mixed &$message ]
+    Parameter #5 [ <optional> bool $unserialize = true ]
+    Parameter #6 [ <optional> int $flags = 0 ]
+    Parameter #7 [ <optional> &$error_code = null ]
+  }
+  - Return [ bool ]
+}
+Function [ <internal:sysvmsg> function msg_remove_queue ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> SysvMessageQueue $queue ]
+  }
+  - Return [ bool ]
+}
+Function [ <internal:sysvmsg> function msg_stat_queue ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> SysvMessageQueue $queue ]
+  }
+  - Return [ array|false ]
+}
+Function [ <internal:sysvmsg> function msg_set_queue ] {
+
+  - Parameters [2] {
+    Parameter #0 [ <required> SysvMessageQueue $queue ]
+    Parameter #1 [ <required> array $data ]
+  }
+  - Return [ bool ]
+}
+Function [ <internal:sysvmsg> function msg_queue_exists ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> int $key ]
+  }
+  - Return [ bool ]
+}
+array(3) {
+  ["MSG_IPC_NOWAIT"]=>
+  int(1)
+  ["MSG_NOERROR"]=>
+  int(2)
+  ["MSG_EXCEPT"]=>
+  int(4)
+}
+array(0) {
+}
+array(0) {
+}
+string(16) "SysvMessageQueue"
+bool(true)
+bool(false)
+bool(true)
+Error: Cannot directly construct SysvMessageQueue, use msg_get_queue() instead
+ReflectionException: Class SysvMessageQueue is an internal class marked as final that cannot be instantiated without invoking its constructor
+Exception: Unserialization of 'SysvMessageQueue' is not allowed
+bool(true)
+Function [ <internal:sysvsem> function sem_get ] {
+
+  - Parameters [4] {
+    Parameter #0 [ <required> int $key ]
+    Parameter #1 [ <optional> int $max_acquire = 1 ]
+    Parameter #2 [ <optional> int $permissions = 0666 ]
+    Parameter #3 [ <optional> bool $auto_release = true ]
+  }
+  - Return [ SysvSemaphore|false ]
+}
+Function [ <internal:sysvsem> function sem_acquire ] {
+
+  - Parameters [2] {
+    Parameter #0 [ <required> SysvSemaphore $semaphore ]
+    Parameter #1 [ <optional> bool $non_blocking = false ]
+  }
+  - Return [ bool ]
+}
+Function [ <internal:sysvsem> function sem_release ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> SysvSemaphore $semaphore ]
+  }
+  - Return [ bool ]
+}
+Function [ <internal:sysvsem> function sem_remove ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> SysvSemaphore $semaphore ]
+  }
+  - Return [ bool ]
+}
+array(0) {
+}
+array(0) {
+}
+array(0) {
+}
+string(13) "SysvSemaphore"
+bool(true)
+bool(false)
+bool(true)
+Error: Cannot directly construct SysvSemaphore, use sem_get() instead
+ReflectionException: Class SysvSemaphore is an internal class marked as final that cannot be instantiated without invoking its constructor
+Exception: Unserialization of 'SysvSemaphore' is not allowed
+bool(true)
+Function [ <internal:sysvshm> function shm_attach ] {
+
+  - Parameters [3] {
+    Parameter #0 [ <required> int $key ]
+    Parameter #1 [ <optional> ?int $size = null ]
+    Parameter #2 [ <optional> int $permissions = 0666 ]
+  }
+  - Return [ SysvSharedMemory|false ]
+}
+Function [ <internal:sysvshm> function shm_detach ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> SysvSharedMemory $shm ]
+  }
+  - Return [ true ]
+}
+Function [ <internal:sysvshm> function shm_has_var ] {
+
+  - Parameters [2] {
+    Parameter #0 [ <required> SysvSharedMemory $shm ]
+    Parameter #1 [ <required> int $key ]
+  }
+  - Return [ bool ]
+}
+Function [ <internal:sysvshm> function shm_remove ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> SysvSharedMemory $shm ]
+  }
+  - Return [ bool ]
+}
+Function [ <internal:sysvshm> function shm_put_var ] {
+
+  - Parameters [3] {
+    Parameter #0 [ <required> SysvSharedMemory $shm ]
+    Parameter #1 [ <required> int $key ]
+    Parameter #2 [ <required> mixed $value ]
+  }
+  - Return [ bool ]
+}
+Function [ <internal:sysvshm> function shm_get_var ] {
+
+  - Parameters [2] {
+    Parameter #0 [ <required> SysvSharedMemory $shm ]
+    Parameter #1 [ <required> int $key ]
+  }
+  - Return [ mixed ]
+}
+Function [ <internal:sysvshm> function shm_remove_var ] {
+
+  - Parameters [2] {
+    Parameter #0 [ <required> SysvSharedMemory $shm ]
+    Parameter #1 [ <required> int $key ]
+  }
+  - Return [ bool ]
+}
+array(0) {
+}
+array(0) {
+}
+array(0) {
+}
+string(16) "SysvSharedMemory"
+bool(true)
+bool(false)
+bool(true)
+Error: Cannot directly construct SysvSharedMemory, use shm_attach() instead
+ReflectionException: Class SysvSharedMemory is an internal class marked as final that cannot be instantiated without invoking its constructor
+Exception: Unserialization of 'SysvSharedMemory' is not allowed

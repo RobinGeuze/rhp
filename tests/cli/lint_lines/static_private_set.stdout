@@ -1,0 +1,5 @@
+
+Fatal error: Cannot override final property A::$x in {DIR}/static_private_set.php on line 3
+Stack trace:
+#0 {main}
+Errors parsing {DIR}/static_private_set.php

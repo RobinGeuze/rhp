@@ -1,0 +1,5 @@
+
+Fatal error: Allowed memory size of 8388608 bytes exhausted (tried to allocate 2097152 bytes) in {DIR}/array_copy.php on line 3
+Stack trace:
+#0 {DIR}/array_copy.php(3): ArrayObject->getArrayCopy()
+#1 {main}

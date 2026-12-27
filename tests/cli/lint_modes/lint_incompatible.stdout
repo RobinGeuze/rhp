@@ -1,0 +1,5 @@
+
+Fatal error: Declaration of Q::f() must be compatible with P::f(int $a) in incompatible.inc on line 3
+Stack trace:
+#0 {main}
+Errors parsing incompatible.inc

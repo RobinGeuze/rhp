@@ -1,0 +1,208 @@
+bool(true)
+bool(true)
+bool(true)
+bool(false)
+TypeError: stream_filter_register(): Argument #2 ($class) must be a valid class name, "" given
+ValueError: stream_filter_register(): Argument #1 ($filter_name) must be a non-empty string
+TypeError: stream_filter_register(): Argument #2 ($class) must be a valid class name, "" given
+bool(true)
+ValueError: stream_filter_register(): Argument #1 ($filter_name) must be a non-empty string
+ValueError: stream_filter_register(): Argument #2 ($class) must be a concrete class
+ValueError: stream_filter_register(): Argument #2 ($class) must be a concrete class
+ValueError: stream_filter_register(): Argument #2 ($class) must be a concrete class
+ValueError: stream_filter_register(): Argument #2 ($class) must be a concrete class
+TypeError: stream_filter_register(): Argument #2 ($class) must be a valid class name, "A" given
+bool(true)
+== A 1
+string(2) "01"
+seek(1,0,1) resource(6) of type (stream)
+int(0)
+int(1)
+string(2) "12"
+seek(4,0,1) resource(6) of type (stream)
+
+Warning: fseek(): Stream filter seeking for user-filter failed in F on line 20
+int(-1)
+int(4)
+string(2) "45"
+seek(1,1,1) resource(6) of type (stream)
+int(0)
+seek(0,0,1) resource(6) of type (stream)
+bool(true)
+seek(-2,2,1) resource(6) of type (stream)
+int(0)
+string(2) "89"
+bool(true)
+== A 2
+string(2) "01"
+seek(1,0,2) resource(19) of type (stream)
+int(0)
+int(1)
+string(2) "12"
+seek(4,0,2) resource(19) of type (stream)
+
+Warning: fseek(): Stream filter seeking for user-filter failed in F on line 20
+int(-1)
+int(4)
+string(2) "45"
+seek(1,1,2) resource(19) of type (stream)
+int(0)
+seek(0,0,2) resource(19) of type (stream)
+bool(true)
+seek(-2,2,2) resource(19) of type (stream)
+int(0)
+string(2) "89"
+bool(true)
+== A 3
+string(2) "01"
+seek(1,0,2) resource(33) of type (stream)
+seek(1,0,1) resource(33) of type (stream)
+int(0)
+int(1)
+string(2) "12"
+seek(4,0,2) resource(33) of type (stream)
+
+Warning: fseek(): Stream filter seeking for user-filter failed in F on line 20
+int(-1)
+int(4)
+string(2) "45"
+seek(1,1,2) resource(33) of type (stream)
+seek(1,1,1) resource(33) of type (stream)
+int(0)
+seek(0,0,2) resource(33) of type (stream)
+seek(0,0,1) resource(33) of type (stream)
+bool(true)
+seek(-2,2,2) resource(33) of type (stream)
+seek(-2,2,1) resource(33) of type (stream)
+int(0)
+string(2) "89"
+bool(true)
+== B 1
+
+Deprecated: Creation of dynamic property B::$filtername is deprecated in F on line 19
+
+Deprecated: Creation of dynamic property B::$params is deprecated in F on line 19
+string(2) "01"
+int(0)
+int(1)
+string(2) "12"
+int(0)
+int(4)
+string(2) "45"
+int(0)
+bool(true)
+int(0)
+string(2) "89"
+bool(true)
+== B 2
+
+Deprecated: Creation of dynamic property B::$filtername is deprecated in F on line 19
+
+Deprecated: Creation of dynamic property B::$params is deprecated in F on line 19
+string(2) "01"
+int(0)
+int(1)
+string(2) "12"
+int(0)
+int(4)
+string(2) "45"
+int(0)
+bool(true)
+int(0)
+string(2) "89"
+bool(true)
+== B 3
+
+Deprecated: Creation of dynamic property B::$filtername is deprecated in F on line 19
+
+Deprecated: Creation of dynamic property B::$params is deprecated in F on line 19
+
+Deprecated: Creation of dynamic property B::$filtername is deprecated in F on line 19
+
+Deprecated: Creation of dynamic property B::$params is deprecated in F on line 19
+string(2) "01"
+int(0)
+int(1)
+string(2) "12"
+int(0)
+int(4)
+string(2) "45"
+int(0)
+bool(true)
+int(0)
+string(2) "89"
+bool(true)
+== C 1
+string(2) "01"
+
+Warning: fseek(): Stream filter seeking for user-filter failed in F on line 20
+EX x
+== C 2
+string(2) "01"
+
+Warning: fseek(): Stream filter seeking for user-filter failed in F on line 20
+EX x
+== C 3
+string(2) "01"
+
+Warning: fseek(): Stream filter seeking for user-filter failed in F on line 20
+EX x
+bool(true)
+ArgumentCountError: php_user_filter::seek() expects exactly 3 arguments, 0 given
+ArgumentCountError: php_user_filter::seek() expects exactly 3 arguments, 1 given
+ArgumentCountError: php_user_filter::seek() expects exactly 3 arguments, 4 given
+TypeError: php_user_filter::seek(): Argument #1 ($offset) must be of type int, string given
+Class [ <internal:standard> class php_user_filter ] {
+
+  - Constants [0] {
+  }
+
+  - Static properties [0] {
+  }
+
+  - Static methods [0] {
+  }
+
+  - Properties [3] {
+    Property [ public string $filtername = '' ]
+    Property [ public mixed $params = '' ]
+    Property [ public $stream = NULL ]
+  }
+
+  - Methods [4] {
+    Method [ <internal:standard> public method filter ] {
+
+      - Parameters [4] {
+        Parameter #0 [ <required> $in ]
+        Parameter #1 [ <required> $out ]
+        Parameter #2 [ <required> &$consumed ]
+        Parameter #3 [ <required> bool $closing ]
+      }
+      - Tentative return [ int ]
+    }
+
+    Method [ <internal:standard> public method seek ] {
+
+      - Parameters [3] {
+        Parameter #0 [ <required> int $offset ]
+        Parameter #1 [ <required> int $whence ]
+        Parameter #2 [ <required> int $chain ]
+      }
+      - Tentative return [ bool ]
+    }
+
+    Method [ <internal:standard> public method onCreate ] {
+
+      - Parameters [0] {
+      }
+      - Tentative return [ bool ]
+    }
+
+    Method [ <internal:standard> public method onClose ] {
+
+      - Parameters [0] {
+      }
+      - Tentative return [ void ]
+    }
+  }
+}

@@ -90,6 +90,7 @@ fn request(script: &str, sapi: Bench, worker: bool) {
             php_binary: None,
             cwd: None,
             ini_files: None,
+            hide_script: false,
         },
     );
 }

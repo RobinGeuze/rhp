@@ -1,0 +1,24 @@
+Pa string(5) "priv1"
+Pb array(1) {
+  [0]=>
+  string(5) "priv1"
+}
+Pc string(5) "priv1"
+Pd string(5) "priv1"
+Pe array(1) {
+  [0]=>
+  string(5) "priv1"
+}
+Pg string(7) "zork(1)"
+Ca string(5) "priv1"
+Cb array(1) {
+  [0]=>
+  string(5) "priv1"
+}
+Cc string(5) "priv1"
+Cd string(5) "priv1"
+Ce array(1) {
+  [0]=>
+  string(5) "priv1"
+}
+Cg string(7) "zork(1)"

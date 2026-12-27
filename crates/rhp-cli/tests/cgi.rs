@@ -244,7 +244,7 @@ fn spawn_ttfb(cmd: &mut Command) -> std::io::Result<Ran> {
     })
 }
 
-/// The `X.Y.Z` version php-cgi reports for `-n -v` (`PHP 8.5.14 (cgi-fcgi) …`).
+/// The `X.Y.Z` version php-cgi reports for `-n -v` (`PHP 8.6.1 (cgi-fcgi) …`).
 fn version(bin: &Path) -> Option<String> {
     let out = Command::new(bin).args(["-n", "-v"]).output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -276,8 +276,8 @@ fn cgi_matches_php_cgi() {
         return;
     };
     let rhp = Path::new(env!("CARGO_BIN_EXE_rhp"));
-    // rhp is php 8.5: another minor version's php-cgi (a contributor's
-    // older php, say) is not a reference. A different 8.5 patch release only
+    // rhp is php 8.6: another minor version's php-cgi (a contributor's
+    // older php, say) is not a reference. A different 8.6 patch release only
     // changes the X-Powered-By version, which is normalised below.
     let ours = rhp_version(rhp);
     let Some(theirs) = version(&php) else {
@@ -291,7 +291,7 @@ fn cgi_matches_php_cgi() {
     let powered = |v: &str| format!("X-Powered-By: PHP/{v}\r\n").into_bytes();
     let (their_powered, our_powered) = (powered(&theirs), powered(&ours));
     // php-cgi prints its own file name in the usage text; Debian's is
-    // `php-cgi8.5`, rhp always says `php-cgi`.
+    // `php-cgi8.6`, rhp always says `php-cgi`.
     let their_name = php.file_name().unwrap().to_string_lossy().into_owned();
     let mut version_skipped = Vec::new();
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/cgi");

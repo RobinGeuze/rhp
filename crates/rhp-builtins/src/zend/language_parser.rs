@@ -154,7 +154,7 @@ pub fn syntax_error_ex(src: &[u8], short_tags: bool) -> Option<ParseFailure> {
             });
             // yysyntax_error's buffer is read as a C string
             let msg = msg.split(|&c| c == 0).next().unwrap_or_default();
-            failure(String::from_utf8_lossy(msg).into_owned(), feed.line())
+            failure(rhp_values::text::lossless(msg).into_owned(), feed.line())
         }
     }
 }

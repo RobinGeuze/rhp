@@ -12,6 +12,7 @@
 #define cdf_count_chain rhp_cdf_count_chain
 #define cdf_ctime rhp_cdf_ctime
 #define cdf_find_stream rhp_cdf_find_stream
+#define cdf_namecmp rhp_cdf_namecmp
 #define cdf_print_classid rhp_cdf_print_classid
 #define cdf_print_elapsed_time rhp_cdf_print_elapsed_time
 #define cdf_print_property_name rhp_cdf_print_property_name
@@ -51,6 +52,7 @@
 #define file_ascmagic_with_encoding rhp_file_ascmagic_with_encoding
 #define file_badread rhp_file_badread
 #define file_badseek rhp_file_badseek
+#define file_bigendian rhp_file_bigendian
 #define file_buffer rhp_file_buffer
 #define file_check_mem rhp_file_check_mem
 #define file_checkfmt rhp_file_checkfmt
@@ -84,7 +86,9 @@
 #define file_oomem rhp_file_oomem
 #define file_parse_guid rhp_file_parse_guid
 #define file_pop_buffer rhp_file_pop_buffer
+#define file_print_beguid rhp_file_print_beguid
 #define file_print_guid rhp_file_print_guid
+#define file_print_leguid rhp_file_print_leguid
 #define file_printable rhp_file_printable
 #define file_printedlen rhp_file_printedlen
 #define file_printf rhp_file_printf
@@ -98,6 +102,9 @@
 #define file_signextend rhp_file_signextend
 #define file_softmagic rhp_file_softmagic
 #define file_strtrim rhp_file_strtrim
+#define file_swap2 rhp_file_swap2
+#define file_swap4 rhp_file_swap4
+#define file_swap8 rhp_file_swap8
 #define file_trycdf rhp_file_trycdf
 #define file_varint2uintmax_t rhp_file_varint2uintmax_t
 #define file_vprintf rhp_file_vprintf
@@ -110,6 +117,7 @@
 #define magic_error rhp_magic_error
 #define magic_file rhp_magic_file
 #define magic_getflags rhp_magic_getflags
+#define magic_getmaxparam rhp_magic_getmaxparam
 #define magic_getparam rhp_magic_getparam
 #define magic_list rhp_magic_list
 #define magic_load rhp_magic_load

@@ -1,0 +1,32 @@
+E Enum:string
+(
+    [n] => A
+)
+
+Array
+(
+    [0] => E Enum:string
+        (
+            [n] => A
+        )
+
+    [1] => N Enum:int
+        (
+            [name] => One
+            [value] => 1
+        )
+
+)
+enum(E::A) (1) {
+  ["n"]=>
+  string(1) "A"
+}
+
+Warning: Uncaught Exception: q in debug_info_enum.php:11
+Stack trace:
+#0 [internal function]: T->__debugInfo()
+#1 debug_info_enum.php(12): var_dump(Object(T))
+#2 {main}
+  thrown in debug_info_enum.php on line 11
+
+Fatal error: __debugInfo() must return an array in debug_info_enum.php on line 12

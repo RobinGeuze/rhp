@@ -1,0 +1,39 @@
+Method [ <internal> public method __invoke ] {
+}
+Method Closure::__invoke() does not have a prototype
+bool(false)
+string(7) "Closure"
+Method [ <internal> public method __invoke ] {
+}
+Method Closure::__invoke() does not have a prototype
+bool(false)
+string(7) "Closure"
+Method [ <internal, prototype UnitEnum> public method __invoke ] {
+
+  - Parameters [0] {
+  }
+  - Return [ array ]
+}
+UnitEnum::cases
+bool(true)
+string(7) "Closure"
+Method [ <internal, prototype HasM> public method __invoke ] {
+}
+HasM::m
+bool(true)
+string(7) "Closure"
+Method [ <internal> public method __invoke ] {
+}
+Method Closure::__invoke() does not have a prototype
+bool(false)
+string(7) "Closure"
+Method [ <internal> public method __invoke ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <required> string $string ]
+  }
+  - Return [ int ]
+}
+Method Closure::__invoke() does not have a prototype
+bool(false)
+string(7) "Closure"

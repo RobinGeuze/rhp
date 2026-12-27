@@ -72,7 +72,10 @@ fn internal(lc: &[u8]) -> Option<(u32, Validator)> {
         b"returntypewillchange" => (TARGET_METHOD, Validator::None),
         b"allowdynamicproperties" => (TARGET_CLASS, Validator::AllowDynamicProperties),
         b"sensitiveparameter" => (TARGET_PARAMETER, Validator::None),
-        b"override" => (TARGET_METHOD | TARGET_PROPERTY, Validator::None),
+        b"override" => (
+            TARGET_METHOD | TARGET_PROPERTY | TARGET_CLASS_CONST,
+            Validator::None,
+        ),
         b"deprecated" => (
             TARGET_METHOD | TARGET_FUNCTION | TARGET_CLASS_CONST | TARGET_CONST | TARGET_CLASS,
             Validator::Deprecated,

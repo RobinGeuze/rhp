@@ -33,8 +33,8 @@ int(8)
 int(2)
 int(2)
 int(1)
-"%": "Bad scan conversion character \""
-"%h": "Bad scan conversion character \""
+"%": "Bad scan conversion character \"\u0000\""
+"%h": "Bad scan conversion character \"\u0000\""
 "%q": "Bad scan conversion character \"q\""
 "%[": "Unmatched [ in format string"
 "%[^": "Unmatched [ in format string"

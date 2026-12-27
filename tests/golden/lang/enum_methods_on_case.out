@@ -1,0 +1,36 @@
+cases: 2
+dynamic: 2
+unpacked: 2
+from: "b"
+named: "b"
+named wrong: named wrong: Error: Unknown named parameter $val
+  closure line 67
+from none: from none: ValueError: "q" is not a valid backing value for enum E
+  E::from line 40
+tryFrom: null
+case: 2
+own: 1
+self: 2
+array: 2
+cuf: 2
+cufa: "a"
+cufa named: "a"
+map: ["a",null]
+static: 2
+first class: 2
+fromCallable: "b"
+is_callable: [true,false,true]
+method_exists: [true,false,true]
+reflection: "a"
+reflection cases: 2
+pure: 1
+pure from: pure from: Error: Call to undefined method U::from()
+  closure line 67
+arity: arity: ArgumentCountError: E::from() expects exactly 1 argument, 0 given
+  E::from line 59
+too many: too many: ArgumentCountError: E::cases() expects exactly 0 arguments, 1 given
+  E::cases line 60
+type: type: TypeError: E::from(): Argument #1 ($value) must be of type string|int, array given
+  E::from line 61
+nullsafe: 2
+magic: "call other"

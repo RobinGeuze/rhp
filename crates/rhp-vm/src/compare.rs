@@ -279,7 +279,12 @@ impl Vm {
     }
 
     /// `zend_binop_error`: "Unsupported operand types: T1 op T2".
-    fn binop_error(&self, op: Op, x: &Value, y: &Value) -> Thrown {
+    fn binop_error(&mut self, op: Op, x: &Value, y: &Value) -> Thrown {
+        if self.hold_throw {
+            if let Some(e) = self.pending_throw.take() {
+                return e;
+            }
+        }
         let sigil = match op {
             Op::Add => "+",
             Op::Sub => "-",

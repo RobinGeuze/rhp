@@ -1,0 +1,9 @@
+# The settings of the MySQL 8.4 server that the tests of known-passing-mysql.txt
+# ran against (see README.md here): /etc/mysql/conf.d/ of the mysql:8.4 image.
+[mysqld]
+# LOAD DATA LOCAL INFILE, and users of the old authentication method.
+local_infile=ON
+mysql_native_password=ON
+# Less memory. ext/pdo_mysql/tests/pdo_mysql_connect_attr.phpt skips without it.
+performance_schema=OFF
+innodb_buffer_pool_size=64M

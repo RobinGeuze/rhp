@@ -163,7 +163,14 @@ unsafe extern "C" fn read(h: *mut c_void, buf: *mut c_char, count: usize) -> isi
         let Some(res) = res_of(unsafe { handle(h) }).cloned() else {
             return -1;
         };
-        match call_host(|host| Ok(host.stream_read(&res, count as i64))).flatten() {
+        let data = call_host(|host| {
+            // php_plain_files_dirstream_read takes whole entries only.
+            if host.stream_kind(&res) == Some(crate::StreamKind::Dir) {
+                return Ok(None);
+            }
+            Ok(host.stream_read(&res, count as i64))
+        });
+        match data.flatten() {
             Some(data) => {
                 let n = data.len().min(count);
                 unsafe { ptr::copy_nonoverlapping(data.as_ptr(), buf.cast::<u8>(), n) };

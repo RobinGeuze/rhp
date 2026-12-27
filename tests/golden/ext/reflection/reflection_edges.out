@@ -100,6 +100,7 @@ int(1)
 int(3)
 string(3) "int"
 int(42)
+ReflectionException: Given Closure is not the same as the reflected Closure
 ReflectionException: Given object is not an instance of the class this method was declared in
 bool(true)
 string(8) "__invoke"
@@ -134,8 +135,8 @@ bool(true)
 int(1)
 bool(true)
 -- introspection builtins
-TypeError: get_class_vars(): Argument #1 ($class) must be a valid class name, NoSuchClass given
-TypeError: get_class_vars(): Argument #1 ($class) must be a valid class name, 5 given
+TypeError: get_class_vars(): Argument #1 ($class) must be a valid class name, "NoSuchClass" given
+TypeError: get_class_vars(): Argument #1 ($class) must be a valid class name, int given
 array(0) {
 }
 [8192] get_defined_functions(): The $exclude_disabled parameter has no effect since PHP 8.0

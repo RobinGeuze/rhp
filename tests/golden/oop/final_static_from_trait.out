@@ -1,0 +1,5 @@
+21
+
+Fatal error: Cannot override final property A::$a in final_static_from_trait.php on line 9
+Stack trace:
+#0 {main}

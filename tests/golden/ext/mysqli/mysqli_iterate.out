@@ -1,0 +1,15 @@
+mysqli_driver plain
+string(11) "report_mode"
+int(0)
+string(11) "report_mode"
+int(0)
+mysqli plain
+Link plain
+string(3) "own"
+int(1)
+string(3) "own"
+int(1)
+mysqlnd {"standard":"Required"}
+mysqli {"spl":"Required","mysqlnd":"Required"}
+pdo_mysql {"pdo":"Required","mysqlnd":"Required"}
+bool(true)

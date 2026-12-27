@@ -167,8 +167,8 @@ fn fn_version_compare(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown>
     match args.get(2).map(deref) {
         None | Some(Value::Null) => Ok(Value::Int(c as i64)),
         Some(op) => {
-            let op = conv::to_string_bytes(&op);
-            let r = match op.as_slice() {
+            let op = conv::to_str(&op);
+            let r = match op.as_bytes() {
                 b"<" | b"lt" => c == -1,
                 b"<=" | b"le" => c != 1,
                 b">" | b"gt" => c == 1,

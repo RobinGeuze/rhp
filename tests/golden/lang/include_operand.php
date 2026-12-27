@@ -6,6 +6,7 @@ try {
 } catch (Error $e) {
     echo get_class($e), ": ", $e->getMessage(), "\n";
 }
+ini_set('error_include_args', '1'); // the operand in the warning
 set_error_handler(function ($n, $msg) {
     echo strtok($msg, ":"), "\n";
     return true;

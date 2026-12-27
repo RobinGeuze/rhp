@@ -1,0 +1,26 @@
+crypt $string SensitiveParameter [] 32
+password_hash $password SensitiveParameter [] 32
+password_verify $password SensitiveParameter [] 32
+hash_hmac $key SensitiveParameter [] 32
+openssl_encrypt $data SensitiveParameter [] 32
+openssl_encrypt $passphrase SensitiveParameter [] 32
+openssl_private_decrypt $decrypted_data SensitiveParameter [] 32
+openssl_private_decrypt $private_key SensitiveParameter [] 32
+mysqli_connect $password SensitiveParameter [] 32
+PDO::__construct $password SensitiveParameter [] 32
+PDO::connect $password SensitiveParameter [] 32
+SQLite3::__construct $encryptionKey SensitiveParameter [] 32
+SQLite3::open $encryptionKey SensitiveParameter [] 32
+ZipArchive::setPassword $password SensitiveParameter [] 32
+ZipArchive::setEncryptionName $password SensitiveParameter [] 32
+PharData::setSignatureAlgorithm $privateKey SensitiveParameter [] 32
+mysqli::real_connect $password SensitiveParameter [] 32
+Parameter #0 [ <required> string $string ]
+Attribute [ SensitiveParameter ]
+object(SensitiveParameter)#1 (0) {
+}
+bool(false)
+int(1)
+int(0)
+int(1)
+Extension [ <persistent> extension #0 Core version 8.6.1 ] {

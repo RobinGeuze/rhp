@@ -1,0 +1,52 @@
+== tar
+-- metadata stays: ["M","newest"]
+-- in the file: "M"
+-- long path: 123
+-- buffered: ["b","b",false]
+-- short: UnexpectedValueException: internal corruption of phar "DIR/short.tar" (truncated entry)
+== zip
+-- metadata stays: ["M","newest"]
+-- in the file: "M"
+-- long path: 123
+-- buffered: ["b","b",false]
+-- short: UnexpectedValueException: internal corruption of phar "DIR/short.zip" (truncated entry)
+-- archive metadata: [2] PharData::getMetadata(): Error at offset 5 of 5 bytes
+false
+-- metadata: [2] PharFileInfo::getMetadata(): Error at offset 0 of 3 bytes
+false
+-- options: ValueError: PharFileInfo::getMetadata(): Option "max_depth" must be greater than or equal to 0
+-- options: TypeError: Phar::getMetadata(): Option "allowed_classes" must be of type array|bool, int given
+-- size: 9
+-- size: BadMethodCallException: phar error: Cannot retrieve contents, "size" in phar "DIR/bad.zip": phar error: internal corruption of phar "DIR/bad.zip" (actual filesize mismatch on file "size")
+-- size: [2] file_get_contents(): Failed to open stream: phar error: internal corruption of phar "DIR/bad.zip" (actual filesize mismatch on file "size")
+false
+-- size: PharException: Extraction from phar "DIR/bad.zip" failed: Cannot extract "size" to "out/size", unable to open internal file pointer: phar error: internal corruption of phar "DIR/bad.zip" (actual filesize mismatch on file "size")
+-- crc: 7
+-- crc: BadMethodCallException: phar error: Cannot retrieve contents, "crc" in phar "DIR/bad.zip": phar error: internal corruption of phar "DIR/bad.zip" (crc32 mismatch on file "crc")
+-- crc: [2] file_get_contents(): Failed to open stream: phar error: internal corruption of phar "DIR/bad.zip" (crc32 mismatch on file "crc")
+false
+-- crc: true
+-- crc: 7
+-- crc: ""
+-- crc: [2] file_get_contents(): Failed to open stream: phar error: internal corruption of phar "DIR/bad.zip" (crc32 mismatch on file "crc")
+false
+-- crc: true
+-- data: 7
+-- data: [8] PharFileInfo::getContent(): zlib: data error
+BadMethodCallException: phar error: Cannot retrieve contents, "data" in phar "DIR/bad.zip": phar error: internal corruption of phar "DIR/bad.zip" (actual filesize mismatch on file "data")
+-- data: [8] file_get_contents(): zlib: data error
+[2] file_get_contents(): Failed to open stream: phar error: internal corruption of phar "DIR/bad.zip" (actual filesize mismatch on file "data")
+false
+-- data: [8] PharData::extractTo(): zlib: data error
+PharException: Extraction from phar "DIR/bad.zip" failed: Cannot extract "data" to "out/data", unable to open internal file pointer: phar error: internal corruption of phar "DIR/bad.zip" (actual filesize mismatch on file "data")
+
+-- compress: [8] PharFileInfo::compress(): zlib: data error
+BadMethodCallException: phar error: Cannot decompress gzip-compressed file "data" in phar "DIR/bad.zip" in order to compress with bzip2: phar error: internal corruption of phar "DIR/bad.zip" (actual filesize mismatch on file "data")
+-- decompress: BadMethodCallException: Phar error: Cannot decompress gzip-compressed file "size" in phar "DIR/bad.zip": phar error: internal corruption of phar "DIR/bad.zip" (actual filesize mismatch on file "size")
+-- extracted: ""
+-- nul: [true,"n"]
+-- iterate: RuntimeException: Cannot access phar file entry '/b\ad' in archive 'DIR/bad.zip', phar error: invalid path "/b\ad" contains back-slash
+-- scandir: 6
+-- save: [7,"1"]
+636f72727570746564207461722066696c652028636865636b73756d206d69736d61746368206f662066696c6520226eff6d2229
+636f72727570746564207461722066696c65202d2068617264206c696e6b20746f206e6f6e2d6578697374656e742066696c652022fe22

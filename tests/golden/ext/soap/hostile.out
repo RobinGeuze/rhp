@@ -1,0 +1,49 @@
+entity: SoapFault: DTD are not supported by SOAP
+external: SoapFault: DTD are not supported by SOAP
+laughs: SoapFault: DTD are not supported by SOAP
+deep: {"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":{"v":... 7d65bdad88babfbb9126822970928e1d
+too deep: SoapFault: looks like we got no XML document
+href to itself: ""
+href round: SoapFault: SOAP-ERROR: Encoding: Unresolved reference '#c'
+href nowhere: SoapFault: SOAP-ERROR: Encoding: Unresolved reference '#zz'
+href outside: SoapFault: SOAP-ERROR: Encoding: External reference 'http://x/'
+huge array: [1]
+overflow array: SoapFault: SOAP-ERROR: Encoding: array index out of range
+negative array: [[1]]
+offset: SoapFault: SOAP-ERROR: Encoding: array index out of range
+position: {"1":{"1":1},"9":[2]}
+many dimensions: [[[[[[[[1]]]]]]]]
+numbers: SoapFault: SOAP-ERROR: Encoding: Invalid value for type 'int'
+base64: ""
+hex: SoapFault: SOAP-ERROR: Encoding: Invalid value for type 'hexBinary'
+odd hex: SoapFault: SOAP-ERROR: Encoding: Type 'hexBinary' value must contain an even number of hexadecimal digits
+unknown type: "1"
+processing: "1"
+no body: SoapFault: Body must be present in a SOAP envelope
+two bodies: null
+not soap: SoapFault: Wrong Version
+cut off: SoapFault: looks like we got no XML document
+nul: SoapFault: looks like we got no XML document
+group of itself: SoapFault: SOAP-ERROR: Parsing Schema: recursive group 'ref' attribute 'urn:w:G'
+extends itself: void say(T $n) # struct T {
+ T _;
+ int a;
+}
+extends itself: SoapFault: Body must be present in a SOAP envelope
+holds itself: void say(T $n) # struct T {
+ T a;
+}
+holds itself: SoapFault: Body must be present in a SOAP envelope
+imports itself: void say(UNKNOWN $n) # 
+imports itself: SoapFault: Body must be present in a SOAP envelope
+attribute group of itself: SoapFault: SOAP-ERROR: Parsing Schema: recursive attributeGroup 'ref' attribute 'urn:w:A'
+entity: void say(T $n) # struct T {
+ int text;
+}
+entity: SoapFault: Body must be present in a SOAP envelope
+occurs: SoapFault: SOAP-ERROR: Parsing Schema: minOccurs value is out of range
+no service: SoapFault: SOAP-ERROR: Parsing WSDL: Couldn't bind to service
+== arguments that go round
+object 497
+array ValueError: Recursive array cannot be encoded
+deep 3000

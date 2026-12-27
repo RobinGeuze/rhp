@@ -1,0 +1,23 @@
+bool(false)
+bool(false)
+  fseek(): Stream does not support seeking
+  rewind(): Stream does not support seeking
+int(7)
+string(4) "abc
+"
+int(11)
+int(-1)
+bool(false)
+int(11)
+bool(true)
+string(4) "def
+"
+string(0) ""
+bool(false)
+bool(true)
+bool(false)
+bool(true)
+bool(true)
+int(8)
+string(8) "FILTERED"
+Path must not be empty

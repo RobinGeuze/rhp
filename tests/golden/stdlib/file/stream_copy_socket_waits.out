@@ -1,0 +1,7 @@
+file_put_contents, timeout: [3,"abc",false,false]
+with data read ahead: ["line\n",false,"abc"]
+stream_copy_to_stream, timeout: [3,0,3,3]
+to memory, timeout: false
+closed peer: 3
+non-blocking source: [false,false,"abc"]
+full non-blocking target: [true,true,true,5,true]

@@ -26,6 +26,7 @@ echo "== fresh info\n";
 var_dump(curl_errno($h), curl_error($h));
 var_dump(curl_exec($h), curl_errno($h), curl_error($h));
 $i = curl_getinfo($h);
+unset($i['size_delivered']); // since libcurl 8.20
 var_dump(count($i), $i['url'], $i['content_type'], $i['http_code'], $i['effective_method'], $i['redirect_url'], $i['primary_port']);
 $h2 = curl_init('http://example.invalid/x');
 var_dump(curl_getinfo($h2, CURLINFO_EFFECTIVE_URL), curl_getinfo($h2, CURLINFO_EFFECTIVE_METHOD));

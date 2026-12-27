@@ -1,0 +1,11 @@
+  2: include(): Remote host file access not supported, file://i.php
+  2: include(): Failed to open stream: no suitable wrapper could be found
+  2: include(): Failed opening 'file://i.php' for inclusion (include_path='.')
+  2: include_once(): Remote host file access not supported, file://i.php
+  2: include_once(): Failed to open stream: no suitable wrapper could be found
+  2: include_once(): Failed opening 'file://i.php' for inclusion (include_path='.')
+bool(false)
+bool(false)
+  2: require(): Remote host file access not supported, file://i.php
+  2: require(): Failed to open stream: no suitable wrapper could be found
+Failed opening required 'file://i.php' (include_path='.')

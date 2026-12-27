@@ -1,0 +1,5 @@
+
+Fatal error: Cannot create Closure for new expression in new_second.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing new_second.inc

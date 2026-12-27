@@ -1,5 +1,6 @@
 <?php
 // Error and trace rendering (php's zend_exceptions.c / zend_builtin_functions.c).
+ob_start();
 function clean($s) { return str_replace([__FILE__, __DIR__], ['F', 'D'], $s); }
 
 echo "-- @ restores error_reporting set to fatal-only inside\n";
@@ -86,3 +87,7 @@ $p = new ReflectionProperty(Exception::class, 'trace');
 $p->setValue($e, [['file' => 'x', 'line' => 'y', 'function' => 'f', 'args' => [1, 'two']], 'bad']);
 set_error_handler(function ($no, $msg) { echo "warning: $msg\n"; });
 echo $e->getTraceAsString(), "\n";
+// Neither the directory of the script nor the number that ends the name of an
+// anonymous class is part of the output.
+$out = str_replace(__DIR__ . '/', '', ob_get_clean());
+echo preg_replace('/(@anonymous\0[^$]*\$)[0-9a-f]+/', '$1N', $out);

@@ -1,0 +1,127 @@
+
+# --- on MySQL (appended to ../../laravel-13/requests.toml by mysql_apps.py) ---
+# Sessions, cache and queue are tables here, so the requests above use the
+# database too; those below use Eloquent and the query builder (routes/shop.php).
+
+[[mask]]
+name = "uuid"
+pattern = '[0-9a-f]{8}-[0-9a-f]{4}-[47][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
+replace = "<UUID>"
+in = ["body", "files", "database"]
+
+# created_at of what a request made; the seeded rows are of January 2026.
+[[mask]]
+name = "created"
+pattern = '("(?:created|updated)_at":")(?!2026-01-)20\d\d-\d\d-\d\dT[\d:.]+Z'
+replace = "$1<DT>"
+in = ["body"]
+
+# The exception page lists the queries with their times.
+[[mask]]
+name = "query-time"
+pattern = '\b\d+(\.\d+)?( ?ms\b)'
+replace = "<MS>$2"
+in = ["body"]
+pass = ["debug"]
+
+[[request]]
+id = "my-posts"
+path = "/shop/posts"
+status = 200
+
+[[request]]
+id = "my-posts-page"
+path = "/shop/posts?page=2"
+status = 200
+
+[[request]]
+id = "my-cursor"
+path = "/shop/cursor"
+status = 200
+
+[[request]]
+id = "my-post"
+path = "/shop/posts/3"
+status = 200
+
+[[request]]
+id = "my-post-missing"
+path = "/shop/posts/999"
+status = 404
+
+[[request]]
+id = "my-visit-1"
+flow = "shop"
+path = "/shop/visits"
+status = 200
+
+[[request]]
+id = "my-create"
+flow = "shop"
+method = "POST"
+path = "/shop/posts"
+status = 201
+headers = ["X-XSRF-TOKEN: {cookie:XSRF-TOKEN}", "Accept: application/json"]
+body = 'title=New+%C3%A9%F0%9F%98%80&price=9.995&meta[a]=1&meta[b][]=x'
+
+[[request]]
+id = "my-create-again"
+flow = "shop"
+method = "POST"
+path = "/shop/posts"
+status = 422
+headers = ["X-XSRF-TOKEN: {cookie:XSRF-TOKEN}", "Accept: application/json"]
+body = 'title=New+%C3%A9%F0%9F%98%80&price=-1'
+
+[[request]]
+id = "my-comment"
+flow = "shop"
+method = "POST"
+path = "/shop/posts/2/comments"
+status = 302
+headers = ["X-XSRF-TOKEN: {cookie:XSRF-TOKEN}", "Referer: http://localhost/shop/visits"]
+body = 'body=It%27s+%5C+%22quoted%22'
+
+[[request]]
+id = "my-visit-2"
+flow = "shop"
+path = "/shop/visits"
+status = 200
+
+[[request]]
+id = "my-delete"
+flow = "shop"
+method = "DELETE"
+path = "/shop/posts/5"
+status = 200
+headers = ["X-XSRF-TOKEN: {cookie:XSRF-TOKEN}", "Accept: application/json"]
+
+[[request]]
+id = "my-cached"
+path = "/shop/cached"
+status = 200
+
+[[request]]
+id = "my-cached-2"
+path = "/shop/cached"
+status = 200
+
+[[request]]
+id = "my-rollback"
+path = "/shop/rollback"
+status = 200
+
+[[request]]
+id = "my-report"
+path = "/shop/report"
+status = 200
+
+[[request]]
+id = "my-queue"
+path = "/shop/queue"
+status = 200
+
+[[request]]
+id = "my-error"
+path = "/shop/error"
+status = 500

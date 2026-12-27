@@ -7,7 +7,12 @@ P=sys.argv[1]
 hd=open(P+'/html_document.c').read().split('\n')
 hp=open(P+'/html5_parser.c').read().split('\n')
 hh=open(P+'/html5_parser.h').read().split('\n')
-def sl(lines,a,b): return '\n'.join(lines[a-1:b])
+def sl(lines,first,last):
+    # from the line `first` to the line before `last` (whole lines, each once in the file)
+    for l in (first,last):
+        if lines.count(l) != 1:
+            sys.exit('gen.py: php-src changed near: '+l)
+    return '\n'.join(lines[lines.index(first):lines.index(last)])
 out=[]
 out.append(open(os.path.join(here,'head.c')).read())
 # parser header types (enum..context struct, without prototypes)
@@ -47,11 +52,13 @@ for a,b in reps:
     body=body.replace(a,b)
 out.append(body)
 # html_document.c parse parts
-part=sl(hd,38,84)+'\n'+sl(hd,97,767)
+part=(sl(hd,'typedef struct dom_line_column_cache {','/* https://dom.spec.whatwg.org/#dom-document-implementation */')+'\n'
+    +sl(hd,'static void dom_decoding_encoding_ctx_init(dom_decoding_encoding_ctx *ctx)','static bool check_options_validity(uint32_t arg_num, zend_long options)'))
 reps2=[("php_libxml_pretend_ctx_error_ex(","rhp_html5_report(")]
 for a,b in reps2: part=part.replace(a,b)
 out.append(part)
-out.append(sl(hd,1232,1326))
+out.append(sl(hd,'static zend_result dom_saveHTML_write_string_len_utf8_output(void *application_data, const char *buf, size_t len)',
+    'static zend_result dom_common_save(dom_output_ctx *output_ctx, dom_object *intern, const xmlDoc *docp, const xmlNode *node)'))
 # lexbor's selector engine adapted to libxml2 (ext/dom/lexbor/selectors-adapted)
 sh=open(P+'/lexbor/selectors-adapted/selectors.h').read()
 out.append(sh)

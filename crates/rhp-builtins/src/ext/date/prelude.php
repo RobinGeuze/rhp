@@ -1,3 +1,4 @@
+namespace {
 class DateError extends Error {}
 class DateObjectError extends DateError {}
 class DateRangeError extends DateError {}
@@ -29,6 +30,7 @@ interface DateTimeInterface {
     public function getTimestamp();
     public function getMicrosecond(): int;
     public function diff(DateTimeInterface $targetObject, bool $absolute = false);
+    #[\Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup();
     public function __serialize(): array;
     public function __unserialize(array $data): void;
@@ -38,6 +40,7 @@ class DateTime implements DateTimeInterface {
     public function __construct(string $datetime = "now", ?DateTimeZone $timezone = null) { __date('construct', $this, $datetime, $timezone); }
     public function __serialize(): array { return __date('__serialize', $this); }
     public function __unserialize(array $data): void { __date('__unserialize', $this, $data); }
+    #[\Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup() { __date('__wakeup', $this); }
     public static function __set_state(array $array) { return __date('__set_state', 'DateTime', $array); }
     public static function createFromImmutable(DateTimeImmutable $object) { return __date('createFrom', static::class, $object); }
@@ -66,6 +69,7 @@ class DateTimeImmutable implements DateTimeInterface {
     public function __construct(string $datetime = "now", ?DateTimeZone $timezone = null) { __date('construct', $this, $datetime, $timezone); }
     public function __serialize(): array { return __date('__serialize', $this); }
     public function __unserialize(array $data): void { __date('__unserialize', $this, $data); }
+    #[\Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup() { __date('__wakeup', $this); }
     public static function __set_state(array $array) { return __date('__set_state', 'DateTimeImmutable', $array); }
     public static function createFromFormat(string $format, string $datetime, ?DateTimeZone $timezone = null) { return __date('createFromFormat', static::class, $format, $datetime, $timezone, 'DateTimeImmutable::createFromFormat'); }
@@ -123,6 +127,7 @@ class DateTimeZone {
     public static function listIdentifiers(int $timezoneGroup = DateTimeZone::ALL, ?string $countryCode = null) { return __date('tz_identifiers', $timezoneGroup, $countryCode); }
     public function __serialize(): array { return __date('tz_serialize', $this); }
     public function __unserialize(array $data): void { __date('tz_unserialize', $this, $data); }
+    #[\Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup() { __date('tz_wakeup', $this); }
     public static function __set_state(array $array) { return __date('tz_set_state', $array); }
 }
@@ -133,6 +138,7 @@ class DateInterval {
     public function format(string $format) { return __date('iv_format', $this, $format); }
     public function __serialize(): array { return __date('iv_serialize', $this); }
     public function __unserialize(array $data): void { __date('iv_unserialize', $this, $data); }
+    #[\Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup() { __date('iv_wakeup', $this); }
     public static function __set_state(array $array) { return __date('iv_set_state', $array); }
 }
@@ -141,13 +147,23 @@ class DatePeriod implements IteratorAggregate {
     const EXCLUDE_START_DATE = 1;
     const INCLUDE_END_DATE = 2;
     public static function createFromISO8601String(string $specification, int $options = 0): static { return __date('dp_from_iso', static::class, $specification, $options); }
-    public function __construct($start = null, $interval = null, $end = null, $options = null) { __date('dp_construct', $this, func_get_args()); }
+    public function __construct($start = null, $interval = null, $end = null, $options = null) {
+        // (zpp converts the string in place, where a trace shows it.)
+        if (in_array(func_num_args(), [1, 2], true)) {
+            $made = false;
+            try { $start = __date('dp_isostr', $start); $made = true; }
+            // (The TypeError, with what stopped the conversion before it.)
+            finally { if (!$made) { __date('dp_construct', $this, func_get_args()); } }
+        }
+        __date('dp_construct', $this, func_get_args());
+    }
     public function getStartDate() { return __date('dp_start', $this); }
     public function getEndDate() { return __date('dp_end', $this); }
     public function getDateInterval() { return __date('dp_interval', $this); }
     public function getRecurrences() { return __date('dp_recurrences', $this); }
     public function __serialize(): array { return __date('dp_serialize', $this); }
     public function __unserialize(array $data): void { __date('dp_unserialize', $this, $data); }
+    #[\Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup() { __date('dp_wakeup', $this); }
     public static function __set_state(array $array) { return __date('dp_set_state', $array); }
     public function getIterator(): Iterator { return __date('dp_iterator', $this); }
@@ -187,3 +203,29 @@ function timezone_transitions_get(DateTimeZone $object, int $timestampBegin = PH
 function timezone_location_get(DateTimeZone $object) { return __date('tz_location', $object); }
 function date_interval_create_from_date_string(string $datetime) { return __date('iv_from_string', $datetime, false); }
 function date_interval_format(DateInterval $object, string $format) { return __date('iv_format', $object, $format); }
+}
+namespace Time {
+    class TimeException extends \Exception {}
+
+    final readonly class Duration {
+        public int $seconds;
+        public int $nanoseconds;
+        public bool $negative;
+        private function __construct() { throw new \Error('Cannot directly construct Time\Duration, use Time\Duration::from*() methods instead'); }
+        public function __unserialize($data) { __time_duration('__unserialize', $this, $data); }
+        public static function fromSeconds($seconds, $nanoseconds = 0) { return __time_duration('fromSeconds', $seconds, $nanoseconds); }
+        public static function fromNanoseconds($nanoseconds) { return __time_duration('fromNanoseconds', $nanoseconds); }
+        public static function fromMicroseconds($microseconds) { return __time_duration('fromMicroseconds', $microseconds); }
+        public static function fromMilliseconds($milliseconds) { return __time_duration('fromMilliseconds', $milliseconds); }
+        public static function fromMinutes($minutes) { return __time_duration('fromMinutes', $minutes); }
+        public static function fromHours($hours) { return __time_duration('fromHours', $hours); }
+        public static function fromIso8601DurationString(string $specification) { return __time_duration('fromIso8601DurationString', $specification); }
+        public function negate() { return __time_duration('negate', $this); }
+        public function absolute() { return __time_duration('absolute', $this); }
+        public function add($duration) { return __time_duration('add', $this, $duration); }
+        public function sub($duration) { return __time_duration('sub', $this, $duration); }
+        public function multiplyBy($factor) { return __time_duration('multiplyBy', $this, $factor); }
+        public function divideBy($divisor) { return __time_duration('divideBy', $this, $divisor); }
+        public static function compare($a, $b) { return __time_duration('compare', $a, $b); }
+    }
+}

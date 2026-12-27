@@ -1,0 +1,126 @@
+[/a/][x][/b/][/a/][x][/b/]array(2) {
+  [0]=>
+  string(1) "x"
+  ["k"]=>
+  string(1) "x"
+}
+int(4)
+No error
+Error: Object of class stdClass could not be converted to string
+int(0)
+No error
+Error: Object of class stdClass could not be converted to string
+int(1)
+No error
+
+Warning: Array to string conversion in preg_replace_conversions.php on line 25
+Error: Object of class stdClass could not be converted to string
+int(1)
+No error
+
+Warning: Array to string conversion in preg_replace_conversions.php on line 26
+
+Warning: preg_replace(): Delimiter must not be alphanumeric, backslash, or NUL byte in preg_replace_conversions.php on line 26
+
+Warning: Array to string conversion in preg_replace_conversions.php on line 26
+
+Warning: preg_replace(): Delimiter must not be alphanumeric, backslash, or NUL byte in preg_replace_conversions.php on line 26
+array(0) {
+}
+int(0)
+Internal error
+array(2) {
+  [0]=>
+  string(1) "b"
+  [5]=>
+  string(2) "zb"
+}
+int(2)
+No error
+[/a/][/b/][/a/][/b/]array(2) {
+  [0]=>
+  string(2) "AB"
+  ["k"]=>
+  string(2) "BA"
+}
+int(4)
+No error
+Error: Object of class stdClass could not be converted to string
+int(1)
+No error
+Error: Object of class stdClass could not be converted to string
+int(1)
+No error
+Exception: cb
+int(1)
+Internal error
+
+Warning: Array to string conversion in preg_replace_conversions.php on line 32
+Exception: cb
+int(1)
+Internal error
+Error: Object of class stdClass could not be converted to string
+int(1)
+Internal error
+
+Warning: Array to string conversion in preg_replace_conversions.php on line 34
+
+Warning: Array to string conversion in preg_replace_conversions.php on line 34
+string(11) "ArrayArraya"
+int(2)
+No error
+
+Warning: preg_replace_callback(): Delimiter must not be alphanumeric, backslash, or NUL byte in preg_replace_conversions.php on line 35
+
+Warning: preg_replace_callback(): Delimiter must not be alphanumeric, backslash, or NUL byte in preg_replace_conversions.php on line 35
+array(0) {
+}
+int(1)
+Internal error
+
+Warning: Array to string conversion in preg_replace_conversions.php on line 36
+Exception: cb
+string(5) "unset"
+No error
+
+Warning: preg_replace_callback_array(): Delimiter must not be alphanumeric, backslash, or NUL byte in preg_replace_conversions.php on line 37
+NULL
+string(5) "unset"
+Internal error
+
+Warning: Array to string conversion in preg_replace_conversions.php on line 38
+array(3) {
+  [0]=>
+  string(2) "AB"
+  [1]=>
+  string(1) "B"
+  [2]=>
+  string(5) "ArrAy"
+}
+int(4)
+No error
+array(2) {
+  [0]=>
+  string(1) "b"
+  [2]=>
+  string(2) "bb"
+}
+int(3)
+No error
+bool(false)
+string(5) "unset"
+Malformed UTF-8 characters, possibly incorrectly encoded
+array(2) {
+  [0]=>
+  string(1) "a"
+  [2]=>
+  string(2) "ca"
+}
+string(5) "unset"
+No error
+bool(false)
+string(5) "unset"
+Malformed UTF-8 characters, possibly incorrectly encoded
+bool(false)
+string(5) "unset"
+Backtrack limit exhausted

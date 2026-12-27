@@ -1,0 +1,64 @@
+object(Closure)#3 (3) {
+  ["function"]=>
+  string(6) "W::mag"
+  ["this"]=>
+  object(W2)#2 (0) {
+  }
+  ["parameter"]=>
+  array(1) {
+    ["$arguments"]=>
+    string(10) "<optional>"
+  }
+}
+Closure Object
+(
+    [function] => W::mag
+    [this] => W2 Object
+        (
+        )
+
+    [parameter] => Array
+        (
+            [$arguments] => <optional>
+        )
+
+)
+object(Closure)#4 (2) {
+  ["function"]=>
+  string(7) "W::smag"
+  ["parameter"]=>
+  array(1) {
+    ["$arguments"]=>
+    string(10) "<optional>"
+  }
+}
+array(2) {
+  [0]=>
+  string(4) "smag"
+  [1]=>
+  array(1) {
+    [0]=>
+    int(1)
+  }
+}
+array(2) {
+  [0]=>
+  string(3) "mag"
+  [1]=>
+  array(1) {
+    [0]=>
+    int(2)
+  }
+}
+bool(true)
+string(6) "W2::zz"
+bool(true)
+string(6) "W2::zz"
+bool(true)
+string(6) "W2::zz"
+Closure [ <internal> public method mag ] {
+
+  - Parameters [1] {
+    Parameter #0 [ <optional> mixed ...$arguments ]
+  }
+}

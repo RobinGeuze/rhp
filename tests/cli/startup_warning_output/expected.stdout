@@ -1,0 +1,8 @@
+
+Warning: Invalid "pgsql.max_persistent" setting. Invalid quantity "x": no valid leading digits, interpreting as "0" for backwards compatibility in Unknown on line 0
+array(1) {
+  [0]=>
+  string(14) "ob_tidyhandler"
+}
+string(1) "1"
+int(1)

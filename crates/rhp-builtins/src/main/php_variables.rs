@@ -260,6 +260,8 @@ pub enum TreatData {
     /// The `Cookie` header (`$_COOKIE`): split on `;`, leading blanks
     /// dropped from names, values raw-url-decoded, first duplicate wins.
     Cookie,
+    /// parse_str()'s string: parsed as [`TreatData::Form`].
+    Str,
 }
 
 /// `php_default_treat_data`: parse request input into a superglobal array.
@@ -270,13 +272,26 @@ pub fn treat_data(
     separators: &[u8],
     max_vars: i64,
 ) -> (PhpArray, bool) {
+    // mbstring's treat_data, with mbstring.encoding_translation.
+    #[cfg(feature = "mbstring-libmbfl")]
+    {
+        use crate::ext::mbstring::Input;
+        let input = match kind {
+            TreatData::Form => Input::Get,
+            TreatData::Cookie => Input::Cookie,
+            TreatData::Str => Input::Str,
+        };
+        if let Some(r) = crate::ext::mbstring::treat_data(input, data, separators, max_vars) {
+            return r;
+        }
+    }
     let mut out = PhpArray::new();
     let data = match data.iter().position(|&b| b == 0) {
         Some(p) => &data[..p],
         None => data,
     };
     let seps: &[u8] = match kind {
-        TreatData::Form => separators,
+        TreatData::Form | TreatData::Str => separators,
         TreatData::Cookie => b";",
     };
     let mut count = 0i64;
@@ -302,7 +317,7 @@ pub fn treat_data(
                 let raw = &var[p + 1..];
                 let v = match kind {
                     TreatData::Cookie => raw_url_decode(raw),
-                    TreatData::Form => url_decode(raw),
+                    TreatData::Form | TreatData::Str => url_decode(raw),
                 };
                 (&var[..p], v)
             }
@@ -310,7 +325,7 @@ pub fn treat_data(
         };
         let name = match kind {
             TreatData::Cookie => name.to_vec(),
-            TreatData::Form => url_decode(name),
+            TreatData::Form | TreatData::Str => url_decode(name),
         };
         register_variable_ex(&mut out, &name, val, kind == TreatData::Cookie);
     }
@@ -323,6 +338,14 @@ pub fn treat_data(
 /// `max_input_vars` after registering (so one variable more is kept).
 /// Returns the array and whether the limit was exceeded.
 pub fn post_form_vars(body: &[u8], max_vars: i64) -> (PhpArray, bool) {
+    // php_mb_post_handler, with mbstring.encoding_translation.
+    #[cfg(feature = "mbstring-libmbfl")]
+    {
+        use crate::ext::mbstring::{treat_data, Input};
+        if let Some(r) = treat_data(Input::Post, body, b"&", max_vars) {
+            return r;
+        }
+    }
     let mut out = PhpArray::new();
     let mut ptr = 0;
     let mut count = 0i64;

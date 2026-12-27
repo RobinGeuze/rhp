@@ -21,7 +21,6 @@ array(2) {
   ["n"]=>
   int(3)
 }
-Object stdClass#5 not contained in WeakMap
 visit 0
 visit 2
 visit 9

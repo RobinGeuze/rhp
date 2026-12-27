@@ -74,7 +74,7 @@ bool(true)
 bool(false)
 bool(false)
 bool(true)
-get_class_methods(): Argument #1 ($object_or_class) must be an object or a valid class name, string given
+get_class_methods(): Argument #1 ($object_or_class) must be an object or a valid class name, "Nope" given
 int(2)
 bool(true)
 bool(true)

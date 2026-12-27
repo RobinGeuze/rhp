@@ -1,0 +1,136 @@
+== keeps
+
+Warning: include(): Unprocessed filter buckets remaining on input brigade in F on line 23
+
+Warning: include(): Failed opening 'php://filter/read=keeps/resource=F' for inclusion (include_path='.') in F on line 23
+
+Warning: include(): Unprocessed filter buckets remaining on input brigade in F on line 19
+
+Warning: include(): Failed opening 'php://filter/read=keeps/resource=F' for inclusion (include_path='.') in F on line 19
+bool(false)
+bool(false)
+
+Warning: include(): Unprocessed filter buckets remaining on input brigade in F on line 24
+
+Warning: include(): Failed opening 'php://filter/read=keeps/resource=F' for inclusion (include_path='.') in F on line 24
+array(1) {
+  [0]=>
+  bool(false)
+}
+== warns
+
+Warning: from filter() in F on line 9
+
+Warning: Undefined variable $undefined in F on line 10
+
+Warning: hex2bin(): Hexadecimal input string must have an even length in F on line 11
+
+Warning: include(): Unprocessed filter buckets remaining on input brigade in F on line 23
+
+Warning: include(): Failed opening 'php://filter/read=warns/resource=F' for inclusion (include_path='.') in F on line 23
+
+Warning: from filter() in F on line 9
+
+Warning: Undefined variable $undefined in F on line 10
+
+Warning: hex2bin(): Hexadecimal input string must have an even length in F on line 11
+
+Warning: include(): Unprocessed filter buckets remaining on input brigade in F on line 19
+
+Warning: include(): Failed opening 'php://filter/read=warns/resource=F' for inclusion (include_path='.') in F on line 19
+bool(false)
+bool(false)
+
+Warning: from filter() in F on line 9
+
+Warning: Undefined variable $undefined in F on line 10
+
+Warning: hex2bin(): Hexadecimal input string must have an even length in F on line 11
+
+Warning: include(): Unprocessed filter buckets remaining on input brigade in F on line 24
+
+Warning: include(): Failed opening 'php://filter/read=warns/resource=F' for inclusion (include_path='.') in F on line 24
+array(1) {
+  [0]=>
+  bool(false)
+}
+== string.rot13|keeps
+
+Warning: include(): Unprocessed filter buckets remaining on input brigade in F on line 23
+
+Warning: include(): Failed opening 'php://filter/read=string.rot13|keeps/resource=F' for inclusion (include_path='.') in F on line 23
+
+Warning: include(): Unprocessed filter buckets remaining on input brigade in F on line 19
+
+Warning: include(): Failed opening 'php://filter/read=string.rot13|keeps/resource=F' for inclusion (include_path='.') in F on line 19
+bool(false)
+bool(false)
+
+Warning: include(): Unprocessed filter buckets remaining on input brigade in F on line 24
+
+Warning: include(): Failed opening 'php://filter/read=string.rot13|keeps/resource=F' for inclusion (include_path='.') in F on line 24
+array(1) {
+  [0]=>
+  bool(false)
+}
+
+Warning: require(): Unprocessed filter buckets remaining on input brigade in F on line 27
+Error: Failed opening required 'php://filter/read=keeps/resource=F' (include_path='.')
+
+Warning: file_get_contents(): Unprocessed filter buckets remaining on input brigade in F on line 31
+int(0)
+
+Warning: {closure:F:45}(): Unable to create or locate filter "fails" in F on line 45
+
+Warning: {closure:F:45}(): Unable to create filter (fails) in F on line 45
+Error: Undefined constant "FOO"
+
+Warning: inner(): Unable to create or locate filter "fails" in F on line 19
+
+Warning: inner(): Unable to create filter (fails) in F on line 19
+Error: Undefined constant "FOO"
+
+Warning: inner(): Unable to create or locate filter "fails" in F on line 19
+
+Warning: inner(): Unable to create filter (fails) in F on line 19
+Error: Undefined constant "FOO"
+
+Warning: file_get_contents(): Unable to create or locate filter "fails" in F on line 47
+
+Warning: file_get_contents(): Unable to create filter (fails) in F on line 47
+Error: Undefined constant "FOO"
+
+Warning: main(): Unable to create or locate filter "fails" in F on line 53
+
+Warning: main(): Unable to create filter (fails) in F on line 53
+Error: Undefined constant "FOO"
+
+Warning: {closure:F:45}(): Unprocessed filter buckets remaining on input brigade in F on line 45
+Exception: from filter()
+
+Warning: inner(): Unprocessed filter buckets remaining on input brigade in F on line 19
+Exception: from filter()
+
+Warning: inner(): Unprocessed filter buckets remaining on input brigade in F on line 19
+Exception: from filter()
+
+Warning: file_get_contents(): Unprocessed filter buckets remaining on input brigade in F on line 47
+Exception: from filter()
+
+Warning: main(): Unprocessed filter buckets remaining on input brigade in F on line 53
+Exception: from filter()
+
+Warning: {closure:F:45}(): Unprocessed filter buckets remaining on input brigade in F on line 45
+Exception: from filter()
+
+Warning: inner(): Unprocessed filter buckets remaining on input brigade in F on line 19
+Exception: from filter()
+
+Warning: inner(): Unprocessed filter buckets remaining on input brigade in F on line 19
+Exception: from filter()
+
+Warning: file_get_contents(): Unprocessed filter buckets remaining on input brigade in F on line 47
+Exception: from filter()
+
+Warning: main(): Unprocessed filter buckets remaining on input brigade in F on line 53
+Exception: from filter()

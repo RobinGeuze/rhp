@@ -1,0 +1,57 @@
+buffering: [false,false,null,true]
+stopBuffering: UnexpectedValueException: Cannot write out phar archive, phar is read-only
+delete: UnexpectedValueException: Cannot write out phar archive, phar is read-only
+setAlias: UnexpectedValueException: Cannot write out phar archive, phar is read-only
+setStub: UnexpectedValueException: Cannot change stub, phar is read-only
+setDefaultStub: UnexpectedValueException: Cannot change stub: phar.readonly=1
+setDefaultStub: UnexpectedValueException: Cannot change stub: phar.readonly=1
+setSignatureAlgorithm: UnexpectedValueException: Cannot set signature algorithm, phar is read-only
+compress: UnexpectedValueException: Cannot compress phar archive, phar is read-only
+compress: UnexpectedValueException: Cannot compress phar archive, phar is read-only
+decompress: UnexpectedValueException: Cannot decompress phar archive, phar is read-only
+compressFiles: BadMethodCallException: Phar is readonly, cannot change compression
+decompressFiles: BadMethodCallException: Phar is readonly, cannot change compression
+copy: UnexpectedValueException: Cannot copy "a" to "b", phar is read-only
+setMetadata: BadMethodCallException: Write operations disabled by the php.ini setting phar.readonly
+delMetadata: BadMethodCallException: Write operations disabled by the php.ini setting phar.readonly
+addEmptyDir: BadMethodCallException: Directory q does not exist and cannot be created: phar error: file "q" in phar "DIR/r.phar" cannot be opened for writing, disabled by ini setting
+addEmptyDir: BadMethodCallException: Cannot create a directory in magic ".phar" directory
+addFile: BadMethodCallException: Entry r.phar does not exist and cannot be created: phar error: file "r.phar" in phar "DIR/r.phar" cannot be opened for writing, disabled by ini setting
+addFile: RuntimeException: phar error: unable to open file "/nope" to add to phar archive
+addFromString: BadMethodCallException: Entry q does not exist and cannot be created: phar error: file "q" in phar "DIR/r.phar" cannot be opened for writing, disabled by ini setting
+addFromString: BadMethodCallException: Cannot create any files in magic ".phar" directory
+buildFromDirectory: UnexpectedValueException: Cannot write to archive - write operations restricted by INI setting
+buildFromIterator: UnexpectedValueException: Cannot write out phar archive, phar is read-only
+convertToExecutable: UnexpectedValueException: Cannot write out executable phar archive, phar is read-only
+offsetSet: BadMethodCallException: Write operations disabled by the php.ini setting phar.readonly
+offsetUnset: BadMethodCallException: Write operations disabled by the php.ini setting phar.readonly
+convertToData: UnexpectedValueException: Cannot write out data phar archive, use Phar::TAR or Phar::ZIP
+convertToData: UnexpectedValueException: Cannot write out data phar archive, use Phar::TAR or Phar::ZIP
+chmod: PharException: Cannot modify permissions for file "a.txt" in phar "DIR/r.phar", write operations are prohibited
+setMetadata: BadMethodCallException: Write operations disabled by the php.ini setting phar.readonly
+delMetadata: BadMethodCallException: Write operations disabled by the php.ini setting phar.readonly
+compress: BadMethodCallException: Phar is readonly, cannot change compression
+decompress: BadMethodCallException: Phar is readonly, cannot decompress
+compress: BadMethodCallException: Phar is readonly, cannot change compression
+decompress stored: true
+dir: BadMethodCallException: Phar entry is a directory, cannot set compression
+dir: BadMethodCallException: Phar entry "d" is a temporary directory (not an actual entry in the archive), cannot chmod
+extract: [true,"hello hello hello"]
+extract: PharException: Extraction from phar "DIR/r.phar" failed: Cannot extract "a.txt" to "DIR/o/a.txt", path already exists
+extract: PharException: phar error: attempted to extract non-existent file or directory "nope" from phar "DIR/r.phar"
+extract: [true,[".","..","a.txt","d"],[".","..","b.txt"]]
+to tar: "DIR/r.tar"
+to zip: "DIR/r.zip"
+to tar.gz: "DIR/r.tar.gz"
+read: [[3,"hello hello hello","100644",false,true],[3,"hello hello hello","100644",true,true],[3,"hello hello hello","100644",false,true]]
+unlink: PharException: phar archive "DIR/r.phar" has open file handles or objects.  fclose() all file handles, and unset() all objects prior to calling unlinkArchive()
+unlink: [true,false]
+unlink: PharException: Unknown phar archive "DIR/r.phar": unable to open phar for reading "DIR/r.phar"
+unlink: ValueError: Phar::unlinkArchive(): Argument #1 ($filename) must not contain any null bytes
+unlink: PharException: Unknown phar archive "no.txt": internal corruption of phar "DIR/no.txt" (truncated entry)
+stub: [6651,"ccccee78d775afb4f901817076e106dc",6659,6651]
+stub: PharException: Illegal filename passed in for stub creation, was 401 characters long, and only 400 or less is allowed
+stub: PharException: Illegal web filename passed in for stub creation, was 401 characters long, and only 400 or less is allowed
+stub: ValueError: Phar::createDefaultStub(): Argument #2 ($webIndex) must not contain any null bytes
+crc: ["xyy"]
+crc: "xyy"

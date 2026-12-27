@@ -11,7 +11,7 @@
 //! DL support, whose `extension=` entries do nothing). See
 //! docs/design/extensions.md ("php extension modules").
 
-use rhp_values::{conv, ops::deref, Value};
+use rhp_values::Value;
 
 use crate::main::ini::{ini_parse_bool, ini_value};
 use crate::{Host, Thrown};
@@ -110,7 +110,7 @@ pub(crate) fn startup_extension_error(filename: &[u8]) -> Option<String> {
 }
 
 pub(crate) fn fn_dl(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let filename = conv::to_string_bytes(&deref(&args[0]));
+    let filename = crate::zend::zpp::path_param(host, args, 0, "dl", "extension_filename")?;
     let on = |n: &[u8]| ini_value(n).flatten().is_some_and(|v| ini_parse_bool(&v));
     if !on(b"enable_dl") {
         crate::warn(host, "dl", "Dynamically loaded extensions aren't enabled")?;
@@ -127,11 +127,8 @@ pub(crate) fn fn_dl(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown
         )?;
         return Ok(Value::Bool(false));
     }
-    // php_load_extension, MODULE_TEMPORARY. (It works on the C string.)
-    let filename = &filename[..filename
-        .iter()
-        .position(|&b| b == 0)
-        .unwrap_or(filename.len())];
+    // php_load_extension, MODULE_TEMPORARY.
+    let filename = &filename[..];
     if filename.contains(&b'/') {
         crate::warn(
             host,

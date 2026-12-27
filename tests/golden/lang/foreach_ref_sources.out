@@ -1,0 +1,6 @@
+[2,3]
+{"a":[2,3]}
+[2,3]
+A
+Only variable references should be returned by reference @7
+bool(true)

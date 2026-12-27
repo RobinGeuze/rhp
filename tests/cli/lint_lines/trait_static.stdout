@@ -1,0 +1,5 @@
+
+Fatal error: Cannot use "static" as trait name, as it is reserved in {DIR}/trait_static.php on line 8
+Stack trace:
+#0 {main}
+Errors parsing {DIR}/trait_static.php

@@ -5,13 +5,16 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::parse::cst::{ClassLikeMember, Program as AstProgram, Statement};
+use crate::parse::cst::{Program as AstProgram, Statement};
 use rhp_bytecode::{ClassProto, FunctionProto};
 use rhp_values::{PhpStr, Thrown, Value};
 
 use crate::fold::fold_const;
 use crate::names::{join_ns, NsContext};
 use crate::Builtins;
+
+/// A compile diagnostic: level, message, line.
+type Diag = (i64, String, u32);
 
 /// The file being compiled. Each compile builds one (the prelude its own) and
 /// every builder borrows it, so nothing outlives the compile or leaks into
@@ -25,9 +28,8 @@ pub(crate) struct FileCtx<'s> {
     /// The source (empty for the prelude), for what the AST drops: doc
     /// comments and the newline a `?>` swallows.
     pub(crate) src: &'s [u8],
-    /// The source's tokens, comments included, lexed on the first doc
-    /// comment lookup.
-    tokens: OnceCell<Vec<crate::parse::Token>>,
+    /// The declarations that have a doc comment, found on the first lookup.
+    doc_comments: OnceCell<Vec<crate::doc_comments::Claim>>,
     /// The variables the file may alias, scanned on first use
     /// ([`FileCtx::may_alias`]).
     alias_marks: OnceCell<AliasMarks>,
@@ -55,14 +57,14 @@ pub(crate) struct FileCtx<'s> {
     /// The end offset of each function in `sigs`: php knows a function
     /// at compile time only after its declaration was compiled.
     pub(crate) sig_ends: HashMap<Vec<u8>, u32>,
+    /// The functions in `sigs` that only return a literal: php's optimizer
+    /// inlines their calls (zend_try_inline_call).
+    pub(crate) const_functions: std::collections::HashSet<Vec<u8>>,
+    /// See [`crate::known::early_classes`].
+    pub(crate) early_classes: HashMap<Vec<u8>, crate::known::EarlyClass>,
     /// The byte offset after `__halt_compiler();`: this file's
     /// `__COMPILER_HALT_OFFSET__`.
     pub(crate) halt_offset: Option<i64>,
-    /// Method name (lowercase) -> per-position "could be by-reference" mask:
-    /// true at position i if ANY method of that name declares `&` there. A
-    /// call site passes those positions by reference; by-value callees simply
-    /// deref, so over-approximation across classes is safe.
-    method_ref: HashMap<Vec<u8>, Vec<bool>>,
     /// The namespace context of the statement being compiled.
     ns: RefCell<Rc<NsContext>>,
     /// A trait body is being compiled: `__CLASS__` there names the *using*
@@ -95,11 +97,14 @@ pub(crate) struct FileCtx<'s> {
     /// of `cond_classes[0]`.
     pub(crate) num_top_classes: u32,
     /// The earliest compile error (source offset, line, message) recorded by
+    /// The compile error came after the whole file was compiled.
+    pub(crate) at_end: std::cell::Cell<bool>,
     /// [`FileCtx::fatal`].
-    fatal: RefCell<Option<(u32, u32, String)>>,
-    /// Diagnostics php raises while compiling (level, message, line):
-    /// `Program::compile_diags`.
-    pub(crate) compile_diags: RefCell<Vec<(i64, String, u32)>>,
+    pub(crate) fatal: RefCell<Option<(u32, u32, String)>>,
+    /// Diagnostics php raises while compiling (`Program::compile_diags`),
+    /// each with the source offset php's compiler has reached when it
+    /// raises it: their order, which the line reported need not follow.
+    compile_diags: RefCell<Vec<(u32, Diag)>>,
     /// Diagnostics php's scanner raises (level, message, byte offset): the
     /// whole file is scanned before anything compiles, so they come first.
     pub(crate) scan_diags: RefCell<Vec<(i64, String, u32)>>,
@@ -124,6 +129,9 @@ pub(crate) struct ClassScope {
     /// (php's active class's constants_table, which
     /// zend_try_ct_eval_class_const substitutes).
     pub(crate) consts: RefCell<HashMap<Vec<u8>, Value>>,
+    /// The methods compiled so far, the current one included: where the name
+    /// is, and whether it is private or final.
+    pub(crate) methods: RefCell<Vec<(mago_span::Span, bool)>>,
 }
 
 impl<'s> FileCtx<'s> {
@@ -140,7 +148,7 @@ impl<'s> FileCtx<'s> {
             builtins,
             file,
             src,
-            tokens: OnceCell::new(),
+            doc_comments: OnceCell::new(),
             alias_marks: OnceCell::new(),
             anon_keys: RefCell::new(HashMap::new()),
             line_starts: Vec::new(),
@@ -150,8 +158,9 @@ impl<'s> FileCtx<'s> {
             sig_names: HashMap::new(),
             ref_returning: Default::default(),
             sig_ends: HashMap::new(),
+            const_functions: Default::default(),
+            early_classes: HashMap::new(),
             halt_offset: None,
-            method_ref: HashMap::new(),
             ns: RefCell::new(Rc::new(NsContext::default())),
             in_trait: Cell::new(false),
             in_interface: Cell::new(false),
@@ -163,6 +172,7 @@ impl<'s> FileCtx<'s> {
             anon_classes: RefCell::new(Vec::new()),
             cond_classes: RefCell::new(Vec::new()),
             num_top_classes: 0,
+            at_end: Default::default(),
             fatal: RefCell::new(None),
             compile_diags: RefCell::new(Vec::new()),
             scan_diags: RefCell::new(Vec::new()),
@@ -205,12 +215,22 @@ impl<'s> FileCtx<'s> {
                 if func.ampersand.is_some() {
                     cx.ref_returning.insert(fqn.clone());
                 }
+                if params.is_empty()
+                    && func.ampersand.is_none()
+                    && func.return_type_hint.is_none()
+                    && matches!(
+                        func.body.statements.iter().next(),
+                        Some(Statement::Return(r)) if matches!(r.value, Some(crate::parse::cst::Expression::Literal(_)))
+                    )
+                {
+                    cx.const_functions.insert(fqn.clone());
+                }
                 use mago_span::HasSpan;
                 cx.sig_ends.insert(fqn.clone(), func.span().end.offset);
                 cx.sigs.insert(fqn, flags);
             }
         }
-        cx.method_ref = collect_method_refs(flat);
+        cx.early_classes = crate::known::early_classes(flat);
         cx.halt_offset = flat.iter().find_map(|(_, st)| match st {
             Statement::HaltCompiler(h) => {
                 use mago_span::HasSpan;
@@ -234,15 +254,10 @@ impl<'s> FileCtx<'s> {
         cx
     }
 
-    /// The prelude: no file name, source or line map, and only its own
-    /// method signatures (`flat` is its statements).
-    pub(crate) fn prelude(
-        builtins: &'s Builtins,
-        flat: &[(Rc<NsContext>, &Statement)],
-    ) -> FileCtx<'s> {
+    /// The prelude: no file name, source or line map.
+    pub(crate) fn prelude(builtins: &'s Builtins) -> FileCtx<'s> {
         let mut cx = FileCtx::empty(builtins, PhpStr::from_bytes(Vec::new()), b"");
         cx.is_prelude = true;
-        cx.method_ref = collect_method_refs(flat);
         cx
     }
 
@@ -268,6 +283,19 @@ impl<'s> FileCtx<'s> {
         r
     }
 
+    /// Run `f` with the diagnostics it raises reported at the line of
+    /// `offset`: php compiles a function's types at the parameter's or the
+    /// declaration's line.
+    pub(crate) fn diags_at<T>(&self, offset: u32, f: impl FnOnce() -> T) -> T {
+        let n = self.compile_diags.borrow().len();
+        let r = f();
+        let line = self.line_of(offset);
+        for d in self.compile_diags.borrow_mut().iter_mut().skip(n) {
+            *d = (offset, (d.1 .0, std::mem::take(&mut d.1 .1), line));
+        }
+        r
+    }
+
     /// [`FileCtx::fatal`] reported at `line`, ordered as if found at source
     /// `order` (php raises some errors at a declaration's first line only
     /// after compiling its body).
@@ -278,10 +306,50 @@ impl<'s> FileCtx<'s> {
         }
     }
 
+    /// Whether a compile error was recorded for something in `span`.
+    pub(crate) fn fails_in(&self, span: &std::ops::Range<u32>) -> bool {
+        self.fatal
+            .borrow()
+            .as_ref()
+            .is_some_and(|(o, _, _)| span.contains(o))
+    }
+
+    /// The compile error recorded for something in `span` is one of `line`.
+    pub(crate) fn fatal_moves(&self, span: std::ops::Range<u32>, line: u32) {
+        if let Some((o, l, _)) = self.fatal.borrow_mut().as_mut() {
+            if span.contains(o) {
+                *l = line;
+            }
+        }
+    }
+
+    /// Whether the compile error recorded so far is the one at `offset`.
+    pub(crate) fn fails_at(&self, offset: u32) -> bool {
+        self.fatal
+            .borrow()
+            .as_ref()
+            .is_some_and(|(o, _, _)| *o == offset)
+    }
+
     /// Record a diagnostic php raises while compiling, at the line of `offset`.
     pub(crate) fn diag(&self, level: i64, offset: u32, message: String) {
-        let line = self.line_of(offset);
-        self.compile_diags.borrow_mut().push((level, message, line));
+        self.diag_line(level, offset, self.line_of(offset), message);
+    }
+
+    /// [`FileCtx::diag`] reported at `line`, ordered as if raised at source
+    /// `order` (php reports some at a declaration's first line only after
+    /// compiling its body).
+    pub(crate) fn diag_line(&self, level: i64, order: u32, line: u32, message: String) {
+        self.compile_diags
+            .borrow_mut()
+            .push((order, (level, message, line)));
+    }
+
+    /// [`FileCtx::diag`] at `line`, where only that is known: before what
+    /// the line itself raises.
+    pub(crate) fn diag_at_line(&self, level: i64, line: u32, message: String) {
+        let start = self.line_starts.get(line.saturating_sub(1) as usize);
+        self.diag_line(level, start.copied().unwrap_or(0), line, message);
     }
 
     /// A diagnostic of php's scanner at byte `offset`.
@@ -290,17 +358,21 @@ impl<'s> FileCtx<'s> {
     }
 
     /// All diagnostics in php's order: the scanner's in source order, then
-    /// the compiler's by line.
-    pub(crate) fn take_diags(&self, extra: Vec<(i64, String, u32)>) -> Vec<(i64, String, u32)> {
+    /// the compiler's up to the compile error, if there is one.
+    pub(crate) fn take_diags(&self) -> Vec<(i64, String, u32)> {
         let mut scan = self.scan_diags.take();
         scan.sort_by_key(|d| d.2);
         // An expression compiled twice is still scanned once.
         scan.dedup();
-        let mut rest: Vec<_> = extra.into_iter().chain(self.compile_diags.take()).collect();
-        rest.sort_by_key(|d| d.2);
+        let mut rest = self.compile_diags.take();
+        // (php stops at the compile error.)
+        if let Some((order, _, _)) = self.fatal.borrow().as_ref() {
+            rest.retain(|d| d.0 <= *order);
+        }
+        rest.sort_by_key(|d| d.0);
         scan.into_iter()
             .map(|(l, m, o)| (l, m, self.line_of(o)))
-            .chain(rest)
+            .chain(rest.into_iter().map(|d| d.1))
             .collect()
     }
 
@@ -373,17 +445,19 @@ impl<'s> FileCtx<'s> {
         }
     }
 
-    /// The source and its token stream for doc comment lookups (no tokens
-    /// when the source has no `/**`).
-    pub(crate) fn doc_tokens(&self) -> (&[u8], &[crate::parse::Token]) {
-        let toks = self.tokens.get_or_init(|| {
+    /// The doc comment of the declaration at `pos` ([`crate::doc_comments`]).
+    pub(crate) fn doc_comment(&self, pos: u32) -> Option<PhpStr> {
+        let claims = self.doc_comments.get_or_init(|| {
             if self.src.windows(3).any(|w| w == b"/**") {
-                crate::parse::tokens(self.src)
+                crate::doc_comments::claims(self.src, &crate::parse::tokens(self.src))
             } else {
                 Vec::new()
             }
         });
-        (self.src, toks)
+        let i = claims.binary_search_by_key(&pos, |c| c.at).ok()?;
+        Some(PhpStr::from_bytes(
+            &self.src[claims[i].start..claims[i].end],
+        ))
     }
 
     /// Switch to the namespace context of the next statement.
@@ -415,11 +489,6 @@ impl<'s> FileCtx<'s> {
         let mut v = self.cond_classes.borrow_mut();
         v.push(proto);
         self.num_top_classes + v.len() as u32 - 1
-    }
-
-    /// The by-ref mask for a method/constructor name (empty if none).
-    pub(crate) fn method_ref_mask(&self, name_lc: &[u8]) -> Vec<bool> {
-        self.method_ref.get(name_lc).cloned().unwrap_or_default()
     }
 }
 
@@ -499,7 +568,7 @@ fn tick_points(cx: &FileCtx, program: &AstProgram) -> Vec<(u32, u32)> {
                 }
             }
         }
-        node.visit_children(|ch| walk(ch, cx, out));
+        node.visit_children(|ch| crate::deep_node(ch, || walk(ch, cx, out)));
     }
     walk(Node::Program(program), cx, &mut decls);
     decls.sort_by_key(|d| d.0);
@@ -658,36 +727,6 @@ fn build_line_starts(source: &[u8]) -> Vec<u32> {
         }
     }
     v
-}
-
-/// Scan every class-like's methods, OR-ing their by-ref parameter flags by name.
-/// (Method names are not namespaced, so this ignores the namespace context.)
-fn collect_method_refs(flat: &[(Rc<NsContext>, &Statement)]) -> HashMap<Vec<u8>, Vec<bool>> {
-    let mut map: HashMap<Vec<u8>, Vec<bool>> = HashMap::new();
-    let mut add = |name: &[u8], pl: &crate::parse::cst::FunctionLikeParameterList| {
-        let entry = map.entry(name.to_ascii_lowercase()).or_default();
-        for (i, p) in pl.parameters.iter().enumerate() {
-            if entry.len() <= i {
-                entry.resize(i + 1, false);
-            }
-            entry[i] |= p.ampersand.is_some();
-        }
-    };
-    for (_ctx, stmt) in flat {
-        let members = match stmt {
-            Statement::Class(c) => &c.members,
-            Statement::Trait(t) => &t.members,
-            Statement::Enum(e) => &e.members,
-            Statement::Interface(i) => &i.members,
-            _ => continue,
-        };
-        for m in members.iter() {
-            if let ClassLikeMember::Method(method) = m {
-                add(method.name.value, &method.parameter_list);
-            }
-        }
-    }
-    map
 }
 
 /// See [`FileCtx::attr_scope`].

@@ -8,6 +8,7 @@ pub mod curl_consts;
 pub mod dumps;
 pub mod html_tables;
 pub mod intl_consts;
+pub mod mysqlnd_tables;
 pub mod parser;
 pub mod readme;
 pub mod signatures;
@@ -20,6 +21,7 @@ generators:\n  curl-consts  ext/curl constant names and version gates from php-s
 \x20 dumps        ini, constant and function tables from the reference php\n\
 \x20 html-tables  HTML entity tables from php-src's ext/standard/html_tables\n\
 \x20 intl-consts  intl's global constants from php-src's ext/intl stubs\n\
+\x20 mysqlnd-tables  mysqlnd's statistics and character sets from php-src\n\
 \x20 parser       token ids and Bison tables from the php release tarball\n\
 \x20 readme       README.md's PHP test table from tests/phpt (--php-src: recount totals)\n\
 \x20 signatures   builtin signatures from php-src's *.stub.php\n\
@@ -32,6 +34,7 @@ pub fn main(args: &[String]) -> ExitCode {
         Some("dumps") => dumps::main(&args[1..]),
         Some("html-tables") => html_tables::main(&args[1..]),
         Some("intl-consts") => intl_consts::main(&args[1..]),
+        Some("mysqlnd-tables") => mysqlnd_tables::main(&args[1..]),
         Some("parser") => parser::main(&args[1..]),
         Some("readme") => readme::main(&args[1..]),
         Some("signatures") => signatures::main(&args[1..]),

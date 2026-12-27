@@ -1,0 +1,1 @@
+ini disable_functions=str_starts_with

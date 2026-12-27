@@ -1,0 +1,92 @@
+Closure [ <user> static public method s ] {
+  @@ closure_declaring_function.php 4 - 4
+
+  - Parameters [1] {
+    Parameter #0 [ <required> A $x ]
+  }
+}
+ReflectionMethod A
+A 
+Deprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in closure_declaring_function.php on line 7
+A
+Closure [ <user> static public method s ] {
+  @@ closure_declaring_function.php 4 - 4
+
+  - Parameters [1] {
+    Parameter #0 [ <required> A $x ]
+  }
+}
+ReflectionMethod A
+A 
+Deprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in closure_declaring_function.php on line 7
+A
+Closure [ <user> public method {closure:A::t():4} ] {
+  @@ closure_declaring_function.php 4 - 4
+
+  - Parameters [1] {
+    Parameter #0 [ <required> self $y ]
+  }
+}
+ReflectionMethodA{closure:A::t():4}
+Closure [ <user> public method {closure:A::t():4} ] {
+  @@ closure_declaring_function.php 4 - 4
+
+  - Parameters [1] {
+    Parameter #0 [ <required> self $y ]
+  }
+}
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+string(1) "A"
+string(1) "A"
+int(1)
+string(7) "Closure"
+Class [ <user> class A ] {
+  @@ closure_declaring_function.php 4-4
+
+  - Constants [2] {
+    Constant [ public float Q ] { NAN }
+    Constant [ public float R ] { -0 }
+  }
+
+  - Static properties [1] {
+    Property [ public static $z = [1, 2] ]
+  }
+
+  - Static methods [1] {
+    Method [ <user> static public method s ] {
+      @@ closure_declaring_function.php 4 - 4
+
+      - Parameters [1] {
+        Parameter #0 [ <required> A $x ]
+      }
+    }
+  }
+
+  - Properties [0] {
+  }
+
+  - Methods [1] {
+    Method [ <user> public method t ] {
+      @@ closure_declaring_function.php 4 - 4
+    }
+  }
+}
+bool(false)
+bool(false)
+bool(true)
+array(2) {
+  [0]=>
+  int(2)
+  [1]=>
+  string(2) "S2"
+}
+array(2) {
+  [0]=>
+  int(5)
+  [1]=>
+  string(2) "S2"
+}
+Given object is not an instance of the class this method was declared in

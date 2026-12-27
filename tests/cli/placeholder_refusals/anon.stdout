@@ -1,0 +1,5 @@
+
+Fatal error: Cannot create Closure for new expression in anon.inc on line 2
+Stack trace:
+#0 {main}
+Errors parsing anon.inc

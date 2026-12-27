@@ -30,7 +30,7 @@
 use std::rc::Rc;
 
 use rhp_values::ops::deref;
-use rhp_values::{ArrayKey, PhpArray, PhpStr, Value};
+use rhp_values::{conv, ArrayKey, PhpArray, PhpStr, Value};
 
 use crate::ext::pcre;
 use crate::ext::pcre::sys::*;
@@ -84,7 +84,7 @@ const PREG_UNMATCHED_AS_NULL: i64 = 512;
 const PREG_GREP_INVERT: i64 = 1;
 
 /// One match from `start`; a PCRE2 error sets preg_last_error() and is `Err`.
-fn find_at(re: &Regex, subject: &[u8], start: usize) -> Result<Option<Ovector>, ()> {
+fn find_at(re: &Regex, subject: &PhpStr, start: usize) -> Result<Option<Ovector>, ()> {
     re.find_at(subject, start).map_err(set_exec_error)
 }
 
@@ -94,14 +94,14 @@ fn find_at(re: &Regex, subject: &[u8], start: usize) -> Result<Option<Ovector>, 
 
 /// An array entry or a callback's result as a string (zval_get_string): an
 /// array warns, an object goes through `__toString` or throws.
-fn entry_bytes(host: &mut dyn Host, v: &Value) -> Result<Vec<u8>, Thrown> {
-    crate::zend::zpp::zval_get_string(host, v)
+fn entry_str(host: &mut dyn Host, v: &Value) -> Result<PhpStr, Thrown> {
+    crate::zend::zpp::zval_get_zstr(host, v)
 }
 
 /// `(int)` of a value (after deref). Default when the arg is absent.
 fn int_arg(args: &[Value], i: usize, default: i64) -> i64 {
     args.get(i)
-        .map(|v| rhp_values::conv::to_int(&deref(v)))
+        .map(|v| conv::to_int(&deref(v)))
         .unwrap_or(default)
 }
 
@@ -126,7 +126,7 @@ pub(crate) fn compile_warn(
     let re = compile_inner(pattern, &mut jit_issue);
     // A JIT failure also sets PREG_INTERNAL_ERROR in php, but every preg_*
     // caller resets the code before matching.
-    warnings.extend(jit_issue.map(jit_warning));
+    warnings.extend(jit_issue.map(|i| jit_warning(i).into_bytes()));
     let re = match re {
         Ok(re) => Some(pcre::cache_put(pattern, re)),
         Err(m) => {
@@ -165,7 +165,8 @@ pub(crate) fn regex_cache(
 /// preg_last_error() reports.
 pub(crate) fn match_impl(re: &Regex, subject: &[u8]) -> Result<Option<(usize, usize)>, ()> {
     set_last_error(PREG_NO_ERROR);
-    Ok(find_at(re, subject, 0)?.and_then(|ov| ov[0]))
+    let found = re.find_at(subject, 0).map_err(set_exec_error)?;
+    Ok(found.and_then(|ov| ov[0]))
 }
 
 /// php_pcre_replace_impl with a replacement string, for a C caller: the
@@ -177,11 +178,13 @@ pub(crate) fn replace_impl(
     limit: i64,
 ) -> Option<(Vec<u8>, usize)> {
     set_last_error(PREG_NO_ERROR);
-    replace_driver(re, subject, limit, |ov, out| {
-        expand(rep, |g| group_bytes(ov, subject, g).unwrap_or(b""), out);
+    let subject = PhpStr::from_slice(subject);
+    let mut count = 0;
+    replace_driver(re, &subject, limit, &mut count, |ov, out| {
+        expand(rep, |g| group_bytes(ov, &subject, g).unwrap_or(b""), out);
         true
     })
-    .ok()
+    .map(|b| (b.to_vec(), count))
 }
 
 /// php's warning for a failed pcre2_jit_compile.
@@ -228,14 +231,24 @@ pub(crate) fn fixed_pattern_matches(
     Ok(matches!(re.find_at(subject, 0), Ok(Some(_))))
 }
 
-fn compile_inner(pattern: &[u8], jit_issue: &mut Option<JitIssue>) -> Result<Regex, String> {
+/// The error is a warning's text; it names a byte of the pattern as it is.
+fn compile_inner(pattern: &[u8], jit_issue: &mut Option<JitIssue>) -> Result<Regex, Vec<u8>> {
+    let naming = |before: &str, b: u8, after: &str| {
+        let mut m = before.as_bytes().to_vec();
+        m.push(b);
+        m.extend_from_slice(after.as_bytes());
+        m
+    };
     // Leading whitespace is skipped; the next byte is the delimiter.
     let start = pattern
         .iter()
         .position(|b| !b" \t\n\r\x0b\x0c".contains(b))
-        .ok_or_else(|| "Empty regular expression".to_string())?;
+        .ok_or_else(|| b"Empty regular expression".to_vec())?;
     let delim = pattern[start];
-    if delim.is_ascii_alphanumeric() || delim == b'\\' || delim == 0 {
+    // SAFETY: isalnum takes an unsigned char's value. (It reads the locale
+    // setlocale() set, as pcre2_maketables does.)
+    let alnum = unsafe { libc::isalnum(delim as libc::c_int) } != 0;
+    if alnum || delim == b'\\' || delim == 0 {
         return Err("Delimiter must not be alphanumeric, backslash, or NUL byte".into());
     }
     let close = match delim {
@@ -252,9 +265,9 @@ fn compile_inner(pattern: &[u8], jit_issue: &mut Option<JitIssue>) -> Result<Reg
     let close_pos = loop {
         if i >= pattern.len() {
             return Err(if bracketed {
-                format!("No ending matching delimiter '{}' found", close as char)
+                naming("No ending matching delimiter '", close, "' found")
             } else {
-                format!("No ending delimiter '{}' found", close as char)
+                naming("No ending delimiter '", close, "' found")
             });
         }
         let b = pattern[i];
@@ -298,14 +311,14 @@ fn compile_inner(pattern: &[u8], jit_issue: &mut Option<JitIssue>) -> Result<Reg
             // php accepts these for backward compatibility; both are no-ops here.
             b'S' | b'X' | b' ' | b'\n' | b'\r' => {}
             0 => return Err("NUL byte is not a valid modifier".into()),
-            c => return Err(format!("Unknown modifier '{}'", c as char)),
+            c => return Err(naming("Unknown modifier '", c, "'")),
         }
     }
 
     Regex::compile(body, options, extra, jit_issue).map_err(|e| {
         // \C under an in-pattern (*UTF): php's own check, without an offset.
         if e.code == pcre::PCRE2_ERROR_INTERNAL {
-            return format!("Compilation failed: {}", e.message);
+            return format!("Compilation failed: {}", e.message).into_bytes();
         }
         // php 8.5.10+ (GH-21134) words the \C-under-`u` error itself.
         let msg = if e.code == PCRE2_ERROR_BACKSLASH_C_CALLER_DISABLED {
@@ -313,7 +326,7 @@ fn compile_inner(pattern: &[u8], jit_issue: &mut Option<JitIssue>) -> Result<Reg
         } else {
             e.message
         };
-        format!("Compilation failed: {msg} at offset {}", e.offset)
+        format!("Compilation failed: {msg} at offset {}", e.offset).into_bytes()
     })
 }
 
@@ -384,7 +397,7 @@ fn pair(value: Value, offset: i64) -> Value {
 fn build_match(
     ov: &Ovector,
     subject: &[u8],
-    names: &[Option<String>],
+    names: &[Option<PhpStr>],
     offset_capture: bool,
     unmatched_null: bool,
 ) -> PhpArray {
@@ -400,7 +413,7 @@ fn build_match(
         if let Some(name) = names.get(i).and_then(|o| o.as_ref()) {
             // add_named: under (?J) several groups share a name; an unset
             // one never replaces a set one.
-            let key = ArrayKey::Str(PhpStr::from(name.as_str()));
+            let key = ArrayKey::Str(name.clone());
             let unset = ov.get(i).and_then(|o| *o).is_none();
             if !unset || arr.get(&key).is_none() {
                 arr.insert(key, val.clone());
@@ -477,15 +490,10 @@ fn match_setup(
 // ---------------------------------------------------------------------------
 
 fn fn_preg_match(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let Some(re) = compile_warn(
-        host,
-        "preg_match",
-        &rhp_values::conv::to_string_bytes(&args[0]),
-    )?
-    else {
+    let Some(re) = compile_warn(host, "preg_match", &conv::to_str(&args[0]))? else {
         return Ok(Value::Bool(false));
     };
-    let subject = rhp_values::conv::to_string_bytes(&args[1]);
+    let subject = conv::to_str(&args[1]);
     let flags = int_arg(args, 3, 0);
     let offset = int_arg(args, 4, 0);
     let Some(offset) = match_setup(
@@ -505,14 +513,14 @@ fn fn_preg_match(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 
     match find_at(&re, &subject, offset) {
         Ok(Some(ov)) => {
-            let arr = build_match(&ov, &subject, re.names(), offset_capture, unmatched_null);
-            write_ref(host, args.get(2), Value::Array(arr))?;
+            if let Some(m @ Value::Ref(_)) = args.get(2) {
+                let arr = build_match(&ov, &subject, re.names(), offset_capture, unmatched_null);
+                write_ref(host, Some(m), Value::Array(arr))?;
+            }
             Ok(Value::Int(1))
         }
-        Ok(None) => {
-            write_ref(host, args.get(2), Value::Array(PhpArray::new()))?;
-            Ok(Value::Int(0))
-        }
+        // (match_setup made `$matches` an empty array.)
+        Ok(None) => Ok(Value::Int(0)),
         Err(()) => Ok(Value::Bool(false)),
     }
 }
@@ -522,15 +530,10 @@ fn fn_preg_match(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // ---------------------------------------------------------------------------
 
 fn fn_preg_match_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let Some(re) = compile_warn(
-        host,
-        "preg_match_all",
-        &rhp_values::conv::to_string_bytes(&args[0]),
-    )?
-    else {
+    let Some(re) = compile_warn(host, "preg_match_all", &conv::to_str(&args[0]))? else {
         return Ok(Value::Bool(false));
     };
-    let subject = rhp_values::conv::to_string_bytes(&args[1]);
+    let subject = conv::to_str(&args[1]);
     let flags = int_arg(args, 3, 0);
     let offset = int_arg(args, 4, 0);
     let Some(offset) = match_setup(
@@ -549,7 +552,7 @@ fn fn_preg_match_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     let set_order = flags & 0xff == PREG_SET_ORDER;
     let offset_capture = flags & PREG_OFFSET_CAPTURE != 0;
     let unmatched_null = flags & PREG_UNMATCHED_AS_NULL != 0;
-    let names = re.names().to_vec();
+    let names = re.names();
     let ngroups = re.ncaptures() + 1;
 
     // On an error php still fills `$matches` with what it found before it,
@@ -561,6 +564,14 @@ fn fn_preg_match_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
         .is_ok();
 
     let count = all.len();
+    let returned = if ok {
+        Value::Int(count as i64)
+    } else {
+        Value::Bool(false)
+    };
+    if !matches!(args.get(2), Some(Value::Ref(_))) {
+        return Ok(returned);
+    }
     let result = if set_order {
         // SET_ORDER: an array of per-match arrays (each like preg_match's).
         let mut outer = PhpArray::new();
@@ -568,7 +579,7 @@ fn fn_preg_match_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
             outer.push(Value::Array(build_match(
                 ov,
                 &subject,
-                &names,
+                names,
                 offset_capture,
                 unmatched_null,
             )));
@@ -584,10 +595,7 @@ fn fn_preg_match_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
                 col.push(group_value(ov, &subject, i, offset_capture, unmatched_null));
             }
             if let Some(name) = names.get(i).and_then(|o| o.as_ref()) {
-                outer.insert(
-                    ArrayKey::Str(PhpStr::from(name.as_str())),
-                    Value::Array(col.clone()),
-                );
+                outer.insert(ArrayKey::Str(name.clone()), Value::Array(col.clone()));
             }
             outer.insert(ArrayKey::Int(i as i64), Value::Array(col));
         }
@@ -605,11 +613,7 @@ fn fn_preg_match_all(host: &mut dyn Host, args: &[Value]) -> Result<Value, Throw
     };
 
     write_ref(host, args.get(2), Value::Array(result))?;
-    Ok(if ok {
-        Value::Int(count as i64)
-    } else {
-        Value::Bool(false)
-    })
+    Ok(returned)
 }
 
 // ---------------------------------------------------------------------------
@@ -700,33 +704,39 @@ fn read_num(b: &[u8], start: usize) -> Option<(usize, usize)> {
 // the core replace driver (shared by preg_replace / preg_replace_callback)
 // ---------------------------------------------------------------------------
 
-/// Replace matches in `subject`, producing bytes. `make_rep` appends the
+/// Replace matches in `subject`; without a match the result is `subject`
+/// itself (zend_string_copy). `make_rep` appends the
 /// replacement for each match as it is found (template expansion or a
-/// callback) and returns false to stop. Returns `(output, replacement_count)`.
-/// `limit < 0` means unlimited. `Err(())` on a PCRE2 error, or when
-/// `make_rep` stopped (PREG_INTERNAL_ERROR, as php's error path sets for a
-/// match count); either sets preg_last_error().
+/// callback) and returns false to stop. `count` grows with each match, also
+/// of a subject that then fails. `limit < 0` means unlimited. `None` on a
+/// PCRE2 error, or when `make_rep` stopped (PREG_INTERNAL_ERROR, as php's
+/// error path sets for a match count); either sets preg_last_error().
 fn replace_driver<F>(
     re: &Regex,
-    subject: &[u8],
+    subject: &PhpStr,
     limit: i64,
+    count: &mut usize,
     mut make_rep: F,
-) -> Result<(Vec<u8>, usize), ()>
+) -> Option<PhpStr>
 where
     F: FnMut(&Ovector, &mut Vec<u8>) -> bool,
 {
     let max = usize::try_from(limit).unwrap_or(usize::MAX);
-    let mut out: Vec<u8> = Vec::with_capacity(subject.len());
+    let mut out: Vec<u8> = Vec::new();
     let mut last = 0usize;
     let mut n = 0usize;
     if max > 0 {
         for m in re.matches(subject, 0) {
-            let ov = m.map_err(set_exec_error)?;
+            let ov = m.map_err(set_exec_error).ok()?;
             let (s, e) = ov[0].unwrap();
+            *count += 1;
+            if n == 0 {
+                out.reserve(subject.len());
+            }
             out.extend_from_slice(&subject[last..s]);
             if !make_rep(&ov, &mut out) {
                 set_last_error(PREG_INTERNAL_ERROR);
-                return Err(());
+                return None;
             }
             last = e;
             n += 1;
@@ -735,55 +745,154 @@ where
             }
         }
     }
+    if n == 0 {
+        return Some(subject.clone());
+    }
     out.extend_from_slice(&subject[last.min(subject.len())..]);
-    Ok((out, n))
+    Some(PhpStr::from_vec(out))
+}
+
+/// An `array|string` argument: an array's entries become strings one by one,
+/// for each subject anew, as php_pcre_replace_array converts them.
+enum StrOrArray {
+    Str(PhpStr),
+    Array(PhpArray),
+}
+
+impl StrOrArray {
+    fn of(v: &Value) -> StrOrArray {
+        match deref(v) {
+            Value::Array(a) => StrOrArray::Array(a),
+            other => StrOrArray::Str(conv::to_str(&other)),
+        }
+    }
+}
+
+/// `EG(exception)` of a replace loop: php goes on with the next subject
+/// while one is pending, so arrays among them still warn.
+#[derive(Default)]
+struct Pending(Option<Thrown>);
+
+impl Pending {
+    fn raise(&mut self, host: &mut dyn Host, t: Thrown) {
+        self.0 = Some(match self.0.take() {
+            None => t,
+            Some(p) => host.chain_thrown(t, p),
+        });
+    }
+
+    /// `zval_get_tmp_string`: a failed conversion is an empty string.
+    fn get_string(&mut self, host: &mut dyn Host, v: &Value) -> PhpStr {
+        self.try_get_string(host, v).unwrap_or_default()
+    }
+
+    /// `zval_try_get_tmp_string`. While an exception is pending an object's
+    /// __toString() is not called, and an array has no string; its warning
+    /// is printed, unless a user handler takes it: zend_call_function calls
+    /// nothing then, and zend_error leaves it at that.
+    fn try_get_string(&mut self, host: &mut dyn Host, v: &Value) -> Option<PhpStr> {
+        let v = deref(v);
+        let was = self.0.is_some();
+        if was && matches!(v, Value::Object(_) | Value::Closure(_)) {
+            return None;
+        }
+        if was
+            && matches!(v, Value::Array(_))
+            && host.user_error_handler_mask() & crate::E_WARNING != 0
+        {
+            return None;
+        }
+        match entry_str(host, &v) {
+            Ok(_) if was && matches!(v, Value::Array(_)) => None,
+            Ok(b) => Some(b),
+            Err(t) => {
+                self.raise(host, t);
+                None
+            }
+        }
+    }
+
+    fn compile(&mut self, host: &mut dyn Host, fname: &str, pat: &[u8]) -> Option<Rc<Regex>> {
+        compile_warn(host, fname, pat).unwrap_or_else(|t| {
+            self.raise(host, t);
+            None
+        })
+    }
+
+    fn finish(self, v: Value) -> Result<Value, Thrown> {
+        match self.0 {
+            None => Ok(v),
+            Some(t) => Err(t),
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
 // preg_replace
 // ---------------------------------------------------------------------------
 
-/// Run every (pattern, replacement) pair over a single subject in sequence.
-/// `pats`/`reps` are parallel lists; a missing replacement means "".
-/// `Ok(None)` is a compile or match failure.
+/// php_pcre_replace: one pattern and its replacement. `None` is a compile or
+/// match failure.
+#[allow(clippy::too_many_arguments)]
+fn replace_one(
+    host: &mut dyn Host,
+    fname: &str,
+    pat: &[u8],
+    rep: &[u8],
+    subject: &PhpStr,
+    limit: i64,
+    count: &mut usize,
+    pending: &mut Pending,
+) -> Option<PhpStr> {
+    if pending.0.is_some() {
+        return None;
+    }
+    let re = pending.compile(host, fname, pat)?;
+    replace_driver(&re, subject, limit, count, |ov, out| {
+        expand(rep, |g| group_bytes(ov, subject, g).unwrap_or(b""), out);
+        true
+    })
+}
+
+/// php_replace_in_subject: every pattern with its replacement, in sequence.
+/// A pattern beyond the replacements' end has "".
+#[allow(clippy::too_many_arguments)]
 fn replace_subject(
     host: &mut dyn Host,
     fname: &str,
-    pats: &[Vec<u8>],
-    reps: &[Vec<u8>],
-    subject: &[u8],
+    pats: &StrOrArray,
+    reps: &StrOrArray,
+    subject: PhpStr,
     limit: i64,
     count: &mut usize,
-) -> Result<Option<Vec<u8>>, Thrown> {
-    let mut cur = subject.to_vec();
-    for (i, pat) in pats.iter().enumerate() {
-        let rep = reps.get(i).map(|v| v.as_slice()).unwrap_or(b"");
-        let Some(re) = compile_warn(host, fname, pat)? else {
-            return Ok(None);
-        };
-        let res = replace_driver(&re, &cur, limit, |ov, out| {
-            expand(rep, |g| group_bytes(ov, &cur, g).unwrap_or(b""), out);
-            true
-        });
-        let Ok((next, n)) = res else {
-            return Ok(None);
-        };
-        *count += n;
-        cur = next;
+    pending: &mut Pending,
+) -> Option<PhpStr> {
+    let mut cur = subject;
+    match (pats, reps) {
+        (StrOrArray::Str(p), StrOrArray::Str(r)) => {
+            cur = replace_one(host, fname, p, r, &cur, limit, count, pending)?;
+        }
+        // (preg_replace_common has refused this.)
+        (StrOrArray::Str(_), StrOrArray::Array(_)) => {}
+        (StrOrArray::Array(ps), StrOrArray::Str(r)) => {
+            for p in ps.values() {
+                let p = pending.get_string(host, p);
+                cur = replace_one(host, fname, &p, r, &cur, limit, count, pending)?;
+            }
+        }
+        (StrOrArray::Array(ps), StrOrArray::Array(rs)) => {
+            let mut rs = rs.values();
+            for p in ps.values() {
+                let p = pending.get_string(host, p);
+                let r = match rs.next() {
+                    Some(r) => pending.get_string(host, r),
+                    None => PhpStr::default(),
+                };
+                cur = replace_one(host, fname, &p, &r, &cur, limit, count, pending)?;
+            }
+        }
     }
-    Ok(Some(cur))
-}
-
-/// Collect a pattern/replacement argument into a list of byte vectors. A scalar
-/// becomes a one-element list; an array keeps its values in order.
-fn as_list(v: &Value) -> (Vec<Vec<u8>>, bool) {
-    match deref(v) {
-        Value::Array(a) => (
-            a.values().map(rhp_values::conv::to_string_bytes).collect(),
-            true,
-        ),
-        other => (vec![rhp_values::conv::to_string_bytes(&other)], false),
-    }
+    Some(cur)
 }
 
 /// _preg_replace_common: preg_replace, or preg_filter (`filter`), which keeps
@@ -795,50 +904,61 @@ fn preg_replace_common(
     fname: &str,
     filter: bool,
 ) -> Result<Value, Thrown> {
-    let (pats, pat_is_arr) = as_list(&args[0]);
-    let (reps, rep_is_arr) = as_list(&args[1]);
-    if rep_is_arr && !pat_is_arr {
+    let pats = StrOrArray::of(&args[0]);
+    let reps = StrOrArray::of(&args[1]);
+    if matches!((&pats, &reps), (StrOrArray::Str(_), StrOrArray::Array(_))) {
         return Err(Thrown::type_error(format!(
             "{fname}(): Argument #1 ($pattern) must be of type array when argument #2 ($replacement) is an array, string given"
         )));
     }
     let limit = int_arg(args, 3, -1);
     let mut count = 0usize;
+    let mut pending = Pending::default();
 
-    // A scalar replacement applies to every pattern.
-    let reps: Vec<Vec<u8>> = if rep_is_arr {
-        reps
-    } else {
-        vec![reps.into_iter().next().unwrap_or_default(); pats.len()]
-    };
-
-    let result = match deref(&args[2]) {
-        Value::Array(subjects) => {
+    let result = match StrOrArray::of(&args[2]) {
+        StrOrArray::Array(subjects) => {
             // subject is an array: return an array with the same keys.
             let mut out = PhpArray::new();
             for (k, sv) in subjects.iter() {
                 let before = count;
-                let sb = entry_bytes(host, sv)?;
-                if let Some(r) = replace_subject(host, fname, &pats, &reps, &sb, limit, &mut count)?
-                {
+                let sb = pending.get_string(host, sv);
+                let r = replace_subject(
+                    host,
+                    fname,
+                    &pats,
+                    &reps,
+                    sb,
+                    limit,
+                    &mut count,
+                    &mut pending,
+                );
+                if let Some(r) = r {
                     if !filter || count > before {
-                        out.insert(k.clone(), Value::str(r));
+                        out.insert(k.clone(), Value::Str(r));
                     }
                 }
             }
             Value::Array(out)
         }
-        other => {
-            let sb = rhp_values::conv::to_string_bytes(&other);
-            match replace_subject(host, fname, &pats, &reps, &sb, limit, &mut count)? {
-                Some(r) if !filter || count > 0 => Value::str(r),
+        StrOrArray::Str(sb) => {
+            match replace_subject(
+                host,
+                fname,
+                &pats,
+                &reps,
+                sb,
+                limit,
+                &mut count,
+                &mut pending,
+            ) {
+                Some(r) if !filter || count > 0 => Value::Str(r),
                 _ => Value::Null,
             }
         }
     };
 
     write_ref(host, args.get(4), Value::Int(count as i64))?;
-    Ok(result)
+    pending.finish(result)
 }
 
 fn fn_preg_replace(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -853,102 +973,119 @@ fn fn_preg_filter(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> 
 // preg_replace_callback
 // ---------------------------------------------------------------------------
 
-/// Apply `(pattern, callback)` pairs in order to one string subject
-/// (`php_replace_in_subject_func`). `Ok(None)` = a compile/match failure.
-fn cb_string(
-    host: &mut dyn Host,
-    fname: &str,
-    pairs: &[(Vec<u8>, Value)],
-    subject: &[u8],
+/// The callback and what every call of one function shares.
+struct Callback<'a> {
+    fname: &'a str,
+    cb: Value,
     limit: i64,
     flags: i64,
-    count: &mut usize,
-) -> Result<Option<Vec<u8>>, Thrown> {
-    let offset_capture = flags & PREG_OFFSET_CAPTURE != 0;
-    let unmatched_null = flags & PREG_UNMATCHED_AS_NULL != 0;
-    let mut cur = subject.to_vec();
-    for (pat, cb) in pairs {
-        let Some(re) = compile_warn(host, fname, pat)? else {
-            return Ok(None);
-        };
-        let names = re.names().to_vec();
-        // An exception from the callback, or from converting its result
-        // (preg_do_repl_func), stops matching and propagates.
-        let mut pending: Result<(), Thrown> = Ok(());
-        let src = cur.clone();
-        let res = replace_driver(&re, &src, limit, |ov, out| {
-            let m = build_match(ov, &src, &names, offset_capture, unmatched_null);
-            let rep = host
-                .call_callable(cb, &[Value::Array(m)])
-                .and_then(|v| entry_bytes(host, &v));
-            match rep {
-                Ok(b) => {
-                    out.extend_from_slice(&b);
-                    true
-                }
-                Err(e) => {
-                    pending = Err(e);
+}
+
+impl Callback<'_> {
+    /// php_pcre_replace_func: `None` is a compile or match failure, or an
+    /// exception.
+    fn one(
+        &self,
+        host: &mut dyn Host,
+        pat: &[u8],
+        subject: &PhpStr,
+        count: &mut usize,
+        pending: &mut Pending,
+    ) -> Option<PhpStr> {
+        let offset_capture = self.flags & PREG_OFFSET_CAPTURE != 0;
+        let unmatched_null = self.flags & PREG_UNMATCHED_AS_NULL != 0;
+        let re = pending.compile(host, self.fname, pat)?;
+        let names = re.names();
+        // preg_do_repl_func
+        replace_driver(&re, subject, self.limit, count, |ov, out| {
+            // zend_call_function calls nothing while an exception is pending.
+            if pending.0.is_some() {
+                return false;
+            }
+            let m = build_match(ov, subject, names, offset_capture, unmatched_null);
+            match host.call_callable_consumed(&self.cb, vec![Value::Array(m)]) {
+                Ok(v) => match pending.try_get_string(host, &v) {
+                    Some(b) => {
+                        out.extend_from_slice(&b);
+                        true
+                    }
+                    None => false,
+                },
+                Err(t) => {
+                    pending.raise(host, t);
                     false
                 }
             }
-        });
-        pending?;
-        let Ok((bytes, n)) = res else {
-            return Ok(None);
-        };
-        *count += n;
-        cur = bytes;
+        })
     }
-    Ok(Some(cur))
-}
 
-/// Apply `pairs` to a string-or-array subject. A failing array entry is left
-/// out of the result (php); a failing string subject yields `None`.
-fn cb_subject(
-    host: &mut dyn Host,
-    fname: &str,
-    pairs: &[(Vec<u8>, Value)],
-    subject: Value,
-    limit: i64,
-    flags: i64,
-    count: &mut usize,
-) -> Result<Option<Value>, Thrown> {
-    match subject {
-        Value::Array(subjects) => {
-            let mut out = PhpArray::new();
-            for (k, sv) in subjects.iter() {
-                let sb = entry_bytes(host, sv)?;
-                if let Some(r) = cb_string(host, fname, pairs, &sb, limit, flags, count)? {
-                    out.insert(k.clone(), Value::str(r));
+    /// php_replace_in_subject_func.
+    fn in_subject(
+        &self,
+        host: &mut dyn Host,
+        pats: &StrOrArray,
+        subject: PhpStr,
+        count: &mut usize,
+        pending: &mut Pending,
+    ) -> Option<PhpStr> {
+        match pats {
+            StrOrArray::Str(p) => self.one(host, p, &subject, count, pending),
+            StrOrArray::Array(ps) => {
+                let mut cur = subject;
+                for p in ps.values() {
+                    let Some(p) = pending.try_get_string(host, p) else {
+                        break;
+                    };
+                    cur = self.one(host, &p, &cur, count, pending)?;
                 }
+                Some(cur)
             }
-            Ok(Some(Value::Array(out)))
         }
-        other => {
-            let sb = rhp_values::conv::to_string_bytes(&other);
-            Ok(cb_string(host, fname, pairs, &sb, limit, flags, count)?.map(Value::str))
-        }
+    }
+
+    /// php_preg_replace_func_impl: a failing array entry is left out of the
+    /// result; a failing string subject is null.
+    fn replace(
+        &self,
+        host: &mut dyn Host,
+        pats: &StrOrArray,
+        subject: Value,
+        count: &mut usize,
+    ) -> (Value, Pending) {
+        let mut pending = Pending::default();
+        let v = match StrOrArray::of(&subject) {
+            StrOrArray::Str(s) => self
+                .in_subject(host, pats, s, count, &mut pending)
+                .map_or(Value::Null, Value::Str),
+            StrOrArray::Array(subjects) => {
+                let mut out = PhpArray::new();
+                for (k, sv) in subjects.iter() {
+                    let Some(s) = pending.try_get_string(host, sv) else {
+                        break;
+                    };
+                    if let Some(r) = self.in_subject(host, pats, s, count, &mut pending) {
+                        out.insert(k.clone(), Value::Str(r));
+                    }
+                }
+                Value::Array(out)
+            }
+        };
+        (v, pending)
     }
 }
 
 fn fn_preg_replace_callback(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let (pats, _) = as_list(&args[0]);
-    let cb = deref(&args[1]);
-    let limit = int_arg(args, 3, -1);
-    let flags = int_arg(args, 5, 0);
-    let pairs: Vec<(Vec<u8>, Value)> = pats.into_iter().map(|p| (p, cb.clone())).collect();
+    let cb = Callback {
+        fname: "preg_replace_callback",
+        cb: deref(&args[1]),
+        limit: int_arg(args, 3, -1),
+        flags: int_arg(args, 5, 0),
+    };
     let mut count = 0usize;
-    let result = cb_subject(
-        host,
-        "preg_replace_callback",
-        &pairs,
-        deref(&args[2]),
-        limit,
-        flags,
-        &mut count,
-    )?;
+    let pats = StrOrArray::of(&args[0]);
+    let (result, pending) = cb.replace(host, &pats, deref(&args[2]), &mut count);
     write_ref(host, args.get(4), Value::Int(count as i64))?;
-    Ok(result.unwrap_or(Value::Null))
+    pending.finish(result)
 }
 
 /// `preg_replace_callback_array($pattern, $subject, $limit, &$count, $flags)`:
@@ -960,7 +1097,7 @@ fn fn_preg_replace_callback_array(host: &mut dyn Host, args: &[Value]) -> Result
     let mut count = 0usize;
     let mut cur = match deref(&args[1]) {
         Value::Array(a) => Value::Array(a),
-        other => Value::str(rhp_values::conv::to_string_bytes(&other)),
+        other => Value::Str(conv::to_str(&other)),
     };
     for (k, cb) in map.iter() {
         let ArrayKey::Str(pat) = k else {
@@ -968,15 +1105,20 @@ fn fn_preg_replace_callback_array(host: &mut dyn Host, args: &[Value]) -> Result
                 "preg_replace_callback_array(): Argument #1 ($pattern) must contain only string patterns as keys",
             ));
         };
-        let cb = deref(cb);
-        if !host.is_callable_value(&cb) {
+        let cb = Callback {
+            fname: "preg_replace_callback_array",
+            cb: deref(cb),
+            limit,
+            flags,
+        };
+        if !host.is_callable_value(&cb.cb) {
             return Err(Thrown::type_error("preg_replace_callback_array(): Argument #1 ($pattern) must contain only valid callbacks"));
         }
-        let pairs = [(pat.as_bytes().to_vec(), cb)];
-        let fname = "preg_replace_callback_array";
-        match cb_subject(host, fname, &pairs, cur, limit, flags, &mut count)? {
-            Some(v) => cur = v,
-            None => return Ok(Value::Null),
+        let pat = StrOrArray::Str(pat.clone());
+        let (v, pending) = cb.replace(host, &pat, cur, &mut count);
+        cur = pending.finish(v)?;
+        if matches!(cur, Value::Null) {
+            return Ok(Value::Null);
         }
     }
     write_ref(host, args.get(3), Value::Int(count as i64))?;
@@ -1008,15 +1150,10 @@ fn fn_preg_last_error_msg(_: &mut dyn Host, _args: &[Value]) -> Result<Value, Th
 // ---------------------------------------------------------------------------
 
 fn fn_preg_split(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let Some(re) = compile_warn(
-        host,
-        "preg_split",
-        &rhp_values::conv::to_string_bytes(&args[0]),
-    )?
-    else {
+    let Some(re) = compile_warn(host, "preg_split", &conv::to_str(&args[0]))? else {
         return Ok(Value::Bool(false));
     };
-    let subject = rhp_values::conv::to_string_bytes(&args[1]);
+    let subject = conv::to_str(&args[1]);
     let flags = int_arg(args, 3, 0);
     let no_empty = flags & PREG_SPLIT_NO_EMPTY != 0;
     let delim_capture = flags & PREG_SPLIT_DELIM_CAPTURE != 0;
@@ -1088,13 +1225,9 @@ fn fn_preg_split(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 /// Escape the PCRE metacharacters (and an optional delimiter). NUL becomes the
 /// literal escape `\000`; every metacharacter is prefixed with a backslash.
 fn fn_preg_quote(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let s = rhp_values::conv::to_string_bytes(&args[0]);
+    let s = conv::to_str(&args[0]);
     // delimiter: first byte of the second argument, if any.
-    let delim = args
-        .get(1)
-        .map(rhp_values::conv::to_string_bytes)
-        .filter(|d| !d.is_empty())
-        .map(|d| d[0]);
+    let delim = args.get(1).and_then(|d| conv::to_str(d).first().copied());
     let mut out = Vec::with_capacity(s.len() + s.len() / 2);
     for &b in &s {
         match b {
@@ -1120,12 +1253,7 @@ fn fn_preg_quote(_: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
 // ---------------------------------------------------------------------------
 
 fn fn_preg_grep(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
-    let Some(re) = compile_warn(
-        host,
-        "preg_grep",
-        &rhp_values::conv::to_string_bytes(&args[0]),
-    )?
-    else {
+    let Some(re) = compile_warn(host, "preg_grep", &conv::to_str(&args[0]))? else {
         return Ok(Value::Bool(false));
     };
     let Value::Array(input) = deref(&args[1]) else {
@@ -1136,9 +1264,8 @@ fn fn_preg_grep(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     let invert = int_arg(args, 2, 0) & PREG_GREP_INVERT != 0;
     let mut out = PhpArray::new();
     for (k, v) in input.iter() {
-        let b = entry_bytes(host, v)?;
-        // A match error stops the scan; the entries kept so far are the
-        // result (php_pcre_grep_impl).
+        let b = entry_str(host, v)?;
+        // A match error stops the scan (php_pcre_grep_impl).
         let Ok(found) = find_at(&re, &b, 0) else {
             break;
         };
@@ -1146,6 +1273,10 @@ fn fn_preg_grep(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         if matched != invert {
             out.insert(k.clone(), v.clone());
         }
+    }
+    // An error, also one of a preg call in an entry's __toString().
+    if LAST_ERROR.with(|c| c.get()) != PREG_NO_ERROR {
+        return Ok(Value::Bool(false));
     }
     Ok(Value::Array(out))
 }

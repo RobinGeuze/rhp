@@ -1,0 +1,613 @@
+#### ZipArchive
+== read
+array(6) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(0)
+  [2]=>
+  string(0) ""
+  [3]=>
+  string(N) "FILE"
+  [4]=>
+  int(0)
+  [5]=>
+  int(0)
+}
+== write
+Error: Cannot write read-only property ZipArchive::$numFiles
+== write a string
+Error: Cannot write read-only property ZipArchive::$comment
+== isset
+array(7) {
+  [0]=>
+  bool(true)
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(false)
+  [3]=>
+  bool(false)
+  [4]=>
+  bool(true)
+  [5]=>
+  bool(true)
+  [6]=>
+  int(1)
+}
+== unset
+int(1)
+== reference
+int(1)
+== ++
+Error: Cannot write read-only property ZipArchive::$numFiles
+== +=
+Error: Cannot write read-only property ZipArchive::$numFiles
+== .=
+Error: Cannot write read-only property ZipArchive::$comment
+== get_object_vars
+array(6) {
+  ["lastId"]=>
+  int(0)
+  ["status"]=>
+  int(0)
+  ["statusSys"]=>
+  int(0)
+  ["numFiles"]=>
+  int(1)
+  ["filename"]=>
+  string(N) "FILE"
+  ["comment"]=>
+  string(0) ""
+}
+== cast
+array(6) {
+  ["lastId"]=>
+  int(0)
+  ["status"]=>
+  int(0)
+  ["statusSys"]=>
+  int(0)
+  ["numFiles"]=>
+  int(1)
+  ["filename"]=>
+  string(N) "FILE"
+  ["comment"]=>
+  string(0) ""
+}
+== json
+string(N) "{"lastId":0,"status":0,"statusSys":0,"numFiles":1,"filename":"FILE","comment":""}"
+== export
+string(N) "\ZipArchive::__set_state(array(
+   'lastId' => 0,
+   'status' => 0,
+   'statusSys' => 0,
+   'numFiles' => 1,
+   'filename' => 'FILE',
+   'comment' => '',
+))"
+== print
+ZipArchive Object
+(
+    [lastId] => 0
+    [status] => 0
+    [statusSys] => 0
+    [numFiles] => 1
+    [filename] => FILE
+    [comment] => 
+)
+NULL
+== foreach
+lastId=>0
+status=>0
+statusSys=>0
+numFiles=>1
+filename=>"FILE"
+comment=>""
+NULL
+== property_exists
+array(3) {
+  [0]=>
+  bool(true)
+  [1]=>
+  bool(false)
+  [2]=>
+  array(6) {
+    ["lastId"]=>
+    NULL
+    ["status"]=>
+    NULL
+    ["statusSys"]=>
+    NULL
+    ["numFiles"]=>
+    NULL
+    ["filename"]=>
+    NULL
+    ["comment"]=>
+    NULL
+  }
+}
+== reflection
+array(11) {
+  [0]=>
+  int(1)
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(false)
+  [3]=>
+  bool(false)
+  [4]=>
+  bool(false)
+  [5]=>
+  int(1)
+  [6]=>
+  string(34) "Property [ public int $numFiles ]
+"
+  [7]=>
+  string(3) "int"
+  [8]=>
+  bool(false)
+  [9]=>
+  bool(false)
+  [10]=>
+  bool(false)
+}
+== reflection set
+Error: Cannot write read-only property ZipArchive::$numFiles
+== compare
+bool(true)
+== serialize
+Exception: Serialization of 'ZipArchive' is not allowed, override __serialize() and __unserialize() to implement it
+== count
+int(1)
+== names
+array(12) {
+  [0]=>
+  string(N) "ZipArchive::lastId"
+  [1]=>
+  string(N) "ZipArchive::status"
+  [2]=>
+  string(N) "ZipArchive::statusSys"
+  [3]=>
+  string(N) "ZipArchive::numFiles"
+  [4]=>
+  string(N) "ZipArchive::filename"
+  [5]=>
+  string(N) "ZipArchive::comment"
+  [6]=>
+  string(N) "ZipArchive::lastId"
+  [7]=>
+  string(N) "ZipArchive::status"
+  [8]=>
+  string(N) "ZipArchive::statusSys"
+  [9]=>
+  string(N) "ZipArchive::numFiles"
+  [10]=>
+  string(N) "ZipArchive::filename"
+  [11]=>
+  string(N) "ZipArchive::comment"
+}
+== closed
+array(3) {
+  [0]=>
+  int(0)
+  [1]=>
+  string(0) ""
+  [2]=>
+  int(0)
+}
+#### Magic
+== read
+array(6) {
+  [0]=>
+  int(0)
+  [1]=>
+  int(0)
+  [2]=>
+  string(0) ""
+  [3]=>
+  string(0) ""
+  [4]=>
+  int(-1)
+  [5]=>
+  int(0)
+}
+== write
+Error: Cannot write read-only property Magic::$numFiles
+== write a string
+Error: Cannot write read-only property Magic::$comment
+== isset
+isset nope
+array(7) {
+  [0]=>
+  bool(true)
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(true)
+  [3]=>
+  bool(true)
+  [4]=>
+  bool(true)
+  [5]=>
+  bool(true)
+  [6]=>
+  int(0)
+}
+== unset
+int(0)
+== reference
+int(0)
+== ++
+Error: Cannot write read-only property Magic::$numFiles
+== +=
+Error: Cannot write read-only property Magic::$numFiles
+== .=
+Error: Cannot write read-only property Magic::$comment
+== get_object_vars
+array(7) {
+  ["lastId"]=>
+  int(-1)
+  ["status"]=>
+  int(0)
+  ["statusSys"]=>
+  int(0)
+  ["numFiles"]=>
+  int(0)
+  ["filename"]=>
+  string(0) ""
+  ["comment"]=>
+  string(0) ""
+  ["own"]=>
+  int(1)
+}
+== cast
+array(7) {
+  ["lastId"]=>
+  int(-1)
+  ["status"]=>
+  int(0)
+  ["statusSys"]=>
+  int(0)
+  ["numFiles"]=>
+  int(0)
+  ["filename"]=>
+  string(0) ""
+  ["comment"]=>
+  string(0) ""
+  ["own"]=>
+  int(1)
+}
+== json
+string(N) "{"lastId":-1,"status":0,"statusSys":0,"numFiles":0,"filename":"","comment":"","own":1}"
+== export
+string(N) "\Magic::__set_state(array(
+   'lastId' => -1,
+   'status' => 0,
+   'statusSys' => 0,
+   'numFiles' => 0,
+   'filename' => '',
+   'comment' => '',
+   'own' => 1,
+))"
+== print
+Magic Object
+(
+    [lastId] => -1
+    [status] => 0
+    [statusSys] => 0
+    [numFiles] => 0
+    [filename] => 
+    [comment] => 
+    [own] => 1
+)
+NULL
+== foreach
+lastId=>-1
+status=>0
+statusSys=>0
+numFiles=>0
+filename=>""
+comment=>""
+own=>1
+NULL
+== property_exists
+array(3) {
+  [0]=>
+  bool(true)
+  [1]=>
+  bool(false)
+  [2]=>
+  array(7) {
+    ["own"]=>
+    int(1)
+    ["lastId"]=>
+    NULL
+    ["status"]=>
+    NULL
+    ["statusSys"]=>
+    NULL
+    ["numFiles"]=>
+    NULL
+    ["filename"]=>
+    NULL
+    ["comment"]=>
+    NULL
+  }
+}
+== reflection
+array(11) {
+  [0]=>
+  int(0)
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(false)
+  [3]=>
+  bool(false)
+  [4]=>
+  bool(false)
+  [5]=>
+  int(1)
+  [6]=>
+  string(34) "Property [ public int $numFiles ]
+"
+  [7]=>
+  string(3) "int"
+  [8]=>
+  bool(false)
+  [9]=>
+  bool(false)
+  [10]=>
+  bool(false)
+}
+== reflection set
+Error: Cannot write read-only property Magic::$numFiles
+== compare
+bool(true)
+== serialize
+Exception: Serialization of 'Magic' is not allowed, override __serialize() and __unserialize() to implement it
+== count
+ValueError: Invalid or uninitialized Zip object
+== names
+array(13) {
+  [0]=>
+  string(N) "Magic::own"
+  [1]=>
+  string(N) "ZipArchive::lastId"
+  [2]=>
+  string(N) "ZipArchive::status"
+  [3]=>
+  string(N) "ZipArchive::statusSys"
+  [4]=>
+  string(N) "ZipArchive::numFiles"
+  [5]=>
+  string(N) "ZipArchive::filename"
+  [6]=>
+  string(N) "ZipArchive::comment"
+  [7]=>
+  string(N) "Magic::lastId"
+  [8]=>
+  string(N) "Magic::status"
+  [9]=>
+  string(N) "Magic::statusSys"
+  [10]=>
+  string(N) "Magic::numFiles"
+  [11]=>
+  string(N) "Magic::filename"
+  [12]=>
+  string(N) "Magic::comment"
+}
+== closed
+ValueError: Invalid or uninitialized Zip object
+#### Redeclared
+== read
+array(6) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(0)
+  [2]=>
+  string(0) ""
+  [3]=>
+  string(N) "FILE"
+  [4]=>
+  int(0)
+  [5]=>
+  int(0)
+}
+== write
+Error: Cannot write read-only property Redeclared::$numFiles
+== write a string
+Error: Cannot write read-only property Redeclared::$comment
+== isset
+array(7) {
+  [0]=>
+  bool(true)
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(false)
+  [3]=>
+  bool(false)
+  [4]=>
+  bool(true)
+  [5]=>
+  bool(true)
+  [6]=>
+  int(1)
+}
+== unset
+int(1)
+== reference
+int(1)
+== ++
+Error: Cannot write read-only property Redeclared::$numFiles
+== +=
+Error: Cannot write read-only property Redeclared::$numFiles
+== .=
+Error: Cannot write read-only property Redeclared::$comment
+== get_object_vars
+array(7) {
+  ["lastId"]=>
+  int(0)
+  ["status"]=>
+  int(0)
+  ["statusSys"]=>
+  int(0)
+  ["numFiles"]=>
+  int(1)
+  ["filename"]=>
+  string(N) "FILE"
+  ["comment"]=>
+  string(0) ""
+  ["extra"]=>
+  int(2)
+}
+== cast
+array(7) {
+  ["lastId"]=>
+  int(0)
+  ["status"]=>
+  int(0)
+  ["statusSys"]=>
+  int(0)
+  ["numFiles"]=>
+  int(1)
+  ["filename"]=>
+  string(N) "FILE"
+  ["comment"]=>
+  string(0) ""
+  ["extra"]=>
+  int(2)
+}
+== json
+string(N) "{"lastId":0,"status":0,"statusSys":0,"numFiles":1,"filename":"FILE","comment":"","extra":2}"
+== export
+string(N) "\Redeclared::__set_state(array(
+   'lastId' => 0,
+   'status' => 0,
+   'statusSys' => 0,
+   'numFiles' => 1,
+   'filename' => 'FILE',
+   'comment' => '',
+   'extra' => 2,
+))"
+== print
+Redeclared Object
+(
+    [lastId] => 0
+    [status] => 0
+    [statusSys] => 0
+    [numFiles] => 1
+    [filename] => FILE
+    [comment] => 
+    [extra] => 2
+)
+NULL
+== foreach
+lastId=>0
+status=>0
+statusSys=>0
+numFiles=>1
+filename=>"FILE"
+comment=>""
+extra=>2
+NULL
+== property_exists
+array(3) {
+  [0]=>
+  bool(true)
+  [1]=>
+  bool(false)
+  [2]=>
+  array(7) {
+    ["numFiles"]=>
+    int(7)
+    ["extra"]=>
+    int(2)
+    ["lastId"]=>
+    NULL
+    ["status"]=>
+    NULL
+    ["statusSys"]=>
+    NULL
+    ["filename"]=>
+    NULL
+    ["comment"]=>
+    NULL
+  }
+}
+== reflection
+array(11) {
+  [0]=>
+  int(1)
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(true)
+  [3]=>
+  bool(false)
+  [4]=>
+  bool(false)
+  [5]=>
+  int(1)
+  [6]=>
+  string(38) "Property [ public int $numFiles = 7 ]
+"
+  [7]=>
+  string(3) "int"
+  [8]=>
+  bool(false)
+  [9]=>
+  bool(false)
+  [10]=>
+  bool(false)
+}
+== reflection set
+Error: Cannot write read-only property Redeclared::$numFiles
+== compare
+bool(true)
+== serialize
+Exception: Serialization of 'Redeclared' is not allowed, override __serialize() and __unserialize() to implement it
+== count
+int(1)
+== names
+array(13) {
+  [0]=>
+  string(N) "Redeclared::numFiles"
+  [1]=>
+  string(N) "Redeclared::extra"
+  [2]=>
+  string(N) "ZipArchive::lastId"
+  [3]=>
+  string(N) "ZipArchive::status"
+  [4]=>
+  string(N) "ZipArchive::statusSys"
+  [5]=>
+  string(N) "ZipArchive::filename"
+  [6]=>
+  string(N) "ZipArchive::comment"
+  [7]=>
+  string(N) "Redeclared::lastId"
+  [8]=>
+  string(N) "Redeclared::status"
+  [9]=>
+  string(N) "Redeclared::statusSys"
+  [10]=>
+  string(N) "Redeclared::numFiles"
+  [11]=>
+  string(N) "Redeclared::filename"
+  [12]=>
+  string(N) "Redeclared::comment"
+}
+== closed
+array(3) {
+  [0]=>
+  int(0)
+  [1]=>
+  string(0) ""
+  [2]=>
+  int(0)
+}

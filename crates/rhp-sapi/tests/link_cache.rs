@@ -326,3 +326,55 @@ fn a_parent_value_evaluated_this_request_is_an_input() {
     .join()
     .unwrap();
 }
+
+#[test]
+fn a_child_of_a_class_that_autoloads_while_it_links_is_cached() {
+    // Every request loads Foo to check Mid's `make(): Foo`, so Mid links
+    // anew; it is the same class each time, and Leaf links against it. The
+    // query makes another Foo, one that is no Bar.
+    let d = Dir::new("remade");
+    let base = "<?php class Base { static $o; static $n = 1; static $own = [1];\
+        function make(): Bar { return new Bar; } }\n";
+    d.file("lib/Bar.php", "<?php class Bar {}\n");
+    d.file("lib/Base.php", base);
+    d.file("lib/Foo.php", "<?php class Foo extends Bar {}\n");
+    d.file("lib/Not.php", "<?php class Foo {}\n");
+    d.file(
+        "lib/Mid.php",
+        "<?php class Mid extends Base { static $own = ['mid'];\
+         function make(): Foo { return new Foo; } }\n",
+    );
+    d.file(
+        "lib/Leaf.php",
+        "<?php class Leaf extends Mid { static $leaf = 5; }\n",
+    );
+    let main = d.file(
+        "main.php",
+        "<?php spl_autoload_register(function ($c) { echo \"load $c\\n\"; \
+         require __DIR__ . '/lib/' . ($c == 'Foo' && isset($_GET['not']) ? 'Not' : $c) . '.php'; });\n\
+         Base::$o = new ArrayObject([1]); Base::$n++;\n\
+         new Leaf; Leaf::$n++; Leaf::$o[] = 2; Leaf::$own[] = 3; Leaf::$leaf++;\n\
+         echo json_encode([Base::$n, count(Base::$o), Base::$own, Mid::$own, Leaf::$leaf]), \"\\n\";\n\
+         echo get_class((new Leaf)->make()), \"\\n\";\n",
+    );
+    std::thread::spawn(move || {
+        let want = "load Base\nload Leaf\nload Mid\nload Foo\nload Bar\n\
+                    [3,2,[1],[\"mid\",3],6]\nFoo\n";
+        for _ in 0..3 {
+            assert_eq!(run(&main), want);
+        }
+        let hits = || rhp_vm::link_cache_stats().0;
+        let before = hits();
+        assert_eq!(run(&main), want);
+        // Base, Bar, Foo and Leaf.
+        assert_eq!(hits() - before, 4);
+        let out = run_query(&main, "not=1");
+        assert!(
+            out.contains("Fatal error: Declaration of Mid::make(): Foo must be compatible"),
+            "{out}"
+        );
+        assert_eq!(run(&main), want);
+    })
+    .join()
+    .unwrap();
+}

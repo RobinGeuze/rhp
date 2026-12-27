@@ -1,0 +1,35 @@
+ 3
+ 4
+ 5
+0 
+Warning: pcntl_exec(): Error has occurred: (errno 2) No such file or directory in {DIR}/main.php on line 22
+false
+1 "No such file or directory"
+2 
+Warning: pcntl_exec(): Error has occurred: (errno 2) No such file or directory in {DIR}/main.php on line 24
+false
+3 3 ValueError: pcntl_exec(): Argument #1 ($path) must not contain any null bytes
+4 4 ValueError: pcntl_exec(): Argument #2 ($args) must be a list array
+5 5 ValueError: pcntl_exec(): Argument #2 ($args) individual argument must not contain null bytes
+6 6 ValueError: pcntl_exec(): Argument #3 ($env_vars) value for environment variable must not contain null bytes
+7 7 ValueError: pcntl_exec(): Argument #3 ($env_vars) name for environment variable must not contain null bytes
+8 true
+9 
+Warning: pcntl_getpriority(): Error 3: No process was located using the given parameters in {DIR}/main.php on line 31
+false
+10 10 ValueError: pcntl_getpriority(): Argument #2 ($mode) must be one of ...
+11 true
+12 
+Warning: pcntl_setpriority(): Error 3: No process was located using the given parameters in {DIR}/main.php on line 34
+false
+13 13 ValueError: pcntl_setpriority(): Argument #3 ($mode) must be one of ...
+14 false
+15 "No child processes"
+bool(true)
+bool(true)
+int(42)
+bool(true)
+bool(true)
+bool(true)
+bool(false)
+ 6

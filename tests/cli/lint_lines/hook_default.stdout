@@ -1,0 +1,5 @@
+
+Fatal error: Cannot specify default value for virtual hooked property T::$p in {DIR}/hook_default.php on line 10
+Stack trace:
+#0 {main}
+Errors parsing {DIR}/hook_default.php

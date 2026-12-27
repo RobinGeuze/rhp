@@ -1,0 +1,48 @@
+8192: Calling DatePeriod::__construct(string $isostr, int $options = 0) is deprecated, use DatePeriod::createFromISO8601String() instead @7
+P
+isset nope
+isset nope
+get nope
+isset nope
+get nope
+bool(true)
+int(1)
+bool(false)
+Q
+isset nope
+get nope
+isset nope
+get nope
+isset nope
+get nope
+bool(true)
+int(1)
+bool(false)
+Z
+isset nope
+isset nope
+get nope
+isset nope
+get nope
+bool(true)
+int(1)
+bool(false)
+E
+isset nope
+isset nope
+get nope
+isset nope
+get nope
+bool(true)
+int(1)
+bool(false)
+isset a
+isset a
+isset b
+isset b
+bool(true)
+bool(false)
+8192: Creation of dynamic property DT::$x is deprecated @11
+8192: Creation of dynamic property DT::$x is deprecated @11
+8192: Creation of dynamic property TZ::$x is deprecated @11
+8192: Creation of dynamic property TZ::$x is deprecated @11

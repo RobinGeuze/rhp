@@ -1,0 +1,44 @@
+"ab\n" "cd" 1 5
+"ab\n" "cd" 1 5
+"ab" "cd" 1 5
+"ab\ncd" 0 5
+"ab\n" "c" 0 4
+"ab\ncd" 1 5
+"ab\n" "cd" 1 5
+ab
+cd5 1 5
+"ab" 0 2
+"a" "b\n" 0 3
+"ab\n" "cd" 0 5
+"ab\n" "cd" 1 5
+"ab" "cd" 1 5
+"ab\ncd" 0 5
+"ab\n" "c" 0 4
+"ab\ncd" 1 5
+"ab\n" "cd" 1 5
+ab
+cd5 1 5
+"ab" 0 2
+"a" "b\n" 0 3
+"ab\n" "cd" 1 5
+"ab\n" "cd" 1 5
+"ab" "cd" 1 5
+"ab\ncd" 0 5
+"ab\n" "c" 0 4
+"ab\ncd" 1 5
+"ab\n" "cd" 1 5
+ab
+cd5 0 5
+"ab" 0 2
+"a" "b\n" 0 3
+"ab\n" "cd" 1 5
+"ab\n" "cd" 1 5
+"ab" "cd" 1 5
+"ab\ncd" 0 5
+"ab\n" "c" 0 4
+"ab\ncd" 1 5
+"ab\n" "cd" 1 5
+ab
+cd5 1 5
+"ab" 0 2
+"a" "b\n" 0 3

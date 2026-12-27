@@ -1,0 +1,1012 @@
+== zlib.deflate 0
+
+Warning: stream_filter_append(): Invalid filter parameter, ignored in F on line 7
+bool(true)
+== zlib.deflate 1
+
+Warning: stream_filter_append(): Invalid filter parameter, ignored in F on line 7
+bool(true)
+== zlib.deflate 2
+
+Warning: stream_filter_append(): Invalid filter parameter, ignored in F on line 7
+bool(true)
+== zlib.deflate 3
+bool(true)
+== zlib.deflate 4
+bool(true)
+== zlib.deflate 5
+bool(true)
+== zlib.deflate 6
+bool(true)
+== zlib.deflate 7
+bool(true)
+== zlib.deflate 8
+bool(true)
+== zlib.deflate 9
+
+Deprecated: stream_filter_append(): Passing an object for filter parameters for zlib.deflate is deprecated, call get_object_vars() first instead in F on line 7
+bool(true)
+== zlib.deflate 10
+
+Deprecated: stream_filter_append(): Passing an object for filter parameters for zlib.deflate is deprecated, call get_object_vars() first instead in F on line 7
+bool(true)
+== zlib.deflate 11
+
+Warning: stream_filter_append(): Invalid filter parameter, ignored in F on line 7
+bool(true)
+== zlib.deflate 12
+
+Deprecated: stream_filter_append(): Passing an object for filter parameters for zlib.deflate is deprecated, call get_object_vars() first instead in F on line 7
+bool(true)
+== zlib.inflate 0
+bool(true)
+== zlib.inflate 1
+bool(true)
+== zlib.inflate 2
+bool(true)
+== zlib.inflate 3
+bool(true)
+== zlib.inflate 4
+bool(true)
+== zlib.inflate 5
+bool(true)
+== zlib.inflate 6
+bool(true)
+== zlib.inflate 7
+bool(true)
+== zlib.inflate 8
+bool(true)
+== zlib.inflate 9
+
+Deprecated: stream_filter_append(): Passing an object for filter parameters for zlib.inflate is deprecated, call get_object_vars() first instead in F on line 7
+bool(true)
+== zlib.inflate 10
+
+Deprecated: stream_filter_append(): Passing an object for filter parameters for zlib.inflate is deprecated, call get_object_vars() first instead in F on line 7
+bool(true)
+== zlib.inflate 11
+bool(true)
+== zlib.inflate 12
+
+Deprecated: stream_filter_append(): Passing an object for filter parameters for zlib.inflate is deprecated, call get_object_vars() first instead in F on line 7
+bool(true)
+== bzip2.compress 0
+
+Warning: stream_filter_append(): Filter parameters for bzip2.compress filter must be of type array|object, null given in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 7
+bool(false)
+== bzip2.compress 1
+
+Warning: stream_filter_append(): Filter parameters for bzip2.compress filter must be of type array|object, bool given in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 7
+bool(false)
+== bzip2.compress 2
+
+Warning: stream_filter_append(): Filter parameters for bzip2.compress filter must be of type array|object, bool given in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 7
+bool(false)
+== bzip2.compress 3
+
+Warning: stream_filter_append(): Filter parameters for bzip2.compress filter must be of type array|object, int given in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 7
+bool(false)
+== bzip2.compress 4
+
+Warning: stream_filter_append(): Filter parameters for bzip2.compress filter must be of type array|object, float given in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 7
+bool(false)
+== bzip2.compress 5
+
+Warning: stream_filter_append(): Filter parameters for bzip2.compress filter must be of type array|object, string given in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 7
+bool(false)
+== bzip2.compress 6
+
+Warning: stream_filter_append(): Filter parameters for bzip2.compress filter must be of type array|object, string given in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 7
+bool(false)
+== bzip2.compress 7
+
+Warning: stream_filter_append(): Filter parameters for bzip2.compress filter must be of type array|object, string given in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 7
+bool(false)
+== bzip2.compress 8
+bool(true)
+== bzip2.compress 9
+
+Deprecated: stream_filter_append(): Passing an object for filter parameters for bzip2.compress is deprecated, call get_object_vars() first instead in F on line 7
+bool(true)
+== bzip2.compress 10
+
+Deprecated: stream_filter_append(): Passing an object for filter parameters for bzip2.compress is deprecated, call get_object_vars() first instead in F on line 7
+bool(true)
+== bzip2.compress 11
+
+Warning: stream_filter_append(): Filter parameters for bzip2.compress filter must be of type array|object, resource given in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 7
+bool(false)
+== bzip2.compress 12
+
+Deprecated: stream_filter_append(): Passing an object for filter parameters for bzip2.compress is deprecated, call get_object_vars() first instead in F on line 7
+bool(true)
+== bzip2.decompress 0
+
+Warning: stream_filter_append(): Filter parameters for bzip2.decompress filter must be of type array|object|bool, null given in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.decompress" in F on line 7
+bool(false)
+== bzip2.decompress 1
+bool(true)
+== bzip2.decompress 2
+bool(true)
+== bzip2.decompress 3
+
+Warning: stream_filter_append(): Filter parameters for bzip2.decompress filter must be of type array|object|bool, int given in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.decompress" in F on line 7
+bool(false)
+== bzip2.decompress 4
+
+Warning: stream_filter_append(): Filter parameters for bzip2.decompress filter must be of type array|object|bool, float given in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.decompress" in F on line 7
+bool(false)
+== bzip2.decompress 5
+
+Warning: stream_filter_append(): Filter parameters for bzip2.decompress filter must be of type array|object|bool, string given in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.decompress" in F on line 7
+bool(false)
+== bzip2.decompress 6
+
+Warning: stream_filter_append(): Filter parameters for bzip2.decompress filter must be of type array|object|bool, string given in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.decompress" in F on line 7
+bool(false)
+== bzip2.decompress 7
+
+Warning: stream_filter_append(): Filter parameters for bzip2.decompress filter must be of type array|object|bool, string given in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.decompress" in F on line 7
+bool(false)
+== bzip2.decompress 8
+bool(true)
+== bzip2.decompress 9
+
+Deprecated: stream_filter_append(): Passing an object for filter parameters for bzip2.decompress is deprecated, call get_object_vars() first instead in F on line 7
+bool(true)
+== bzip2.decompress 10
+
+Deprecated: stream_filter_append(): Passing an object for filter parameters for bzip2.decompress is deprecated, call get_object_vars() first instead in F on line 7
+bool(true)
+== bzip2.decompress 11
+
+Warning: stream_filter_append(): Filter parameters for bzip2.decompress filter must be of type array|object|bool, resource given in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.decompress" in F on line 7
+bool(false)
+== bzip2.decompress 12
+
+Deprecated: stream_filter_append(): Passing an object for filter parameters for bzip2.decompress is deprecated, call get_object_vars() first instead in F on line 7
+bool(true)
+== convert.base64-encode 0
+
+Warning: stream_filter_append(): Stream filter (convert.base64-encode): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.base64-encode" in F on line 7
+bool(false)
+== convert.base64-encode 1
+
+Warning: stream_filter_append(): Stream filter (convert.base64-encode): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.base64-encode" in F on line 7
+bool(false)
+== convert.base64-encode 2
+
+Warning: stream_filter_append(): Stream filter (convert.base64-encode): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.base64-encode" in F on line 7
+bool(false)
+== convert.base64-encode 3
+
+Warning: stream_filter_append(): Stream filter (convert.base64-encode): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.base64-encode" in F on line 7
+bool(false)
+== convert.base64-encode 4
+
+Warning: stream_filter_append(): Stream filter (convert.base64-encode): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.base64-encode" in F on line 7
+bool(false)
+== convert.base64-encode 5
+
+Warning: stream_filter_append(): Stream filter (convert.base64-encode): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.base64-encode" in F on line 7
+bool(false)
+== convert.base64-encode 6
+
+Warning: stream_filter_append(): Stream filter (convert.base64-encode): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.base64-encode" in F on line 7
+bool(false)
+== convert.base64-encode 7
+
+Warning: stream_filter_append(): Stream filter (convert.base64-encode): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.base64-encode" in F on line 7
+bool(false)
+== convert.base64-encode 8
+bool(true)
+== convert.base64-encode 9
+
+Warning: stream_filter_append(): Stream filter (convert.base64-encode): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.base64-encode" in F on line 7
+bool(false)
+== convert.base64-encode 10
+
+Warning: stream_filter_append(): Stream filter (convert.base64-encode): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.base64-encode" in F on line 7
+bool(false)
+== convert.base64-encode 11
+
+Warning: stream_filter_append(): Stream filter (convert.base64-encode): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.base64-encode" in F on line 7
+bool(false)
+== convert.base64-encode 12
+
+Warning: stream_filter_append(): Stream filter (convert.base64-encode): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.base64-encode" in F on line 7
+bool(false)
+== string.rot13 0
+bool(true)
+== string.rot13 1
+bool(true)
+== string.rot13 2
+bool(true)
+== string.rot13 3
+bool(true)
+== string.rot13 4
+bool(true)
+== string.rot13 5
+bool(true)
+== string.rot13 6
+bool(true)
+== string.rot13 7
+bool(true)
+== string.rot13 8
+bool(true)
+== string.rot13 9
+bool(true)
+== string.rot13 10
+bool(true)
+== string.rot13 11
+bool(true)
+== string.rot13 12
+bool(true)
+== convert.iconv.a/b 0
+
+Warning: stream_filter_append(): Stream filter (convert.iconv.a/b): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.iconv.a/b" in F on line 7
+bool(false)
+== convert.iconv.a/b 1
+
+Warning: stream_filter_append(): Stream filter (convert.iconv.a/b): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.iconv.a/b" in F on line 7
+bool(false)
+== convert.iconv.a/b 2
+
+Warning: stream_filter_append(): Stream filter (convert.iconv.a/b): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.iconv.a/b" in F on line 7
+bool(false)
+== convert.iconv.a/b 3
+
+Warning: stream_filter_append(): Stream filter (convert.iconv.a/b): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.iconv.a/b" in F on line 7
+bool(false)
+== convert.iconv.a/b 4
+
+Warning: stream_filter_append(): Stream filter (convert.iconv.a/b): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.iconv.a/b" in F on line 7
+bool(false)
+== convert.iconv.a/b 5
+
+Warning: stream_filter_append(): Stream filter (convert.iconv.a/b): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.iconv.a/b" in F on line 7
+bool(false)
+== convert.iconv.a/b 6
+
+Warning: stream_filter_append(): Stream filter (convert.iconv.a/b): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.iconv.a/b" in F on line 7
+bool(false)
+== convert.iconv.a/b 7
+
+Warning: stream_filter_append(): Stream filter (convert.iconv.a/b): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.iconv.a/b" in F on line 7
+bool(false)
+== convert.iconv.a/b 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.iconv.a/b" in F on line 7
+bool(false)
+== convert.iconv.a/b 9
+
+Warning: stream_filter_append(): Stream filter (convert.iconv.a/b): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.iconv.a/b" in F on line 7
+bool(false)
+== convert.iconv.a/b 10
+
+Warning: stream_filter_append(): Stream filter (convert.iconv.a/b): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.iconv.a/b" in F on line 7
+bool(false)
+== convert.iconv.a/b 11
+
+Warning: stream_filter_append(): Stream filter (convert.iconv.a/b): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.iconv.a/b" in F on line 7
+bool(false)
+== convert.iconv.a/b 12
+
+Warning: stream_filter_append(): Stream filter (convert.iconv.a/b): invalid filter parameter in F on line 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "convert.iconv.a/b" in F on line 7
+bool(false)
+== dechunk 0
+bool(true)
+== dechunk 1
+bool(true)
+== dechunk 2
+bool(true)
+== dechunk 3
+bool(true)
+== dechunk 4
+bool(true)
+== dechunk 5
+bool(true)
+== dechunk 6
+bool(true)
+== dechunk 7
+bool(true)
+== dechunk 8
+bool(true)
+== dechunk 9
+bool(true)
+== dechunk 10
+bool(true)
+== dechunk 11
+bool(true)
+== dechunk 12
+bool(true)
+== consumed 0
+bool(true)
+== consumed 1
+bool(true)
+== consumed 2
+bool(true)
+== consumed 3
+bool(true)
+== consumed 4
+bool(true)
+== consumed 5
+bool(true)
+== consumed 6
+bool(true)
+== consumed 7
+bool(true)
+== consumed 8
+bool(true)
+== consumed 9
+bool(true)
+== consumed 10
+bool(true)
+== consumed 11
+bool(true)
+== consumed 12
+bool(true)
+== zlib.deflate level 0
+bool(true)
+== zlib.deflate level 1
+bool(true)
+== zlib.deflate level 2
+bool(true)
+== zlib.deflate level 3
+bool(true)
+== zlib.deflate level 4
+bool(true)
+== zlib.deflate level 5
+
+Warning: stream_filter_append(): Invalid compression level specified. (300) in F on line 8
+bool(true)
+== zlib.deflate level 6
+
+Warning: stream_filter_append(): Invalid compression level specified. (-3) in F on line 8
+bool(true)
+== zlib.deflate level 7
+bool(true)
+== zlib.deflate level 8
+
+Warning: The float 1.0E+30 is not representable as an int, cast occurred in F on line 8
+
+Warning: stream_filter_append(): Invalid compression level specified. (5076964154930102272) in F on line 8
+bool(true)
+== zlib.deflate level 9
+bool(true)
+== zlib.deflate level 10
+bool(true)
+== zlib.deflate level 11
+bool(true)
+== zlib.deflate level 12
+
+Warning: stream_filter_append(): Invalid compression level specified. (9223372036854775807) in F on line 8
+bool(true)
+== zlib.deflate level 13
+bool(true)
+== zlib.deflate level 14
+bool(true)
+== zlib.deflate level 15
+bool(true)
+== zlib.deflate level 16
+
+Warning: Object of class stdClass could not be converted to int in F on line 8
+bool(true)
+== zlib.deflate level 17
+
+Warning: Object of class S could not be converted to int in F on line 8
+bool(true)
+== zlib.deflate level 18
+
+Warning: The float NAN is not representable as an int, cast occurred in F on line 8
+bool(true)
+== zlib.deflate window 0
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.deflate" in F on line 8
+bool(false)
+== zlib.deflate window 1
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.deflate" in F on line 8
+bool(false)
+== zlib.deflate window 2
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.deflate" in F on line 8
+bool(false)
+== zlib.deflate window 3
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.deflate" in F on line 8
+bool(false)
+== zlib.deflate window 4
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.deflate" in F on line 8
+bool(false)
+== zlib.deflate window 5
+
+Warning: stream_filter_append(): Invalid parameter given for window size (300) in F on line 8
+bool(true)
+== zlib.deflate window 6
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.deflate" in F on line 8
+bool(false)
+== zlib.deflate window 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.deflate" in F on line 8
+bool(false)
+== zlib.deflate window 8
+
+Warning: The float 1.0E+30 is not representable as an int, cast occurred in F on line 8
+
+Warning: stream_filter_append(): Invalid parameter given for window size (5076964154930102272) in F on line 8
+bool(true)
+== zlib.deflate window 9
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.deflate" in F on line 8
+bool(false)
+== zlib.deflate window 10
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.deflate" in F on line 8
+bool(false)
+== zlib.deflate window 11
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.deflate" in F on line 8
+bool(false)
+== zlib.deflate window 12
+
+Warning: stream_filter_append(): Invalid parameter given for window size (9223372036854775807) in F on line 8
+bool(true)
+== zlib.deflate window 13
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.deflate" in F on line 8
+bool(false)
+== zlib.deflate window 14
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.deflate" in F on line 8
+bool(false)
+== zlib.deflate window 15
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.deflate" in F on line 8
+bool(false)
+== zlib.deflate window 16
+
+Warning: Object of class stdClass could not be converted to int in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.deflate" in F on line 8
+bool(false)
+== zlib.deflate window 17
+
+Warning: Object of class S could not be converted to int in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.deflate" in F on line 8
+bool(false)
+== zlib.deflate window 18
+
+Warning: The float NAN is not representable as an int, cast occurred in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.deflate" in F on line 8
+bool(false)
+== zlib.deflate memory 0
+
+Warning: stream_filter_append(): Invalid parameter given for memory level (0) in F on line 8
+bool(true)
+== zlib.deflate memory 1
+bool(true)
+== zlib.deflate memory 2
+
+Warning: stream_filter_append(): Invalid parameter given for memory level (0) in F on line 8
+bool(true)
+== zlib.deflate memory 3
+bool(true)
+== zlib.deflate memory 4
+bool(true)
+== zlib.deflate memory 5
+
+Warning: stream_filter_append(): Invalid parameter given for memory level (300) in F on line 8
+bool(true)
+== zlib.deflate memory 6
+
+Warning: stream_filter_append(): Invalid parameter given for memory level (-3) in F on line 8
+bool(true)
+== zlib.deflate memory 7
+bool(true)
+== zlib.deflate memory 8
+
+Warning: The float 1.0E+30 is not representable as an int, cast occurred in F on line 8
+
+Warning: stream_filter_append(): Invalid parameter given for memory level (5076964154930102272) in F on line 8
+bool(true)
+== zlib.deflate memory 9
+bool(true)
+== zlib.deflate memory 10
+bool(true)
+== zlib.deflate memory 11
+
+Warning: stream_filter_append(): Invalid parameter given for memory level (0) in F on line 8
+bool(true)
+== zlib.deflate memory 12
+
+Warning: stream_filter_append(): Invalid parameter given for memory level (9223372036854775807) in F on line 8
+bool(true)
+== zlib.deflate memory 13
+bool(true)
+== zlib.deflate memory 14
+
+Warning: stream_filter_append(): Invalid parameter given for memory level (0) in F on line 8
+bool(true)
+== zlib.deflate memory 15
+bool(true)
+== zlib.deflate memory 16
+
+Warning: Object of class stdClass could not be converted to int in F on line 8
+bool(true)
+== zlib.deflate memory 17
+
+Warning: Object of class S could not be converted to int in F on line 8
+bool(true)
+== zlib.deflate memory 18
+
+Warning: The float NAN is not representable as an int, cast occurred in F on line 8
+
+Warning: stream_filter_append(): Invalid parameter given for memory level (0) in F on line 8
+bool(true)
+== zlib.inflate window 0
+bool(true)
+== zlib.inflate window 1
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.inflate" in F on line 8
+bool(false)
+== zlib.inflate window 2
+bool(true)
+== zlib.inflate window 3
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.inflate" in F on line 8
+bool(false)
+== zlib.inflate window 4
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.inflate" in F on line 8
+bool(false)
+== zlib.inflate window 5
+
+Warning: stream_filter_append(): Invalid parameter given for window size (300) in F on line 8
+bool(true)
+== zlib.inflate window 6
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.inflate" in F on line 8
+bool(false)
+== zlib.inflate window 7
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.inflate" in F on line 8
+bool(false)
+== zlib.inflate window 8
+
+Warning: The float 1.0E+30 is not representable as an int, cast occurred in F on line 8
+
+Warning: stream_filter_append(): Invalid parameter given for window size (5076964154930102272) in F on line 8
+bool(true)
+== zlib.inflate window 9
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.inflate" in F on line 8
+bool(false)
+== zlib.inflate window 10
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.inflate" in F on line 8
+bool(false)
+== zlib.inflate window 11
+bool(true)
+== zlib.inflate window 12
+
+Warning: stream_filter_append(): Invalid parameter given for window size (9223372036854775807) in F on line 8
+bool(true)
+== zlib.inflate window 13
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.inflate" in F on line 8
+bool(false)
+== zlib.inflate window 14
+bool(true)
+== zlib.inflate window 15
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.inflate" in F on line 8
+bool(false)
+== zlib.inflate window 16
+
+Warning: Object of class stdClass could not be converted to int in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.inflate" in F on line 8
+bool(false)
+== zlib.inflate window 17
+
+Warning: Object of class S could not be converted to int in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "zlib.inflate" in F on line 8
+bool(false)
+== zlib.inflate window 18
+
+Warning: The float NAN is not representable as an int, cast occurred in F on line 8
+bool(true)
+== bzip2.compress blocks 0
+
+Warning: stream_filter_append(): Number of blocks to allocate must be between 1 and 9, 0 given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress blocks 1
+bool(true)
+== bzip2.compress blocks 2
+
+Warning: stream_filter_append(): Number of blocks to allocate must be between 1 and 9, 0 given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress blocks 3
+bool(true)
+== bzip2.compress blocks 4
+bool(true)
+== bzip2.compress blocks 5
+
+Warning: stream_filter_append(): Number of blocks to allocate must be between 1 and 9, 300 given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress blocks 6
+
+Warning: stream_filter_append(): Number of blocks to allocate must be between 1 and 9, -3 given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress blocks 7
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in F on line 8
+bool(true)
+== bzip2.compress blocks 8
+
+Warning: The float 1.0E+30 is not representable as an int, cast occurred in F on line 8
+
+Warning: stream_filter_append(): Number of blocks to allocate must be between 1 and 9, 5076964154930102272 given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress blocks 9
+bool(true)
+== bzip2.compress blocks 10
+
+Warning: A non-numeric value encountered in F on line 8
+bool(true)
+== bzip2.compress blocks 11
+
+Warning: stream_filter_append(): Number of blocks parameter must be of type int, string given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress blocks 12
+
+Deprecated: Implicit conversion from float-string "1e40" to int loses precision in F on line 8
+
+Warning: stream_filter_append(): Number of blocks to allocate must be between 1 and 9, 9223372036854775807 given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress blocks 13
+
+Deprecated: Implicit conversion from float-string "2.5" to int loses precision in F on line 8
+bool(true)
+== bzip2.compress blocks 14
+
+Warning: stream_filter_append(): Number of blocks parameter must be of type int, array given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress blocks 15
+
+Warning: stream_filter_append(): Number of blocks parameter must be of type int, array given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress blocks 16
+
+Warning: stream_filter_append(): Number of blocks parameter must be of type int, stdClass given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress blocks 17
+
+Warning: stream_filter_append(): Number of blocks parameter must be of type int, S given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress blocks 18
+
+Warning: The float NAN is not representable as an int, cast occurred in F on line 8
+
+Deprecated: Implicit conversion from float NAN to int loses precision in F on line 8
+
+Warning: stream_filter_append(): Number of blocks to allocate must be between 1 and 9, 0 given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress work 0
+bool(true)
+== bzip2.compress work 1
+bool(true)
+== bzip2.compress work 2
+bool(true)
+== bzip2.compress work 3
+bool(true)
+== bzip2.compress work 4
+bool(true)
+== bzip2.compress work 5
+
+Warning: stream_filter_append(): Work factor must be between 0 and 250, 300 given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress work 6
+
+Warning: stream_filter_append(): Work factor must be between 0 and 250, -3 given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress work 7
+
+Deprecated: Implicit conversion from float 1.5 to int loses precision in F on line 8
+bool(true)
+== bzip2.compress work 8
+
+Warning: The float 1.0E+30 is not representable as an int, cast occurred in F on line 8
+
+Warning: stream_filter_append(): Work factor must be between 0 and 250, 5076964154930102272 given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress work 9
+bool(true)
+== bzip2.compress work 10
+
+Warning: A non-numeric value encountered in F on line 8
+bool(true)
+== bzip2.compress work 11
+
+Warning: stream_filter_append(): Work factor parameter must be of type int, string given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress work 12
+
+Deprecated: Implicit conversion from float-string "1e40" to int loses precision in F on line 8
+
+Warning: stream_filter_append(): Work factor must be between 0 and 250, 9223372036854775807 given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress work 13
+
+Deprecated: Implicit conversion from float-string "2.5" to int loses precision in F on line 8
+bool(true)
+== bzip2.compress work 14
+
+Warning: stream_filter_append(): Work factor parameter must be of type int, array given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress work 15
+
+Warning: stream_filter_append(): Work factor parameter must be of type int, array given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress work 16
+
+Warning: stream_filter_append(): Work factor parameter must be of type int, stdClass given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress work 17
+
+Warning: stream_filter_append(): Work factor parameter must be of type int, S given in F on line 8
+
+Warning: stream_filter_append(): Unable to create or locate filter "bzip2.compress" in F on line 8
+bool(false)
+== bzip2.compress work 18
+
+Warning: The float NAN is not representable as an int, cast occurred in F on line 8
+
+Deprecated: Implicit conversion from float NAN to int loses precision in F on line 8
+bool(true)
+== bzip2.decompress small 0
+bool(true)
+== bzip2.decompress small 1
+bool(true)
+== bzip2.decompress small 2
+bool(true)
+== bzip2.decompress small 3
+bool(true)
+== bzip2.decompress small 4
+bool(true)
+== bzip2.decompress small 5
+bool(true)
+== bzip2.decompress small 6
+bool(true)
+== bzip2.decompress small 7
+bool(true)
+== bzip2.decompress small 8
+bool(true)
+== bzip2.decompress small 9
+bool(true)
+== bzip2.decompress small 10
+bool(true)
+== bzip2.decompress small 11
+bool(true)
+== bzip2.decompress small 12
+bool(true)
+== bzip2.decompress small 13
+bool(true)
+== bzip2.decompress small 14
+bool(true)
+== bzip2.decompress small 15
+bool(true)
+== bzip2.decompress small 16
+bool(true)
+== bzip2.decompress small 17
+bool(true)
+== bzip2.decompress small 18
+
+Warning: unexpected NAN value was coerced to bool in F on line 8
+bool(true)
+== bzip2.decompress concatenated 0
+bool(true)
+== bzip2.decompress concatenated 1
+bool(true)
+== bzip2.decompress concatenated 2
+bool(true)
+== bzip2.decompress concatenated 3
+bool(true)
+== bzip2.decompress concatenated 4
+bool(true)
+== bzip2.decompress concatenated 5
+bool(true)
+== bzip2.decompress concatenated 6
+bool(true)
+== bzip2.decompress concatenated 7
+bool(true)
+== bzip2.decompress concatenated 8
+bool(true)
+== bzip2.decompress concatenated 9
+bool(true)
+== bzip2.decompress concatenated 10
+bool(true)
+== bzip2.decompress concatenated 11
+bool(true)
+== bzip2.decompress concatenated 12
+bool(true)
+== bzip2.decompress concatenated 13
+bool(true)
+== bzip2.decompress concatenated 14
+bool(true)
+== bzip2.decompress concatenated 15
+bool(true)
+== bzip2.decompress concatenated 16
+bool(true)
+== bzip2.decompress concatenated 17
+bool(true)
+== bzip2.decompress concatenated 18
+
+Warning: unexpected NAN value was coerced to bool in F on line 8
+bool(true)
+== zlib.deflate
+Exception: stream_filter_append(): Passing an object for filter parameters for zlib.deflate is deprecated, call get_object_vars() first instead
+== zlib.deflate
+bool(true)
+== zlib.deflate
+Exception: Array to string conversion
+== zlib.deflate
+Error: Object of class stdClass could not be converted to string
+== zlib.deflate
+Exception: The float 1.0E+30 is not representable as an int, cast occurred
+== zlib.inflate
+Exception: stream_filter_append(): Passing an object for filter parameters for zlib.inflate is deprecated, call get_object_vars() first instead
+== zlib.inflate
+bool(true)
+== zlib.inflate
+Exception: Array to string conversion
+== zlib.inflate
+Error: Object of class stdClass could not be converted to string
+== zlib.inflate
+bool(true)
+== bzip2.compress
+Exception: stream_filter_append(): Passing an object for filter parameters for bzip2.compress is deprecated, call get_object_vars() first instead
+== bzip2.compress
+Exception: A non-numeric value encountered
+== bzip2.compress
+Exception: Array to string conversion
+== bzip2.compress
+Error: Object of class stdClass could not be converted to string
+== bzip2.compress
+bool(true)
+== bzip2.decompress
+Exception: stream_filter_append(): Passing an object for filter parameters for bzip2.decompress is deprecated, call get_object_vars() first instead
+== bzip2.decompress
+bool(true)
+== bzip2.decompress
+Exception: Array to string conversion
+== bzip2.decompress
+Error: Object of class stdClass could not be converted to string
+== bzip2.decompress
+bool(true)

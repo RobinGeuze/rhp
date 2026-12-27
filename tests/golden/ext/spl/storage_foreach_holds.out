@@ -1,0 +1,20 @@
+after unset 0
+d0
+after unset 1
+d2
+end
+int(1)
+d1
+bool(false)
+bool(false)
+int(3)
+bool(true)
+bool(false)
+RuntimeExceptionCalled current() on invalid iterator
+bool(false)
+int(2)
+d1
+d2
+x
+d0
+y

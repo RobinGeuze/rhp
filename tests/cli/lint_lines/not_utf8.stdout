@@ -1,0 +1,3 @@
+
+Parse error: syntax error, unexpected namespaced name "—\Ž\”", expecting "(" in {DIR}/not_utf8.php on line 2
+Errors parsing {DIR}/not_utf8.php

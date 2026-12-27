@@ -1,0 +1,27 @@
+int(3)
+[1,"two",[3]]
+int(3)
+S12S11S32S12S11S32T13
+int(2)
+[{"n":"a"},{"n":"b"}]
+~a
+~b
+after
+~p
+~x
+~y
+after 3
+thrower3
+~t
+int(5)
+2[1,0]
+2[2,1]
+int(3)
+[1,0,{"n":"w"}]
+int(3)
+[2,1,{"n":"w"}]
+~w
+end
+int(1)
+A,B
+[2,1]

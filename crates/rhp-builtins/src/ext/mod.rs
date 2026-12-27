@@ -14,6 +14,7 @@ pub mod dom;
 pub mod exif;
 pub mod fileinfo;
 pub mod filter;
+pub mod ftp;
 pub mod gd;
 pub mod gettext;
 pub mod gmp;
@@ -24,53 +25,82 @@ pub mod json;
 pub mod libxml;
 #[cfg(feature = "mbstring-libmbfl")]
 pub mod mbstring;
+pub(crate) mod mysqli;
+pub(crate) mod mysqlnd;
 pub mod opcache;
 pub mod openssl;
 pub mod pcntl;
 pub mod pcre;
 pub mod pdo;
+pub(crate) mod pdo_mysql;
+pub(crate) mod pdo_pgsql;
 pub mod pdo_sqlite;
+pub(crate) mod pgsql;
 pub mod phar;
 pub mod posix;
 pub mod random;
 pub mod readline;
 pub mod reflection;
 pub mod session;
+pub(crate) mod shmop;
 pub mod simplexml;
+pub mod soap;
 pub mod sockets;
 pub mod sodium;
 pub mod spl;
 pub mod sqlite3;
 pub mod standard;
+pub(crate) mod sysvmsg;
+pub(crate) mod sysvsem;
+pub(crate) mod sysvshm;
+pub(crate) mod tidy;
 pub mod tokenizer;
+pub mod uri;
 pub mod xml;
 pub mod xmlreader;
 pub mod xmlwriter;
+pub mod xsl;
 pub mod zip;
 pub mod zlib;
 
-/// The object handlers the extensions register for their classes.
+/// The object handlers the extensions (and main/) register for their classes.
 pub(crate) fn class_handlers() -> Vec<&'static crate::zend::object_handlers::ClassHandlers> {
     [
         curl::CLASSES,
         dom::CLASSES,
         fileinfo::CLASSES,
+        ftp::CLASSES,
         gd::CLASSES,
         gmp::CLASSES,
         openssl::CLASSES,
+        phar::CLASSES,
         random::CLASSES,
         simplexml::CLASSES,
         sockets::CLASSES,
+        sodium::CLASSES,
         spl::CLASSES,
         xml::CLASSES,
         zlib::context::CLASSES,
         xmlreader::CLASSES,
         xmlwriter::CLASSES,
+        soap::CLASSES,
+        xsl::CLASSES,
         zip::CLASSES,
         intl::CLASSES,
         pdo::CLASSES,
         sqlite3::CLASSES,
+        mysqli::CLASSES,
+        pgsql::CLASSES,
+        shmop::CLASSES,
+        sysvmsg::CLASSES,
+        sysvsem::CLASSES,
+        sysvshm::CLASSES,
+        tidy::CLASSES,
         date::CLASSES,
+        date::time_duration::CLASSES,
+        uri::CLASSES,
+        bcmath::CLASSES,
+        crate::main::poll::io_poll::CLASSES,
     ]
     .into_iter()
     .flatten()
@@ -98,8 +128,8 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             reset: date::reset_state,
             object_freed: None,
         },
-        // ext/lexbor: the library behind Dom\HTMLDocument and the CSS
-        // selectors (rhp-csrc builds it), with no functions of its own.
+        // ext/lexbor: the library behind Dom\HTMLDocument, the CSS
+        // selectors and Uri\WhatWg\Url (rhp-csrc builds it), with no functions of its own.
         ModuleDef {
             name: "lexbor",
             cli_only: false,
@@ -108,6 +138,16 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             prelude_php: "",
             wrappers: no_wrappers,
             reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "uri",
+            cli_only: false,
+            functions: uri::register,
+            constants: no_constants,
+            prelude_php: uri::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: uri::reset_state,
             object_freed: None,
         },
         ModuleDef {
@@ -125,7 +165,7 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             cli_only: false,
             functions: bcmath::register,
             constants: no_constants,
-            prelude_php: "",
+            prelude_php: bcmath::PRELUDE_PHP,
             wrappers: no_wrappers,
             reset: bcmath::reset_state,
             object_freed: None,
@@ -238,7 +278,7 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             constants: no_constants,
             prelude_php: "",
             wrappers: bz2::wrappers,
-            reset: bz2::reset_state,
+            reset: no_state,
             object_freed: None,
         },
         ModuleDef {
@@ -328,7 +368,7 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             constants: no_constants,
             prelude_php: phar::PRELUDE_PHP,
             wrappers: phar::wrappers,
-            reset: no_state,
+            reset: phar::reset,
             object_freed: None,
         },
         ModuleDef {
@@ -346,7 +386,7 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             cli_only: true,
             functions: pcntl::register,
             constants: pcntl::constants,
-            prelude_php: "",
+            prelude_php: pcntl::PRELUDE_PHP,
             wrappers: no_wrappers,
             reset: no_state,
             object_freed: None,
@@ -357,6 +397,37 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             functions: pdo::register,
             constants: no_constants,
             prelude_php: pdo::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        // ext/mysqlnd: the protocol, which only mysqli and pdo_mysql call.
+        ModuleDef {
+            name: "mysqlnd",
+            cli_only: false,
+            functions: |_| {},
+            constants: no_constants,
+            prelude_php: "",
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "mysqli",
+            cli_only: false,
+            functions: mysqli::register,
+            constants: mysqli::constants,
+            prelude_php: mysqli::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: mysqli::reset_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "pdo_mysql",
+            cli_only: false,
+            functions: pdo_mysql::register,
+            constants: no_constants,
+            prelude_php: pdo_mysql::PRELUDE_PHP,
             wrappers: no_wrappers,
             reset: no_state,
             object_freed: None,
@@ -442,6 +513,36 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             object_freed: None,
         },
         ModuleDef {
+            name: "xsl",
+            cli_only: false,
+            functions: xsl::register,
+            constants: xsl::constants,
+            prelude_php: xsl::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "soap",
+            cli_only: false,
+            functions: soap::register,
+            constants: soap::constants,
+            prelude_php: soap::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: soap::reset_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "ftp",
+            cli_only: false,
+            functions: ftp::register,
+            constants: ftp::constants,
+            prelude_php: ftp::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
             name: "sockets",
             cli_only: false,
             functions: sockets::register,
@@ -519,6 +620,76 @@ pub(crate) fn modules() -> Vec<ModuleDef> {
             prelude_php: "",
             wrappers: no_wrappers,
             reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "pdo_pgsql",
+            cli_only: false,
+            functions: pdo_pgsql::register,
+            constants: no_constants,
+            prelude_php: pdo_pgsql::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "pgsql",
+            cli_only: false,
+            functions: pgsql::register,
+            constants: pgsql::constants,
+            prelude_php: pgsql::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: pgsql::reset_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "shmop",
+            cli_only: false,
+            functions: shmop::register,
+            constants: no_constants,
+            prelude_php: shmop::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "sysvmsg",
+            cli_only: false,
+            functions: sysvmsg::register,
+            constants: sysvmsg::constants,
+            prelude_php: sysvmsg::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "sysvsem",
+            cli_only: false,
+            functions: sysvsem::register,
+            constants: no_constants,
+            prelude_php: sysvsem::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "sysvshm",
+            cli_only: false,
+            functions: sysvshm::register,
+            constants: no_constants,
+            prelude_php: sysvshm::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: no_state,
+            object_freed: None,
+        },
+        ModuleDef {
+            name: "tidy",
+            cli_only: false,
+            functions: tidy::register,
+            constants: tidy::constants,
+            prelude_php: tidy::PRELUDE_PHP,
+            wrappers: no_wrappers,
+            reset: tidy::output::reset_state,
             object_freed: None,
         },
     ]

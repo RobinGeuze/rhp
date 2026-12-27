@@ -14,8 +14,11 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use rhp_values::ops::{deref, strict_eq};
-use rhp_values::{ClassId, ObjectData, ObjectHandle, PhpStr, Value};
+use rhp_values::text::lossless;
+use rhp_values::{ArrayKey, ClassId, ObjectData, ObjectHandle, PhpStr, Value};
 
+use crate::classes::PropRes;
+use crate::lvalue::{CursorRoot, CursorStep};
 use crate::{Thrown, Vm};
 
 /// One typed property slot holding a reference.
@@ -146,6 +149,18 @@ pub(crate) struct SrcInfo {
     pub(crate) decl: ClassId,
     pub(crate) cls: ClassId,
     pub(crate) name: PhpStr,
+}
+
+/// Where a compound assignment writes ([`Vm::failed_op_target`]).
+pub(crate) enum FailedOpTarget {
+    Ref(Rc<RefCell<Value>>),
+    Prop(ObjectHandle, PhpStr, SrcInfo),
+    Static(Rc<RefCell<Value>>, Rc<rhp_bytecode::TypeHint>),
+    /// An undefined variable: read for writing, it is null.
+    Undefined(rhp_bytecode::Reg),
+    /// An element or property that is not there yet: fetched for the
+    /// operator, it is there and null.
+    Missing,
 }
 
 /// What a value is to one source type (i_zend_verify_type_assignable_zval
@@ -359,6 +374,145 @@ impl Vm {
         Ok((v, old))
     }
 
+    /// The typed property or reference the compound assignment being run
+    /// writes to (variable `cv`, else the open cursor), or the place it
+    /// makes, unless php would go through its magic or refuse the write.
+    #[cold]
+    pub(crate) fn failed_op_target(
+        &mut self,
+        top: usize,
+        cv: Option<rhp_bytecode::Reg>,
+    ) -> Option<FailedOpTarget> {
+        let typed_ref = |vm: &Self, v: &Value| match v {
+            Value::Ref(rc) if vm.typed_refs.has(rc) => Some(FailedOpTarget::Ref(rc.clone())),
+            _ => None,
+        };
+        if let Some(cv) = cv {
+            return match &self.stack[top].regs[cv as usize] {
+                Value::Undef => Some(FailedOpTarget::Undefined(cv)),
+                Value::Ref(rc) if rc.borrow().is_undef() => Some(FailedOpTarget::Undefined(cv)),
+                v => typed_ref(self, v),
+            };
+        }
+        let steps = std::mem::take(&mut self.cursor_steps);
+        let refused = self.cursor_readonly_leaf_err(top, &steps).is_some();
+        let plain = matches!(
+            self.cursor_magic_split(top, &steps),
+            crate::lvalue::MagicSplit::Plain
+        );
+        let target = if refused || !plain {
+            None
+        } else if let Some((last, prefix)) = steps.split_last() {
+            match (deref(&self.cursor_read_steps(top, prefix)), last) {
+                (Value::Object(h), CursorStep::Prop(name)) => {
+                    let (cls, scope) = (h.borrow().class, self.stack[top].defining_class);
+                    match crate::classes::resolve_prop(&self.classes, cls, scope, name) {
+                        PropRes::Slot(key) => {
+                            let slot = h.borrow().props().get(&key).cloned();
+                            match slot {
+                                Some(v @ Value::Ref(_)) => typed_ref(self, &v),
+                                Some(_) => self
+                                    .prop_src_info(cls, &key)
+                                    .map(|s| FailedOpTarget::Prop(h, key, s)),
+                                None => self
+                                    .prop_src_info(cls, &key)
+                                    .is_none()
+                                    .then_some(FailedOpTarget::Missing),
+                            }
+                        }
+                        PropRes::Dynamic => {
+                            let slot = h.borrow().props().get(name).cloned();
+                            match slot {
+                                Some(v) => typed_ref(self, &v),
+                                None => Some(FailedOpTarget::Missing),
+                            }
+                        }
+                        PropRes::Denied(_) => None,
+                    }
+                }
+                (Value::Array(a), CursorStep::Key(k)) => {
+                    ArrayKey::from_value(k).and_then(|k| match a.get(&k) {
+                        Some(v) => typed_ref(self, v),
+                        None => Some(FailedOpTarget::Missing),
+                    })
+                }
+                (Value::Array(_), CursorStep::Append)
+                | (Value::Null | Value::Undef, CursorStep::Key(_) | CursorStep::Append) => {
+                    Some(FailedOpTarget::Missing)
+                }
+                _ => None,
+            }
+        } else if let CursorRoot::Cell(rc) = &self.cursor_root {
+            let rc = rc.clone();
+            typed_ref(self, &Value::Ref(rc.clone())).or_else(|| {
+                let p = self.cursor_static_prop()?;
+                Some(FailedOpTarget::Static(rc, p.ty?))
+            })
+        } else {
+            None
+        };
+        self.cursor_steps = steps;
+        target
+    }
+
+    /// The store of a compound assignment whose operator threw. The result
+    /// is IS_UNDEF, which zend_binary_assign_op_typed_prop and `_typed_ref`
+    /// check like any value: in weak mode an int or float type makes it 0 or
+    /// 0.0. Another type keeps the old value; a reference's also throws.
+    #[cold]
+    pub(crate) fn store_failed_op(
+        &mut self,
+        top: usize,
+        target: FailedOpTarget,
+    ) -> Result<(), Thrown> {
+        let strict = self.stack[top].proto.strict_types;
+        let zero = |ty: &rhp_bytecode::TypeHint| {
+            if strict {
+                None
+            } else {
+                crate::types::undef_coerced(ty)
+            }
+        };
+        let old = match target {
+            FailedOpTarget::Ref(rc) => {
+                let srcs = self.ref_sources(&rc);
+                let mut first: Option<(&SrcInfo, Value)> = None;
+                for s in &srcs {
+                    let Some(v) = zero(&s.ty) else {
+                        return Err(self.ref_type_error(s, &Value::Null));
+                    };
+                    match &first {
+                        None => first = Some((s, v)),
+                        Some((f, w)) if !strict_eq(w, &v) => {
+                            return Err(self.conflicting_coercion_error(f, s, &Value::Null));
+                        }
+                        Some(_) => {}
+                    }
+                }
+                let Some((_, v)) = first else { return Ok(()) };
+                rc.replace(v)
+            }
+            FailedOpTarget::Prop(h, key, s) => {
+                let Some(v) = zero(&s.ty) else { return Ok(()) };
+                let old = h.borrow_mut().props_mut().insert(key, v);
+                old.unwrap_or(Value::Null)
+            }
+            FailedOpTarget::Undefined(cv) => return self.cv_assign(top, cv, Value::Null),
+            FailedOpTarget::Missing => {
+                let steps = std::mem::take(&mut self.cursor_steps);
+                let r = self.cursor_write(top, &steps, Value::Null);
+                self.cursor_steps = steps;
+                return r;
+            }
+            FailedOpTarget::Static(rc, ty) => {
+                let Some(v) = zero(&ty) else { return Ok(()) };
+                rc.replace(v)
+            }
+        };
+        self.note_drop(&old);
+        Ok(())
+    }
+
     /// zend_verify_ref_array_assignable: auto-vivifying an array inside a
     /// typed reference.
     pub(crate) fn verify_ref_array_assignable(
@@ -378,7 +532,7 @@ impl Vm {
                 return Err(Thrown::type_error(format!(
                     "Cannot auto-initialize an array inside a reference held by property {}::${} of type {}",
                     self.cname(s.decl),
-                    String::from_utf8_lossy(s.name.as_bytes()),
+                    lossless(s.name.as_bytes()),
                     self.prop_type_string(&s.ty, s.decl, Some(s.cls))
                 )));
             }
@@ -411,7 +565,7 @@ impl Vm {
                 return Err(Thrown::type_error(format!(
                     "Cannot {what} a reference held by property {}::${} of type {} past its {end} value",
                     self.cname(s.decl),
-                    String::from_utf8_lossy(s.name.as_bytes()),
+                    lossless(s.name.as_bytes()),
                     self.prop_type_string(&s.ty, s.decl, Some(s.cls))
                 )));
             }
@@ -445,10 +599,10 @@ impl Vm {
                         "Reference with value of type {} held by property {}::${} of type {} is not compatible with property {}::${} of type {}",
                         rhp_builtins::zval_type_name(self, &val),
                         self.cname(first.decl),
-                        String::from_utf8_lossy(first.name.as_bytes()),
+                        lossless(first.name.as_bytes()),
                         self.prop_type_string(&first.ty, first.decl, Some(first.cls)),
                         self.cname(s.decl),
-                        String::from_utf8_lossy(s.name.as_bytes()),
+                        lossless(s.name.as_bytes()),
                         self.prop_type_string(&s.ty, s.decl, Some(s.cls)),
                     )));
                 }
@@ -486,7 +640,7 @@ impl Vm {
     }
 
     fn cname(&self, c: ClassId) -> String {
-        String::from_utf8_lossy(self.class(c).name.as_bytes()).into_owned()
+        lossless(self.class(c).name.as_bytes()).into_owned()
     }
 
     fn prop_type_error(&self, s: &SrcInfo, v: &Value) -> Thrown {
@@ -494,7 +648,7 @@ impl Vm {
             "Cannot assign {} to property {}::${} of type {}",
             rhp_builtins::zval_value_name(self, v),
             self.cname(s.decl),
-            String::from_utf8_lossy(s.name.as_bytes()),
+            lossless(s.name.as_bytes()),
             self.prop_type_string(&s.ty, s.decl, Some(s.cls))
         ))
     }
@@ -504,7 +658,7 @@ impl Vm {
             "Cannot assign {} to reference held by property {}::${} of type {}",
             rhp_builtins::zval_value_name(self, v),
             self.cname(s.decl),
-            String::from_utf8_lossy(s.name.as_bytes()),
+            lossless(s.name.as_bytes()),
             self.prop_type_string(&s.ty, s.decl, Some(s.cls))
         ))
     }
@@ -514,10 +668,10 @@ impl Vm {
             "Cannot assign {} to reference held by property {}::${} of type {} and property {}::${} of type {}, as this would result in an inconsistent type conversion",
             rhp_builtins::zval_value_name(self, v),
             self.cname(a.decl),
-            String::from_utf8_lossy(a.name.as_bytes()),
+            lossless(a.name.as_bytes()),
             self.prop_type_string(&a.ty, a.decl, Some(a.cls)),
             self.cname(b.decl),
-            String::from_utf8_lossy(b.name.as_bytes()),
+            lossless(b.name.as_bytes()),
             self.prop_type_string(&b.ty, b.decl, Some(b.cls)),
         ))
     }

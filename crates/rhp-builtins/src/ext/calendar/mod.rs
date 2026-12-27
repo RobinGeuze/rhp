@@ -204,7 +204,7 @@ fn fn_cal_days_in_month(host: &mut dyn Host, args: &[Value]) -> Result<Value, Th
     let year = int_arg(host, args, 2, f, "year")?;
     let e = cal_arg(f, cal, 1, "calendar")?;
     month_year_check(f, month, year, 3)?;
-    let to_jd = |y: i64, m: i64, d: i32| e.cal.to_sdn(y as i32, m as i32, d);
+    let to_jd = |y: i64, m: i64, d: i64| e.cal.to_sdn(y, m, d);
     let start = to_jd(year, month, 1);
     if start == 0 {
         return Err(Thrown::error("ValueError", "Invalid date"));
@@ -256,11 +256,7 @@ fn fn_cal_to_jd(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             &format!("must be less than {}", i32::MAX - 1),
         ));
     }
-    Ok(Value::Int(e.cal.to_sdn(
-        year as i32,
-        month as i32,
-        day as i32,
-    )))
+    Ok(Value::Int(e.cal.to_sdn(year, month, day)))
 }
 
 fn mdy(m: i32, d: i32, y: i32) -> Value {
@@ -310,17 +306,12 @@ fn jd_to(host: &mut dyn Host, args: &[Value], f: &str, cal: Cal) -> Result<Value
     Ok(mdy(m, d, y))
 }
 
-/// `<cal>tojd(month, day, year)`; the zend_longs are truncated to int as
-/// C's implicit conversion does.
+/// `<cal>tojd(month, day, year)`.
 fn to_jd(host: &mut dyn Host, args: &[Value], f: &str, cal: Cal) -> Result<Value, Thrown> {
     let month = int_arg(host, args, 0, f, "month")?;
     let day = int_arg(host, args, 1, f, "day")?;
     let year = int_arg(host, args, 2, f, "year")?;
-    Ok(Value::Int(cal.to_sdn(
-        year as i32,
-        month as i32,
-        day as i32,
-    )))
+    Ok(Value::Int(cal.to_sdn(year, month, day)))
 }
 
 fn fn_jdtogregorian(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
@@ -360,11 +351,7 @@ fn fn_jewishtojd(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
             &format!("must be between {} and {}", i32::MIN, i32::MAX),
         ));
     }
-    Ok(Value::Int(Cal::Jewish.to_sdn(
-        year as i32,
-        month as i32,
-        day as i32,
-    )))
+    Ok(Value::Int(Cal::Jewish.to_sdn(year, month, day)))
 }
 
 /// php's `heb_number_to_chars`: `n` in Hebrew letters (ISO-8859-8), or
@@ -508,9 +495,9 @@ fn fn_unixtojd(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
         return Ok(Value::Bool(false));
     };
     Ok(Value::Int(Cal::Gregorian.to_sdn(
-        tm.tm_year + 1900,
-        tm.tm_mon + 1,
-        tm.tm_mday,
+        tm.tm_year as i64 + 1900,
+        tm.tm_mon as i64 + 1,
+        tm.tm_mday as i64,
     )))
 }
 
@@ -518,9 +505,11 @@ fn fn_jdtounix(host: &mut dyn Host, args: &[Value]) -> Result<Value, Thrown> {
     const SECS_PER_DAY: i64 = 24 * 3600;
     let uday = int_arg(host, args, 0, "jdtounix", "julian_day")?;
     if uday < 2440588 || (uday - 2440588) > i64::MAX / SECS_PER_DAY {
-        return Err(Thrown::error(
-            "ValueError",
-            format!(
+        return Err(value_error(
+            "jdtounix",
+            1,
+            "julian_day",
+            &format!(
                 "jday must be between 2440588 and {}",
                 i64::MAX / SECS_PER_DAY + 2440588
             ),

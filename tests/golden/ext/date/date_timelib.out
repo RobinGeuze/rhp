@@ -216,11 +216,9 @@ string(1) " "
 string(5) "1970 "
 B=967 d=14 h=11 H=23 i=13 I=0 L=0 m=11 s=20 t=30 U=1700000000 w=2 W=46 y=23 Y=2023 z=317 Z=3600 o=2023 N=2 j=14 n=11 G=23 g=11 
 [2] idate(): Unrecognized date format token
-[2] idate(): Unrecognized date format token
-[2] idate(): Unrecognized date format token
 [2] idate(): idate format is one char
-bool(false)
-bool(false)
+int(-1)
+int(-1)
 bool(false)
 bool(false)
 0,0,0,1,1,2026 => 1767222000 1767225600

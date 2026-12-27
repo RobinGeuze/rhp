@@ -126,6 +126,8 @@ Kinds:
 | `ext/readline/mod.rs` | `CUSTOM` (the copies `readline_info()` handed libedit) | thread | — |
 | `ext/readline/cli.rs` | `ACTIVE`, `LAST_CHAR`, `PROMPT_STR`, `PAGER`, `PAGER_CMD`, `CANDIDATES` (the interactive shell's; only `php -a` sets them) | thread, for the one request of the shell | — |
 | `ext/mysqli/mod.rs` | `GLOBALS` (php's `MyG()`) | request (the last connect error, the report mode, the class of `fetch_object`); thread, as php's persistent list (the free persistent links and the link counts) | `mysqli::reset_state`; links that are not persistent close with their objects |
+| `ext/pgsql/mod.rs` | `GLOBALS` (php's `PGG()`) | request (the default link, the connections of the request by their connection string, the tables' and types' names by oid, the class of `pg_fetch_object`); thread, as php's persistent list (the persistent connections and the link counts) | `pgsql::reset_state` |
+| `ext/tidy/output.rs` | `CLEAN_OUTPUT` (`TG(clean_output)`) | request | `tidy::output::reset_state` |
 | `ext/mysqlnd/mod.rs` | `GLOBALS` (the `mysqlnd.*` settings as last read, with `ini_generation()`) | thread | — (read again when a setting changed) |
 | `ext/mysqlnd/statistics.rs` | `GLOBAL_STATS` (`mysqlnd_global_stats`), `COLLECT` (`mysqlnd.collect_statistics`, from `GLOBALS`) | thread (php: process) | — |
 | `ext/mysqlnd/alloc.rs` | `COLLECT` (`mysqlnd.collect_memory_statistics`, from `GLOBALS`) | thread | — |

@@ -34,6 +34,8 @@ runs:
         # libzip and libgmp (LGPL) are linked dynamically: libzip-dev ships no
         # static archive. libgd too: its codecs have no complete static set.
         # libedit (readline) is linked dynamically, as php does.
+        # libpq is opened on first use (its Kerberos has no static archive);
+        # libtidy is linked statically.
         # libxslt1-dev ships no static archives; its libxslt.so loads
         # libxml2.so, so libxml2 is linked dynamically as well.
         sudo apt-get update -q
@@ -56,7 +58,9 @@ runs:
           libsqlite3-dev \
           libsodium-dev \
           libonig-dev \
-          libedit-dev
+          libedit-dev \
+          libpq-dev \
+          libtidy-dev
         php="${PHP_BIN:-$(command -v php || true)}"
         build=""
         # compare <name> <pkg-config module> <php code printing the version php loads>
@@ -152,6 +156,24 @@ runs:
           echo "libgd: the distro has $gd_have; $php links ${gd_want:-no gd}"
           if [ -n "$gd_want" ] && [ "$gd_want" != "$gd_have" ]; then
             echo "::error::$php links libgd $gd_want, but the distro's libgd-dev is $gd_have; rhp links the distro's"
+            exit 1
+          fi
+          # libpq has no source build here either: php must load the distro's.
+          # shellcheck disable=SC2016
+          pq_want="$("$php" -n -r 'echo defined("PGSQL_LIBPQ_VERSION") ? PGSQL_LIBPQ_VERSION : "";')"
+          pq_have="$(pkg-config --modversion libpq)"
+          echo "libpq: the distro has $pq_have; $php loads ${pq_want:-no pgsql}"
+          if [ -n "$pq_want" ] && [ "${pq_want%% *}" != "$pq_have" ]; then
+            echo "::error::$php loads libpq $pq_want, but the distro's libpq-dev is $pq_have; rhp opens the distro's"
+            exit 1
+          fi
+          # Nor has libtidy.
+          # shellcheck disable=SC2016
+          tidy_want="$("$php" -n -r 'ob_start(); phpinfo(INFO_MODULES); preg_match("/^libTidy Version => (\S+)/m", ob_get_clean(), $m); echo $m[1] ?? "";')"
+          tidy_have="$(pkg-config --modversion tidy)"
+          echo "libtidy: the distro has $tidy_have; $php links ${tidy_want:-no tidy}"
+          if [ -n "$tidy_want" ] && [ "$tidy_want" != "$tidy_have" ]; then
+            echo "::error::$php links libtidy $tidy_want, but the distro's libtidy-dev is $tidy_have; rhp links the distro's"
             exit 1
           fi
           # This php's image formats and palette quantisation, where its build

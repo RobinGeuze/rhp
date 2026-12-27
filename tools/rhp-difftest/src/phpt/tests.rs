@@ -87,13 +87,17 @@ fn committed_ignore_list() {
         read_known(&dir.join(name)).unwrap()
     };
     let known = list("known-passing.txt");
-    let mysql = list("known-passing-mysql.txt");
-    assert!(mysql.iter().is_sorted(), "known-passing-mysql.txt");
-    let listed = known.iter().chain(&mysql);
+    let mut server = Vec::new();
+    for name in ["known-passing-mysql.txt", "known-passing-pgsql.txt"] {
+        let tests = list(name);
+        assert!(tests.iter().is_sorted(), "{name}");
+        server.extend(tests);
+    }
+    let listed = known.iter().chain(&server);
     let both: Vec<&String> = listed.filter(|t| ignored.contains_key(*t)).collect();
     assert!(both.is_empty(), "known-passing and ignored: {both:?}");
-    let both: Vec<&String> = mysql.iter().filter(|t| known.contains(t)).collect();
-    assert!(both.is_empty(), "on both known-passing lists: {both:?}");
+    let both: Vec<&String> = server.iter().filter(|t| known.contains(t)).collect();
+    assert!(both.is_empty(), "on two known-passing lists: {both:?}");
 }
 
 #[test]

@@ -73,6 +73,8 @@ composer) and tests/apps/mediawiki-1.47 (MediaWiki: GPL-2.0-or-later).
 41. uriparser       BSD-3-Clause
 42. libxslt         MIT
 43. libexslt        MIT
+44. libpq           PostgreSQL
+45. HTML Tidy       W3C-style permissive (HTMLTIDY)
 
 
 ------------------------------------------------------------------------------
@@ -3290,3 +3292,83 @@ NECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 Except as contained in this notice, the name of the authors shall not be used in
 advertising or otherwise to promote the sale, use or other dealings in this
 Software without prior written authorization from them.
+
+------------------------------------------------------------------------------
+44. libpq
+------------------------------------------------------------------------------
+
+ext/pgsql and ext/pdo_pgsql open the system's libpq when a script first uses
+them: Homebrew's libpq on macOS, libpq5 on Debian/Ubuntu. It is not part of
+rhp's binary.
+
+PostgreSQL Database Management System
+(also known as Postgres, formerly known as Postgres95)
+
+Portions Copyright (c) 1996-2026, PostgreSQL Global Development Group
+
+Portions Copyright (c) 1994, The Regents of the University of California
+
+Permission to use, copy, modify, and distribute this software and its
+documentation for any purpose, without fee, and without a written agreement
+is hereby granted, provided that the above copyright notice and this
+paragraph and the following two paragraphs appear in all copies.
+
+IN NO EVENT SHALL THE UNIVERSITY OF CALIFORNIA BE LIABLE TO ANY PARTY FOR
+DIRECT, INDIRECT, SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, INCLUDING
+LOST PROFITS, ARISING OUT OF THE USE OF THIS SOFTWARE AND ITS
+DOCUMENTATION, EVEN IF THE UNIVERSITY OF CALIFORNIA HAS BEEN ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+THE UNIVERSITY OF CALIFORNIA SPECIFICALLY DISCLAIMS ANY WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS FOR A PARTICULAR PURPOSE.  THE SOFTWARE PROVIDED HEREUNDER IS
+ON AN "AS IS" BASIS, AND THE UNIVERSITY OF CALIFORNIA HAS NO OBLIGATIONS TO
+PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
+
+------------------------------------------------------------------------------
+45. HTML Tidy
+------------------------------------------------------------------------------
+
+libtidy 5.8 (tidy-html5), linked statically for ext/tidy: Homebrew's
+tidy-html5 on macOS, libtidy-dev on Debian/Ubuntu.
+
+Copyright (c) 1998-2016 World Wide Web Consortium
+(Massachusetts Institute of Technology, European Research Consortium for
+Informatics and Mathematics, Keio University).
+All Rights Reserved.
+
+Additional contributions (c) 2001-2016 University of Toronto, Terry Teague,
+@geoffmcl, HTACG, and others.
+
+Contributing Author(s):
+
+   Dave Raggett <dsr@w3.org>
+
+This software and documentation is provided "as is," and
+the copyright holders and contributing author(s) make no
+representations or warranties, express or implied, including
+but not limited to, warranties of merchantability or fitness
+for any particular purpose or that the use of the software or
+documentation will not infringe any third party patents,
+copyrights, trademarks or other rights.
+
+The copyright holders and contributing author(s) will not be held
+liable for any direct, indirect, special or consequential damages
+arising out of any use of the software or documentation, even if
+advised of the possibility of such damage.
+
+Permission is hereby granted to use, copy, modify, and distribute
+this source code, or portions hereof, documentation and executables,
+for any purpose, without fee, subject to the following restrictions:
+
+1. The origin of this source code must not be misrepresented.
+2. Altered versions must be plainly marked as such and must
+   not be misrepresented as being the original source.
+3. This Copyright notice may not be removed or altered from any
+   source or altered source distribution.
+
+The copyright holders and contributing author(s) specifically
+permit, without fee, and encourage the use of this source code
+as a component for supporting the Hypertext Markup Language in
+commercial products. If you use this source code in a product,
+acknowledgment is not required but would be appreciated.

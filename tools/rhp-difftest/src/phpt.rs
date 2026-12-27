@@ -3294,7 +3294,7 @@ selection:
                          the list and tests/phpt/ignored.txt share a test, or if an
                          ignored test is missing from --php-src
   --no-skipif            with --check-known: a listed test that its SKIPIF skips fails
-                         too. For tests/phpt/known-passing-mysql.txt, whose tests all
+                         too. For tests/phpt/known-passing-mysql.txt and -pgsql.txt, whose tests all
                          skip when their server is not there
   --cgi-only             only CGI tests (--GET--/--POST--/--CGI--/... sections)
   --shard <k>/<n>        only every n-th selected test, starting with the k-th (1-based),

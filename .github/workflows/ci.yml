@@ -296,6 +296,61 @@ jobs:
           --php-cgi "$(command -v php-cgi)" --timeout 60 --jobs 1 --no-skipif
           --check-known tests/phpt/known-passing-mysql.txt
 
+  # The php-src tests that need a PostgreSQL server (ext/pgsql, ext/pdo_pgsql
+  # and, through its redirect, ext/pdo): tests/phpt/known-passing-pgsql.txt,
+  # run as the MySQL ones are.
+  phpt-pgsql:
+    name: phpt ratchet pgsql (php 8.6)
+    needs: build
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      PGSQL_TEST_CONNSTR: host=127.0.0.1 port=5432 dbname=test user=test password=test
+      PDO_PGSQL_TEST_DSN: pgsql:host=127.0.0.1 port=5432 dbname=test user=test password=test
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read pinned php-src commit
+        id: ref
+        run: echo "sha=$(grep -v '^#' tests/phpt/php-src.ref | head -1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          repository: php/php-src
+          ref: ${{ steps.ref.outputs.sha }}
+          path: php-src
+          persist-credentials: false
+          # As the phpt job: --check-known needs every ignored test present.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Zend/tests/
+            /tests/
+            /ext/*/tests/
+            /ext/*/*/tests/
+            /sapi/*/tests/
+      - uses: ./.github/actions/setup-php
+        with:
+          php-version: '8.6'
+      - uses: ./.github/actions/native-deps
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - run: tar -xf release.tar
+      - name: Known-passing PostgreSQL tests still match
+        run: >-
+          target/release/rhp-difftest phpt --php-src php-src
+          --php-cgi "$(command -v php-cgi)" --timeout 60 --jobs 1 --no-skipif
+          --check-known tests/phpt/known-passing-pgsql.txt
+
   # AddressSanitizer over the code that frees libxml2 trees: the php-src
   # tests in tests/asan/phpts.txt and the stress scripts in tests/asan. rhp's
   # Rust is instrumented, the C libraries are not; ASan's allocator still

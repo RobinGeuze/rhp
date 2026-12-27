@@ -326,6 +326,45 @@ fn trim_message(message: &[u8]) -> Vec<u8> {
     message[..i].to_vec()
 }
 
+/// The `zend_object_iterator` COPY FROM reads the rows of a Traversable
+/// with, one at a time: each is sent before the next is asked for. (A
+/// generator of the prelude drives it.)
+pub(crate) struct Rows(Value);
+
+impl Rows {
+    /// `ce->get_iterator`
+    pub(crate) fn new(host: &mut dyn Host, rows: &Value) -> Result<Rows, Thrown> {
+        let f = Value::str("PgSql\\Connection::__rows");
+        let rows = Rows(host.call_callable(&f, std::slice::from_ref(rows))?);
+        rows.step(host, true)?;
+        Ok(rows)
+    }
+
+    fn step(&self, host: &mut dyn Host, first: bool) -> Result<Value, Thrown> {
+        let f = Value::str("PgSql\\Connection::__row");
+        host.call_callable(&f, &[self.0.clone(), Value::Bool(first)])
+    }
+
+    /// `iter->funcs->rewind`
+    pub(crate) fn rewind(&self, host: &mut dyn Host) -> Result<(), Thrown> {
+        self.step(host, false).map(|_| ())
+    }
+
+    /// The next row, or `None` at the end.
+    pub(crate) fn next(&self, host: &mut dyn Host) -> Result<Option<Value>, Thrown> {
+        Ok(match self.step(host, false)? {
+            Value::Array(row) => row.values().next().cloned(),
+            _ => None,
+        })
+    }
+
+    /// `zend_iterator_dtor`
+    pub(crate) fn free(self, host: &mut dyn Host) -> Result<(), Thrown> {
+        drop(self);
+        host.run_released_destructors()
+    }
+}
+
 // --- arguments ---------------------------------------------------------------
 
 fn arg(args: &[Value], i: usize) -> Value {
@@ -349,6 +388,14 @@ fn type_error(cx: &Cx, args: &[Value], i: usize, want: &str) -> Thrown {
     ))
 }
 
+/// `zend_wrong_parameters_count_error`, whose bound is `expected`.
+fn wrong_count(cx: &Cx, args: &[Value], expected: &str) -> Thrown {
+    Thrown::error(
+        "ArgumentCountError",
+        format!("{}() expects {expected}, {} given", cx.fname, args.len()),
+    )
+}
+
 /// `zend_argument_value_error(n, msg)`
 fn value_error(cx: &Cx, n: usize, msg: &str) -> Thrown {
     zpp::value_error(cx.fname, n, param(cx, n - 1), msg)
@@ -368,7 +415,9 @@ fn quiet_string(cx: &mut Cx, args: &[Value], i: usize) -> Result<Option<Vec<u8>>
     Ok(match arg(args, i) {
         Value::Str(s) => Some(s.as_bytes().to_vec()),
         _ if strict => None,
-        v @ (Value::Int(_) | Value::Float(_) | Value::Bool(_)) => Some(conv::to_string_bytes(&v)),
+        v @ (Value::Int(_) | Value::Float(_) | Value::Bool(_)) => {
+            Some(zpp::zval_get_string(cx.host, &v)?)
+        }
         Value::Null if i < args.len() => {
             let msg = format!(
                 "{}(): Passing null to parameter #{} (${}) of type string is deprecated",

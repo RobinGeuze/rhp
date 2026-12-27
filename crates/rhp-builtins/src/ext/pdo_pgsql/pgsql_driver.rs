@@ -14,6 +14,7 @@ use crate::ext::pdo::pdo_sql_parser::{parse_params, pdo_pgsql_scanner, Parsed, S
 use crate::ext::pdo::{deref, handle_dbh_err, throw_exception, Cx, Dbh, Stmt};
 use crate::ext::pgsql::libpq::{c_string, Conn, Res};
 use crate::ext::pgsql::sys::{self, Oid};
+use crate::ext::pgsql::Rows;
 use crate::main::streams::ops::{OpsStream, StreamOps};
 use crate::{Host, Thrown};
 
@@ -739,6 +740,10 @@ impl Call<'_> {
                 self.h.result_error(self.dbh, sys::PGRES_FATAL_ERROR, &res);
                 ok = false;
             }
+            // (A server that stays in a COPY; php loops for ever.)
+            if Res::is_copy(res.status()) {
+                break;
+            }
         }
         self.h.notices(cx);
         handle_dbh_err(cx, self.dbh)?;
@@ -759,20 +764,40 @@ impl Call<'_> {
         if let Err(r) = self.start_copy(cx, &query, sys::PGRES_COPY_IN) {
             return r;
         }
-        let rows = match deref(&a[1]) {
-            Value::Array(rows) => rows,
-            it => match cx
-                .host
-                .call_callable(&Value::str("Pdo\\Pgsql::__rows"), &[it])?
-            {
-                Value::Array(rows) => rows,
-                _ => PhpArray::new(),
-            },
-        };
-        for row in rows.values() {
-            if !self.send_copy_data(cx, row)? {
-                return self.fail(cx, None, None);
+        let mut sent = true;
+        match deref(&a[1]) {
+            Value::Array(rows) => {
+                for row in rows.values() {
+                    sent = self.send_copy_data(cx, row)?;
+                    if !sent {
+                        break;
+                    }
+                }
             }
+            rows => {
+                let it = Rows::new(cx.host, &rows)?;
+                it.rewind(cx.host)?;
+                loop {
+                    match it.next(cx.host) {
+                        Ok(Some(row)) => sent = self.send_copy_data(cx, &row)?,
+                        Ok(None) => break,
+                        // It ends the rows, not the COPY.
+                        Err(t) => {
+                            cx.set_exception(t)?;
+                            break;
+                        }
+                    }
+                    if !sent {
+                        break;
+                    }
+                }
+                if let Err(t) = it.free(cx.host) {
+                    cx.set_exception(t)?;
+                }
+            }
+        }
+        if !sent {
+            return self.fail(cx, None, None);
         }
         self.end_copy(cx)
     }

@@ -27,6 +27,12 @@ impl Trace {
         Some(file)
     }
 
+    /// A file for a trace nobody can see.
+    pub(super) fn open_null(&self) -> Option<*mut libc::FILE> {
+        let file = unsafe { libc::fopen(c"/dev/null".as_ptr(), c"w".as_ptr()) };
+        (!file.is_null()).then_some(file)
+    }
+
     /// Takes `file`; the one before is closed (libpq must not write to it
     /// any more).
     pub(super) fn set(&self, file: *mut libc::FILE) {

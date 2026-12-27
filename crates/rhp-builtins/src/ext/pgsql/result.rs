@@ -165,14 +165,12 @@ fn cell(
     let at = args.len() - 1;
     let field = match arg(args, at) {
         v @ (Value::Str(_) | Value::Int(_)) => v,
-        _ if two => {
-            // ($row, whose type the stub does not give)
-            match string_or_long(cx, args, at)? {
-                Some(v) => v,
-                None => return Err(type_error(cx, args, at, "string|int")),
-            }
-        }
-        v => v,
+        // (the stub gives this one a type: the deprecation is out)
+        Value::Null if !two => Value::Int(0),
+        _ => match string_or_long(cx, args, at)? {
+            Some(v) => v,
+            None => return Err(type_error(cx, args, at, "string|int")),
+        },
     };
     let (slot, res) = fetch_result(cx, args)?;
     let row = match row {
@@ -232,7 +230,11 @@ fn string_or_long(cx: &mut Cx, args: &[Value], i: usize) -> Result<Option<Value>
         return Ok(None);
     }
     Ok(match arg(args, i) {
-        Value::Float(_) | Value::Bool(_) => Some(Value::Int(int(cx, args, i)?)),
+        // zend_parse_arg_long_weak goes first.
+        Value::Float(f) if !(f.is_finite() && crate::zend::operators::fits_long(f)) => {
+            quiet_string(cx, args, i)?.map(Value::str)
+        }
+        Value::Float(_) | Value::Bool(_) | Value::Null => Some(Value::Int(int(cx, args, i)?)),
         _ => quiet_string(cx, args, i)?.map(Value::str),
     })
 }
@@ -428,6 +430,19 @@ pub(super) fn pg_fetch_object(cx: &mut Cx, args: &[Value]) -> R {
     let Some(dataset) = fetch_hash(cx, args, PGSQL_ASSOC)? else {
         return Ok(FALSE);
     };
+    // What the get_constructor handler throws once the properties are set.
+    let refused = match &class[..] {
+        b"Closure" => "Instantiation of class Closure is not allowed",
+        b"Directory" => "Cannot directly construct Directory, use dir() instead",
+        b"Generator" => {
+            "The \"Generator\" class is reserved for internal use and cannot be manually \
+             instantiated"
+        }
+        _ => "",
+    };
+    if plain && !refused.is_empty() {
+        return Err(Thrown::error("Error", refused));
+    }
     let obj = if std_class {
         cx.host.make_object(Vec::new())
     } else {
@@ -446,12 +461,28 @@ pub(super) fn pg_fetch_object(cx: &mut Cx, args: &[Value]) -> R {
                 props.insert(name(&k), v.clone());
             }
         }
+        // zend_merge_properties, which leaves out the keys that are numbers
         None => {
+            // (an exception does not end it, but no more PHP code runs)
+            let sets = id.is_some_and(|id| cx.host.class_has_method(id, b"__set"));
             for (k, v) in dataset.iter() {
-                cx.host
-                    .reflect_set_prop(&obj, &class, name(&k).as_bytes(), v.clone())?;
+                let ArrayKey::Str(k) = k else {
+                    continue;
+                };
+                let r = cx
+                    .host
+                    .reflect_set_prop(&obj, &class, k.as_bytes(), v.clone());
+                if cx.hold(r).is_none() && sets {
+                    break;
+                }
             }
         }
+    }
+    if !refused.is_empty() {
+        return Err(Thrown::error("Error", refused));
+    }
+    if cx.host.has_pending_throw() {
+        return Ok(FALSE);
     }
     if id.is_some_and(|id| cx.host.class_has_method(id, b"__construct")) {
         let args = Value::Array(ctor_params);

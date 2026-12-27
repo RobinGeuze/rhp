@@ -11,6 +11,7 @@ use super::pdo_sql_parser::{parse_params, Parsed};
 use super::{class_of, deref, handle_error, raise_impl_error, Cx, Dbh, DbhObject};
 use crate::zend::internal_iterator::IteratorFuncs;
 use crate::zend::object_handlers::{self, ObjectHandlers};
+use crate::zend::zpp;
 use crate::{Host, Thrown};
 
 /// pdo_dbstmt_object_handlers
@@ -672,13 +673,13 @@ fn fetch_value(
     if let Some(t) = type_override {
         if !matches!(v, Value::Null) {
             v = match t {
-                PARAM_INT => Value::Int(conv::to_int(&v)),
+                PARAM_INT => Value::Int(zpp::zval_get_long(cx.host, &v)?),
                 PARAM_BOOL => Value::Bool(conv::to_bool(&v)),
                 PARAM_STR => match &v {
                     Value::Bool(false) => Value::str("0"),
                     Value::Str(_) => v,
                     Value::Resource(_) => Value::str(copy_to_mem(cx, &v).unwrap_or_default()),
-                    other => Value::str(conv::to_string_bytes(other)),
+                    other => Value::str(zpp::zval_get_string(cx.host, other)?),
                 },
                 PARAM_NULL => Value::Null,
                 PARAM_LOB => match &v {

@@ -146,7 +146,30 @@ pub(crate) fn register(m: &mut crate::Registry) {
         "pg_set_chunked_rows_size" => c::pg_set_chunked_rows_size,
         "pg_close_stmt" => c::pg_close_stmt,
     }
+    for name in COUNT_THEMSELVES {
+        if let Some(f) = m.get_mut(name) {
+            (f.min_args, f.max_args) = (0, None);
+        }
+    }
 }
+
+/// Functions whose bodies count their arguments, as their messages are not
+/// those zpp has for the stub.
+const COUNT_THEMSELVES: &[&str] = &[
+    "pg_escape_bytea",
+    "pg_escape_identifier",
+    "pg_escape_literal",
+    "pg_escape_string",
+    "pg_lo_export",
+    "pg_lo_import",
+    "pg_lo_open",
+    "pg_lo_unlink",
+    "pg_loexport",
+    "pg_loimport",
+    "pg_loopen",
+    "pg_lounlink",
+    "pg_parameter_status",
+];
 
 pub(crate) fn constants() -> Vec<(&'static str, Value)> {
     let version = || Value::str(sys::version());

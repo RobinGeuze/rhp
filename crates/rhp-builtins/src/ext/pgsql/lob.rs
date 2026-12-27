@@ -121,7 +121,7 @@ fn quiet_link(args: &[Value], full: usize) -> Option<(LinkArg, usize)> {
 }
 
 pub(super) fn pg_lo_unlink(cx: &mut Cx, args: &[Value]) -> R {
-    let Some((link, at)) = quiet_link(args, 2) else {
+    let Some((link, at)) = quiet_link(args, 2).filter(|_| matches!(args.len(), 1 | 2)) else {
         return Err(argument_count("1 or 2", args));
     };
     let Some(oid) = quiet_oid(cx, args, at, false, false)? else {
@@ -138,7 +138,7 @@ pub(super) fn pg_lo_unlink(cx: &mut Cx, args: &[Value]) -> R {
 }
 
 pub(super) fn pg_lo_open(cx: &mut Cx, args: &[Value]) -> R {
-    let Some((link, at)) = quiet_link(args, 3).filter(|_| args.len() >= 2) else {
+    let Some((link, at)) = quiet_link(args, 3).filter(|_| matches!(args.len(), 2 | 3)) else {
         return Err(argument_count("1 or 2", args));
     };
     // (the mode is parsed with the OID)
@@ -285,6 +285,11 @@ fn may_open(cx: &mut Cx, path: &[u8]) -> bool {
 }
 
 pub(super) fn pg_lo_import(cx: &mut Cx, args: &[Value]) -> R {
+    match args.len() {
+        0 => return Err(wrong_count(cx, args, "at least 2 arguments")),
+        4.. => return Err(wrong_count(cx, args, "at most 3 arguments")),
+        _ => {}
+    }
     // Deprecated signature with implicit connection
     let path = if args.len() <= 2 {
         quiet_string(cx, args, 0)?.filter(|p| !p.contains(&0))
@@ -296,14 +301,7 @@ pub(super) fn pg_lo_import(cx: &mut Cx, args: &[Value]) -> R {
         None => {
             let link = LinkArg::at(cx, args, 0)?;
             if args.len() < 2 {
-                return Err(Thrown::error(
-                    "ArgumentCountError",
-                    format!(
-                        "{}() expects at least 2 arguments, {} given",
-                        cx.fname,
-                        args.len()
-                    ),
-                ));
+                return Err(wrong_count(cx, args, "at least 2 arguments"));
             }
             string(cx, args, 1)?;
             (link, file::path_param(args, 1, cx.fname, "filename")?, 2)
@@ -328,7 +326,7 @@ pub(super) fn pg_lo_import(cx: &mut Cx, args: &[Value]) -> R {
 
 pub(super) fn pg_lo_export(cx: &mut Cx, args: &[Value]) -> R {
     let wrong = || argument_count("2 or 3", args);
-    let Some((link, at)) = quiet_link(args, 3).filter(|_| args.len() >= 2) else {
+    let Some((link, at)) = quiet_link(args, 3).filter(|_| matches!(args.len(), 2 | 3)) else {
         return Err(wrong());
     };
     // (the path is parsed with the OID)

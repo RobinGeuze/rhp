@@ -206,7 +206,11 @@ fn convert_value(
 ) -> Result<Value, Reason> {
     let null = || Ok(Value::str("NULL"));
     let bool = |b| Ok(Value::str(if b { "'t'" } else { "'f'" }));
-    let long = |v: &Value| Ok(Value::Int(conv::to_int(v)));
+    // (An exception of the error handler waits: the value is converted.)
+    let long = |cx: &mut Cx| {
+        let n = zpp::zval_get_long(cx.host, val);
+        Ok(Value::Int(cx.hold(n).unwrap_or_else(|| conv::to_int(val))))
+    };
     let s = match val {
         Value::Null => return null(),
         Value::Str(s) => s.as_bytes(),
@@ -221,9 +225,13 @@ fn convert_value(
         }
         Value::Float(f) => {
             return match ty {
-                DataType::Int | DataType::UnixTime => long(val),
+                DataType::Int | DataType::UnixTime => long(cx),
                 DataType::Float { .. } => Ok(Value::Float(*f)),
-                DataType::Text | DataType::Bytea => Ok(Value::str(conv::to_string_bytes(val))),
+                DataType::Text | DataType::Bytea => {
+                    let s = zpp::zval_get_string(cx.host, val);
+                    let s = cx.hold(s).unwrap_or_else(|| conv::to_string_bytes(val));
+                    Ok(Value::str(s))
+                }
                 _ => Err(Reason::Type),
             }
         }
@@ -277,7 +285,7 @@ fn convert_value(
         }
         DataType::UnixTime => {
             return if matches(cx, s, DIGITS) {
-                long(val)
+                long(cx)
             } else {
                 Err(Reason::Type)
             }

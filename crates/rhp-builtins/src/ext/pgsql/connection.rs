@@ -301,6 +301,10 @@ pub(super) fn pg_jit(cx: &mut Cx, args: &[Value]) -> R {
 }
 
 pub(super) fn pg_parameter_status(cx: &mut Cx, args: &[Value]) -> R {
+    one_or_two(cx, args, "exactly 1 argument")?;
+    if args.len() == 2 && link_of(&arg(args, 0)).is_none() {
+        return Err(wrong_count(cx, args, "exactly 1 argument"));
+    }
     let (link, at) = LinkArg::overloaded(cx, args, 2)?;
     let name = string(cx, args, at)?;
     let conn = link.conn(cx)?;
@@ -477,6 +481,8 @@ pub(super) fn pg_trace(cx: &mut Cx, args: &[Value]) -> R {
     // PHP_STREAM_AS_STDIO
     let fp = match cx.host.stream_dup_fd(&stream) {
         Ok(fd) => conn.trace.open(fd, mode.as_bytes()),
+        // (fopencookie: nobody can read what goes into this one)
+        Err("MEMORY") => conn.trace.open_null(),
         Err(ty) => {
             use crate::main::streams::stream_errors::{self, Code, StreamError, OF_STREAM};
             let msg = format!("Cannot represent a stream of type {ty} as a STDIO FILE*");
@@ -518,8 +524,9 @@ pub(super) fn pg_set_error_verbosity(cx: &mut Cx, args: &[Value]) -> R {
     if verbosity & 3 == 0 {
         return Ok(FALSE);
     }
+    // (an unsigned enum)
     let old = unsafe { sys::PQsetErrorVerbosity(conn.c.ptr(), verbosity as c_int) };
-    Ok(Value::Int(old.into()))
+    Ok(Value::Int((old as u32).into()))
 }
 
 pub(super) fn pg_set_error_context_visibility(cx: &mut Cx, args: &[Value]) -> R {
@@ -533,7 +540,7 @@ pub(super) fn pg_set_error_context_visibility(cx: &mut Cx, args: &[Value]) -> R 
         ));
     }
     let old = unsafe { sys::PQsetErrorContextVisibility(conn.c.ptr(), visibility as c_int) };
-    Ok(Value::Int(old.into()))
+    Ok(Value::Int((old as u32).into()))
 }
 
 pub(super) fn pg_set_client_encoding(cx: &mut Cx, args: &[Value]) -> R {
@@ -675,30 +682,33 @@ pub(super) fn pg_copy_from(cx: &mut Cx, args: &[Value]) -> R {
     if !start_copy(cx, &conn, &query, sys::PGRES_COPY_IN) {
         return Ok(FALSE);
     }
-    let rows = match rows {
-        Value::Array(rows) => rows,
-        // The rows up to an exception are copied, then it is thrown.
-        it => {
-            let f = Value::str("PgSql\\Connection::__rows");
-            let r = cx.host.call_callable(&f, &[it]);
-            let mut r = match cx.hold(r) {
-                Some(Value::Array(r)) => r.values().cloned().collect(),
-                _ => Vec::new(),
-            };
-            if let Some(Value::Object(e)) = r.pop() {
-                cx.host.set_pending_throw(Thrown::Object(e));
+    let sent = match &rows {
+        Value::Array(rows) => rows.values().all(|v| copy_from_query(cx, &conn, v)),
+        rows => {
+            let it = Rows::new(cx.host, rows)?;
+            let mut sent = true;
+            // An exception ends the rows, not the COPY.
+            let rewound = it.rewind(cx.host);
+            if cx.hold(rewound).is_some() {
+                loop {
+                    let row = it.next(cx.host);
+                    let Some(Some(row)) = cx.hold(row) else {
+                        break;
+                    };
+                    sent = copy_from_query(cx, &conn, &row);
+                    if !sent {
+                        break;
+                    }
+                }
             }
-            match r.pop() {
-                Some(Value::Array(rows)) => rows,
-                _ => PhpArray::new(),
-            }
+            let freed = it.free(cx.host);
+            cx.hold(freed);
+            sent
         }
     };
-    for value in rows.values() {
-        if !copy_from_query(cx, &conn, value) {
-            conn.error(cx, "copy failed: ");
-            return Ok(FALSE);
-        }
+    if !sent {
+        conn.error(cx, "copy failed: ");
+        return Ok(FALSE);
     }
     if conn.c.put_copy_end(None) != 1 {
         conn.error(cx, "putcopyend failed: ");
@@ -733,12 +743,20 @@ pub(super) fn pg_put_copy_end(cx: &mut Cx, args: &[Value]) -> R {
 
 // --- escaping ----------------------------------------------------------------
 
+fn one_or_two(cx: &Cx, args: &[Value], expected: &str) -> Result<(), Thrown> {
+    match args.len() {
+        1 | 2 => Ok(()),
+        _ => Err(wrong_count(cx, args, expected)),
+    }
+}
+
 /// The link (none for the default one), a string and the index of what follows.
 type LinkAndString = (Option<Rc<PgConn>>, Vec<u8>, usize);
 
 /// The connection and the string of an escaping function. Without a
 /// connection php escapes with the last one's settings (libpq's own).
 fn escape_args(cx: &mut Cx, args: &[Value]) -> Result<LinkAndString, Thrown> {
+    one_or_two(cx, args, "exactly 2 arguments")?;
     let (link, at) = LinkArg::overloaded(cx, args, 2)?;
     let from = string(cx, args, at)?;
     let conn = match link {
@@ -787,6 +805,7 @@ pub(super) fn pg_unescape_bytea(cx: &mut Cx, args: &[Value]) -> R {
 
 /// `php_pgsql_escape_internal`
 fn escape_quoted(cx: &mut Cx, args: &[Value], identifier: bool) -> R {
+    one_or_two(cx, args, "exactly 2 arguments")?;
     let (link, at) = LinkArg::overloaded(cx, args, 2)?;
     let from = string(cx, args, at)?;
     let conn = link.conn(cx)?;
@@ -1089,6 +1108,11 @@ impl StreamOps for FdStream {
     fn set_blocking(&mut self, blocking: bool) -> Option<bool> {
         // (php hands libpq the option as it is, which turns it around.)
         Some(unsafe { sys::PQsetnonblocking(self.0.c.ptr(), blocking.into()) } == 0)
+    }
+
+    /// (Its set_option fails for every other option, this one too.)
+    fn alive(&self) -> bool {
+        false
     }
 
     fn fd(&self) -> Option<i32> {

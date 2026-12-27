@@ -15,7 +15,7 @@ namespace Pdo {
         #[\Deprecated(since: '8.5', message: 'as it has no effect')]
         public const int TRANSACTION_UNKNOWN = 4;
 
-        public function escapeIdentifier(string $input): string { return __pdo_pgsql('escapeIdentifier', $this, $input); }
+        public function escapeIdentifier(string $input) { return __pdo_pgsql('escapeIdentifier', $this, $input); }
         public function copyFromArray(string $tableName, $rows, string $separator = "\t", string $nullAs = "\\\\N", ?string $fields = null): bool { return __pdo_pgsql('copyFromArray', $this, $tableName, $rows, $separator, $nullAs, $fields); }
         public function copyFromFile(string $tableName, string $filename, string $separator = "\t", string $nullAs = "\\\\N", ?string $fields = null): bool { return __pdo_pgsql('copyFromFile', $this, $tableName, $filename, $separator, $nullAs, $fields); }
         public function copyToArray(string $tableName, string $separator = "\t", string $nullAs = "\\\\N", ?string $fields = null): array|false { return __pdo_pgsql('copyToArray', $this, $tableName, $separator, $nullAs, $fields); }
@@ -26,7 +26,5 @@ namespace Pdo {
         public function getNotify(int $fetchMode = \PDO::FETCH_DEFAULT, int $timeoutMilliseconds = 0): array|false { return __pdo_pgsql('getNotify', $this, $fetchMode, $timeoutMilliseconds); }
         public function getPid(): int { return __pdo_pgsql('getPid', $this); }
         public function setNoticeCallback($callback): void { __pdo_pgsql('setNoticeCallback', $this, $callback); }
-        // The rows of a Traversable, as copyFromArray() reads them.
-        public static function __rows(\Traversable $rows): array { $r = []; foreach ($rows as $row) { $r[] = $row; } return $r; }
     }
 }
